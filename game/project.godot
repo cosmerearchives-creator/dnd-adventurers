@@ -6,6 +6,9 @@ config/name="DnD Adventurers"
 run/main_scene="res://scenes/wilderness.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 
+[autoload]
+CharacterChoice="*res://scripts/character_choice.gd"
+
 [display]
 window/size/viewport_width=720
 window/size/viewport_height=1280

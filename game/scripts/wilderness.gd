@@ -7,6 +7,10 @@ const WORLD_RADIUS := 2200.0
 const PLAYER_SPEED := 245.0
 const ATTACK_RANGE := 370.0
 const FIREBOLT_SPEED := 680.0
+const ARCHER_RANGE := 450.0
+const ARROW_SPEED := 1000.0
+const ARROW_DISTANCE := 600.0
+const RICOCHET_RANGE := 200.0
 const ATTACK_COOLDOWN := 0.55
 const TOUCH_RADIUS := 105.0
 const MAX_ENEMIES := 85
@@ -30,12 +34,25 @@ var bolt_size_bonus := 0.0
 var extra_fireball := false
 var split_count := 0
 var explosion_level := 0
+var piercing_level := 0
+var ricochet_level := 0
+var heavy_arrow_bonus := 0.0
+var extra_arrow := false
+var selected_character := ""
+var choosing_character := true
+var pending_character := "druid"
+var character_panel: PanelContainer
+var character_description: Label
+var arrows: Array[Dictionary] = []
+var pending_arrows: Array[Dictionary] = []
+var arrow_release_timer := 0.0
 var explosions: Array[Dictionary] = []
 var leveling := false
 var pending_levels := 0
 var level_panel: PanelContainer
 var upgrade_list: VBoxContainer
 const UPGRADES := ["attack_speed", "move_speed", "dodge", "multishot", "split", "hitbox", "explosion"]
+const ARCHER_UPGRADES := ["attack_speed", "move_speed", "dodge", "multishot", "piercing", "ricochet", "heavy"]
 var enemies: Array[Dictionary] = []
 var damage_popups: Array[Dictionary] = []
 var impacts: Array[Dictionary] = []
@@ -61,6 +78,7 @@ var touch_origin := Vector2.ZERO
 var touch_vector := Vector2.ZERO
 var rng := RandomNumberGenerator.new()
 var druid_frames: Dictionary = {}
+var archer_frames: Dictionary = {}
 var enemy_frames: Dictionary = {}
 var walk_clock := 0.0
 var druid_state := "idle"
@@ -102,9 +120,18 @@ func _ready() -> void:
     if ResourceLoader.exists("res://assets/firebolt.png"):
         firebolt_texture = load("res://assets/firebolt.png") as Texture2D
     _load_druid_frames()
+    _load_archer_frames()
     _load_enemy_frames()
     _create_result_popup()
     _create_level_menu()
+    _create_character_selection()
+    selected_character = get_node("/root/CharacterChoice").selected_character
+    choosing_character = selected_character.is_empty()
+    if choosing_character:
+        character_panel.show()
+    else:
+        character_panel.hide()
+        _set_character_hint()
     _update_hud()
 
 func _load_druid_frames() -> void:
@@ -115,6 +142,15 @@ func _load_druid_frames() -> void:
                 var path := "res://assets/druid/%s_%d_%d.png" % [animation, direction, frame]
                 if ResourceLoader.exists(path):
                     druid_frames["%s_%d_%d" % [animation, direction, frame]] = load(path)
+
+func _load_archer_frames() -> void:
+    for direction in range(8):
+        for animation in ["idle", "walk", "shoot", "hit"]:
+            var count := 8 if animation == "walk" else (2 if animation == "shoot" else 1)
+            for frame in range(count):
+                var path := "res://assets/archer/%s_%d_%d.png" % [animation, direction, frame]
+                if ResourceLoader.exists(path):
+                    archer_frames["%s_%d_%d" % [animation, direction, frame]] = load(path)
 
 func _load_enemy_frames() -> void:
     for kind in ["wolf", "goblin", "skeleton"]:
@@ -158,19 +194,22 @@ func _draw_enemy_sprite(enemy: Dictionary) -> bool:
     draw_texture_rect(texture, Rect2(pos - Vector2(size.x * 0.5, size.y * 0.85), size), false)
     return true
 
-func _draw_druid() -> bool:
-    if druid_frames.is_empty():
+func _draw_character() -> bool:
+    var frames: Dictionary = archer_frames if selected_character == "archer" else druid_frames
+    if frames.is_empty():
         return false
     var direction := _enemy_direction(facing)
     var frame := 0
     if druid_state == "walk":
         frame = int(walk_clock * 12.0) % 8
     elif druid_state == "cast":
-        frame = 0 if cast_timer > 0.14 else 1
-    var key := "%s_%d_%d" % [druid_state, direction, frame]
-    if not druid_frames.has(key):
+        var half_cast := 0.14 * (1.0 - attack_speed_bonus) if selected_character == "archer" else 0.14
+        frame = 0 if cast_timer > half_cast else 1
+    var animation := "shoot" if selected_character == "archer" and druid_state == "cast" else druid_state
+    var key := "%s_%d_%d" % [animation, direction, frame]
+    if not frames.has(key):
         return false
-    var texture: Texture2D = druid_frames[key]
+    var texture: Texture2D = frames[key]
     var size := Vector2(100, 137)
     draw_texture_rect(texture, Rect2(player_pos - Vector2(size.x / 2.0, size.y * 0.90), size), false)
     return true
@@ -181,7 +220,7 @@ func _create_result_popup() -> void:
     overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
     hud.add_child(overlay)
     result_panel = PanelContainer.new()
-    result_panel.custom_minimum_size = Vector2(520, 300)
+    result_panel.custom_minimum_size = Vector2(520, 415)
     overlay.add_child(result_panel)
     var content := VBoxContainer.new()
     content.add_theme_constant_override("separation", 22)
@@ -196,7 +235,88 @@ func _create_result_popup() -> void:
     restart.add_theme_font_size_override("font_size", 28)
     restart.pressed.connect(func() -> void: get_tree().reload_current_scene())
     content.add_child(restart)
+    var choose_again := Button.new()
+    choose_again.text = "CHANGE CHARACTER"
+    choose_again.custom_minimum_size = Vector2(470, 82)
+    choose_again.add_theme_font_size_override("font_size", 25)
+    choose_again.pressed.connect(func() -> void:
+        get_node("/root/CharacterChoice").selected_character = ""
+        get_tree().reload_current_scene()
+    )
+    content.add_child(choose_again)
     result_panel.hide()
+
+func _create_character_selection() -> void:
+    var overlay := CenterContainer.new()
+    overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    hud.add_child(overlay)
+    character_panel = PanelContainer.new()
+    character_panel.custom_minimum_size = Vector2(625, 820)
+    character_panel.add_theme_stylebox_override("panel", _menu_style(Color("#25212b"), Color("#c3ad79"), 4))
+    overlay.add_child(character_panel)
+    var layout := VBoxContainer.new()
+    layout.add_theme_constant_override("separation", 18)
+    character_panel.add_child(layout)
+    var title_label := Label.new()
+    title_label.text = "CHOOSE YOUR CHARACTER"
+    title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    title_label.add_theme_font_size_override("font_size", 34)
+    layout.add_child(title_label)
+    var choices := HBoxContainer.new()
+    choices.alignment = BoxContainer.ALIGNMENT_CENTER
+    choices.add_theme_constant_override("separation", 12)
+    layout.add_child(choices)
+    for kind in ["druid", "archer"]:
+        var card := VBoxContainer.new()
+        card.custom_minimum_size.x = 265
+        choices.add_child(card)
+        var sprite := TextureRect.new()
+        sprite.custom_minimum_size = Vector2(255, 310)
+        sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+        sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+        sprite.texture = archer_frames.get("idle_0_0") if kind == "archer" else druid_frames.get("idle_0_0")
+        card.add_child(sprite)
+        var name_label := Label.new()
+        name_label.text = "ARCHER" if kind == "archer" else "DRUID"
+        name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        name_label.add_theme_font_size_override("font_size", 28)
+        card.add_child(name_label)
+        var weapon := Label.new()
+        weapon.text = "Bow and arrows" if kind == "archer" else "Firebolts"
+        weapon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        card.add_child(weapon)
+        var choose := Button.new()
+        choose.text = "SELECT"
+        choose.custom_minimum_size.y = 73
+        choose.pressed.connect(_preview_character.bind(kind))
+        card.add_child(choose)
+    character_description = Label.new()
+    character_description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    character_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    character_description.custom_minimum_size.y = 95
+    layout.add_child(character_description)
+    var start := Button.new()
+    start.text = "START ADVENTURE"
+    start.custom_minimum_size.y = 95
+    start.add_theme_font_size_override("font_size", 27)
+    start.pressed.connect(_start_character)
+    layout.add_child(start)
+    _preview_character("druid")
+
+func _preview_character(kind: String) -> void:
+    pending_character = kind
+    character_description.text = ("ARCHER SELECTED: Straight arrows, piercing, ricochets and powerful shots." if kind == "archer" else "DRUID SELECTED: Homing firebolts, splitting flames and explosive blasts.")
+
+func _start_character() -> void:
+    selected_character = pending_character
+    get_node("/root/CharacterChoice").selected_character = selected_character
+    choosing_character = false
+    character_panel.hide()
+    _set_character_hint()
+    _update_hud()
+
+func _set_character_hint() -> void:
+    hint_label.text = "Drag to move. Arrows fire automatically." if selected_character == "archer" else "Drag to move. Fire bolts cast automatically."
 
 func _menu_style(fill: Color, outline: Color, thickness: int) -> StyleBoxFlat:
     var style := StyleBoxFlat.new()
@@ -219,6 +339,9 @@ func _upgrade_color(id: String) -> Color:
         "split": return Color("#f2d05c")
         "hitbox": return Color("#77b9f2")
         "explosion": return Color("#ff7859")
+        "piercing": return Color("#c8bf75")
+        "ricochet": return Color("#8dd9c5")
+        "heavy": return Color("#dca46f")
     return Color("#e9b970")
 
 func _create_level_menu() -> void:
@@ -248,13 +371,16 @@ func _create_level_menu() -> void:
 
 func _upgrade_label(id: String) -> String:
     match id:
-        "attack_speed": return "Swift Casting  +2.5% (max 20%)"
+        "attack_speed": return "Swift Shot  +2.5% (max 20%)" if selected_character == "archer" else "Swift Casting  +2.5% (max 20%)"
         "move_speed": return "Forest Stride  +10% (max 100%)"
-        "dodge": return "Wild Instinct  +5% (max 25%)"
-        "multishot": return "Twin Flame  +1 fireball (once)"
+        "dodge": return "Evasive Footwork  +5% (max 25%)" if selected_character == "archer" else "Wild Instinct  +5% (max 25%)"
+        "multishot": return "Twin Shot  +1 arrow (once)" if selected_character == "archer" else "Twin Flame  +1 fireball (once)"
         "split": return "Ember Seeds  +1 random split (max 5)"
         "hitbox": return "Growing Flame  +5% size (max 35%)"
         "explosion": return "Wildfire  larger blast radius"
+        "piercing": return "Piercing Shot  +1 enemy pierced (max 5)"
+        "ricochet": return "Ricochet Shot  +1 bounce (max 5)"
+        "heavy": return "Heavy Arrows  +5% damage (max 35%)"
     return id
 
 func _show_level_menu() -> void:
@@ -264,13 +390,16 @@ func _show_level_menu() -> void:
     for child in upgrade_list.get_children():
         child.queue_free()
     var pool: Array[String] = []
-    for id in UPGRADES:
-        if id == "multishot" and extra_fireball: continue
+    for id in (ARCHER_UPGRADES if selected_character == "archer" else UPGRADES):
+        if id == "multishot" and (extra_arrow if selected_character == "archer" else extra_fireball): continue
         if id == "attack_speed" and attack_speed_bonus >= 0.199: continue
         if id == "move_speed" and move_bonus >= 0.999: continue
         if id == "dodge" and dodge_chance >= 0.249: continue
         if id == "split" and split_count >= 5: continue
         if id == "hitbox" and bolt_size_bonus >= 0.349: continue
+        if id == "piercing" and piercing_level >= 5: continue
+        if id == "ricochet" and ricochet_level >= 5: continue
+        if id == "heavy" and heavy_arrow_bonus >= 0.349: continue
         pool.append(id)
     if pool.is_empty():
         leveling = false
@@ -297,10 +426,17 @@ func _choose_upgrade(id: String) -> void:
         "attack_speed": attack_speed_bonus = minf(0.20, attack_speed_bonus + 0.025)
         "move_speed": move_bonus = minf(1.0, move_bonus + 0.10)
         "dodge": dodge_chance = minf(0.25, dodge_chance + 0.05)
-        "multishot": extra_fireball = true
+        "multishot":
+            if selected_character == "archer":
+                extra_arrow = true
+            else:
+                extra_fireball = true
         "split": split_count = mini(5, split_count + 1)
         "hitbox": bolt_size_bonus = minf(0.35, bolt_size_bonus + 0.05)
         "explosion": explosion_level += 1
+        "piercing": piercing_level = mini(5, piercing_level + 1)
+        "ricochet": ricochet_level = mini(5, ricochet_level + 1)
+        "heavy": heavy_arrow_bonus = minf(0.35, heavy_arrow_bonus + 0.05)
     level_panel.hide()
     pending_levels -= 1
     if pending_levels > 0:
@@ -321,7 +457,7 @@ func _input(event: InputEvent) -> void:
         touch_vector = (event.position - touch_origin).limit_length(TOUCH_RADIUS) / TOUCH_RADIUS
 
 func _process(delta: float) -> void:
-    if game_over or leveling:
+    if game_over or leveling or choosing_character:
         queue_redraw()
         return
     elapsed += delta
@@ -348,6 +484,10 @@ func _process(delta: float) -> void:
     hit_timer -= delta
     attack_flash = maxf(0.0, attack_flash - delta)
     cast_timer = maxf(0.0, cast_timer - delta)
+    if arrow_release_timer > 0.0:
+        arrow_release_timer = maxf(0.0, arrow_release_timer - delta)
+        if arrow_release_timer <= 0.0:
+            _release_pending_arrows()
     spawn_timer -= delta
     if spawn_timer <= 0.0 and enemies.size() < MAX_ENEMIES:
         var wave := int(elapsed / 60.0) + 1
@@ -358,6 +498,7 @@ func _process(delta: float) -> void:
     _separate_enemies()
     _update_feedback(delta)
     _update_firebolts(delta)
+    _update_arrows(delta)
     _update_explosions(delta)
     _auto_attack()
     if cast_timer > 0.0:
@@ -460,6 +601,9 @@ func _update_feedback(delta: float) -> void:
 func _auto_attack() -> void:
     if attack_timer > 0.0:
         return
+    if selected_character == "archer":
+        _auto_shoot()
+        return
     var nearest := -1
     var best := ATTACK_RANGE
     for i in range(enemies.size()):
@@ -491,6 +635,137 @@ func _auto_attack() -> void:
 # Launch bolts from the raised casting hand rather than the collision origin.
 func _casting_origin(direction: Vector2) -> Vector2:
     return player_pos + Vector2(0.0, -45.0) + direction * 24.0
+
+func _auto_shoot() -> void:
+    var nearest := -1
+    var best := ARCHER_RANGE
+    for i in range(enemies.size()):
+        var distance: float = player_pos.distance_to(enemies[i]["pos"])
+        if distance < best:
+            nearest = i
+            best = distance
+    if nearest < 0:
+        return
+    attack_timer = ATTACK_COOLDOWN * (1.0 - attack_speed_bonus)
+    cast_timer = 0.28 * (1.0 - attack_speed_bonus)
+    arrow_release_timer = 0.14 * (1.0 - attack_speed_bonus)
+    pending_arrows.clear()
+    var direction: Vector2 = (enemies[nearest]["pos"] - player_pos).normalized()
+    aim_direction = direction
+    casting_target = enemies[nearest]
+    pending_arrows.append(enemies[nearest])
+    if extra_arrow:
+        var second := -1
+        var second_best := ARCHER_RANGE
+        for i in range(enemies.size()):
+            if i == nearest:
+                continue
+            var distance: float = player_pos.distance_to(enemies[i]["pos"])
+            if distance < second_best:
+                second = i
+                second_best = distance
+        pending_arrows.append(enemies[second] if second >= 0 else enemies[nearest])
+
+func _release_pending_arrows() -> void:
+    for target in pending_arrows:
+        if not enemies.has(target):
+            continue
+        var direction: Vector2 = (target["pos"] - player_pos).normalized()
+        _spawn_arrow(_casting_origin(direction), target["pos"])
+    pending_arrows.clear()
+
+func _spawn_arrow(origin: Vector2, destination: Vector2) -> void:
+    arrows.append({
+        "pos": origin,
+        "direction": (destination - origin).normalized(),
+        "remaining": ARROW_DISTANCE,
+        "pierces_left": piercing_level,
+        "ricochets_left": ricochet_level,
+        "hit_enemies": [],
+        "damage_scale": 1.0
+    })
+
+# Select the first physical collision, not the first element in the enemy array.
+func _first_arrow_hit(origin: Vector2, direction: Vector2, distance: float, ignored: Array) -> Dictionary:
+    var chosen: Dictionary = {}
+    var closest := distance + 1.0
+    for enemy in enemies:
+        if ignored.has(enemy):
+            continue
+        var displacement: Vector2 = enemy["pos"] - origin
+        var along := displacement.dot(direction)
+        var radius: float = float(ENEMY_TYPES[enemy["kind"]]["radius"]) + 5.0
+        var perpendicular_sq := displacement.length_squared() - along * along
+        if perpendicular_sq > radius * radius:
+            continue
+        var entry := maxf(0.0, along - sqrt(maxf(0.0, radius * radius - perpendicular_sq)))
+        if along + radius < 0.0 or entry > distance:
+            continue
+        if entry < closest:
+            closest = entry
+            chosen = enemy
+    if chosen.is_empty():
+        return {}
+    return {"enemy": chosen, "distance": closest}
+
+func _ricochet_target(origin: Vector2, ignored: Array) -> Dictionary:
+    var closest := RICOCHET_RANGE
+    var chosen: Dictionary = {}
+    for enemy in enemies:
+        if ignored.has(enemy):
+            continue
+        var distance: float = origin.distance_to(enemy["pos"])
+        if distance < closest:
+            closest = distance
+            chosen = enemy
+    return chosen
+
+func _update_arrows(delta: float) -> void:
+    for i in range(arrows.size() - 1, -1, -1):
+        var arrow: Dictionary = arrows[i]
+        var distance := minf(ARROW_SPEED * delta, float(arrow["remaining"]))
+        var alive := true
+        var collision_count := 0
+        while distance > 0.001 and alive and collision_count < 16:
+            collision_count += 1
+            var direction: Vector2 = arrow["direction"]
+            var start: Vector2 = arrow["pos"]
+            var hit := _first_arrow_hit(start, direction, distance, arrow["hit_enemies"])
+            if hit.is_empty():
+                arrow["pos"] = start + direction * distance
+                arrow["remaining"] = float(arrow["remaining"]) - distance
+                distance = 0.0
+                break
+            var traversed: float = hit["distance"]
+            var target: Dictionary = hit["enemy"]
+            arrow["pos"] = start + direction * traversed
+            arrow["remaining"] = float(arrow["remaining"]) - traversed
+            distance -= traversed
+            arrow["hit_enemies"].append(target)
+            impacts.append({"pos": arrow["pos"], "age": 0.0, "duration": 0.24, "arrow": true})
+            _damage_enemy(target, player_damage * (1.0 + heavy_arrow_bonus) * float(arrow["damage_scale"]))
+            if int(arrow["pierces_left"]) > 0:
+                arrow["pierces_left"] = int(arrow["pierces_left"]) - 1
+                var nudge := minf(0.25, distance)
+                arrow["pos"] = arrow["pos"] + direction * nudge
+                arrow["remaining"] = float(arrow["remaining"]) - nudge
+                distance -= nudge
+            elif int(arrow["ricochets_left"]) > 0:
+                var next_target := _ricochet_target(arrow["pos"], arrow["hit_enemies"])
+                if next_target.is_empty():
+                    alive = false
+                else:
+                    arrow["ricochets_left"] = int(arrow["ricochets_left"]) - 1
+                    arrow["direction"] = (next_target["pos"] - arrow["pos"]).normalized()
+                    arrow["remaining"] = ARROW_DISTANCE
+                    arrow["pierces_left"] = 0
+                    arrow["damage_scale"] = 0.65
+                    # Redirect on the next frame, so every bounce has a distinct flight.
+                    distance = 0.0
+            else:
+                alive = false
+        if not alive or float(arrow["remaining"]) <= 0.001:
+            arrows.remove_at(i)
 
 func _spawn_bolt(origin: Vector2, target: Dictionary, is_child: bool) -> void:
     var direction: Vector2 = (target["pos"] - origin).normalized()
@@ -645,14 +920,15 @@ func _draw() -> void:
         var p: Vector2 = effect["pos"]
         for k in range(8):
             var d := Vector2.RIGHT.rotated(k * TAU / 8.0)
-            draw_line(p + d * 8, p + d * (12 + 30 * t), Color(1, 0.65, 0.2, 1-t), 3)
+            var flash_color := Color(0.79, 0.86, 0.70, 1-t) if effect.get("arrow", false) else Color(1, 0.65, 0.2, 1-t)
+            draw_line(p + d * 8, p + d * (12 + 30 * t), flash_color, 3)
     for popup in damage_popups:
         if not area.has_point(popup["pos"]):
             continue
         var t := float(popup["age"]) / float(popup["duration"])
         var p: Vector2 = popup["pos"] - Vector2(12, 60 + 38 * t)
         draw_string(ThemeDB.fallback_font, p, str(roundi(float(popup["amount"]))), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.9, 0.65, 1-t))
-    if cast_timer > 0.0:
+    if cast_timer > 0.0 and selected_character != "archer":
         var hand := _casting_origin(aim_direction)
         draw_circle(hand, 12.0 + 4.0 * sin(elapsed * 30.0), Color("#ffb32b", 0.60))
         draw_circle(hand, 6.0, Color("#fff2a1"))
@@ -677,13 +953,23 @@ func _draw() -> void:
         draw_line(p - d * 19.0, p, Color("#ffb331", 0.85), bolt_radius * 0.9)
         draw_circle(p, bolt_radius, Color("#ff7a19"))
         draw_circle(p, bolt_radius * 0.5, Color("#fff3a4"))
+    for arrow in arrows:
+        if not area.has_point(arrow["pos"]):
+            continue
+        var p: Vector2 = arrow["pos"]
+        var direction: Vector2 = arrow["direction"]
+        var side := Vector2(-direction.y, direction.x)
+        draw_line(p - direction * 24.0, p + direction * 10.0, Color("#b68e59"), 3.6, true)
+        draw_colored_polygon(PackedVector2Array([p + direction * 15.0, p + direction * 5.0 + side * 5.0, p + direction * 5.0 - side * 5.0]), Color("#bcc5bb"))
+        draw_line(p - direction * 24.0, p - direction * 15.0 + side * 6.0, Color("#e7d5af"), 3.0)
+        draw_line(p - direction * 24.0, p - direction * 15.0 - side * 6.0, Color("#e7d5af"), 3.0)
     if touch_index >= 0:
         var base := touch_origin + camera.get_screen_center_position() - get_viewport_rect().size / 2.0
         draw_circle(base, TOUCH_RADIUS, Color(1, 1, 1, 0.15))
         draw_circle(base + touch_vector * TOUCH_RADIUS, 35.0, Color(1, 1, 1, 0.4))
 
 func _draw_player_actor() -> void:
-    if not _draw_druid():
+    if not _draw_character():
         draw_circle(player_pos + Vector2(4, 12), 24.0, Color(0, 0, 0, 0.28))
         var cloak := PackedVector2Array([player_pos + Vector2(-18, -14), player_pos + Vector2(18, -14), player_pos + Vector2(25, 24), player_pos + Vector2(-25, 24)])
         draw_colored_polygon(cloak, Color("#344e36"))

@@ -48,6 +48,22 @@ class ProjectSmokeChecks(unittest.TestCase):
                     with self.subTest(action=action, direction=direction, frame=frame):
                         self.assertTrue((folder / f"{action}_{direction}_{frame}.png").is_file())
 
+    def test_archer_frames_and_character_selection(self):
+        folder = ROOT / "game/assets/archer"
+        frames = list(folder.glob("*.png"))
+        self.assertEqual(len(frames), 96)
+        for direction in range(8):
+            for action, count in [("idle", 1), ("walk", 8), ("shoot", 2), ("hit", 1)]:
+                for frame in range(count):
+                    self.assertTrue((folder / f"{action}_{direction}_{frame}.png").is_file())
+        script = (ROOT / "game/scripts/wilderness.gd").read_text(encoding="utf-8")
+        for symbol in ["_create_character_selection", "_auto_shoot", "_update_arrows",
+                       "_first_arrow_hit", "_ricochet_target", "_release_pending_arrows",
+                       "ARCHER_UPGRADES", "heavy_arrow_bonus", "piercing_level", "ricochet_level"]:
+            self.assertIn(symbol, script)
+        self.assertTrue((ROOT / "game/scripts/character_choice.gd").is_file())
+        self.assertTrue((ROOT / "game/tests/test_archer.gd").is_file())
+
     def test_bundled_firebolt_png(self):
         data = (ROOT / "game/assets/firebolt.png").read_bytes()
         self.assertEqual(data[:8], bytes.fromhex("89504e470d0a1a0a"))
