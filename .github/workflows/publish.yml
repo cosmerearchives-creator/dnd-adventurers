@@ -86,6 +86,7 @@ jobs:
           mkdir -p web-build app/src/main/assets/game
           godot --headless --path game --editor --quit
           godot --headless --path game --script res://tests/test_archer.gd
+          godot --headless --path game --script res://tests/test_equipment.gd
           godot --headless --path game --export-release Web "$GITHUB_WORKSPACE/web-build/index.html"
           test -s web-build/index.html
           cp -a web-build/. app/src/main/assets/game/
@@ -123,7 +124,7 @@ jobs:
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --clobber
           else
-            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --title "DnD Adventurers $VERSION_NAME" --notes "New playable Archer with bow/quiver artwork, character selection, piercing and ricochet arrows, heavy arrows, Twin Shot, Swift Shot, Forest Stride and Evasive Footwork. Druid gameplay retained."
+            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --title "DnD Adventurers $VERSION_NAME" --notes "Shared persistent equipment inventory with 15 collectible bow, staff and armor items; five rarities; enemy loot drops; retained loot after runs; character-specific loadouts, damage and armor bonuses; inventory menu and results summary. Druid and Archer gameplay retained."
           fi
       - name: Verify updater download URLs
         run: |

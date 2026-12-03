@@ -64,6 +64,23 @@ class ProjectSmokeChecks(unittest.TestCase):
         self.assertTrue((ROOT / "game/scripts/character_choice.gd").is_file())
         self.assertTrue((ROOT / "game/tests/test_archer.gd").is_file())
 
+    def test_equipment_system(self):
+        store = (ROOT / "game/scripts/equipment_store.gd").read_text(encoding="utf-8")
+        wilderness = (ROOT / "game/scripts/wilderness.gd").read_text(encoding="utf-8")
+        project = (ROOT / "game/project.godot").read_text(encoding="utf-8")
+        activity = (ROOT / "app/src/main/java/com/silverlight/dndadventurers/MainActivity.java").read_text(encoding="utf-8")
+        workflow = (ROOT / ".github/workflows/publish.yml").read_text(encoding="utf-8")
+        for symbol in ["SAVE_PATH", "load_data", "save_data", "acquire", "random_drop",
+                       "loadouts", "ARMOR_REDUCTIONS", "WEAPON_BONUSES", "RARITY_WEIGHTS"]:
+            self.assertIn(symbol, store)
+        for symbol in ["_roll_equipment_drop", "_collect_equipment_drops", "_create_equipment_panel",
+                       "_apply_equipment_loadout", "run_loot", "loot_result"]:
+            self.assertIn(symbol, wilderness)
+        self.assertIn('EquipmentStore="*res://scripts/equipment_store.gd"', project)
+        self.assertIn('launchGame(true)', activity)
+        self.assertIn('test_equipment.gd', workflow)
+        self.assertTrue((ROOT / "game/tests/test_equipment.gd").is_file())
+
     def test_bundled_firebolt_png(self):
         data = (ROOT / "game/assets/firebolt.png").read_bytes()
         self.assertEqual(data[:8], bytes.fromhex("89504e470d0a1a0a"))
@@ -82,7 +99,7 @@ class ProjectSmokeChecks(unittest.TestCase):
 
     def test_android_integration(self):
         activity = (ROOT / "app/src/main/java/com/silverlight/dndadventurers/MainActivity.java").read_text(encoding="utf-8")
-        self.assertIn('game.loadUrl("https://appassets.androidplatform.net/assets/game/index.html")', activity)
+        self.assertIn('game.loadUrl("https://appassets.androidplatform.net/assets/game/index.html"', activity)
         self.assertIn("checkForUpdate()", activity)
 
 

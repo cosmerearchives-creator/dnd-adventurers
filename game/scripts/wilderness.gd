@@ -58,6 +58,16 @@ var damage_popups: Array[Dictionary] = []
 var impacts: Array[Dictionary] = []
 var corpses: Array[Dictionary] = []
 var pickups: Array[Vector2] = []
+var equipment_drops: Array[Dictionary] = []
+var run_loot: Array[String] = []
+var duplicate_count := 0
+var pickup_notices: Array[Dictionary] = []
+var equipment_panel: PanelContainer
+var equipment_list: VBoxContainer
+var loadout_summary: Label
+var loot_result: Label
+var selecting_equipment := false
+
 var firebolts: Array[Dictionary] = []
 var firebolt_texture: Texture2D = null
 var facing := Vector2.RIGHT
@@ -123,6 +133,7 @@ func _ready() -> void:
     _load_archer_frames()
     _load_enemy_frames()
     _create_result_popup()
+    _create_equipment_panel()
     _create_level_menu()
     _create_character_selection()
     selected_character = get_node("/root/CharacterChoice").selected_character
@@ -131,8 +142,11 @@ func _ready() -> void:
         character_panel.show()
     else:
         character_panel.hide()
+        _apply_equipment_loadout()
         _set_character_hint()
     _update_hud()
+    if OS.has_feature("web") and bool(JavaScriptBridge.eval("window.location.search.indexOf('inventory=1') !== -1", true)):
+        _open_equipment_panel("druid")
 
 func _load_druid_frames() -> void:
     for direction in range(8):
@@ -220,7 +234,7 @@ func _create_result_popup() -> void:
     overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
     hud.add_child(overlay)
     result_panel = PanelContainer.new()
-    result_panel.custom_minimum_size = Vector2(520, 415)
+    result_panel.custom_minimum_size = Vector2(520, 540)
     overlay.add_child(result_panel)
     var content := VBoxContainer.new()
     content.add_theme_constant_override("separation", 22)
@@ -229,6 +243,11 @@ func _create_result_popup() -> void:
     result_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     result_title.add_theme_font_size_override("font_size", 38)
     content.add_child(result_title)
+    loot_result = Label.new()
+    loot_result.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    loot_result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    loot_result.add_theme_font_size_override("font_size", 20)
+    content.add_child(loot_result)
     var restart := Button.new()
     restart.text = "RESTART ADVENTURE"
     restart.custom_minimum_size = Vector2(470, 96)
@@ -236,7 +255,7 @@ func _create_result_popup() -> void:
     restart.pressed.connect(func() -> void: get_tree().reload_current_scene())
     content.add_child(restart)
     var choose_again := Button.new()
-    choose_again.text = "CHANGE CHARACTER"
+    choose_again.text = "CHANGE CHARACTER / EQUIPMENT"
     choose_again.custom_minimum_size = Vector2(470, 82)
     choose_again.add_theme_font_size_override("font_size", 25)
     choose_again.pressed.connect(func() -> void:
@@ -251,7 +270,7 @@ func _create_character_selection() -> void:
     overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     hud.add_child(overlay)
     character_panel = PanelContainer.new()
-    character_panel.custom_minimum_size = Vector2(625, 820)
+    character_panel.custom_minimum_size = Vector2(625, 1000)
     character_panel.add_theme_stylebox_override("panel", _menu_style(Color("#25212b"), Color("#c3ad79"), 4))
     overlay.add_child(character_panel)
     var layout := VBoxContainer.new()
@@ -293,8 +312,19 @@ func _create_character_selection() -> void:
     character_description = Label.new()
     character_description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     character_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    character_description.custom_minimum_size.y = 95
+    character_description.custom_minimum_size.y = 76
     layout.add_child(character_description)
+    loadout_summary = Label.new()
+    loadout_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    loadout_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    loadout_summary.add_theme_font_size_override("font_size", 21)
+    loadout_summary.custom_minimum_size.y = 90
+    layout.add_child(loadout_summary)
+    var edit_equipment := Button.new()
+    edit_equipment.text = "CHANGE EQUIPMENT / SHARED INVENTORY"
+    edit_equipment.custom_minimum_size.y = 80
+    edit_equipment.pressed.connect(func() -> void: _open_equipment_panel(pending_character))
+    layout.add_child(edit_equipment)
     var start := Button.new()
     start.text = "START ADVENTURE"
     start.custom_minimum_size.y = 95
@@ -306,14 +336,100 @@ func _create_character_selection() -> void:
 func _preview_character(kind: String) -> void:
     pending_character = kind
     character_description.text = ("ARCHER SELECTED: Straight arrows, piercing, ricochets and powerful shots." if kind == "archer" else "DRUID SELECTED: Homing firebolts, splitting flames and explosive blasts.")
+    _update_loadout_summary()
 
 func _start_character() -> void:
     selected_character = pending_character
     get_node("/root/CharacterChoice").selected_character = selected_character
     choosing_character = false
     character_panel.hide()
+    _apply_equipment_loadout()
     _set_character_hint()
     _update_hud()
+
+func _apply_equipment_loadout() -> void:
+    var inventory: Node = get_node("/root/EquipmentStore")
+    player_damage = 18.0 * (1.0 + inventory.bonus(inventory.equipped(selected_character, "weapon")))
+
+func _update_loadout_summary() -> void:
+    if loadout_summary == null:
+        return
+    var inventory: Node = get_node("/root/EquipmentStore")
+    var weapon: String = inventory.equipped(pending_character, "weapon")
+    var armor: String = inventory.equipped(pending_character, "armor")
+    loadout_summary.text = "Weapon: %s (+%d%% damage)\nArmor: %s (%d%% protection)\nStarting HP: 100  |  Damage: %.1f" % [
+        inventory.item_name(weapon), roundi(inventory.bonus(weapon) * 100.0),
+        inventory.item_name(armor), roundi(inventory.bonus(armor) * 100.0),
+        18.0 * (1.0 + inventory.bonus(weapon))]
+
+func _create_equipment_panel() -> void:
+    var overlay := CenterContainer.new()
+    overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    hud.add_child(overlay)
+    equipment_panel = PanelContainer.new()
+    equipment_panel.custom_minimum_size = Vector2(615, 900)
+    equipment_panel.add_theme_stylebox_override("panel", _menu_style(Color("#25212b"), Color("#c3ad79"), 4))
+    overlay.add_child(equipment_panel)
+    var layout := VBoxContainer.new()
+    layout.add_theme_constant_override("separation", 16)
+    equipment_panel.add_child(layout)
+    var title := Label.new()
+    title.text = "SHARED INVENTORY"
+    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    title.add_theme_font_size_override("font_size", 31)
+    layout.add_child(title)
+    var scrolling := ScrollContainer.new()
+    scrolling.custom_minimum_size = Vector2(560, 680)
+    scrolling.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    layout.add_child(scrolling)
+    equipment_list = VBoxContainer.new()
+    equipment_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    equipment_list.add_theme_constant_override("separation", 10)
+    scrolling.add_child(equipment_list)
+    var back := Button.new()
+    back.text = "DONE"
+    back.custom_minimum_size.y = 84
+    back.pressed.connect(func() -> void:
+        selecting_equipment = false
+        equipment_panel.hide()
+        _update_loadout_summary()
+    )
+    layout.add_child(back)
+    equipment_panel.hide()
+
+func _open_equipment_panel(character: String) -> void:
+    pending_character = character
+    selecting_equipment = true
+    _populate_equipment_list()
+    equipment_panel.show()
+
+func _populate_equipment_list() -> void:
+    for child in equipment_list.get_children():
+        child.queue_free()
+        equipment_list.remove_child(child)
+    var inventory: Node = get_node("/root/EquipmentStore")
+    for slot in ["weapon", "armor"]:
+        var heading := Label.new()
+        heading.text = slot.to_upper() + "  (one equipped)"
+        heading.add_theme_font_size_override("font_size", 25)
+        equipment_list.add_child(heading)
+        for item_id in inventory.item_list(pending_character, slot):
+            var button := Button.new()
+            var equipped_item: String = inventory.equipped(pending_character, slot)
+            var item_bonus: float = inventory.bonus(item_id)
+            var stat := "damage" if slot == "weapon" else "protection"
+            button.text = ("%s  %s" % ["[EQUIPPED]" if equipped_item == item_id else "  ", inventory.item_name(item_id)]) + ("  (+%d%% %s)" % [roundi(item_bonus * 100.0), stat] if not item_id.is_empty() else "")
+            button.custom_minimum_size.y = 61
+            button.add_theme_font_size_override("font_size", 19)
+            button.add_theme_color_override("font_color", inventory.rarity_color(item_id))
+            button.pressed.connect(_equip_from_menu.bind(slot, item_id))
+            equipment_list.add_child(button)
+
+func _equip_from_menu(slot: String, item_id: String) -> void:
+    var inventory: Node = get_node("/root/EquipmentStore")
+    inventory.equip(pending_character, slot, item_id)
+    _populate_equipment_list()
 
 func _set_character_hint() -> void:
     hint_label.text = "Drag to move. Arrows fire automatically." if selected_character == "archer" else "Drag to move. Fire bolts cast automatically."
@@ -457,7 +573,7 @@ func _input(event: InputEvent) -> void:
         touch_vector = (event.position - touch_origin).limit_length(TOUCH_RADIUS) / TOUCH_RADIUS
 
 func _process(delta: float) -> void:
-    if game_over or leveling or choosing_character:
+    if game_over or leveling or choosing_character or selecting_equipment:
         queue_redraw()
         return
     elapsed += delta
@@ -497,6 +613,7 @@ func _process(delta: float) -> void:
     _update_enemies(delta)
     _separate_enemies()
     _update_feedback(delta)
+    _update_pickup_notices(delta)
     _update_firebolts(delta)
     _update_arrows(delta)
     _update_explosions(delta)
@@ -513,6 +630,7 @@ func _process(delta: float) -> void:
             facing = movement_facing
         druid_state = "hit" if hit_timer > 0.0 else ("walk" if walking else "idle")
     _collect_pickups()
+    _collect_equipment_drops()
     _update_hud()
     queue_redraw()
 
@@ -546,7 +664,9 @@ func _update_enemies(delta: float) -> void:
             if age < 0.35 and next_age >= 0.35:
                 var aim: Vector2 = enemy["attack_aim"]
                 if distance <= 52.0 and offset.normalized().dot(aim) >= 0.5 and rng.randf() >= dodge_chance:
-                    player_hp = maxf(0.0, player_hp - float(stats["damage"]))
+                    var inventory: Node = get_node("/root/EquipmentStore")
+                    var protection: float = inventory.bonus(inventory.equipped(selected_character, "armor"))
+                    player_hp = maxf(0.0, player_hp - float(stats["damage"]) * (1.0 - protection))
                     hit_timer = 0.2
                     if player_hp <= 0.0:
                         game_over = true
@@ -790,7 +910,37 @@ func _damage_enemy(target: Dictionary, damage: float) -> void:
         corpse["death_direction"] = _enemy_direction(offset)
         corpses.append(corpse)
         pickups.append(target["pos"])
+        _roll_equipment_drop(target["pos"])
         enemies.erase(target)
+
+func _roll_equipment_drop(position: Vector2) -> void:
+    if rng.randf() < 0.05:
+        var inventory: Node = get_node("/root/EquipmentStore")
+        equipment_drops.append({"pos": position, "id": inventory.random_drop(rng)})
+
+func _collect_equipment_drops() -> void:
+    var inventory: Node = get_node("/root/EquipmentStore")
+    for i in range(equipment_drops.size() - 1, -1, -1):
+        var drop: Dictionary = equipment_drops[i]
+        if player_pos.distance_to(drop["pos"]) >= 44.0:
+            continue
+        equipment_drops.remove_at(i)
+        var item_id: String = drop["id"]
+        var added: bool = inventory.acquire(item_id)
+        if added:
+            run_loot.append(item_id)
+        else:
+            duplicate_count += 1
+        pickup_notices.append({
+            "text": inventory.item_name(item_id) + ("  ADDED TO INVENTORY" if added else "  ALREADY OWNED"),
+            "color": inventory.rarity_color(item_id), "remaining": 3.2
+        })
+
+func _update_pickup_notices(delta: float) -> void:
+    for i in range(pickup_notices.size() - 1, -1, -1):
+        pickup_notices[i]["remaining"] = float(pickup_notices[i]["remaining"]) - delta
+        if float(pickup_notices[i]["remaining"]) <= 0.0:
+            pickup_notices.remove_at(i)
 
 func _impact_bolt(bolt: Dictionary, target: Dictionary) -> void:
     var point: Vector2 = bolt["pos"]
@@ -873,6 +1023,14 @@ func _update_hud() -> void:
 
 func _show_result() -> void:
     result_title.text = "WILDERNESS SURVIVED!" if victory else "ADVENTURE ENDED"
+    var inventory: Node = get_node("/root/EquipmentStore")
+    var names: Array[String] = []
+    for item_id in run_loot:
+        names.append(inventory.item_name(item_id))
+    loot_result.text = "Time: %02d:%02d   Level: %d\nNEW EQUIPMENT: %d   DUPLICATES: %d\n%s" % [
+        int(elapsed) / 60, int(elapsed) % 60, player_level,
+        run_loot.size(), duplicate_count,
+        ", ".join(names) if not names.is_empty() else "No new equipment collected"]
     result_panel.show()
 
 func _draw() -> void:
@@ -884,6 +1042,26 @@ func _draw() -> void:
             var bob := Vector2(0, sin(elapsed * 4.0 + pickup.x) * 3.0)
             draw_circle(pickup, 12.0, Color(0.3, 0.9, 0.9, 0.18))
             draw_colored_polygon(PackedVector2Array([pickup + bob + Vector2(0,-10), pickup + bob + Vector2(6,0), pickup + bob + Vector2(0,8), pickup + bob + Vector2(-6,0)]), Color("#63e5e7"))
+    var inventory: Node = get_node("/root/EquipmentStore")
+    for drop in equipment_drops:
+        var p: Vector2 = drop["pos"]
+        if not area.has_point(p):
+            continue
+        var item_id: String = drop["id"]
+        var color: Color = inventory.rarity_color(item_id)
+        var bob := Vector2(0.0, sin(elapsed * 4.0 + p.x) * 3.0)
+        draw_circle(p, 18.0, Color(color.r, color.g, color.b, 0.19))
+        if item_id.begins_with("armor_"):
+            draw_colored_polygon(PackedVector2Array([p + bob + Vector2(-11,-10), p + bob + Vector2(11,-10), p + bob + Vector2(8,8), p + bob + Vector2(0,14), p + bob + Vector2(-8,8)]), color)
+            draw_line(p + bob + Vector2(-5,-5), p + bob + Vector2(5,-5), Color("#29252c"), 3.0)
+        else:
+            draw_line(p + bob + Vector2(-11,10), p + bob + Vector2(11,-10), color, 5.0)
+            draw_line(p + bob + Vector2(-10,-10), p + bob + Vector2(10,10), Color("#e3d6b7"), 2.0)
+    var notice_index := 0
+    for notice in pickup_notices:
+        draw_string(ThemeDB.fallback_font, camera.get_screen_center_position() - visible * 0.5 + Vector2(35, 150 + notice_index * 30),
+            str(notice["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, notice["color"])
+        notice_index += 1
     var actors: Array[Dictionary] = []
     actors.append({"pos": player_pos, "player": true})
     for tree in trees:

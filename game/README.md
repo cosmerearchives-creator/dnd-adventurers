@@ -35,6 +35,16 @@ Open `game/project.godot` with Godot 4.3 and run the main scene.
 
 Archer starting values: 100 HP, 245 movement speed, 18 damage, 0.55-second attack cooldown, 450-unit target acquisition, 1,000-unit/s arrows, 600-unit arrow travel limit. Ricochets reset that limit. Arrows travel straight, can miss moving targets, and stop at the first enemy unless they have Pierce. Druid target range remains 370; firebolt rules are unchanged. Both characters start fresh at level 1 for each run.
 
+## Shared equipment and loot (v0.3.16)
+
+- Each kill has a 5% equipment drop chance. Of drops, 50% armor, 25% bows, 25% staffs. Rarity distribution: common 60%, uncommon 25%, rare 10%, epic 4%, legendary 1%.
+- Five rarities grant weapon damage +10/+20/+35/+50/+75%, or armor damage reduction 5/10/15/20/30%. Druid equips staffs; Archer equips bows; both share armor. Starting equipment always available.
+- Each weapon/armor rarity combination is a single collectible item (15 total); duplicate pickups are discarded and counted. Items drop on the ground with rarity-colored markers, remain until the run ends, and are collected within the XP pickup radius (44 units).
+- Collection saves immediately to `user://equipment_v1.json`, independent of runs. Each character remembers its weapon/armor loadout; level and upgrades reset to level 1 each run, without loss of equipment.
+- Use **Shared Inventory** on the native app home screen, or **Change Equipment / Shared Inventory** on the character chooser. Re-equipping mid-run is not supported; Restart retains the loadout. End screens show collected loot and duplicates.
+- Saves reside in app-local persistent storage and are not cloud-synced between devices. Uninstalling the app or clearing its app data can erase inventory; installing updates normally preserves it. Loot appearance does not alter character art.
+- The integration test `game/tests/test_equipment.gd` checks acquisition, duplicates, persistent loadouts, weapon bonuses, pickup tracking and Archer/Druid compatibility.
+
 ## Graphics and packaging
 
 Each playable character has 96 committed Blender-rendered directional frames (Druid: idle, walk, cast, hit; Archer: idle, walk, shoot, hit). Archer artwork includes a wooden bow and back quiver based on the same female model. The original rigged GLB is kept outside Git; committed PNG frames are enough to build without re-downloading it. The CI release pipeline generates 288 directional enemy frames using `game/tools/render_enemies.py`. The firebolt texture is bundled as `game/assets/firebolt.png`, so release builds do not require a Google Drive model download. Procedural drawing remains as a fallback where sprites are missing; terrain and decorations are procedural. Trees and rocks currently do not block movement.
@@ -43,7 +53,7 @@ The GitHub Actions **Publish DnD Adventurers Android** job exports Godot to Web,
 
 ## Validation
 
-Run Python scripts/validate_project.py from the repository root for fast static smoke checks. Run Godot headless --path game --script res://tests/test_archer.gd for Archer/Druid integration checks; CI runs this during release packaging. Those checks verify source contracts and assets but do **not** simulate full gameplay. Test on a physical Android device to verify joystick and WebView input, performance over ten minutes, XP/upgrade behavior, defeat/victory and updates. The README does not claim a complete device test.
+Run Python scripts/validate_project.py from the repository root for fast static smoke checks. Run Godot headless --path game --script res://tests/test_archer.gd and --script res://tests/test_equipment.gd for Archer/Druid and equipment integration checks; CI runs both during release packaging. Those checks verify source contracts and assets but do **not** simulate full gameplay. Test on a physical Android device to verify joystick and WebView input, performance over ten minutes, XP/upgrade behavior, defeat/victory and updates. The README does not claim a complete device test.
 
 ## Next work
 

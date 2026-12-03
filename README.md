@@ -2,7 +2,7 @@
 
 Android top-down wilderness survival game developed in **Godot 4.3 / GDScript**, distributed as a Godot Web export inside a native Android **WebView** wrapper. The wrapper preserves package ID `com.silverlight.dndadventurers` and the GitHub Releases APK updater.
 
-**Gameplay:** Choose the Druid (homing firebolts and magical upgrades) or Archer (straight arrows, piercing, ricochets and bow upgrades) after Play Wilderness. Move with keyboard or touch drag joystick; fight wolves, goblins and skeletons; collect XP, choose character-specific upgrades and survive ten minutes. See [game/README.md](game/README.md) for the exact systems and limitations.
+**Gameplay:** Choose the Druid (homing firebolts and magical upgrades) or Archer (straight arrows, piercing, ricochets and bow upgrades) after Play Wilderness. Enemy equipment drops now persist to a shared inventory; equip one class-specific weapon and one armor piece before starting a fresh level-1 run. Move with keyboard or touch drag joystick; fight wolves, goblins and skeletons; collect XP, choose character-specific upgrades and survive ten minutes. See [game/README.md](game/README.md) for the exact systems and limitations.
 
 ## Development
 

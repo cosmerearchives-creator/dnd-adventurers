@@ -109,6 +109,11 @@ public final class MainActivity extends Activity {
         playLayout.topMargin = dp(24);
         home.addView(play, playLayout);
 
+        Button inventory = new Button(this);
+        inventory.setText("SHARED INVENTORY");
+        inventory.setOnClickListener(view -> launchGame(true));
+        home.addView(inventory);
+
         checkButton = new Button(this);
         checkButton.setText(R.string.check_for_update);
         checkButton.setOnClickListener(view -> handleUpdateButton());
@@ -121,6 +126,10 @@ public final class MainActivity extends Activity {
     }
 
     private void launchGame() {
+        launchGame(false);
+    }
+
+    private void launchGame(boolean showInventory) {
         FrameLayout container = new FrameLayout(this);
         game = new WebView(this);
         WebSettings settings = game.getSettings();
@@ -150,7 +159,7 @@ public final class MainActivity extends Activity {
             checkForUpdate();
         });
         setContentView(container);
-        game.loadUrl("https://appassets.androidplatform.net/assets/game/index.html");
+        game.loadUrl("https://appassets.androidplatform.net/assets/game/index.html" + (showInventory ? "?inventory=1" : ""));
     }
 
     private TextView createText(int size, int color) {
