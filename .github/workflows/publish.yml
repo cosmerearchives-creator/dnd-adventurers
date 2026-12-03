@@ -88,6 +88,7 @@ jobs:
           godot --headless --path game --script res://tests/test_archer.gd
           godot --headless --path game --script res://tests/test_equipment.gd
           godot --headless --path game --script res://tests/test_inventory_ui.gd
+          godot --headless --path game --script res://tests/test_level_up_input.gd
           godot --headless --path game --export-release Web "$GITHUB_WORKSPACE/web-build/index.html"
           test -s web-build/index.html
           cp -a web-build/. app/src/main/assets/game/
@@ -125,7 +126,7 @@ jobs:
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --clobber
           else
-            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --title "DnD Adventurers $VERSION_NAME" --notes "Fixed Shared Inventory Done navigation to native home, replaced wilderness backdrop with a dedicated menu, added all-class collection browsing and named starting items. Character and equipment preparation GUI available before every new adventure; Druid and Archer loot, loadouts and combat retained."
+            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --title "DnD Adventurers $VERSION_NAME" --notes "Fixes unresponsive level-up upgrade buttons caused by an invisible full-screen character-selection overlay intercepting taps. Adds regression tests for Druid and Archer upgrades, including consecutive level-ups. Retains character preparation, shared inventory, loot and combat systems."
           fi
       - name: Verify updater download URLs
         run: |

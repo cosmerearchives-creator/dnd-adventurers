@@ -51,9 +51,13 @@ Each playable character has 96 committed Blender-rendered directional frames (Dr
 
 The GitHub Actions **Publish DnD Adventurers Android** job exports Godot to Web, embeds the files into the Android app, signs the APK with the existing release identity and publishes the APK plus checksum/update metadata to GitHub Releases. The Android app checks for updates. Do not change the package ID or signing identity.
 
+## Level-up UI fix (v0.3.18)
+
+The v0.3.17 full-screen character-selection parent remained active after entering combat and intercepted upgrade-button taps. Its mouse filter now ignores input so the level-up panel receives clicks while gameplay is paused. The `test_level_up_input.gd` regression suite taps each character's upgrade choices, including two consecutive levels. Actual touchscreen verification remains necessary after updating the APK.
+
 ## Validation
 
-Run Python scripts/validate_project.py from the repository root for fast static smoke checks. Run Godot headless --path game --script res://tests/test_archer.gd, res://tests/test_equipment.gd and res://tests/test_inventory_ui.gd (each in a separate run) for combat, persistent equipment and clickable inventory UI checks; CI runs all three during release packaging. Those checks verify source contracts and assets but do **not** simulate full gameplay. Test on a physical Android device to verify joystick and WebView input, performance over ten minutes, XP/upgrade behavior, defeat/victory and updates. The README does not claim a complete device test.
+Run Python scripts/validate_project.py from the repository root for fast static smoke checks. Run Godot headless --path game --script res://tests/test_archer.gd, res://tests/test_equipment.gd, res://tests/test_inventory_ui.gd and res://tests/test_level_up_input.gd (each in a separate run) for combat, persistent equipment, clickable inventory UI and upgrade-button input checks; CI runs all four during release packaging. Those checks verify source contracts and assets but do **not** simulate full gameplay. Test on a physical Android device to verify joystick and WebView input, performance over ten minutes, XP/upgrade behavior, defeat/victory and updates. The README does not claim a complete device test.
 
 ## Next work
 

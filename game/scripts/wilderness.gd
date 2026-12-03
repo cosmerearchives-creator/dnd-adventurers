@@ -324,6 +324,8 @@ func _return_to_android_home() -> void:
 func _create_character_selection() -> void:
     var overlay := CenterContainer.new()
     overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    # The full-screen parent stays visible during gameplay; never intercept level-up taps.
+    overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
     hud.add_child(overlay)
     character_panel = PanelContainer.new()
     menu_background = ColorRect.new()
