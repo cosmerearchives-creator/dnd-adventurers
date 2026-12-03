@@ -7,3 +7,6 @@
 *.iml
 *.jks
 *.keystore
+
+__pycache__/
+*.pyc

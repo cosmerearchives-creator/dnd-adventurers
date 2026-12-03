@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Fast dependency-free checks for our Godot wilderness and Android release."""
+import re
+import struct
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from release_version import release_identity
+
+
+class ProjectSmokeChecks(unittest.TestCase):
+    def test_release_version(self):
+        code, name = release_identity(ROOT)
+        self.assertGreater(code, 0)
+        self.assertRegex(name, r"^[0-9]+(?:\.[0-9]+)+$")
+
+    def test_project_and_scene(self):
+        project = (ROOT / "game/project.godot").read_text(encoding="utf-8")
+        scene = (ROOT / "game/scenes/wilderness.tscn").read_text(encoding="utf-8")
+        self.assertIn('run/main_scene="res://scenes/wilderness.tscn"', project)
+        self.assertIn('path="res://scripts/wilderness.gd"', scene)
+
+    def test_wilderness_contract(self):
+        script = (ROOT / "game/scripts/wilderness.gd").read_text(encoding="utf-8")
+        for function in ["_ready", "_process", "_spawn_enemy", "_auto_attack",
+                         "_update_firebolts", "_collect_pickups", "_show_level_menu",
+                         "_choose_upgrade", "_show_result", "_draw"]:
+            with self.subTest(function=function):
+                self.assertRegex(script, rf"(?m)^func {function}\(")
+        for enemy in ["wolf", "goblin", "skeleton"]:
+            self.assertRegex(script, rf'"{enemy}"\s*:')
+        for upgrade in ["attack_speed", "move_speed", "dodge", "multishot",
+                        "split", "hitbox", "explosion"]:
+            self.assertIn(f'"{upgrade}"', script)
+        self.assertIn("elapsed >= 600.0", script)
+        self.assertIn("pending_levels", script)
+
+    def test_all_player_atlas_frames(self):
+        folder = ROOT / "game/assets/druid"
+        frames = list(folder.glob("*.png"))
+        self.assertEqual(len(frames), 96)
+        for direction in range(8):
+            for action, count in [("idle", 1), ("walk", 8), ("cast", 2), ("hit", 1)]:
+                for frame in range(count):
+                    with self.subTest(action=action, direction=direction, frame=frame):
+                        self.assertTrue((folder / f"{action}_{direction}_{frame}.png").is_file())
+
+    def test_bundled_firebolt_png(self):
+        data = (ROOT / "game/assets/firebolt.png").read_bytes()
+        self.assertEqual(data[:8], bytes.fromhex("89504e470d0a1a0a"))
+        self.assertGreaterEqual(len(data), 33)
+        width, height = struct.unpack(">II", data[16:24])
+        self.assertGreaterEqual(width, 32)
+        self.assertGreaterEqual(height, 32)
+
+    def test_publish_workflow_not_pinned_to_old_release(self):
+        workflow = (ROOT / ".github/workflows/publish.yml").read_text(encoding="utf-8")
+        self.assertIn("release_version.py --github-env", workflow)
+        self.assertIn("validate_project.py", workflow)
+        self.assertIn("game/assets/firebolt.png", workflow)
+        self.assertNotIn("drive.google.com", workflow)
+        self.assertNotIn("gh release view v0.3.13", workflow)
+
+    def test_android_integration(self):
+        activity = (ROOT / "app/src/main/java/com/silverlight/dndadventurers/MainActivity.java").read_text(encoding="utf-8")
+        self.assertIn('game.loadUrl("https://appassets.androidplatform.net/assets/game/index.html")', activity)
+        self.assertIn("checkForUpdate()", activity)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
