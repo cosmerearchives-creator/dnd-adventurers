@@ -79,6 +79,12 @@ class ProjectSmokeChecks(unittest.TestCase):
         self.assertIn('EquipmentStore="*res://scripts/equipment_store.gd"', project)
         self.assertIn('launchGame(true)', activity)
         self.assertIn('test_equipment.gd', workflow)
+        self.assertIn('test_inventory_ui.gd', workflow)
+        self.assertIn('@android.webkit.JavascriptInterface', activity)
+        self.assertIn('new GameNavigationBridge()', activity)
+        self.assertIn('window.DnDAndroid && window.DnDAndroid.returnHome()', wilderness)
+        self.assertIn('inventory_done_button.pressed.connect(_return_from_inventory)', wilderness)
+        self.assertTrue((ROOT / "game/tests/test_inventory_ui.gd").is_file())
         self.assertTrue((ROOT / "game/tests/test_equipment.gd").is_file())
 
     def test_bundled_firebolt_png(self):

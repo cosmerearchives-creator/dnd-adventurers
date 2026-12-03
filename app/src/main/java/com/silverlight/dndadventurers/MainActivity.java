@@ -136,6 +136,7 @@ public final class MainActivity extends Activity {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
+        game.addJavascriptInterface(new GameNavigationBridge(), "DnDAndroid");
         game.setWebChromeClient(new WebChromeClient());
         WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
@@ -152,14 +153,25 @@ public final class MainActivity extends Activity {
         back.setText("MENU");
         FrameLayout.LayoutParams backParams = new FrameLayout.LayoutParams(dp(94), dp(48), Gravity.TOP | Gravity.RIGHT);
         container.addView(back, backParams);
-        back.setOnClickListener(view -> {
-            game.destroy();
-            game = null;
-            setContentView(createHomeScreen());
-            checkForUpdate();
-        });
+        back.setOnClickListener(view -> returnToHome());
         setContentView(container);
         game.loadUrl("https://appassets.androidplatform.net/assets/game/index.html" + (showInventory ? "?inventory=1" : ""));
+    }
+
+    public final class GameNavigationBridge {
+        @android.webkit.JavascriptInterface
+        public void returnHome() {
+            runOnUiThread(() -> returnToHome());
+        }
+    }
+
+    private void returnToHome() {
+        if (game != null) {
+            game.destroy();
+            game = null;
+        }
+        setContentView(createHomeScreen());
+        checkForUpdate();
     }
 
     private TextView createText(int size, int color) {

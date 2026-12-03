@@ -67,6 +67,16 @@ var equipment_list: VBoxContainer
 var loadout_summary: Label
 var loot_result: Label
 var selecting_equipment := false
+var inventory_from_home := false
+var inventory_is_browsing := false
+var menu_background: ColorRect
+var inventory_done_button: Button
+var equipment_title: Label
+var equipment_character_picker: OptionButton
+var equipment_list_note: Label
+var screen_mode := "menu" # menu, inventory or adventure
+var wilderness_initialized := false
+
 
 var firebolts: Array[Dictionary] = []
 var firebolt_texture: Texture2D = null
@@ -126,27 +136,41 @@ func _ready() -> void:
     hint_label.add_theme_font_size_override("font_size", 17)
     hint_label.text = "Drag to move. Fire bolts cast automatically."
     hud.add_child(hint_label)
-    _create_ground_cache()
     if ResourceLoader.exists("res://assets/firebolt.png"):
         firebolt_texture = load("res://assets/firebolt.png") as Texture2D
     _load_druid_frames()
     _load_archer_frames()
-    _load_enemy_frames()
     _create_result_popup()
     _create_equipment_panel()
     _create_level_menu()
     _create_character_selection()
     selected_character = get_node("/root/CharacterChoice").selected_character
+    # New launches open the preparation GUI; restarting a run keeps the character and loadout.
+    var request_inventory := OS.has_feature("web") and bool(JavaScriptBridge.eval("window.location.search.indexOf('inventory=1') !== -1", true))
+    if request_inventory:
+        get_node("/root/CharacterChoice").selected_character = ""
+        selected_character = ""
     choosing_character = selected_character.is_empty()
+    inventory_from_home = request_inventory
     if choosing_character:
-        character_panel.show()
+        _enter_menu()
+        if request_inventory:
+            _open_equipment_panel(pending_character, true)
     else:
         character_panel.hide()
+        menu_background.hide()
+        _initialize_wilderness()
         _apply_equipment_loadout()
         _set_character_hint()
-    _update_hud()
-    if OS.has_feature("web") and bool(JavaScriptBridge.eval("window.location.search.indexOf('inventory=1') !== -1", true)):
-        _open_equipment_panel("druid")
+        screen_mode = "adventure"
+        _update_hud()
+
+func _initialize_wilderness() -> void:
+    if wilderness_initialized:
+        return
+    wilderness_initialized = true
+    _create_ground_cache()
+    _load_enemy_frames()
 
 func _load_druid_frames() -> void:
     for direction in range(8):
@@ -265,11 +289,51 @@ func _create_result_popup() -> void:
     content.add_child(choose_again)
     result_panel.hide()
 
+func _enter_menu() -> void:
+    choosing_character = true
+    selecting_equipment = false
+    inventory_is_browsing = false
+    screen_mode = "menu"
+    menu_background.show()
+    character_panel.show()
+    character_panel.get_parent().move_to_front()
+    equipment_panel.hide()
+    status_label.hide()
+    hint_label.hide()
+    camera.position = Vector2.ZERO
+    queue_redraw()
+
+func _return_from_inventory() -> void:
+    selecting_equipment = false
+    inventory_is_browsing = false
+    equipment_panel.hide()
+    if inventory_from_home:
+        inventory_from_home = false
+        _return_to_android_home()
+        return
+    _enter_menu()
+    _update_loadout_summary()
+
+func _return_to_android_home() -> void:
+    # The native Android MENU handler is also available if JavaScriptBridge is unavailable.
+    if OS.has_feature("web"):
+        JavaScriptBridge.eval("window.DnDAndroid && window.DnDAndroid.returnHome()", true)
+    else:
+        _enter_menu()
+
 func _create_character_selection() -> void:
     var overlay := CenterContainer.new()
     overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     hud.add_child(overlay)
     character_panel = PanelContainer.new()
+    menu_background = ColorRect.new()
+    menu_background.color = Color("#201927")
+    menu_background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    menu_background.mouse_filter = Control.MOUSE_FILTER_STOP
+    hud.add_child(menu_background)
+    # The backdrop is below all menu panels, but above the gameplay HUD.
+    hud.move_child(menu_background, 2)
+    overlay.move_to_front()
     character_panel.custom_minimum_size = Vector2(625, 1000)
     character_panel.add_theme_stylebox_override("panel", _menu_style(Color("#25212b"), Color("#c3ad79"), 4))
     overlay.add_child(character_panel)
@@ -277,7 +341,7 @@ func _create_character_selection() -> void:
     layout.add_theme_constant_override("separation", 18)
     character_panel.add_child(layout)
     var title_label := Label.new()
-    title_label.text = "CHOOSE YOUR CHARACTER"
+    title_label.text = "PREPARE YOUR ADVENTURE"
     title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     title_label.add_theme_font_size_override("font_size", 34)
     layout.add_child(title_label)
@@ -321,7 +385,7 @@ func _create_character_selection() -> void:
     loadout_summary.custom_minimum_size.y = 90
     layout.add_child(loadout_summary)
     var edit_equipment := Button.new()
-    edit_equipment.text = "CHANGE EQUIPMENT / SHARED INVENTORY"
+    edit_equipment.text = "CHOOSE WEAPON & ARMOR"
     edit_equipment.custom_minimum_size.y = 80
     edit_equipment.pressed.connect(func() -> void: _open_equipment_panel(pending_character))
     layout.add_child(edit_equipment)
@@ -342,7 +406,13 @@ func _start_character() -> void:
     selected_character = pending_character
     get_node("/root/CharacterChoice").selected_character = selected_character
     choosing_character = false
+    inventory_from_home = false
+    screen_mode = "adventure"
     character_panel.hide()
+    menu_background.hide()
+    status_label.show()
+    hint_label.show()
+    _initialize_wilderness()
     _apply_equipment_loadout()
     _set_character_hint()
     _update_hud()
@@ -358,8 +428,8 @@ func _update_loadout_summary() -> void:
     var weapon: String = inventory.equipped(pending_character, "weapon")
     var armor: String = inventory.equipped(pending_character, "armor")
     loadout_summary.text = "Weapon: %s (+%d%% damage)\nArmor: %s (%d%% protection)\nStarting HP: 100  |  Damage: %.1f" % [
-        inventory.item_name(weapon), roundi(inventory.bonus(weapon) * 100.0),
-        inventory.item_name(armor), roundi(inventory.bonus(armor) * 100.0),
+        inventory.item_name(weapon, pending_character, "weapon"), roundi(inventory.bonus(weapon) * 100.0),
+        inventory.item_name(armor, pending_character, "armor"), roundi(inventory.bonus(armor) * 100.0),
         18.0 * (1.0 + inventory.bonus(weapon))]
 
 func _create_equipment_panel() -> void:
@@ -376,9 +446,22 @@ func _create_equipment_panel() -> void:
     equipment_panel.add_child(layout)
     var title := Label.new()
     title.text = "SHARED INVENTORY"
+    equipment_title = title
     title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     title.add_theme_font_size_override("font_size", 31)
     layout.add_child(title)
+    equipment_list_note = Label.new()
+    equipment_list_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    equipment_list_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    layout.add_child(equipment_list_note)
+    equipment_character_picker = OptionButton.new()
+    equipment_character_picker.add_item("Druid", 0)
+    equipment_character_picker.add_item("Archer", 1)
+    equipment_character_picker.item_selected.connect(func(index: int) -> void:
+        pending_character = "archer" if index == 1 else "druid"
+        _populate_equipment_list()
+    )
+    layout.add_child(equipment_character_picker)
     var scrolling := ScrollContainer.new()
     scrolling.custom_minimum_size = Vector2(560, 680)
     scrolling.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -387,44 +470,81 @@ func _create_equipment_panel() -> void:
     equipment_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     equipment_list.add_theme_constant_override("separation", 10)
     scrolling.add_child(equipment_list)
-    var back := Button.new()
-    back.text = "DONE"
-    back.custom_minimum_size.y = 84
-    back.pressed.connect(func() -> void:
-        selecting_equipment = false
-        equipment_panel.hide()
-        _update_loadout_summary()
-    )
-    layout.add_child(back)
+    inventory_done_button = Button.new()
+    inventory_done_button.text = "DONE"
+    inventory_done_button.custom_minimum_size.y = 84
+    inventory_done_button.pressed.connect(_return_from_inventory)
+    layout.add_child(inventory_done_button)
     equipment_panel.hide()
 
-func _open_equipment_panel(character: String) -> void:
+func _open_equipment_panel(character: String, browsing: bool = false) -> void:
     pending_character = character
+    inventory_is_browsing = browsing
     selecting_equipment = true
+    screen_mode = "inventory"
+    menu_background.show()
+    character_panel.hide()
+    status_label.hide()
+    hint_label.hide()
+    equipment_title.text = "SHARED COLLECTION" if browsing else "EQUIP " + character.to_upper()
+    equipment_list_note.text = ("All owned weapons and armor (read only)" if browsing else
+        "Choose a weapon and armor for the next adventure")
+    equipment_character_picker.visible = not browsing
+    if not browsing:
+        equipment_character_picker.select(1 if character == "archer" else 0)
+    inventory_done_button.text = "BACK TO MAIN MENU" if browsing else "DONE"
     _populate_equipment_list()
     equipment_panel.show()
+    equipment_panel.get_parent().move_to_front()
+    queue_redraw()
 
 func _populate_equipment_list() -> void:
     for child in equipment_list.get_children():
-        child.queue_free()
         equipment_list.remove_child(child)
+        child.queue_free()
     var inventory: Node = get_node("/root/EquipmentStore")
-    for slot in ["weapon", "armor"]:
-        var heading := Label.new()
-        heading.text = slot.to_upper() + "  (one equipped)"
-        heading.add_theme_font_size_override("font_size", 25)
-        equipment_list.add_child(heading)
-        for item_id in inventory.item_list(pending_character, slot):
-            var button := Button.new()
-            var equipped_item: String = inventory.equipped(pending_character, slot)
-            var item_bonus: float = inventory.bonus(item_id)
-            var stat := "damage" if slot == "weapon" else "protection"
-            button.text = ("%s  %s" % ["[EQUIPPED]" if equipped_item == item_id else "  ", inventory.item_name(item_id)]) + ("  (+%d%% %s)" % [roundi(item_bonus * 100.0), stat] if not item_id.is_empty() else "")
-            button.custom_minimum_size.y = 61
-            button.add_theme_font_size_override("font_size", 19)
-            button.add_theme_color_override("font_color", inventory.rarity_color(item_id))
-            button.pressed.connect(_equip_from_menu.bind(slot, item_id))
-            equipment_list.add_child(button)
+    if inventory_is_browsing:
+        for section in ["bow", "staff", "armor"]:
+            var heading := Label.new()
+            heading.text = section.to_upper() + "S"
+            heading.add_theme_font_size_override("font_size", 25)
+            equipment_list.add_child(heading)
+            var found := false
+            for rarity in inventory.RARITIES:
+                var item_id: String = section + "_" + rarity
+                if not inventory.owned.has(item_id):
+                    continue
+                found = true
+                var row := Label.new()
+                row.text = "%s  |  %d%% %s" % [inventory.item_name(item_id),
+                    roundi(inventory.bonus(item_id) * 100.0),
+                    "protection" if section == "armor" else "damage bonus"]
+                row.add_theme_font_size_override("font_size", 21)
+                row.add_theme_color_override("font_color", inventory.rarity_color(item_id))
+                equipment_list.add_child(row)
+            if not found:
+                var empty := Label.new()
+                empty.text = "No items collected yet"
+                empty.add_theme_font_size_override("font_size", 19)
+                equipment_list.add_child(empty)
+    else:
+        for slot in ["weapon", "armor"]:
+            var heading := Label.new()
+            heading.text = slot.to_upper() + "  (one equipped)"
+            heading.add_theme_font_size_override("font_size", 25)
+            equipment_list.add_child(heading)
+            for item_id in inventory.item_list(pending_character, slot):
+                var button := Button.new()
+                var equipped_item: String = inventory.equipped(pending_character, slot)
+                var item_bonus: float = inventory.bonus(item_id)
+                var stat := "damage" if slot == "weapon" else "protection"
+                var name: String = inventory.item_name(item_id, pending_character, slot)
+                button.text = ("%s  %s" % ["[EQUIPPED]" if equipped_item == item_id else "  ", name]) + ("  (+%d%% %s)" % [roundi(item_bonus * 100.0), stat] if not item_id.is_empty() else "")
+                button.custom_minimum_size.y = 61
+                button.add_theme_font_size_override("font_size", 19)
+                button.add_theme_color_override("font_color", inventory.rarity_color(item_id))
+                button.pressed.connect(_equip_from_menu.bind(slot, item_id))
+                equipment_list.add_child(button)
 
 func _equip_from_menu(slot: String, item_id: String) -> void:
     var inventory: Node = get_node("/root/EquipmentStore")
@@ -1034,6 +1154,8 @@ func _show_result() -> void:
     result_panel.show()
 
 func _draw() -> void:
+    if screen_mode != "adventure":
+        return
     var visible := get_viewport_rect().size / camera.zoom
     var area := Rect2(camera.get_screen_center_position() - visible * 0.5, visible).grow(100.0)
 

@@ -18,8 +18,12 @@ func valid_id(item_id: String) -> bool:
     var parts := item_id.split("_")
     return parts.size() == 2 and parts[0] in ["bow", "staff", "armor"] and parts[1] in RARITIES
 
-func item_name(item_id: String) -> String:
+func item_name(item_id: String, character: String = "", slot: String = "") -> String:
     if item_id.is_empty():
+        if slot == "armor":
+            return "Starting Armor"
+        if slot == "weapon":
+            return "Starting Bow" if character == "archer" else "Starting Staff"
         return "Starting Equipment"
     if not valid_id(item_id):
         return "Unknown Item"
