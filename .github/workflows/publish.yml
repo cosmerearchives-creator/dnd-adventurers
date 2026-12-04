@@ -126,7 +126,7 @@ jobs:
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --clobber
           else
-            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --title "DnD Adventurers $VERSION_NAME" --notes "Adds a unified portrait preparation screen with character sprites, live equipment stats, shared inventory and Android update access. Keeps existing saves and level-one adventures."
+            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --title "DnD Adventurers $VERSION_NAME" --notes "Replaces the Archer artwork with the supplied textured Meshy Amazonian Archer model in 96 directional sprites with a fitted bow and two shooting poses. Retains the unified preparation screen, Druid artwork, shared inventory, save data and existing combat."
           fi
       - name: Verify updater download URLs
         run: |

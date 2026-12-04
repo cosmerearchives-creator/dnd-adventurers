@@ -55,7 +55,20 @@ class ProjectSmokeChecks(unittest.TestCase):
         for direction in range(8):
             for action, count in [("idle", 1), ("walk", 8), ("shoot", 2), ("hit", 1)]:
                 for frame in range(count):
-                    self.assertTrue((folder / f"{action}_{direction}_{frame}.png").is_file())
+                    sprite = folder / f"{action}_{direction}_{frame}.png"
+                    with self.subTest(sprite=sprite.name):
+                        self.assertTrue(sprite.is_file())
+                        data = sprite.read_bytes()
+                        self.assertEqual(data[:8], bytes.fromhex("89504e470d0a1a0a"))
+                        self.assertEqual(struct.unpack(">II", data[16:24]), (320, 448))
+                        self.assertEqual(data[25], 6)  # Transparent RGBA
+                        self.assertGreater(len(data), 10000)
+        self.assertNotEqual((folder / "walk_0_0.png").read_bytes(),
+                            (folder / "walk_0_4.png").read_bytes())
+        renderer = (ROOT / "game/tools/render_archer.py").read_text(encoding="utf-8")
+        for symbol in ["amazonian_archer_animated.glb", "mixamorig:LeftHand",
+                       "Walking", "walk", "shoot", "ARCHER_MODEL"]:
+            self.assertIn(symbol, renderer)
         script = (ROOT / "game/scripts/wilderness.gd").read_text(encoding="utf-8")
         for symbol in ["_auto_shoot", "_update_arrows",
                        "_first_arrow_hit", "_ricochet_target", "_release_pending_arrows",
