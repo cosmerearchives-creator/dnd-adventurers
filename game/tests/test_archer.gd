@@ -22,20 +22,8 @@ func _make_world(kind: String) -> Node:
     return world
 
 func _run() -> void:
-    root.get_node("CharacterChoice").selected_character = ""
-    var choose := _make_world("")
-    check(choose.choosing_character, "Fresh launch must show character selection")
-    check(choose.character_panel.visible, "Character panel should be visible")
-    choose.pending_character = "archer"
-    choose._start_character()
-    check(not choose.choosing_character and choose.selected_character == "archer", "Starting Archer must begin gameplay")
-    check(root.get_node("CharacterChoice").selected_character == "archer", "Character choice must persist through restart")
-    choose.queue_free()
-    await process_frame
-
     var world := _make_world("archer")
-    check(not world.choosing_character, "Restart must bypass chooser")
-    check(world.selected_character == "archer", "Restart must preserve Archer")
+    check(world.selected_character == "archer", "Wilderness uses the chosen Archer")
     world.enemies.clear()
     world.enemies.append({"pos": Vector2(250, 0), "kind": "wolf", "hp": 100.0, "walk_clock": 0.0})
     world._auto_attack()

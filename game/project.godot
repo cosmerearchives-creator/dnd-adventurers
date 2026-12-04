@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 config/name="DnD Adventurers"
-run/main_scene="res://scenes/wilderness.tscn"
+run/main_scene="res://scenes/landing.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 
 [autoload]

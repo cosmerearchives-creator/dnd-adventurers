@@ -25,13 +25,17 @@ func _tap(world: Node, point: Vector2) -> void:
 
 func _run() -> void:
     for kind in ["druid", "archer"]:
-        root.get_node("CharacterChoice").selected_character = ""
-        var world: Node = load("res://scenes/wilderness.tscn").instantiate()
-        root.add_child(world)
+        change_scene_to_file("res://scenes/landing.tscn")
         await process_frame
-        world._preview_character(kind)
-        world._start_character()
-        check(world.screen_mode == "adventure", "Character preparation starts " + kind)
+        await process_frame
+        var landing := current_scene
+        await process_frame
+        await _tap(landing, landing.character_buttons[kind].get_global_rect().get_center())
+        var enter_point: Vector2 = landing.enter_button.get_global_rect().get_center()
+        await _tap(landing, enter_point)
+        await process_frame
+        var world := current_scene
+        check(world.selected_character == kind and world.player_level == 1, "Landing starts a level-one " + kind)
         world.pending_levels = 1
         world._show_level_menu()
         check(world.leveling and world.level_panel.visible, "Level-up visible and gameplay paused: " + kind)
@@ -55,8 +59,6 @@ func _run() -> void:
         await _tap(world, final_rect.get_center())
         check(not world.leveling and world.pending_levels == 0 and not world.level_panel.visible,
             "Consecutive upgrades both work and resume combat: " + kind)
-        world.queue_free()
-        await process_frame
     if problems.is_empty():
         print("LEVEL_UP_INPUT_TESTS_PASSED")
         quit(0)

@@ -126,7 +126,7 @@ jobs:
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --clobber
           else
-            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --title "DnD Adventurers $VERSION_NAME" --notes "Fixes unresponsive level-up upgrade buttons caused by an invisible full-screen character-selection overlay intercepting taps. Adds regression tests for Druid and Archer upgrades, including consecutive level-ups. Retains character preparation, shared inventory, loot and combat systems."
+            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --title "DnD Adventurers $VERSION_NAME" --notes "Adds a unified portrait preparation screen with character sprites, live equipment stats, shared inventory and Android update access. Keeps existing saves and level-one adventures."
           fi
       - name: Verify updater download URLs
         run: |

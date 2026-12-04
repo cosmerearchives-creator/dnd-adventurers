@@ -1,0 +1,318 @@
+extends Control
+
+const GOLD := Color("#e9b86e")
+const TEXT := Color("#f6e5c6")
+const PANEL := Color("#241e20")
+const SLOT := Color("#32282a")
+const MUTED := Color("#b7a28d")
+const PURPLE := Color("#cd8aff")
+
+var selected_character: String
+var portrait: TextureRect
+var stats: Label
+var weapon_button: Button
+var armor_button: Button
+var character_buttons: Dictionary
+var item_buttons: Dictionary
+var inspector: Label
+var equip_button: Button
+var enter_button: Button
+var inspected_slot := ""
+var inspected_item := ""
+
+func _ready() -> void:
+    selected_character = "archer" if CharacterChoice.selected_character == "archer" else "druid"
+    var scroll := ScrollContainer.new()
+    scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    scroll.follow_focus = true
+    add_child(scroll)
+
+    var margin := MarginContainer.new()
+    margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    for side in ["left", "right", "top", "bottom"]:
+        margin.add_theme_constant_override("margin_" + side, 26)
+    scroll.add_child(margin)
+
+    var panel := _panel(margin, GOLD, 4, 24, 16)
+    var content := VBoxContainer.new()
+    content.add_theme_constant_override("separation", 10)
+    panel.add_child(content)
+
+    var choices := HBoxContainer.new()
+    content.add_child(choices)
+    for kind in ["druid", "archer"]:
+        var choice := _button(choices, kind.capitalize(), 64, GOLD)
+        choice.toggle_mode = true
+        choice.pressed.connect(_select_character.bind(kind))
+        character_buttons[kind] = choice
+    _label(content, "ARENA PREPARATION", 34)
+    _divider(content)
+
+    var overview := HBoxContainer.new()
+    overview.add_theme_constant_override("separation", 10)
+    content.add_child(overview)
+    var loadout := HBoxContainer.new()
+    loadout.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    loadout.alignment = BoxContainer.ALIGNMENT_CENTER
+    overview.add_child(loadout)
+    weapon_button = _button(loadout, "", 82, GOLD)
+    weapon_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    weapon_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    weapon_button.custom_minimum_size.x = 76
+    weapon_button.pressed.connect(_open_slot.bind("weapon"))
+
+    var frame := _panel(loadout, Color("#806347"), 3, 68, 5)
+    frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    portrait = TextureRect.new()
+    portrait.custom_minimum_size = Vector2(140, 162)
+    portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    frame.add_child(portrait)
+
+    armor_button = _button(loadout, "", 82, GOLD)
+    armor_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    armor_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    armor_button.custom_minimum_size.x = 76
+    armor_button.pressed.connect(_open_slot.bind("armor"))
+
+    var stats_panel := _panel(overview, GOLD, 2, 14, 8)
+    stats_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    var stat_rows := VBoxContainer.new()
+    stats_panel.add_child(stat_rows)
+    _label(stat_rows, "STATS", 24)
+    _divider(stat_rows)
+    stats = _label(stat_rows, "", 20)
+    stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+    _label(stat_rows, "Damage types · Coming later", 16, MUTED)
+
+    var progression := _panel(content, GOLD, 2, 15, 8)
+    var progression_row := HBoxContainer.new()
+    progression.add_child(progression_row)
+    var soul := _label(progression_row, "SOUL LEVEL · Coming later", 20, MUTED)
+    soul.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    var upgrade := _button(progression_row, "LEVEL UP", 54, GOLD, 20)
+    upgrade.size_flags_horizontal = Control.SIZE_SHRINK_END
+    upgrade.custom_minimum_size.x = 148
+    upgrade.disabled = true
+
+    _label(content, "SHARED INVENTORY", 26)
+    _divider(content)
+    var grid := GridContainer.new()
+    grid.columns = 8
+    grid.add_theme_constant_override("h_separation", 7)
+    grid.add_theme_constant_override("v_separation", 7)
+    content.add_child(grid)
+    var collection: Array[String] = []
+    for kind in ["staff", "bow", "armor"]:
+        for rarity in EquipmentStore.RARITIES:
+            var item_id: String = kind + "_" + rarity
+            if EquipmentStore.owned.has(item_id):
+                collection.append(item_id)
+    for index in range(maxi(32, collection.size())):
+        var item_id := collection[index] if index < collection.size() else ""
+        var cell := _button(grid, "", 66, GOLD)
+        if item_id.is_empty():
+            cell.disabled = true
+            _button_styles(cell, Color("#8e7358"))
+            continue
+        cell.tooltip_text = EquipmentStore.item_name(item_id)
+        _set_icon(cell, item_id.get_slice("_", 0))
+        _button_styles(cell, EquipmentStore.rarity_color(item_id))
+        cell.pressed.connect(_inspect.bind(item_id, "armor" if item_id.begins_with("armor_") else "weapon"))
+        item_buttons[item_id] = cell
+
+    var details := HBoxContainer.new()
+    content.add_child(details)
+    inspector = _label(details, "", 19)
+    inspector.custom_minimum_size = Vector2(0, 62)
+    inspector.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    inspector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    equip_button = _button(details, "EQUIP", 62, GOLD, 21)
+    equip_button.custom_minimum_size.x = 130
+    equip_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+    equip_button.pressed.connect(_equip_inspected)
+
+    var actions := HBoxContainer.new()
+    content.add_child(actions)
+    var arena := _button(actions, "CHOOSE ARENA\nComing later", 84, GOLD, 20)
+    arena.disabled = true
+    enter_button = _button(actions, "ENTER WILDERNESS\nStart at level 1", 84, PURPLE, 24)
+    enter_button.pressed.connect(_start_adventure)
+    if OS.has_feature("web") and bool(JavaScriptBridge.eval("typeof window.DnDAndroid !== 'undefined'", true)):
+        var updates := _button(content, "CHECK FOR UPDATES", 64, GOLD, 20)
+        updates.pressed.connect(func() -> void:
+            JavaScriptBridge.eval("window.DnDAndroid.checkForUpdates()", true))
+    _select_character(selected_character)
+
+func _select_character(kind: String) -> void:
+    selected_character = kind
+    portrait.texture = load("res://assets/%s/idle_2_0.png" % kind) as Texture2D
+    for character in character_buttons:
+        var choice: Button = character_buttons[character]
+        choice.set_pressed_no_signal(character == kind)
+        _button_styles(choice, GOLD if character == kind else Color("#806347"))
+    _refresh_loadout()
+    _clear_inspection()
+
+func _refresh_loadout() -> void:
+    var weapon := EquipmentStore.equipped(selected_character, "weapon")
+    var armor := EquipmentStore.equipped(selected_character, "armor")
+    _set_icon(weapon_button, "bow" if selected_character == "archer" else "staff")
+    _set_icon(armor_button, "armor")
+    _button_styles(weapon_button, GOLD if weapon.is_empty() else EquipmentStore.rarity_color(weapon))
+    _button_styles(armor_button, GOLD if armor.is_empty() else EquipmentStore.rarity_color(armor))
+    weapon_button.tooltip_text = EquipmentStore.item_name(weapon, selected_character, "weapon")
+    armor_button.tooltip_text = EquipmentStore.item_name(armor, selected_character, "armor")
+    stats.text = "Health     %d / %d\nArmor     %d%% reduction\nAttack     %.1f damage" % [
+        EquipmentStore.STARTING_HEALTH, EquipmentStore.STARTING_HEALTH,
+        roundi(EquipmentStore.bonus(armor) * 100.0), EquipmentStore.starting_damage(selected_character)]
+
+func _open_slot(slot: String) -> void:
+    _inspect(EquipmentStore.equipped(selected_character, slot), slot)
+
+func _inspect(item_id: String, slot: String) -> void:
+    inspected_item = item_id
+    inspected_slot = slot
+    var equipped := EquipmentStore.equipped(selected_character, slot) == item_id
+    var compatible := EquipmentStore.can_equip(selected_character, slot, item_id)
+    var detail := "%d%% damage reduction" % roundi(EquipmentStore.bonus(item_id) * 100.0)
+    if slot == "weapon":
+        detail = "+%d%% base damage" % roundi(EquipmentStore.bonus(item_id) * 100.0)
+    if not compatible:
+        detail += " · " + ("Archer only" if item_id.begins_with("bow_") else "Druid only")
+    elif equipped:
+        detail += " · Equipped"
+    inspector.text = EquipmentStore.item_name(item_id, selected_character, slot) + "\n" + detail
+    equip_button.show()
+    var can_reset := equipped and not item_id.is_empty()
+    equip_button.text = "USE STARTER" if can_reset else "EQUIP"
+    equip_button.disabled = not compatible or (equipped and not can_reset)
+
+func _clear_inspection() -> void:
+    inspected_slot = ""
+    inspected_item = ""
+    inspector.text = "%s  ·  Tap an item or equipment slot" % selected_character.capitalize()
+    equip_button.hide()
+
+func _equip_inspected() -> void:
+    var item_to_equip := inspected_item
+    if EquipmentStore.equipped(selected_character, inspected_slot) == inspected_item:
+        item_to_equip = ""
+    if EquipmentStore.equip(selected_character, inspected_slot, item_to_equip):
+        _refresh_loadout()
+        _inspect(item_to_equip, inspected_slot)
+    else:
+        inspector.text = "Could not save equipment. Try again."
+
+func _start_adventure() -> void:
+    CharacterChoice.selected_character = selected_character
+    get_tree().change_scene_to_file("res://scenes/wilderness.tscn")
+
+func _label(parent: Control, value: String, font_size: int, color: Color = TEXT) -> Label:
+    var label := Label.new()
+    label.text = value
+    label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    label.add_theme_font_size_override("font_size", font_size)
+    label.add_theme_color_override("font_color", color)
+    label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    parent.add_child(label)
+    return label
+
+func _divider(parent: Control) -> void:
+    var line := Control.new()
+    line.custom_minimum_size.y = 12
+    line.draw.connect(_draw_divider.bind(line))
+    line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    parent.add_child(line)
+
+func _draw_divider(line: Control) -> void:
+    var center := line.size * 0.5
+    line.draw_line(Vector2(0, center.y), center - Vector2(12, 0), Color("#9b724c"), 2.0)
+    line.draw_line(center + Vector2(12, 0), Vector2(line.size.x, center.y), Color("#9b724c"), 2.0)
+    line.draw_polyline(PackedVector2Array([center + Vector2(-6, 0), center + Vector2(0, -5),
+        center + Vector2(6, 0), center + Vector2(0, 5), center + Vector2(-6, 0)]), GOLD, 2.0, true)
+
+func _panel(parent: Control, border: Color, width: int, radius: int, padding: int) -> PanelContainer:
+    var panel := PanelContainer.new()
+    panel.add_theme_stylebox_override("panel", _style(PANEL, border, width, radius, padding))
+    panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    parent.add_child(panel)
+    return panel
+
+func _style(fill: Color, border: Color, width: int, radius: int, padding: int) -> StyleBoxFlat:
+    var style := StyleBoxFlat.new()
+    style.bg_color = fill
+    style.border_color = border
+    style.set_border_width_all(width)
+    style.set_corner_radius_all(radius)
+    for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+        style.set_content_margin(side, padding)
+    return style
+
+func _button(parent: Control, value: String, height: float, border: Color, font_size: int = 24) -> Button:
+    var button := Button.new()
+    button.text = value
+    button.custom_minimum_size.y = height
+    button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    button.add_theme_font_size_override("font_size", font_size)
+    button.add_theme_color_override("font_color", TEXT)
+    button.add_theme_color_override("font_disabled_color", MUTED)
+    _button_styles(button, border)
+    parent.add_child(button)
+    return button
+
+func _button_styles(button: Button, border: Color) -> void:
+    button.add_theme_stylebox_override("normal", _style(SLOT, border, 2, 13, 5))
+    button.add_theme_stylebox_override("hover", _style(Color("#493737"), border, 3, 13, 5))
+    button.add_theme_stylebox_override("pressed", _style(Color("#594134"), border, 3, 13, 5))
+    button.add_theme_stylebox_override("disabled", _style(PANEL, border.darkened(0.28), 2, 13, 5))
+    button.add_theme_stylebox_override("focus", _style(Color.TRANSPARENT, TEXT, 2, 13, 5))
+
+func _set_icon(button: Button, kind: String) -> void:
+    if not button.has_meta("icon_kind"):
+        button.draw.connect(_draw_icon.bind(button))
+    button.set_meta("icon_kind", kind)
+    button.queue_redraw()
+
+func _draw_icon(button: Button) -> void:
+    var center := button.size * 0.5
+    var kind: String = button.get_meta("icon_kind")
+    if kind == "armor":
+        var shape := PackedVector2Array([center + Vector2(-10, -21), center + Vector2(-23, -11),
+            center + Vector2(-18, 0), center + Vector2(-12, -3), center + Vector2(-13, 21),
+            center + Vector2(13, 21), center + Vector2(12, -3), center + Vector2(18, 0),
+            center + Vector2(23, -11), center + Vector2(10, -21), center + Vector2(0, -13)])
+        button.draw_colored_polygon(shape, Color("#b58155"))
+        shape.append(shape[0])
+        button.draw_polyline(shape, GOLD, 2.0, true)
+        button.draw_line(center + Vector2(-12, 11), center + Vector2(12, 11), PANEL, 4.0, true)
+    elif kind == "bow":
+        var tip := center + Vector2(2, -23)
+        var end := center + Vector2(-15, 18)
+        button.draw_line(tip, end, TEXT, 2.0, true)
+        button.draw_polyline(PackedVector2Array([tip, center + Vector2(15, -12),
+            center + Vector2(14, 0), center + Vector2(5, 13), end]), GOLD, 5.0, true)
+    else:
+        var head := center + Vector2(11, -16)
+        button.draw_line(center + Vector2(-12, 21), head, GOLD, 6.0, true)
+        button.draw_circle(head, 8.0, Color("#8db29a"))
+        button.draw_arc(head, 8.0, 0.0, TAU, 16, TEXT, 2.0, true)
+
+func _draw() -> void:
+    draw_rect(Rect2(Vector2.ZERO, size), Color("#293e2c"))
+    for index in range(72):
+        var base := Vector2((index * 137) % 720, (index * 211) % 1280) * size / Vector2(720, 1280)
+        for offset in [-1, 0, 1]:
+            draw_line(base + Vector2(offset * 3, 3), base + Vector2(offset * 7, -6), Color("#486044"), 2.0)
+
+    for point in [Vector2(20, 210), Vector2(701, 560), Vector2(16, 990), Vector2(707, 1190)]:
+        var trunk: Vector2 = point * size / Vector2(720, 1280)
+        draw_rect(Rect2(trunk - Vector2(5, 0), Vector2(10, 20)), Color("#574937"))
+        draw_circle(trunk - Vector2(0, 17), 25, Color("#1c352a"))
+        draw_circle(trunk - Vector2(9, 26), 16, Color("#325440"))
+    for point in [Vector2(22, 68), Vector2(706, 818), Vector2(21, 1150)]:
+        var rock: Vector2 = point * size / Vector2(720, 1280)
+        draw_colored_polygon(PackedVector2Array([rock + Vector2(-14, 3), rock + Vector2(-4, -12),
+            rock + Vector2(11, -8), rock + Vector2(16, 5), rock + Vector2(2, 12)]), Color("#737366"))

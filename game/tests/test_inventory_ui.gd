@@ -2,9 +2,7 @@ extends SceneTree
 
 var problems: Array[String] = []
 var store: Node
-var original_items: Dictionary
-var original_loadouts: Dictionary
-var world: Node
+var landing: Control
 
 func check(ok: bool, reason: String) -> void:
     if not ok:
@@ -14,93 +12,76 @@ func check(ok: bool, reason: String) -> void:
 func _initialize() -> void:
     call_deferred("_run")
 
-func _run() -> void:
-    store = root.get_node("EquipmentStore")
-    original_items = store.owned.duplicate(true)
-    original_loadouts = store.loadouts.duplicate(true)
-    root.get_node("CharacterChoice").selected_character = ""
-    world = load("res://scenes/wilderness.tscn").instantiate()
-    root.add_child(world)
-    check(world.choosing_character and world.screen_mode == "menu", "Initial launch opens character/equipment prep menu")
-    check(world.menu_background.visible and world.character_panel.visible, "Menu covers game scene")
-    check(not world.status_label.visible and not world.hint_label.visible, "Gameplay HUD hidden in menu")
-    check(world.character_panel.get_parent().get_index() > world.menu_background.get_index(), "Character GUI appears in front of backdrop")
-    check(world.loadout_summary.text.contains("Starting Staff") and world.loadout_summary.text.contains("Starting Armor"), "Druid starting equipment has meaningful names")
-    world._preview_character("archer")
-    check(world.loadout_summary.text.contains("Starting Bow"), "Archer starter equipment labeled")
-    world._open_equipment_panel("archer")
-    check(world.equipment_panel.visible and world.screen_mode == "inventory", "Equipment panel opened from prep")
-    check(world.inventory_done_button.text == "DONE", "Prep inventory has Done control")
-    check(not world.character_panel.visible, "Only one menu panel visible at a time")
-    check(world.equipment_panel.get_parent().get_index() > world.menu_background.get_index(), "Inventory panel is above backdrop and clickable")
-    check(world.equipment_list.get_child_count() >= 4, "Empty loadout still lists starting weapon and armor")
-    check(world.equipment_list.get_child(1).text.contains("Starting Bow"), "Archer equipment uses Starting Bow")
+func _tap(button: Button) -> void:
     await process_frame
-    var done_rect: Rect2 = world.inventory_done_button.get_global_rect()
-    check(done_rect.size.y >= 60.0 and done_rect.size.x >= 100.0, "Done button has a large tap target")
     var tap := InputEventMouseButton.new()
     tap.button_index = MOUSE_BUTTON_LEFT
-    tap.position = done_rect.get_center()
+    tap.position = button.get_global_rect().get_center()
     tap.global_position = tap.position
     tap.pressed = true
-    world.get_viewport().push_input(tap, true)
+    root.push_input(tap, true)
     await process_frame
     tap.pressed = false
-    world.get_viewport().push_input(tap, true)
-    await process_frame
-    check(world.screen_mode == "menu" and not world.equipment_panel.visible and world.character_panel.visible, "Tapping Done returns to character selection")
-    world._preview_character("archer")
-    world._start_character()
-    check(world.screen_mode == "adventure" and not world.menu_background.visible, "Start Adventure opens gameplay")
-    check(world.status_label.visible and world.hint_label.visible, "Combat HUD visible during gameplay")
-    check(world.selected_character == "archer" and world.player_level == 1, "Archer begins at level one")
-    world.queue_free()
+    root.push_input(tap, true)
     await process_frame
 
-    root.get_node("CharacterChoice").selected_character = ""
-    var second: Node = load("res://scenes/wilderness.tscn").instantiate()
-    root.add_child(second)
-    check(second.screen_mode == "menu", "A new launch starts in preparation UI")
-    second.inventory_from_home = true
-    second._open_equipment_panel("druid", true)
-    check(second.screen_mode == "inventory" and second.inventory_is_browsing, "Main menu inventory is read-only browsing")
-    check(second.inventory_done_button.text == "BACK TO MAIN MENU", "Browsing Done labels its destination")
-    check(not second.equipment_character_picker.visible, "All-character collection does not filter by class")
-    store.owned["bow_rare"] = true
-    store.owned["staff_epic"] = true
-    store.owned["armor_common"] = true
-    second._populate_equipment_list()
-    var found_bow := false
-    var found_staff := false
-    var found_armor := false
-    for child in second.equipment_list.get_children():
-        if child is Label:
-            found_bow = found_bow or child.text.contains("Rare Bow")
-            found_staff = found_staff or child.text.contains("Epic Staff")
-            found_armor = found_armor or child.text.contains("Common Armor")
-    check(found_bow and found_staff and found_armor, "Shared collection lists bow, staff and armor together")
+func _run() -> void:
+    store = root.get_node("EquipmentStore")
+    var path: String = store.SAVE_PATH
+    var had_save := FileAccess.file_exists(path)
+    var previous_save := FileAccess.get_file_as_string(path) if had_save else ""
+    # Seed an existing v1 save to exercise compatibility through the real store.
+    var save := FileAccess.open(path, FileAccess.WRITE)
+    save.store_string('{"version":1,"owned":["staff_epic","bow_rare","armor_common"],"loadouts":{"druid":{"weapon":"staff_epic","armor":""},"archer":{"weapon":"","armor":""}}}')
+    save.close()
+    store.load_data()
+
+    change_scene_to_file("res://scenes/landing.tscn")
     await process_frame
-    var home_rect: Rect2 = second.inventory_done_button.get_global_rect()
-    # Viewport.injected mouse input exercises the clickable GUI layer in headless tests.
-    # Synthetic touch events are not mouse-emulated by the headless driver.
-    var home_tap := InputEventMouseButton.new()
-    home_tap.button_index = MOUSE_BUTTON_LEFT
-    home_tap.position = home_rect.get_center()
-    home_tap.global_position = home_tap.position
-    home_tap.pressed = true
-    second.get_viewport().push_input(home_tap, true)
     await process_frame
-    home_tap.pressed = false
-    second.get_viewport().push_input(home_tap, true)
+    landing = current_scene
+    check(landing.selected_character == "druid", "New launch shows Druid")
+    check(landing.portrait.texture.resource_path.contains("/druid/"), "Druid has the actual sprite")
+    check(landing.stats.text.contains("27.0 damage"), "Saved Druid loadout immediately affects damage")
+    check(landing.item_buttons.size() == 3, "Shared grid includes armor and both classes' weapons")
+    await _tap(landing.weapon_button)
+    check(landing.inspector.text.contains("Epic Staff"), "Weapon slot inspects equipped weapon")
+    await _tap(landing.character_buttons["archer"])
+    check(landing.portrait.texture.resource_path.contains("/archer/"), "Switching changes the sprite")
+    check(landing.stats.text.contains("18.0 damage"), "Archer starts with an independent loadout")
+    await _tap(landing.item_buttons["staff_epic"])
+    check(landing.inspector.text.contains("Druid only") and landing.equip_button.disabled, "Other-class weapon can be inspected but cannot be equipped")
+    await _tap(landing.item_buttons["bow_rare"])
+    check(landing.inspector.text.contains("Rare Bow") and not landing.equip_button.disabled, "Compatible item can be equipped directly")
+    await _tap(landing.equip_button)
+    check(store.equipped("archer", "weapon") == "bow_rare", "Equipping updates Archer")
+    check(landing.stats.text.contains("24.3 damage"), "Weapon damage updates immediately")
+    await _tap(landing.item_buttons["armor_common"])
+    await _tap(landing.equip_button)
+    check(landing.stats.text.contains("5% reduction"), "Armor updates live damage reduction")
+    await _tap(landing.armor_button)
+    check(landing.inspector.text.contains("Common Armor"), "Armor slot inspects equipped armor")
+    await _tap(landing.equip_button)
+    check(store.equipped("archer", "armor").is_empty(), "Use Starter resets the armor slot")
+    await _tap(landing.character_buttons["druid"])
+    check(store.equipped("druid", "weapon") == "staff_epic", "Archer changes preserve Druid equipment")
+    await _tap(landing.character_buttons["archer"])
+    await _tap(landing.enter_button)
     await process_frame
-    # Headless Godot falls back to its in-game prep menu. Android WebView bridges to the native home.
-    check(second.screen_mode == "menu" and second.character_panel.visible and not second.equipment_panel.visible, "Done leaves inventory without revealing wilderness")
-    second.queue_free()
-    store.owned = original_items
-    store.loadouts = original_loadouts
+    var adventure := current_scene
+    check(adventure.scene_file_path == "res://scenes/wilderness.tscn", "Enter Wilderness starts combat")
+    if adventure.scene_file_path == "res://scenes/wilderness.tscn":
+        check(adventure.selected_character == "archer" and adventure.player_level == 1, "Adventure starts with selected character at level one")
+        check(is_equal_approx(adventure.player_damage, 24.3), "Combat uses the equipped weapon")
+    store.load_data()
+    check(store.equipped("archer", "weapon") == "bow_rare" and store.owned.size() == 3, "Collection and loadout round-trip through v1 save")
+    if had_save:
+        save = FileAccess.open(path, FileAccess.WRITE)
+        save.store_string(previous_save)
+        save.close()
+    else:
+        DirAccess.remove_absolute(path)
+    store.load_data()
     if problems.is_empty():
         print("INVENTORY_UI_TESTS_PASSED")
-        quit(0)
-    else:
-        print("INVENTORY_UI_TESTS_FAILED", problems)
-        quit(1)
+    quit(0 if problems.is_empty() else 1)

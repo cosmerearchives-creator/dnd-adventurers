@@ -20,7 +20,7 @@ class ProjectSmokeChecks(unittest.TestCase):
     def test_project_and_scene(self):
         project = (ROOT / "game/project.godot").read_text(encoding="utf-8")
         scene = (ROOT / "game/scenes/wilderness.tscn").read_text(encoding="utf-8")
-        self.assertIn('run/main_scene="res://scenes/wilderness.tscn"', project)
+        self.assertIn('run/main_scene="res://scenes/landing.tscn"', project)
         self.assertIn('path="res://scripts/wilderness.gd"', scene)
 
     def test_wilderness_contract(self):
@@ -57,7 +57,7 @@ class ProjectSmokeChecks(unittest.TestCase):
                 for frame in range(count):
                     self.assertTrue((folder / f"{action}_{direction}_{frame}.png").is_file())
         script = (ROOT / "game/scripts/wilderness.gd").read_text(encoding="utf-8")
-        for symbol in ["_create_character_selection", "_auto_shoot", "_update_arrows",
+        for symbol in ["_auto_shoot", "_update_arrows",
                        "_first_arrow_hit", "_ricochet_target", "_release_pending_arrows",
                        "ARCHER_UPGRADES", "heavy_arrow_bonus", "piercing_level", "ricochet_level"]:
             self.assertIn(symbol, script)
@@ -73,11 +73,11 @@ class ProjectSmokeChecks(unittest.TestCase):
         for symbol in ["SAVE_PATH", "load_data", "save_data", "acquire", "random_drop",
                        "loadouts", "ARMOR_REDUCTIONS", "WEAPON_BONUSES", "RARITY_WEIGHTS"]:
             self.assertIn(symbol, store)
-        for symbol in ["_roll_equipment_drop", "_collect_equipment_drops", "_create_equipment_panel",
+        for symbol in ["_roll_equipment_drop", "_collect_equipment_drops",
                        "_apply_equipment_loadout", "run_loot", "loot_result"]:
             self.assertIn(symbol, wilderness)
         self.assertIn('EquipmentStore="*res://scripts/equipment_store.gd"', project)
-        self.assertIn('launchGame(true)', activity)
+        self.assertIn('launchGame()', activity)
         self.assertIn('test_equipment.gd', workflow)
         self.assertIn('test_inventory_ui.gd', workflow)
         self.assertIn('test_level_up_input.gd', workflow)
@@ -85,8 +85,9 @@ class ProjectSmokeChecks(unittest.TestCase):
         self.assertTrue((ROOT / 'game/tests/test_level_up_input.gd').is_file())
         self.assertIn('@android.webkit.JavascriptInterface', activity)
         self.assertIn('new GameNavigationBridge()', activity)
-        self.assertIn('window.DnDAndroid && window.DnDAndroid.returnHome()', wilderness)
-        self.assertIn('inventory_done_button.pressed.connect(_return_from_inventory)', wilderness)
+        landing = (ROOT / 'game/scripts/landing.gd').read_text(encoding='utf-8')
+        self.assertIn('window.DnDAndroid.checkForUpdates()', landing)
+        self.assertIn('cell.pressed.connect(_inspect.bind', landing)
         self.assertTrue((ROOT / "game/tests/test_inventory_ui.gd").is_file())
         self.assertTrue((ROOT / "game/tests/test_equipment.gd").is_file())
 
@@ -109,7 +110,7 @@ class ProjectSmokeChecks(unittest.TestCase):
     def test_android_integration(self):
         activity = (ROOT / "app/src/main/java/com/silverlight/dndadventurers/MainActivity.java").read_text(encoding="utf-8")
         self.assertIn('game.loadUrl("https://appassets.androidplatform.net/assets/game/index.html"', activity)
-        self.assertIn("checkForUpdate()", activity)
+        self.assertIn("checkForUpdate(false)", activity)
 
 
 if __name__ == "__main__":

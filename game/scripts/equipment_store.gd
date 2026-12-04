@@ -1,6 +1,8 @@
 extends Node
 # Persistent, account-wide equipment collection. A single item per type and rarity.
 # Saved independently of characters, runs and scene reloads.
+const STARTING_HEALTH := 100.0
+const BASE_DAMAGE := 18.0
 const SAVE_PATH := "user://equipment_v1.json"
 const RARITIES := ["common", "uncommon", "rare", "epic", "legendary"]
 const WEAPON_BONUSES := [0.10, 0.20, 0.35, 0.50, 0.75]
@@ -41,7 +43,9 @@ func bonus(item_id: String) -> float:
     var index := RARITIES.find(item_id.split("_")[1])
     return ARMOR_REDUCTIONS[index] if item_id.begins_with("armor_") else WEAPON_BONUSES[index]
 
-func _compatible(character: String, slot: String, item_id: String) -> bool:
+func can_equip(character: String, slot: String, item_id: String) -> bool:
+    if not loadouts.has(character) or slot not in ["weapon", "armor"]:
+        return false
     if item_id.is_empty():
         return true
     if not valid_id(item_id) or not owned.has(item_id):
@@ -53,7 +57,7 @@ func _compatible(character: String, slot: String, item_id: String) -> bool:
     return false
 
 func equip(character: String, slot: String, item_id: String) -> bool:
-    if not loadouts.has(character) or not _compatible(character, slot, item_id):
+    if not can_equip(character, slot, item_id):
         return false
     var before: String = str(loadouts[character].get(slot, ""))
     loadouts[character][slot] = item_id
@@ -66,6 +70,9 @@ func equipped(character: String, slot: String) -> String:
     if not loadouts.has(character):
         return ""
     return str(loadouts[character].get(slot, ""))
+
+func starting_damage(character: String) -> float:
+    return BASE_DAMAGE * (1.0 + bonus(equipped(character, "weapon")))
 
 func item_list(character: String, slot: String) -> Array[String]:
     var result: Array[String] = [""]
@@ -130,5 +137,5 @@ func load_data() -> void:
             if entry is Dictionary:
                 for slot in ["weapon", "armor"]:
                     var item_id := str(entry.get(slot, ""))
-                    if _compatible(character, slot, item_id):
+                    if can_equip(character, slot, item_id):
                         loadouts[character][slot] = item_id
