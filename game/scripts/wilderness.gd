@@ -14,10 +14,14 @@ const RICOCHET_RANGE := 200.0
 const ATTACK_COOLDOWN := 0.55
 const TOUCH_RADIUS := 105.0
 const MAX_ENEMIES := 85
+const IRONHIDE_ROCK_SPEED := 360.0
+const IRONHIDE_ROCK_RANGE := 500.0
+const IRONHIDE_ATTACK_COOLDOWN := 2.6
 const ENEMY_TYPES := {
     "wolf": {"speed": 130.0, "hp": 22.0, "damage": 8.0, "radius": 14.0},
     "goblin": {"speed": 88.0, "hp": 34.0, "damage": 12.0, "radius": 17.0},
-    "skeleton": {"speed": 72.0, "hp": 54.0, "damage": 16.0, "radius": 18.0}
+    "skeleton": {"speed": 72.0, "hp": 54.0, "damage": 16.0, "radius": 18.0},
+    "ironhide": {"speed": 38.0, "hp": 115.0, "damage": 19.0, "radius": 26.0, "physical_resistance": 0.75}
 }
 
 var player_pos := Vector2.ZERO
@@ -61,6 +65,7 @@ var run_loot: Array[String] = []
 var duplicate_count := 0
 var pickup_notices: Array[Dictionary] = []
 var firebolts: Array[Dictionary] = []
+var enemy_rocks: Array[Dictionary] = []
 var firebolt_texture: Texture2D = null
 var facing := Vector2.RIGHT
 var movement_facing := Vector2.RIGHT
@@ -167,7 +172,10 @@ func _load_archer_frames() -> void:
                     archer_frames["%s_%d_%d" % [animation, direction, frame]] = load(path)
 
 func _load_enemy_frames() -> void:
-    for kind in ["wolf", "goblin", "skeleton"]:
+    var kinds := ["wolf", "goblin", "skeleton"]
+    if arena_floor >= 3:
+        kinds.append("ironhide")
+    for kind in kinds:
         for direction in range(8):
             for frame in range(12):
                 var key := "%s_%d_%d" % [kind, direction, frame]
@@ -204,7 +212,8 @@ func _draw_enemy_sprite(enemy: Dictionary) -> bool:
     if not enemy_frames.has(key):
         return false
     var texture: Texture2D = enemy_frames[key]
-    var size := Vector2(84, 105) if kind == "wolf" else Vector2(80, 100)
+    var size := (Vector2(112, 140) if kind == "ironhide" else
+        (Vector2(84, 105) if kind == "wolf" else Vector2(80, 100)))
     draw_texture_rect(texture, Rect2(pos - Vector2(size.x * 0.5, size.y * 0.85), size), false)
     return true
 
@@ -283,7 +292,7 @@ func _refresh_soul_scaling() -> void:
 func _spawn_rate_multiplier(seconds: float, floor: int) -> float:
     if seconds >= 45.0:
         return 3.0
-    return 1.5 if floor == 2 else 1.0
+    return 1.5 if floor >= 2 else 1.0
 
 func _set_character_hint() -> void:
     hint_label.text = "Drag to move. Arrows fire automatically." if selected_character == "archer" else "Drag to move. Wizard spells cast automatically."
@@ -473,6 +482,11 @@ func _process(delta: float) -> void:
             _spawn_enemy(wave)
         spawn_timer = maxf(0.25, 2.0 - elapsed / 420.0) / _spawn_rate_multiplier(elapsed, arena_floor)
     _update_enemies(delta)
+    if game_over:
+        return
+    _update_enemy_rocks(delta)
+    if game_over:
+        return
     _separate_enemies()
     _update_feedback(delta)
     _update_pickup_notices(delta)
@@ -502,12 +516,14 @@ func _spawn_enemy(wave: int) -> void:
     pos = pos.clamp(Vector2.ONE * -WORLD_RADIUS, Vector2.ONE * WORLD_RADIUS)
     var kind := "wolf"
     var roll := rng.randf()
-    if wave >= 4 and roll < 0.25:
+    if arena_floor >= 3 and roll < 0.28:
+        kind = "ironhide"
+    elif wave >= 4 and roll < 0.25:
         kind = "skeleton"
     elif roll < 0.60:
         kind = "goblin"
     var stats: Dictionary = ENEMY_TYPES[kind]
-    enemies.append({"pos": pos, "kind": kind, "hp": stats["hp"], "attack": 0.0, "walk_clock": rng.randf_range(0.0, 1.0)})
+    enemies.append({"pos": pos, "kind": kind, "hp": stats["hp"], "attack": 0.0, "walk_clock": rng.randf_range(0.0, 1.0), "rock_cooldown": 0.0})
 
 func _update_enemies(delta: float) -> void:
     for i in range(corpses.size() - 1, -1, -1):
@@ -520,10 +536,14 @@ func _update_enemies(delta: float) -> void:
         var offset: Vector2 = player_pos - enemy["pos"]
         var distance := offset.length()
         enemy["hurt"] = maxf(0.0, float(enemy.get("hurt", 0.0)) - delta)
+        if kind == "ironhide":
+            enemy["rock_cooldown"] = maxf(0.0, float(enemy.get("rock_cooldown", 0.0)) - delta)
         var age := float(enemy.get("attack_age", -1.0))
         if age >= 0.0:
             var next_age := age + delta
-            if age < 0.35 and next_age >= 0.35:
+            if kind == "ironhide" and age < 0.48 and next_age >= 0.48:
+                _summon_ironhide_rock(enemy)
+            elif kind != "ironhide" and age < 0.35 and next_age >= 0.35:
                 var aim: Vector2 = enemy["attack_aim"]
                 if distance <= 52.0 and offset.normalized().dot(aim) >= 0.5 and rng.randf() >= dodge_chance:
                     var inventory: Node = get_node("/root/EquipmentStore")
@@ -538,6 +558,16 @@ func _update_enemies(delta: float) -> void:
                         return
             enemy["attack_age"] = -1.0 if next_age >= 1.0 else next_age
             continue
+        if kind == "ironhide":
+            if distance <= IRONHIDE_ROCK_RANGE and float(enemy["rock_cooldown"]) <= 0.0:
+                enemy["attack_age"] = 0.0
+                enemy["attack_aim"] = offset.normalized() if distance > 0.01 else Vector2.DOWN
+                enemy["attack_direction"] = _enemy_direction(offset)
+                enemy["rock_cooldown"] = IRONHIDE_ATTACK_COOLDOWN
+            elif distance > 260.0:
+                enemy["pos"] += offset.normalized() * minf(distance - 260.0, float(stats["speed"]) * delta)
+                enemy["walk_clock"] = float(enemy["walk_clock"]) + delta
+            continue
         if distance > 40.0:
             enemy["pos"] += offset.normalized() * minf(distance - 40.0, float(stats["speed"]) * delta)
             enemy["walk_clock"] = float(enemy["walk_clock"]) + delta
@@ -545,6 +575,46 @@ func _update_enemies(delta: float) -> void:
             enemy["attack_age"] = 0.0
             enemy["attack_aim"] = offset.normalized() if distance > 0.01 else Vector2.DOWN
             enemy["attack_direction"] = _enemy_direction(offset)
+
+func _summon_ironhide_rock(enemy: Dictionary) -> void:
+    # Summon on the planted-foot frame of Step_in_High_Kick, then fire along
+    # the snapshot aim. Players can sidestep; projectiles do not home.
+    var direction: Vector2 = enemy.get("attack_aim", Vector2.DOWN)
+    if direction.length_squared() < 0.001:
+        direction = Vector2.DOWN
+    direction = direction.normalized()
+    var origin: Vector2 = enemy["pos"] + direction * 32.0
+    enemy_rocks.append({"pos": origin, "direction": direction, "life": 2.0,
+        "damage": float(ENEMY_TYPES["ironhide"]["damage"])})
+    impacts.append({"pos": origin, "age": 0.0, "duration": 0.32, "rock": true})
+
+
+func _update_enemy_rocks(delta: float) -> void:
+    for i in range(enemy_rocks.size() - 1, -1, -1):
+        var rock: Dictionary = enemy_rocks[i]
+        var previous: Vector2 = rock["pos"]
+        var direction: Vector2 = rock["direction"]
+        var next_pos := previous + direction * IRONHIDE_ROCK_SPEED * delta
+        rock["pos"] = next_pos
+        rock["life"] = float(rock["life"]) - delta
+        var segment := next_pos - previous
+        var t := clampf((player_pos - previous).dot(segment) / maxf(segment.length_squared(), 0.001), 0.0, 1.0)
+        if player_pos.distance_to(previous + segment * t) <= 38.0:
+            enemy_rocks.remove_at(i)
+            impacts.append({"pos": player_pos, "age": 0.0, "duration": 0.35, "rock": true})
+            if rng.randf() >= dodge_chance:
+                var armor_id: String = EquipmentStore.equipped(selected_character, "armor")
+                var protection := clampf(EquipmentStore.bonus(armor_id) +
+                    ArenaProgress.soul_bonus("armor", player_level), 0.0, 0.90)
+                player_hp = maxf(0.0, player_hp - float(rock["damage"]) * (1.0 - protection))
+                hit_timer = 0.2
+                if player_hp <= 0.0:
+                    game_over = true
+                    _show_result()
+                    return
+        elif float(rock["life"]) <= 0.0:
+            enemy_rocks.remove_at(i)
+
 
 func _separate_enemies() -> void:
     for pass_index in range(3):
@@ -727,7 +797,7 @@ func _update_arrows(delta: float) -> void:
             distance -= traversed
             arrow["hit_enemies"].append(target)
             impacts.append({"pos": arrow["pos"], "age": 0.0, "duration": 0.24, "arrow": true})
-            _damage_enemy(target, player_damage * (1.0 + heavy_arrow_bonus) * float(arrow["damage_scale"]))
+            _damage_enemy(target, player_damage * (1.0 + heavy_arrow_bonus) * float(arrow["damage_scale"]), "physical")
             if int(arrow["pierces_left"]) > 0:
                 arrow["pierces_left"] = int(arrow["pierces_left"]) - 1
                 var nudge := minf(0.25, distance)
@@ -760,9 +830,11 @@ func _spawn_split_bolt(origin: Vector2, source_enemy: Dictionary) -> void:
     var direction := Vector2.RIGHT.rotated(angle)
     firebolts.append({"pos": origin, "target": {}, "direction": direction, "life": 0.85, "child": true, "random": true, "excluded_enemy": source_enemy})
 
-func _damage_enemy(target: Dictionary, damage: float) -> void:
+func _damage_enemy(target: Dictionary, damage: float, damage_type: String = "magic") -> void:
     if not enemies.has(target):
         return
+    if damage_type == "physical":
+        damage *= 1.0 - float(ENEMY_TYPES[target["kind"]].get("physical_resistance", 0.0))
     target["hp"] = float(target["hp"]) - damage
     target["hurt"] = 0.15
     damage_popups.append({"pos": target["pos"], "amount": damage, "age": 0.0, "duration": 0.75})
@@ -999,6 +1071,14 @@ func _draw() -> void:
         draw_line(p - d * 19.0, p, Color("#ffb331", 0.85), bolt_radius * 0.9)
         draw_circle(p, bolt_radius, Color("#ff7a19"))
         draw_circle(p, bolt_radius * 0.5, Color("#fff3a4"))
+    for rock in enemy_rocks:
+        var rock_pos: Vector2 = rock["pos"]
+        if not area.has_point(rock_pos):
+            continue
+        var direction: Vector2 = rock["direction"]
+        draw_line(rock_pos - direction * 32.0, rock_pos, Color("#888477", 0.42), 7.0)
+        _draw_rock(rock_pos)
+        draw_arc(rock_pos, 22.0, 0, TAU, 12, Color("#cabda0", 0.7), 2.5)
     for arrow in arrows:
         if not area.has_point(arrow["pos"]):
             continue
@@ -1034,6 +1114,8 @@ func _draw_living_enemy(enemy: Dictionary) -> void:
         color = Color("#a8ba52")
     elif kind == "wolf":
         color = Color("#9c8571")
+    elif kind == "ironhide":
+        color = Color("#a3a5a0")
     draw_circle(pos + Vector2(4, 7), 19.0, Color(0.0, 0.0, 0.0, 0.24))
     if not _draw_enemy_sprite(enemy):
         draw_circle(pos, float(ENEMY_TYPES[kind]["radius"]), color)

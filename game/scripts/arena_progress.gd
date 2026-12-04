@@ -1,7 +1,7 @@
 extends Node
 # Account-wide arena progression, separate from the v1 equipment save.
 const SAVE_PATH := "user://arena_progress_v1.json"
-const MAX_FLOOR := 2
+const MAX_FLOOR := 3
 const MAX_SOUL_LEVEL := 4
 const BONUS_PER_RUN_LEVEL := 0.001 # 0.1% per in-run character level.
 const SOUL_UNLOCKS := ["health", "armor", "physical", "magic"]

@@ -65,6 +65,41 @@ class ProjectSmokeChecks(unittest.TestCase):
             self.assertEqual(data[25], 6)
             self.assertGreater(len(data), 10000)
 
+    def test_ironhide_floor_three_and_stomp_assets(self):
+        progress = (ROOT / "game/scripts/arena_progress.gd").read_text(encoding="utf-8")
+        landing = (ROOT / "game/scripts/landing.gd").read_text(encoding="utf-8")
+        world = (ROOT / "game/scripts/wilderness.gd").read_text(encoding="utf-8")
+        renderer = (ROOT / "game/tools/render_ironhide.py").read_text(encoding="utf-8")
+        workflow = (ROOT / ".github/workflows/publish.yml").read_text(encoding="utf-8")
+        self.assertIn("MAX_FLOOR := 3", progress)
+        self.assertIn("for floor in [1, 2, 3]", landing)
+        for symbol in ['"ironhide":', '"physical_resistance": 0.75',
+                       "_summon_ironhide_rock", "_update_enemy_rocks",
+                       "IRONHIDE_ROCK_SPEED", 'kind == "ironhide"']:
+            self.assertIn(symbol, world)
+        for symbol in ["ironhide_valkyrie_animated.glb", "Step_in_High_Kick",
+                       "Walking", "IRONHIDE_MODEL"]:
+            self.assertIn(symbol, renderer)
+        self.assertIn("test_ironhide.gd", workflow)
+        self.assertIn('wc -l)" -eq 384', workflow)
+        self.assertTrue((ROOT / "game/tests/test_ironhide.gd").is_file())
+        folder = ROOT / "game/assets/enemies"
+        names = []
+        for direction in range(8):
+            for frame in range(4):
+                names.append(f"ironhide_{direction}_{frame}.png")
+            for action, count in [("attack", 4), ("hit", 1), ("death", 3)]:
+                for frame in range(count):
+                    names.append(f"ironhide_{action}_{direction}_{frame}.png")
+        self.assertEqual(len(names), 96)
+        self.assertEqual(set(names), {f.name for f in folder.glob("ironhide*.png")})
+        for name in names:
+            data = (folder / name).read_bytes()
+            self.assertEqual(data[:8], bytes.fromhex("89504e470d0a1a0a"))
+            self.assertEqual(struct.unpack(">II", data[16:24]), (192, 240))
+            self.assertEqual(data[25], 6)
+            self.assertGreater(len(data), 3000)
+
     def test_all_player_atlas_frames(self):
         folder = ROOT / "game/assets/druid"
         frames = list(folder.glob("*.png"))

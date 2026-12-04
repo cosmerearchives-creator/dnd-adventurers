@@ -67,7 +67,7 @@ jobs:
         run: |
           set -euo pipefail
           blender -b -t 2 --python-exit-code 1 --python game/tools/render_enemies.py
-          test "$(find game/assets/enemies -name '*.png' | wc -l)" -eq 288
+          test "$(find game/assets/enemies -name '*.png' | wc -l)" -eq 384
       - name: Verify bundled firebolt artwork
         run: |
           set -euo pipefail
@@ -90,6 +90,7 @@ jobs:
           godot --headless --path game --script res://tests/test_inventory_ui.gd
           godot --headless --path game --script res://tests/test_level_up_input.gd
           godot --headless --path game --script res://tests/test_arena_progress.gd
+          godot --headless --path game --script res://tests/test_ironhide.gd
           godot --headless --path game --export-release Web "$GITHUB_WORKSPACE/web-build/index.html"
           test -s web-build/index.html
           cp -a web-build/. app/src/main/assets/game/
@@ -127,7 +128,7 @@ jobs:
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --clobber
           else
-            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --title "DnD Adventurers $VERSION_NAME" --notes "Fixes overlapping Soul Level and Soul Fragment labels on Android by separating the title, current fragments and next-upgrade description into vertically stacked lines beside the Level Up button. Adds a UI regression test for text and button bounding boxes. No changes to arena rewards, Soul progression, characters, inventory or combat."
+            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --title "DnD Adventurers $VERSION_NAME" --notes "Adds Arena Floor 3 and the new Ironhide Valkyrie enemy with original walking/step animations from the supplied rigged model. Ironhide moves slowly, resists 75% physical damage, and uses a stomp animation to summon a dodgeable flying rock projectile. Clear Floor 2 to unlock Floor 3. Existing floor rewards, characters, inventory and saves are preserved."
           fi
       - name: Verify updater download URLs
         run: |

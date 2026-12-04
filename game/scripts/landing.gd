@@ -173,7 +173,7 @@ func _ready() -> void:
     floor_picker.name = "ArenaFloorPicker"
     floor_picker.visible = false
     content.add_child(floor_picker)
-    for floor in [1, 2]:
+    for floor in [1, 2, 3]:
         var floor_button := _button(floor_picker, "Arena Floor %d" % floor, 72, GOLD, 21)
         floor_button.pressed.connect(_choose_floor.bind(floor))
         floor_buttons[floor] = floor_button
@@ -279,11 +279,11 @@ func _buy_soul_level() -> void:
 func _refresh_floor_ui() -> void:
     arena_button.text = "CHOOSE ARENA\nFloor %d" % ArenaProgress.selected_floor
     enter_button.text = "ENTER ARENA\nLEVEL %d" % ArenaProgress.selected_floor
-    for floor in [1, 2]:
+    for floor in [1, 2, 3]:
         var button: Button = floor_buttons[floor]
         button.disabled = not ArenaProgress.can_choose_floor(floor)
         button.text = "ARENA FLOOR %d%s" % [
-            floor, " · LOCKED (clear Floor 1)" if button.disabled else (
+            floor, " · LOCKED (clear Floor %d)" % (floor - 1) if button.disabled else (
             " · SELECTED" if ArenaProgress.selected_floor == floor else " · UNLOCKED")]
 
 func _toggle_floor_choices() -> void:
