@@ -89,6 +89,7 @@ jobs:
           godot --headless --path game --script res://tests/test_equipment.gd
           godot --headless --path game --script res://tests/test_inventory_ui.gd
           godot --headless --path game --script res://tests/test_level_up_input.gd
+          godot --headless --path game --script res://tests/test_arena_progress.gd
           godot --headless --path game --export-release Web "$GITHUB_WORKSPACE/web-build/index.html"
           test -s web-build/index.html
           cp -a web-build/. app/src/main/assets/game/
@@ -126,7 +127,7 @@ jobs:
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --clobber
           else
-            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --title "DnD Adventurers $VERSION_NAME" --notes "Replaces the Archer artwork with the supplied textured Meshy Amazonian Archer model in 96 directional sprites with a fitted bow and two shooting poses. Retains the unified preparation screen, Druid artwork, shared inventory, save data and existing combat."
+            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --title "DnD Adventurers $VERSION_NAME" --notes "Adds two 60-second arena floors with a threefold final 15-second spawn rate, persistent repeatable Soul Fragments at 20/40/60 seconds, four Soul Levels with character-level-scaled bonuses, and an unlockable floor selector. Replaces Druid artwork with the supplied Meshy Amethyst Arcana Wizard and renames the character Wizard. Existing equipment saves and Archer gameplay remain compatible."
           fi
       - name: Verify updater download URLs
         run: |

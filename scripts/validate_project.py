@@ -35,8 +35,35 @@ class ProjectSmokeChecks(unittest.TestCase):
         for upgrade in ["attack_speed", "move_speed", "dodge", "multishot",
                         "split", "hitbox", "explosion"]:
             self.assertIn(f'"{upgrade}"', script)
-        self.assertIn("elapsed >= 600.0", script)
+        self.assertIn("elapsed >= 60.0", script)
         self.assertIn("pending_levels", script)
+
+    def test_arena_progress_and_wizard_art(self):
+        project = (ROOT / "game/project.godot").read_text(encoding="utf-8")
+        progress = (ROOT / "game/scripts/arena_progress.gd").read_text(encoding="utf-8")
+        wilderness = (ROOT / "game/scripts/wilderness.gd").read_text(encoding="utf-8")
+        landing = (ROOT / "game/scripts/landing.gd").read_text(encoding="utf-8")
+        renderer = (ROOT / "game/tools/render_wizard.py").read_text(encoding="utf-8")
+        workflow = (ROOT / ".github/workflows/publish.yml").read_text(encoding="utf-8")
+        self.assertIn('ArenaProgress="*res://scripts/arena_progress.gd"', project)
+        for rule in ["fragments_for_seconds", "award_run", "purchase_soul_level",
+                     "soul_bonus", "highest_unlocked_floor", "selected_floor", "10 + soul_level * 5"]:
+            self.assertIn(rule, progress)
+        for rule in ["_spawn_rate_multiplier", "ArenaProgress.award_run", "_refresh_soul_scaling"]:
+            self.assertIn(rule, wilderness)
+        for rule in ["_choose_floor", "_buy_soul_level", "ARENA FLOOR"]:
+            self.assertIn(rule, landing)
+        for rule in ["amethyst_arcana_wizard_animated.glb", "WIZARD_MODEL", "cast", "Walking"]:
+            self.assertIn(rule, renderer)
+        self.assertIn("test_arena_progress.gd", workflow)
+        self.assertTrue((ROOT / "game/tests/test_arena_progress.gd").is_file())
+        folder = ROOT / "game/assets/druid"
+        for image in folder.glob("*.png"):
+            data = image.read_bytes()
+            self.assertEqual(data[:8], bytes.fromhex("89504e470d0a1a0a"))
+            self.assertEqual(struct.unpack(">II", data[16:24]), (320, 448))
+            self.assertEqual(data[25], 6)
+            self.assertGreater(len(data), 10000)
 
     def test_all_player_atlas_frames(self):
         folder = ROOT / "game/assets/druid"

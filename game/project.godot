@@ -9,6 +9,7 @@ config/features=PackedStringArray("4.3", "GL Compatibility")
 [autoload]
 CharacterChoice="*res://scripts/character_choice.gd"
 EquipmentStore="*res://scripts/equipment_store.gd"
+ArenaProgress="*res://scripts/arena_progress.gd"
 
 [display]
 window/size/viewport_width=720

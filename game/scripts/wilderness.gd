@@ -39,6 +39,8 @@ var ricochet_level := 0
 var heavy_arrow_bonus := 0.0
 var extra_arrow := false
 var selected_character := ""
+var arena_floor := 1
+var earned_soul_fragments := -1
 var arrows: Array[Dictionary] = []
 var pending_arrows: Array[Dictionary] = []
 var arrow_release_timer := 0.0
@@ -117,7 +119,7 @@ func _ready() -> void:
     hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
     hint_label.position = Vector2(22, 64)
     hint_label.add_theme_font_size_override("font_size", 17)
-    hint_label.text = "Drag to move. Fire bolts cast automatically."
+    hint_label.text = "Drag to move. Wizard spells cast automatically."
     hud.add_child(hint_label)
     if ResourceLoader.exists("res://assets/firebolt.png"):
         firebolt_texture = load("res://assets/firebolt.png") as Texture2D
@@ -132,6 +134,7 @@ func _ready() -> void:
     leave.pressed.connect(_return_to_landing)
     _create_result_popup()
     _create_level_menu()
+    arena_floor = ArenaProgress.selected_floor
     selected_character = CharacterChoice.selected_character
     if selected_character.is_empty():
         selected_character = "druid"
@@ -246,13 +249,13 @@ func _create_result_popup() -> void:
     loot_result.add_theme_font_size_override("font_size", 20)
     content.add_child(loot_result)
     var restart := Button.new()
-    restart.text = "RESTART ADVENTURE"
+    restart.text = "RETRY ARENA"
     restart.custom_minimum_size = Vector2(470, 96)
     restart.add_theme_font_size_override("font_size", 28)
     restart.pressed.connect(func() -> void: get_tree().reload_current_scene())
     content.add_child(restart)
     var choose_again := Button.new()
-    choose_again.text = "CHANGE CHARACTER / EQUIPMENT"
+    choose_again.text = "BACK TO PREPARATION"
     choose_again.custom_minimum_size = Vector2(470, 82)
     choose_again.add_theme_font_size_override("font_size", 25)
     choose_again.pressed.connect(_return_to_landing)
@@ -260,13 +263,30 @@ func _create_result_popup() -> void:
     result_panel.hide()
 
 func _return_to_landing() -> void:
+    # Cash out the earned survival tier even when leaving voluntarily.
+    # The result-screen guard prevents duplicate rewards.
+    if earned_soul_fragments < 0:
+        earned_soul_fragments = ArenaProgress.award_run(elapsed, false, arena_floor)
     get_tree().change_scene_to_file("res://scenes/landing.tscn")
 
 func _apply_equipment_loadout() -> void:
-    player_damage = EquipmentStore.starting_damage(selected_character)
+    _refresh_soul_scaling()
+
+func _refresh_soul_scaling() -> void:
+    # Soul bonuses are earned permanently, but multiply the CURRENT run character level.
+    var old_max := player_max_hp
+    player_max_hp = EquipmentStore.STARTING_HEALTH * (1.0 + ArenaProgress.soul_bonus("health", player_level))
+    player_hp = minf(player_max_hp, player_hp + maxf(0.0, player_max_hp - old_max))
+    var power_kind := "physical" if selected_character == "archer" else "magic"
+    player_damage = EquipmentStore.starting_damage(selected_character) * (1.0 + ArenaProgress.soul_bonus(power_kind, player_level))
+
+func _spawn_rate_multiplier(seconds: float, floor: int) -> float:
+    if seconds >= 45.0:
+        return 3.0
+    return 1.5 if floor == 2 else 1.0
 
 func _set_character_hint() -> void:
-    hint_label.text = "Drag to move. Arrows fire automatically." if selected_character == "archer" else "Drag to move. Fire bolts cast automatically."
+    hint_label.text = "Drag to move. Arrows fire automatically." if selected_character == "archer" else "Drag to move. Wizard spells cast automatically."
 
 func _menu_style(fill: Color, outline: Color, thickness: int) -> StyleBoxFlat:
     var style := StyleBoxFlat.new()
@@ -418,7 +438,8 @@ func _process(delta: float) -> void:
         queue_redraw()
         return
     elapsed += delta
-    if elapsed >= 600.0:
+    if elapsed >= 60.0:
+        elapsed = 60.0
         game_over = true
         victory = true
         _show_result()
@@ -450,7 +471,7 @@ func _process(delta: float) -> void:
         var wave := int(elapsed / 60.0) + 1
         for i in range(mini(2 + wave / 2, MAX_ENEMIES - enemies.size())):
             _spawn_enemy(wave)
-        spawn_timer = maxf(0.25, 2.0 - elapsed / 420.0)
+        spawn_timer = maxf(0.25, 2.0 - elapsed / 420.0) / _spawn_rate_multiplier(elapsed, arena_floor)
     _update_enemies(delta)
     _separate_enemies()
     _update_feedback(delta)
@@ -506,7 +527,9 @@ func _update_enemies(delta: float) -> void:
                 var aim: Vector2 = enemy["attack_aim"]
                 if distance <= 52.0 and offset.normalized().dot(aim) >= 0.5 and rng.randf() >= dodge_chance:
                     var inventory: Node = get_node("/root/EquipmentStore")
-                    var protection: float = inventory.bonus(inventory.equipped(selected_character, "armor"))
+                    var protection: float = clampf(
+                        inventory.bonus(inventory.equipped(selected_character, "armor")) + ArenaProgress.soul_bonus("armor", player_level),
+                        0.0, 0.90)
                     player_hp = maxf(0.0, player_hp - float(stats["damage"]) * (1.0 - protection))
                     hit_timer = 0.2
                     if player_hp <= 0.0:
@@ -848,6 +871,7 @@ func _collect_pickups() -> void:
             if player_xp >= xp_needed:
                 player_xp -= xp_needed
                 player_level += 1
+                _refresh_soul_scaling()
                 xp_needed += 4
                 pending_levels += 1
                 if not leveling:
@@ -855,22 +879,25 @@ func _collect_pickups() -> void:
 
 func _update_hud() -> void:
     var wave := int(elapsed / 60.0) + 1
-    status_label.text = "HP %d/%d   LV %d   XP %d/%d   WAVE %d   %02d:%02d" % [
+    status_label.text = "HP %d/%d   LV %d   XP %d/%d   ARENA %d   %02d:%02d" % [
         int(player_hp), int(player_max_hp), player_level, player_xp, xp_needed,
-        wave, int(elapsed) / 60, int(elapsed) % 60
+        arena_floor, int(elapsed) / 60, int(elapsed) % 60
     ]
     if game_over:
-        hint_label.text = "Choose Restart Adventure to play again."
+        hint_label.text = "Choose Retry Arena or return to preparation."
 
 func _show_result() -> void:
-    result_title.text = "WILDERNESS SURVIVED!" if victory else "ADVENTURE ENDED"
+    result_title.text = "ARENA FLOOR %d CLEARED!" % arena_floor if victory else "ARENA RUN ENDED"
+    if earned_soul_fragments < 0:
+        earned_soul_fragments = ArenaProgress.award_run(elapsed, victory, arena_floor)
     var inventory: Node = get_node("/root/EquipmentStore")
     var names: Array[String] = []
     for item_id in run_loot:
         names.append(inventory.item_name(item_id))
-    loot_result.text = "Time: %02d:%02d   Level: %d\nNEW EQUIPMENT: %d   DUPLICATES: %d\n%s" % [
-        int(elapsed) / 60, int(elapsed) % 60, player_level,
-        run_loot.size(), duplicate_count,
+    loot_result.text = "Floor %d · Time: %02d:%02d · Character Level %d\nSOUL FRAGMENTS: +%s (total %d)\nNEW EQUIPMENT: %d · DUPLICATES: %d\n%s" % [
+        arena_floor, int(elapsed) / 60, int(elapsed) % 60, player_level,
+        str(earned_soul_fragments) if earned_soul_fragments >= 0 else "SAVE ERROR",
+        ArenaProgress.fragments, run_loot.size(), duplicate_count,
         ", ".join(names) if not names.is_empty() else "No new equipment collected"]
     result_panel.show()
 

@@ -17,6 +17,12 @@ var item_buttons: Dictionary
 var inspector: Label
 var equip_button: Button
 var enter_button: Button
+var soul_info: Label
+var soul_upgrade: Button
+var soul_effect: Label
+var arena_button: Button
+var floor_picker: VBoxContainer
+var floor_buttons: Dictionary = {}
 var inspected_slot := ""
 var inspected_item := ""
 
@@ -51,7 +57,7 @@ func _ready() -> void:
     var choices := HBoxContainer.new()
     content.add_child(choices)
     for kind in ["druid", "archer"]:
-        var choice := _button(choices, kind.capitalize(), 64, GOLD)
+        var choice := _button(choices, "Wizard" if kind == "druid" else "Archer", 64, GOLD)
         choice.toggle_mode = true
         choice.pressed.connect(_select_character.bind(kind))
         character_buttons[kind] = choice
@@ -99,12 +105,14 @@ func _ready() -> void:
     var progression := _panel(content, GOLD, 2, 15, 8)
     var progression_row := HBoxContainer.new()
     progression.add_child(progression_row)
-    var soul := _label(progression_row, "SOUL LEVEL · Coming later", 20, MUTED)
-    soul.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    var upgrade := _button(progression_row, "LEVEL UP", 54, GOLD, 20)
-    upgrade.size_flags_horizontal = Control.SIZE_SHRINK_END
-    upgrade.custom_minimum_size.x = 148
-    upgrade.disabled = true
+    soul_info = _label(progression_row, "SOUL LEVEL 0 · 0 FRAGMENTS", 20, TEXT)
+    soul_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    soul_upgrade = _button(progression_row, "LEVEL UP", 54, GOLD, 20)
+    soul_upgrade.size_flags_horizontal = Control.SIZE_SHRINK_END
+    soul_upgrade.custom_minimum_size.x = 148
+    soul_upgrade.pressed.connect(_buy_soul_level)
+    soul_effect = _label(progression, "Bonuses scale with character level in each run.", 16, MUTED)
+    soul_effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
     _label(content, "SHARED INVENTORY", 26)
     _divider(content)
@@ -145,15 +153,25 @@ func _ready() -> void:
 
     var actions := HBoxContainer.new()
     content.add_child(actions)
-    var arena := _button(actions, "CHOOSE ARENA\nComing later", 84, GOLD, 20)
-    arena.disabled = true
-    enter_button = _button(actions, "ENTER WILDERNESS\nStart at level 1", 84, PURPLE, 24)
+    arena_button = _button(actions, "CHOOSE ARENA", 84, GOLD, 20)
+    arena_button.pressed.connect(_toggle_floor_choices)
+    enter_button = _button(actions, "ENTER ARENA", 84, PURPLE, 24)
     enter_button.pressed.connect(_start_adventure)
+    floor_picker = VBoxContainer.new()
+    floor_picker.name = "ArenaFloorPicker"
+    floor_picker.visible = false
+    content.add_child(floor_picker)
+    for floor in [1, 2]:
+        var floor_button := _button(floor_picker, "Arena Floor %d" % floor, 72, GOLD, 21)
+        floor_button.pressed.connect(_choose_floor.bind(floor))
+        floor_buttons[floor] = floor_button
     if OS.has_feature("web") and bool(JavaScriptBridge.eval("typeof window.DnDAndroid !== 'undefined'", true)):
         var updates := _button(content, "CHECK FOR UPDATES", 64, GOLD, 20)
         updates.pressed.connect(func() -> void:
             JavaScriptBridge.eval("window.DnDAndroid.checkForUpdates()", true))
     _select_character(selected_character)
+    _refresh_soul_ui()
+    _refresh_floor_ui()
 
 func _select_character(kind: String) -> void:
     selected_character = kind
@@ -174,9 +192,13 @@ func _refresh_loadout() -> void:
     _button_styles(armor_button, GOLD if armor.is_empty() else EquipmentStore.rarity_color(armor))
     weapon_button.tooltip_text = EquipmentStore.item_name(weapon, selected_character, "weapon")
     armor_button.tooltip_text = EquipmentStore.item_name(armor, selected_character, "armor")
-    stats.text = "Health     %d / %d\nArmor     %d%% reduction\nAttack     %.1f damage" % [
-        EquipmentStore.STARTING_HEALTH, EquipmentStore.STARTING_HEALTH,
-        roundi(EquipmentStore.bonus(armor) * 100.0), EquipmentStore.starting_damage(selected_character)]
+    var health := EquipmentStore.STARTING_HEALTH * (1.0 + ArenaProgress.soul_bonus("health", 1))
+    var protection := EquipmentStore.bonus(armor) + ArenaProgress.soul_bonus("armor", 1)
+    var physical := ArenaProgress.soul_bonus("physical", 1)
+    var magic := ArenaProgress.soul_bonus("magic", 1)
+    var damage := EquipmentStore.starting_damage(selected_character) * (1.0 + (physical if selected_character == "archer" else magic))
+    stats.text = "Health    %.1f / %.1f\nArmor    %.2f%% reduction\nPhysical power    +%.2f%%\nMagic power    +%.2f%%\nAttack    %.2f damage" % [
+        health, health, protection * 100.0, physical * 100.0, magic * 100.0, damage]
 
 func _open_slot(slot: String) -> void:
     _inspect(EquipmentStore.equipped(selected_character, slot), slot)
@@ -190,7 +212,7 @@ func _inspect(item_id: String, slot: String) -> void:
     if slot == "weapon":
         detail = "+%d%% base damage" % roundi(EquipmentStore.bonus(item_id) * 100.0)
     if not compatible:
-        detail += " · " + ("Archer only" if item_id.begins_with("bow_") else "Druid only")
+        detail += " · " + ("Archer only" if item_id.begins_with("bow_") else "Wizard only")
     elif equipped:
         detail += " · Equipped"
     inspector.text = EquipmentStore.item_name(item_id, selected_character, slot) + "\n" + detail
@@ -202,7 +224,7 @@ func _inspect(item_id: String, slot: String) -> void:
 func _clear_inspection() -> void:
     inspected_slot = ""
     inspected_item = ""
-    inspector.text = "%s  ·  Tap an item or equipment slot" % selected_character.capitalize()
+    inspector.text = "%s  ·  Tap an item or equipment slot" % ("Wizard" if selected_character == "druid" else "Archer")
     equip_button.hide()
 
 func _equip_inspected() -> void:
@@ -215,7 +237,51 @@ func _equip_inspected() -> void:
     else:
         inspector.text = "Could not save equipment. Try again."
 
+func _refresh_soul_ui() -> void:
+    soul_info.text = "SOUL LEVEL %d · %d FRAGMENTS" % [ArenaProgress.soul_level, ArenaProgress.fragments]
+    if ArenaProgress.soul_level >= ArenaProgress.MAX_SOUL_LEVEL:
+        soul_upgrade.text = "MAX LEVEL"
+        soul_upgrade.disabled = true
+    else:
+        soul_upgrade.text = "LEVEL UP\n%d FRAGMENTS" % ArenaProgress.level_cost()
+        soul_upgrade.disabled = ArenaProgress.fragments < ArenaProgress.level_cost()
+    var unlocks := ["HP", "Armor Class", "Physical Power", "Magic Power"]
+    var active: Array[String] = []
+    for i in range(ArenaProgress.soul_level):
+        active.append(unlocks[i])
+    soul_effect.text = ("Next: %s, +0.1%% per run level" % unlocks[ArenaProgress.soul_level] if ArenaProgress.soul_level < 4
+        else "All four Soul bonuses unlocked") + ("\nActive: " + ", ".join(active) if not active.is_empty() else "")
+
+func _buy_soul_level() -> void:
+    if ArenaProgress.purchase_soul_level():
+        _refresh_soul_ui()
+        _refresh_loadout()
+    else:
+        soul_effect.text = "Not enough fragments, or progression could not be saved."
+
+func _refresh_floor_ui() -> void:
+    arena_button.text = "CHOOSE ARENA\nFloor %d" % ArenaProgress.selected_floor
+    enter_button.text = "ENTER ARENA\nLEVEL %d" % ArenaProgress.selected_floor
+    for floor in [1, 2]:
+        var button: Button = floor_buttons[floor]
+        button.disabled = not ArenaProgress.can_choose_floor(floor)
+        button.text = "ARENA FLOOR %d%s" % [
+            floor, " · LOCKED (clear Floor 1)" if button.disabled else (
+            " · SELECTED" if ArenaProgress.selected_floor == floor else " · UNLOCKED")]
+
+func _toggle_floor_choices() -> void:
+    floor_picker.visible = not floor_picker.visible
+    _refresh_floor_ui()
+
+func _choose_floor(floor: int) -> void:
+    if ArenaProgress.choose_floor(floor):
+        floor_picker.hide()
+    _refresh_floor_ui()
+
 func _start_adventure() -> void:
+    if not ArenaProgress.can_choose_floor(ArenaProgress.selected_floor):
+        _refresh_floor_ui()
+        return
     CharacterChoice.selected_character = selected_character
     get_tree().change_scene_to_file("res://scenes/wilderness.tscn")
 

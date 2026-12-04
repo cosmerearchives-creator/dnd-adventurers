@@ -13,6 +13,8 @@ func _initialize() -> void:
     call_deferred("_run")
 
 func _tap(button: Button) -> void:
+    landing.get_node("PreparationScroll").ensure_control_visible(button)
+    await process_frame
     await process_frame
     var tap := InputEventMouseButton.new()
     tap.button_index = MOUSE_BUTTON_LEFT
@@ -27,6 +29,12 @@ func _tap(button: Button) -> void:
 
 func _run() -> void:
     store = root.get_node("EquipmentStore")
+    var progression: Node = root.get_node("ArenaProgress")
+    var previous_progression := [progression.fragments, progression.soul_level, progression.highest_unlocked_floor, progression.selected_floor]
+    progression.fragments = 0
+    progression.soul_level = 0
+    progression.highest_unlocked_floor = 1
+    progression.selected_floor = 1
     var path: String = store.SAVE_PATH
     var had_save := FileAccess.file_exists(path)
     var previous_save := FileAccess.get_file_as_string(path) if had_save else ""
@@ -40,25 +48,27 @@ func _run() -> void:
     await process_frame
     await process_frame
     landing = current_scene
-    check(landing.selected_character == "druid", "New launch shows Druid")
-    check(landing.portrait.texture.resource_path.contains("/druid/"), "Druid has the actual sprite")
-    check(landing.stats.text.contains("27.0 damage"), "Saved Druid loadout immediately affects damage")
+    check(landing.selected_character == "druid" and landing.character_buttons["druid"].text == "Wizard", "New launch shows Wizard with save-compatible internal character ID")
+    check(landing.portrait.texture.resource_path.contains("/druid/"), "Wizard has the new sprite")
+    check(landing.stats.text.contains("27.00 damage"), "Saved Druid loadout immediately affects damage")
+    check(landing.arena_button.text.contains("Floor 1"), "First floor selected by default")
+    check(landing.soul_upgrade.disabled, "Soul upgrade disabled until fragments are earned")
     check(landing.item_buttons.size() == 3, "Shared grid includes armor and both classes' weapons")
     await _tap(landing.weapon_button)
     check(landing.inspector.text.contains("Epic Staff"), "Weapon slot inspects equipped weapon")
     await _tap(landing.character_buttons["archer"])
     check(landing.portrait.texture.resource_path.contains("/archer/"), "Switching changes the sprite")
-    check(landing.stats.text.contains("18.0 damage"), "Archer starts with an independent loadout")
+    check(landing.stats.text.contains("18.00 damage"), "Archer starts with an independent loadout")
     await _tap(landing.item_buttons["staff_epic"])
-    check(landing.inspector.text.contains("Druid only") and landing.equip_button.disabled, "Other-class weapon can be inspected but cannot be equipped")
+    check(landing.inspector.text.contains("Wizard only") and landing.equip_button.disabled, "Other-class weapon can be inspected but cannot be equipped")
     await _tap(landing.item_buttons["bow_rare"])
     check(landing.inspector.text.contains("Rare Bow") and not landing.equip_button.disabled, "Compatible item can be equipped directly")
     await _tap(landing.equip_button)
     check(store.equipped("archer", "weapon") == "bow_rare", "Equipping updates Archer")
-    check(landing.stats.text.contains("24.3 damage"), "Weapon damage updates immediately")
+    check(landing.stats.text.contains("24.30 damage"), "Weapon damage updates immediately")
     await _tap(landing.item_buttons["armor_common"])
     await _tap(landing.equip_button)
-    check(landing.stats.text.contains("5% reduction"), "Armor updates live damage reduction")
+    check(landing.stats.text.contains("5.00% reduction"), "Armor updates live damage reduction")
     await _tap(landing.armor_button)
     check(landing.inspector.text.contains("Common Armor"), "Armor slot inspects equipped armor")
     await _tap(landing.equip_button)
@@ -83,6 +93,10 @@ func _run() -> void:
     else:
         DirAccess.remove_absolute(path)
     store.load_data()
+    progression.fragments = previous_progression[0]
+    progression.soul_level = previous_progression[1]
+    progression.highest_unlocked_floor = previous_progression[2]
+    progression.selected_floor = previous_progression[3]
     if problems.is_empty():
         print("INVENTORY_UI_TESTS_PASSED")
     quit(0 if problems.is_empty() else 1)

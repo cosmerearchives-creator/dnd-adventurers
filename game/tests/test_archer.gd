@@ -22,6 +22,10 @@ func _make_world(kind: String) -> Node:
     return world
 
 func _run() -> void:
+    # Combat baseline remains deterministic even if the local test profile has Soul bonuses.
+    var progression: Node = root.get_node("ArenaProgress")
+    var old_soul_level: int = progression.soul_level
+    progression.soul_level = 0
     var world := _make_world("archer")
     check(world.selected_character == "archer", "Wilderness uses the chosen Archer")
     world.enemies.clear()
@@ -87,6 +91,7 @@ func _run() -> void:
     druid._auto_attack()
     check(druid.firebolts.size() == 1 and druid.arrows.is_empty(), "Druid retains original firebolt mechanic")
     druid.queue_free()
+    progression.soul_level = old_soul_level
 
     if problems.is_empty():
         print("ARCHER_INTEGRATION_TESTS_PASSED")
