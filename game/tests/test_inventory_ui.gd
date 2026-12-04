@@ -53,6 +53,19 @@ func _run() -> void:
     check(landing.stats.text.contains("27.00 damage"), "Saved Druid loadout immediately affects damage")
     check(landing.arena_button.text.contains("Floor 1"), "First floor selected by default")
     check(landing.soul_upgrade.disabled, "Soul upgrade disabled until fragments are earned")
+    check(landing.soul_info.text == "SOUL LEVEL 0", "Soul Level has a dedicated heading")
+    var fragment_text: Label = landing.soul_info.get_parent().get_node("SoulFragmentsLabel")
+    check(fragment_text.text == "Soul Fragments: 0 / 10", "Fragments have their own line and cost")
+    check(landing.soul_effect.get_parent() == landing.soul_info.get_parent(), "Bonus description shares the vertically stacked text column")
+    await process_frame
+    var info_rect: Rect2 = landing.soul_info.get_global_rect()
+    var fragments_rect: Rect2 = fragment_text.get_global_rect()
+    var effect_rect: Rect2 = landing.soul_effect.get_global_rect()
+    var button_rect: Rect2 = landing.soul_upgrade.get_global_rect()
+    check(info_rect.end.y <= fragments_rect.position.y and fragments_rect.end.y <= effect_rect.position.y,
+        "Soul text lines never overlap vertically")
+    check(info_rect.end.x < button_rect.position.x and fragments_rect.end.x < button_rect.position.x and effect_rect.end.x < button_rect.position.x,
+        "Soul text and level-up button stay in separate columns")
     check(landing.item_buttons.size() == 3, "Shared grid includes armor and both classes' weapons")
     await _tap(landing.weapon_button)
     check(landing.inspector.text.contains("Epic Staff"), "Weapon slot inspects equipped weapon")

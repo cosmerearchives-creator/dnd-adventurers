@@ -127,7 +127,7 @@ jobs:
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --clobber
           else
-            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --title "DnD Adventurers $VERSION_NAME" --notes "Adds two 60-second arena floors with a threefold final 15-second spawn rate, persistent repeatable Soul Fragments at 20/40/60 seconds, four Soul Levels with character-level-scaled bonuses, and an unlockable floor selector. Replaces Druid artwork with the supplied Meshy Amethyst Arcana Wizard and renames the character Wizard. Existing equipment saves and Archer gameplay remain compatible."
+            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --title "DnD Adventurers $VERSION_NAME" --notes "Fixes overlapping Soul Level and Soul Fragment labels on Android by separating the title, current fragments and next-upgrade description into vertically stacked lines beside the Level Up button. Adds a UI regression test for text and button bounding boxes. No changes to arena rewards, Soul progression, characters, inventory or combat."
           fi
       - name: Verify updater download URLs
         run: |

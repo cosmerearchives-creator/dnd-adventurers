@@ -45,6 +45,10 @@ Archer starting values: 100 HP, 245 movement speed, 18 damage, 0.55-second attac
 - Saves reside in app-local persistent storage and are not cloud-synced between devices. Uninstalling the app or clearing its app data can erase inventory; installing updates normally preserves it. Loot appearance does not alter character art.
 - The integration test `game/tests/test_equipment.gd` checks acquisition, duplicates, persistent loadouts, weapon bonuses, pickup tracking and Archer/Wizard compatibility.
 
+## Soul Level panel layout fix (v0.3.22)
+
+Android portrait preparation now stacks Soul Level, available fragments/next cost, and next bonus on separate lines beside the Level Up button. The panel is taller so text and button hit targets do not overlap. The inventory UI test checks the label and button rectangles; arena and Soul mechanics and save formats are unchanged.
+
 ## Arena floors and persistent Soul progression (v0.3.21)
 
 - **Floor 1:** exactly 60 seconds in the existing wilderness, standard enemy spawn cadence for the first 45 seconds, then **3x enemy spawn rate** during the final 15 seconds. Clearing Floor 1 permanently unlocks Floor 2.

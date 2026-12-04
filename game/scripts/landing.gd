@@ -102,17 +102,29 @@ func _ready() -> void:
     stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
     _label(stat_rows, "Damage types · Coming later", 16, MUTED)
 
-    var progression := _panel(content, GOLD, 2, 15, 8)
+    var progression := _panel(content, GOLD, 2, 15, 10)
+    progression.custom_minimum_size.y = 130
     var progression_row := HBoxContainer.new()
+    progression_row.add_theme_constant_override("separation", 12)
     progression.add_child(progression_row)
-    soul_info = _label(progression_row, "SOUL LEVEL 0 · 0 FRAGMENTS", 20, TEXT)
-    soul_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    soul_upgrade = _button(progression_row, "LEVEL UP", 54, GOLD, 20)
-    soul_upgrade.size_flags_horizontal = Control.SIZE_SHRINK_END
-    soul_upgrade.custom_minimum_size.x = 148
-    soul_upgrade.pressed.connect(_buy_soul_level)
-    soul_effect = _label(progression, "Bonuses scale with character level in each run.", 16, MUTED)
+    var soul_details := VBoxContainer.new()
+    soul_details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    soul_details.add_theme_constant_override("separation", 5)
+    progression_row.add_child(soul_details)
+    soul_info = _label(soul_details, "SOUL LEVEL 0", 20, TEXT)
+    soul_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+    var fragments_label := _label(soul_details, "Soul Fragments: 0 / 10", 18, TEXT)
+    fragments_label.name = "SoulFragmentsLabel"
+    fragments_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+    soul_effect = _label(soul_details, "Next: HP, +0.1% per run level", 16, MUTED)
+    soul_effect.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
     soul_effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    soul_effect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    soul_upgrade = _button(progression_row, "LEVEL UP", 76, GOLD, 19)
+    soul_upgrade.size_flags_horizontal = Control.SIZE_SHRINK_END
+    soul_upgrade.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    soul_upgrade.custom_minimum_size.x = 146
+    soul_upgrade.pressed.connect(_buy_soul_level)
 
     _label(content, "SHARED INVENTORY", 26)
     _divider(content)
@@ -238,7 +250,12 @@ func _equip_inspected() -> void:
         inspector.text = "Could not save equipment. Try again."
 
 func _refresh_soul_ui() -> void:
-    soul_info.text = "SOUL LEVEL %d · %d FRAGMENTS" % [ArenaProgress.soul_level, ArenaProgress.fragments]
+    soul_info.text = "SOUL LEVEL %d" % ArenaProgress.soul_level
+    var fragments_label: Label = soul_info.get_parent().get_node("SoulFragmentsLabel")
+    if ArenaProgress.soul_level >= ArenaProgress.MAX_SOUL_LEVEL:
+        fragments_label.text = "Soul Fragments: %d" % ArenaProgress.fragments
+    else:
+        fragments_label.text = "Soul Fragments: %d / %d" % [ArenaProgress.fragments, ArenaProgress.level_cost()]
     if ArenaProgress.soul_level >= ArenaProgress.MAX_SOUL_LEVEL:
         soul_upgrade.text = "MAX LEVEL"
         soul_upgrade.disabled = true
