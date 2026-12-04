@@ -66,6 +66,7 @@ func _run() -> void:
     await _tap(landing.character_buttons["druid"])
     check(store.equipped("druid", "weapon") == "staff_epic", "Archer changes preserve Druid equipment")
     await _tap(landing.character_buttons["archer"])
+    landing.get_node("PreparationScroll").ensure_control_visible(landing.enter_button)
     await _tap(landing.enter_button)
     await process_frame
     var adventure := current_scene

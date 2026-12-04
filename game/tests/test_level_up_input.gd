@@ -31,6 +31,8 @@ func _run() -> void:
         var landing := current_scene
         await process_frame
         await _tap(landing, landing.character_buttons[kind].get_global_rect().get_center())
+        landing.get_node("PreparationScroll").ensure_control_visible(landing.enter_button)
+        await process_frame
         var enter_point: Vector2 = landing.enter_button.get_global_rect().get_center()
         await _tap(landing, enter_point)
         await process_frame

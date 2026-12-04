@@ -23,16 +23,25 @@ var inspected_item := ""
 func _ready() -> void:
     selected_character = "archer" if CharacterChoice.selected_character == "archer" else "druid"
     var scroll := ScrollContainer.new()
+    scroll.name = "PreparationScroll"
     scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
     scroll.follow_focus = true
     add_child(scroll)
 
+    var centered := VBoxContainer.new()
+    centered.alignment = BoxContainer.ALIGNMENT_CENTER
+    centered.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    centered.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    centered.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    scroll.add_child(centered)
+
     var margin := MarginContainer.new()
+    margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
     margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     for side in ["left", "right", "top", "bottom"]:
         margin.add_theme_constant_override("margin_" + side, 26)
-    scroll.add_child(margin)
+    centered.add_child(margin)
 
     var panel := _panel(margin, GOLD, 4, 24, 16)
     var content := VBoxContainer.new()
@@ -65,7 +74,7 @@ func _ready() -> void:
     var frame := _panel(loadout, Color("#806347"), 3, 68, 5)
     frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
     portrait = TextureRect.new()
-    portrait.custom_minimum_size = Vector2(140, 162)
+    portrait.custom_minimum_size = Vector2(140, 188)
     portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
     portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
     portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -112,7 +121,7 @@ func _ready() -> void:
                 collection.append(item_id)
     for index in range(maxi(32, collection.size())):
         var item_id := collection[index] if index < collection.size() else ""
-        var cell := _button(grid, "", 66, GOLD)
+        var cell := _button(grid, "", 72, GOLD)
         if item_id.is_empty():
             cell.disabled = true
             _button_styles(cell, Color("#8e7358"))
@@ -148,7 +157,7 @@ func _ready() -> void:
 
 func _select_character(kind: String) -> void:
     selected_character = kind
-    portrait.texture = load("res://assets/%s/idle_2_0.png" % kind) as Texture2D
+    portrait.texture = load("res://assets/%s/idle_1_0.png" % kind) as Texture2D
     for character in character_buttons:
         var choice: Button = character_buttons[character]
         choice.set_pressed_no_signal(character == kind)
