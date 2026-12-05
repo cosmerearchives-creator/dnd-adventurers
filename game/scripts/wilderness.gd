@@ -27,6 +27,16 @@ const ICE_SPIKE_DAMAGE := 60.0
 const ICE_SPIKE_BASE_COOLDOWN := 3.0
 const ICE_MAX_TRAIL_NODES := 150
 const IRONHIDE_ATTACK_COOLDOWN := 2.6
+const IRONHIDE_MAX_ACTIVE := 3
+const WILDHEART_THROW_COOLDOWN := 1.45 # Slower than Wizard/Archer (0.55s).
+const WILDHEART_ROCK_SPEED := 550.0
+const WILDHEART_ATTACK_RANGE := 355.0
+const WILDHEART_ROCK_TRAVEL := 500.0
+const WILDHEART_DIRECT_DAMAGE := 45.0
+const WILDHEART_SPLASH_DAMAGE := 16.0
+const WILDHEART_SPLASH_RADIUS := 70.0
+const IRONHIDE_SPAWN_CHANCE := 0.16
+const IRONHIDE_FINAL_SPAWN_CHANCE := 0.04
 const ENEMY_TYPES := {
     "wolf": {"speed": 130.0, "hp": 22.0, "damage": 8.0, "radius": 14.0},
     "goblin": {"speed": 88.0, "hp": 34.0, "damage": 12.0, "radius": 17.0},
@@ -53,6 +63,14 @@ var ricochet_level := 0
 var heavy_arrow_bonus := 0.0
 var extra_arrow := false
 var selected_character := ""
+var wildheart_frames: Dictionary = {}
+var wildheart_rocks: Array[Dictionary] = []
+var wildheart_blasts: Array[Dictionary] = []
+var wildheart_throw_target: Dictionary = {}
+var wildheart_release_timer := -1.0
+var wildheart_attack_duration := WILDHEART_THROW_COOLDOWN
+var wildheart_rock_bonus := 0.0
+var wildheart_splash_level := 0
 var ice_cold_level := 0
 var slice_of_ice_level := 0
 var permanent_ice_level := 0
@@ -82,6 +100,7 @@ var upgrade_list: VBoxContainer
 const UPGRADES := ["attack_speed", "move_speed", "dodge", "multishot", "split", "hitbox", "explosion"]
 const ARCHER_UPGRADES := ["attack_speed", "move_speed", "dodge", "multishot", "piercing", "ricochet", "heavy"]
 const ICE_WITCH_UPGRADES := ["ice_cold", "slice_of_ice", "permanent_ice", "stalagmice", "move_speed", "dodge"]
+const WILDHEART_UPGRADES := ["attack_speed", "move_speed", "dodge", "rock_power", "rock_splash"]
 var enemies: Array[Dictionary] = []
 var damage_popups: Array[Dictionary] = []
 var impacts: Array[Dictionary] = []
@@ -171,6 +190,11 @@ func _ready() -> void:
     selected_character = CharacterChoice.selected_character
     if selected_character.is_empty():
         selected_character = "druid"
+    if selected_character == "wildheart":
+        if ArenaProgress.wildheart_unlocked:
+            _load_wildheart_frames()
+        else:
+            selected_character = "druid"
     if selected_character == "ice_witch":
         if ArenaProgress.ice_witch_unlocked:
             _load_ice_witch_frames(true)
@@ -203,6 +227,16 @@ func _load_archer_frames() -> void:
                 var path := "res://assets/archer/%s_%d_%d.png" % [animation, direction, frame]
                 if ResourceLoader.exists(path):
                     archer_frames["%s_%d_%d" % [animation, direction, frame]] = load(path)
+
+func _load_wildheart_frames() -> void:
+    for direction in range(8):
+        for animation in ["idle", "walk", "throw", "hit"]:
+            var count := 8 if animation in ["walk", "throw"] else 1
+            for frame in range(count):
+                var key := "%s_%d_%d" % [animation, direction, frame]
+                var path := "res://assets/wildheart/%s.png" % key
+                if ResourceLoader.exists(path):
+                    wildheart_frames[key] = load(path)
 
 func _load_ice_witch_frames(full: bool = false) -> void:
     var directions: Array = range(8) if full else [_enemy_direction(Vector2.LEFT)]
@@ -266,18 +300,22 @@ func _draw_enemy_sprite(enemy: Dictionary) -> bool:
     return true
 
 func _draw_character() -> bool:
-    var frames: Dictionary = (ice_witch_frames if selected_character == "ice_witch" else
-        (archer_frames if selected_character == "archer" else druid_frames))
+    var frames: Dictionary = (wildheart_frames if selected_character == "wildheart" else
+        (ice_witch_frames if selected_character == "ice_witch" else
+        (archer_frames if selected_character == "archer" else druid_frames)))
     if frames.is_empty():
         return false
     var direction := _enemy_direction(facing)
     var frame := 0
     if druid_state == "walk" or druid_state == "skate":
         frame = int(walk_clock * 12.0) % 8
+    elif druid_state == "cast" and selected_character == "wildheart":
+        frame = mini(7, int(8.0 * (1.0 - cast_timer / maxf(0.01, wildheart_attack_duration))))
     elif druid_state == "cast":
         var half_cast := 0.14 * (1.0 - attack_speed_bonus) if selected_character == "archer" else 0.14
         frame = 0 if cast_timer > half_cast else 1
-    var animation := "shoot" if selected_character == "archer" and druid_state == "cast" else druid_state
+    var animation := ("throw" if selected_character == "wildheart" and druid_state == "cast" else
+        ("shoot" if selected_character == "archer" and druid_state == "cast" else druid_state))
     var key := "%s_%d_%d" % [animation, direction, frame]
     if not frames.has(key):
         return false
@@ -337,8 +375,10 @@ func _refresh_soul_scaling() -> void:
     var old_max := player_max_hp
     player_max_hp = EquipmentStore.STARTING_HEALTH * (1.0 + ArenaProgress.soul_bonus("health", player_level))
     player_hp = minf(player_max_hp, player_hp + maxf(0.0, player_max_hp - old_max))
-    var power_kind := "physical" if selected_character == "archer" else "magic"
-    player_damage = EquipmentStore.starting_damage(selected_character) * (1.0 + ArenaProgress.soul_bonus(power_kind, player_level))
+    var power_kind := "physical" if selected_character in ["archer", "wildheart"] else "magic"
+    var base_damage := WILDHEART_DIRECT_DAMAGE if selected_character == "wildheart" else EquipmentStore.starting_damage(selected_character)
+    var weapon_bonus := 1.0 + EquipmentStore.bonus(EquipmentStore.equipped("wildheart", "weapon")) if selected_character == "wildheart" else 1.0
+    player_damage = base_damage * weapon_bonus * (1.0 + ArenaProgress.soul_bonus(power_kind, player_level)) * (1.0 + wildheart_rock_bonus if selected_character == "wildheart" else 1.0)
 
 func _spawn_rate_multiplier(seconds: float, floor: int) -> float:
     if seconds >= 45.0:
@@ -346,7 +386,9 @@ func _spawn_rate_multiplier(seconds: float, floor: int) -> float:
     return 1.5 if floor >= 2 else 1.0
 
 func _set_character_hint() -> void:
-    if selected_character == "ice_witch":
+    if selected_character == "wildheart":
+        hint_label.text = "Wildheart gathers and throws heavy rocks with a small blast."
+    elif selected_character == "ice_witch":
         hint_label.text = "Skate to leave damaging ice. No automatic attacks."
     else:
         hint_label.text = "Drag to move. Arrows fire automatically." if selected_character == "archer" else "Drag to move. Wizard spells cast automatically."
@@ -379,6 +421,8 @@ func _upgrade_color(id: String) -> Color:
         "slice_of_ice": return Color("#99dff9")
         "permanent_ice": return Color("#6ac8ff")
         "stalagmice": return Color("#b8a8ff")
+        "rock_power": return Color("#ca9878")
+        "rock_splash": return Color("#b4a58e")
     return Color("#e9b970")
 
 func _create_level_menu() -> void:
@@ -424,6 +468,8 @@ func _upgrade_label(id: String) -> String:
             return "Ice Cold III  Deaths shatter in ice blast"
         "slice_of_ice": return "Slice of Ice  +15 trail width (max 5)"
         "permanent_ice": return "Permanent Ice  +0.5s trail (max 5)"
+        "rock_power": return "Stonebreaker  +10% blunt damage (max 50%)"
+        "rock_splash": return "Aftershock  +10 blast radius (max 5)"
         "stalagmice":
             var next_level := stalagmice_level + 1
             return "StalagmICE %d  Spikes 60 dmg, CD %.2fs" % [next_level, 3.0 * (1.0 - 0.15 * float(next_level - 1))]
@@ -436,7 +482,8 @@ func _show_level_menu() -> void:
     for child in upgrade_list.get_children():
         child.queue_free()
     var pool: Array[String] = []
-    var source_upgrades: Array = ICE_WITCH_UPGRADES if selected_character == "ice_witch" else (ARCHER_UPGRADES if selected_character == "archer" else UPGRADES)
+    var source_upgrades: Array = (WILDHEART_UPGRADES if selected_character == "wildheart" else
+        (ICE_WITCH_UPGRADES if selected_character == "ice_witch" else (ARCHER_UPGRADES if selected_character == "archer" else UPGRADES)))
     for id in source_upgrades:
         if id == "multishot" and (extra_arrow if selected_character == "archer" else extra_fireball): continue
         if id == "attack_speed" and attack_speed_bonus >= 0.199: continue
@@ -451,6 +498,8 @@ func _show_level_menu() -> void:
         if id == "slice_of_ice" and slice_of_ice_level >= 5: continue
         if id == "permanent_ice" and permanent_ice_level >= 5: continue
         if id == "stalagmice" and stalagmice_level >= 5: continue
+        if id == "rock_power" and wildheart_rock_bonus >= 0.499: continue
+        if id == "rock_splash" and wildheart_splash_level >= 5: continue
         pool.append(id)
     if pool.is_empty():
         leveling = false
@@ -492,6 +541,10 @@ func _choose_upgrade(id: String) -> void:
         "slice_of_ice": slice_of_ice_level = mini(5, slice_of_ice_level + 1)
         "permanent_ice": permanent_ice_level = mini(5, permanent_ice_level + 1)
         "stalagmice": stalagmice_level = mini(5, stalagmice_level + 1)
+        "rock_power":
+            wildheart_rock_bonus = minf(0.50, wildheart_rock_bonus + 0.10)
+            _refresh_soul_scaling()
+        "rock_splash": wildheart_splash_level = mini(5, wildheart_splash_level + 1)
     level_panel.hide()
     pending_levels -= 1
     if pending_levels > 0:
@@ -558,6 +611,10 @@ func _process(delta: float) -> void:
     hit_timer -= delta
     attack_flash = maxf(0.0, attack_flash - delta)
     cast_timer = maxf(0.0, cast_timer - delta)
+    if selected_character == "wildheart" and wildheart_release_timer >= 0.0:
+        wildheart_release_timer -= delta
+        if wildheart_release_timer < 0.0:
+            _launch_wildheart_rock()
     if arrow_release_timer > 0.0:
         arrow_release_timer = maxf(0.0, arrow_release_timer - delta)
         if arrow_release_timer <= 0.0:
@@ -579,6 +636,7 @@ func _process(delta: float) -> void:
     _update_pickup_notices(delta)
     _update_firebolts(delta)
     _update_arrows(delta)
+    _update_wildheart_rocks(delta)
     _update_explosions(delta)
     _auto_attack()
     if cast_timer > 0.0:
@@ -597,13 +655,24 @@ func _process(delta: float) -> void:
     _update_hud()
     queue_redraw()
 
+func _ironhide_spawn_chance(seconds: float) -> float:
+    # Harder armored enemies remain rare even during the final 3x spawn rush.
+    return (IRONHIDE_FINAL_SPAWN_CHANCE if seconds >= 45.0 else IRONHIDE_SPAWN_CHANCE) if arena_floor >= 3 else 0.0
+
+func _living_ironhide_count() -> int:
+    var active := 0
+    for enemy in enemies:
+        if enemy["kind"] == "ironhide":
+            active += 1
+    return active
+
 func _spawn_enemy(wave: int) -> void:
     var angle := rng.randf_range(0.0, TAU)
     var pos := player_pos + Vector2.RIGHT.rotated(angle) * rng.randf_range(500.0, 720.0)
     pos = pos.clamp(Vector2.ONE * -WORLD_RADIUS, Vector2.ONE * WORLD_RADIUS)
     var kind := "wolf"
     var roll := rng.randf()
-    if arena_floor >= 3 and roll < 0.28:
+    if arena_floor >= 3 and roll < _ironhide_spawn_chance(elapsed) and _living_ironhide_count() < IRONHIDE_MAX_ACTIVE:
         kind = "ironhide"
     elif wave >= 4 and roll < 0.25:
         kind = "skeleton"
@@ -742,6 +811,9 @@ func _update_feedback(delta: float) -> void:
 func _auto_attack() -> void:
     if attack_timer > 0.0 or selected_character == "ice_witch":
         return
+    if selected_character == "wildheart":
+        _auto_throw_wildheart()
+        return
     if selected_character == "archer":
         _auto_shoot()
         return
@@ -776,6 +848,92 @@ func _auto_attack() -> void:
 # Launch bolts from the raised casting hand rather than the collision origin.
 func _casting_origin(direction: Vector2) -> Vector2:
     return player_pos + Vector2(0.0, -45.0) + direction * 24.0
+
+func _auto_throw_wildheart() -> void:
+    var nearest := -1
+    var best := WILDHEART_ATTACK_RANGE
+    for i in range(enemies.size()):
+        var distance: float = player_pos.distance_to(enemies[i]["pos"])
+        if distance < best:
+            best = distance
+            nearest = i
+    if nearest < 0:
+        return
+    wildheart_attack_duration = WILDHEART_THROW_COOLDOWN * (1.0 - attack_speed_bonus)
+    attack_timer = wildheart_attack_duration
+    cast_timer = wildheart_attack_duration
+    wildheart_release_timer = wildheart_attack_duration * 0.42
+    wildheart_throw_target = enemies[nearest]
+    var direction: Vector2 = (enemies[nearest]["pos"] - player_pos).normalized()
+    aim_direction = direction
+    facing = direction
+    casting_target = enemies[nearest]
+
+func _launch_wildheart_rock() -> void:
+    var direction := aim_direction
+    if not wildheart_throw_target.is_empty() and enemies.has(wildheart_throw_target):
+        var offset: Vector2 = wildheart_throw_target["pos"] - player_pos
+        if offset.length_squared() > 1.0:
+            direction = offset.normalized()
+    if direction.length_squared() < 0.01:
+        direction = Vector2.RIGHT
+    wildheart_rocks.append({
+        "pos": player_pos + Vector2(0, -35) + direction * 21,
+        "direction": direction,
+        "remaining": WILDHEART_ROCK_TRAVEL,
+        "life": 1.10
+    })
+    if wildheart_rocks.size() > 16:
+        wildheart_rocks.pop_front()
+    wildheart_throw_target = {}
+
+func _wildheart_splash_radius() -> float:
+    return WILDHEART_SPLASH_RADIUS + 10.0 * float(wildheart_splash_level)
+
+func _wildheart_rock_impact(position: Vector2, primary: Dictionary = {}) -> void:
+    var radius := _wildheart_splash_radius()
+    wildheart_blasts.append({"pos": position, "radius": radius, "age": 0.0, "duration": 0.42})
+    if wildheart_blasts.size() > 20:
+        wildheart_blasts.pop_front()
+    if not primary.is_empty() and enemies.has(primary):
+        _damage_enemy(primary, player_damage, "blunt")
+    for enemy in enemies.duplicate():
+        if enemy == primary or not enemies.has(enemy):
+            continue
+        if Vector2(enemy["pos"]).distance_to(position) <= radius:
+            _damage_enemy(enemy, player_damage * WILDHEART_SPLASH_DAMAGE / WILDHEART_DIRECT_DAMAGE, "blunt")
+
+func _update_wildheart_rocks(delta: float) -> void:
+    for i in range(wildheart_blasts.size() - 1, -1, -1):
+        var blast: Dictionary = wildheart_blasts[i]
+        blast["age"] = float(blast["age"]) + delta
+        if float(blast["age"]) >= float(blast["duration"]):
+            wildheart_blasts.remove_at(i)
+    for i in range(wildheart_rocks.size() - 1, -1, -1):
+        var rock: Dictionary = wildheart_rocks[i]
+        var previous: Vector2 = rock["pos"]
+        var direction: Vector2 = rock["direction"]
+        var advance := minf(float(rock["remaining"]), WILDHEART_ROCK_SPEED * delta)
+        var segment := direction * advance
+        rock["pos"] = previous + segment
+        rock["remaining"] = float(rock["remaining"]) - advance
+        rock["life"] = float(rock["life"]) - delta
+        var hit: Dictionary = {}
+        var best_t := 2.0
+        for enemy in enemies:
+            var center: Vector2 = enemy["pos"]
+            var t := clampf((center - previous).dot(segment) / maxf(segment.length_squared(), 0.001), 0.0, 1.0)
+            var radius: float = float(ENEMY_TYPES[enemy["kind"]]["radius"]) + 13.0
+            if t < best_t and center.distance_to(previous + segment * t) <= radius:
+                best_t = t
+                hit = enemy
+        if not hit.is_empty():
+            _wildheart_rock_impact(previous + segment * best_t, hit)
+            wildheart_rocks.remove_at(i)
+        elif float(rock["remaining"]) <= 0.01 or float(rock["life"]) <= 0.0:
+            _wildheart_rock_impact(rock["pos"])
+            wildheart_rocks.remove_at(i)
+
 
 func _auto_shoot() -> void:
     var nearest := -1
@@ -1244,6 +1402,8 @@ func _begin_ice_witch_unlock_scene() -> void:
     enemies.clear()
     corpses.clear()
     enemy_rocks.clear()
+    wildheart_rocks.clear()
+    wildheart_blasts.clear()
     arrows.clear()
     pending_arrows.clear()
     firebolts.clear()
@@ -1345,6 +1505,12 @@ func _draw() -> void:
             _draw_enemy_sprite(actor)
         else:
             _draw_living_enemy(actor)
+    if selected_character == "wildheart" and cast_timer > 0.0 and wildheart_release_timer >= 0.0:
+        # Rock rises from the ground to the throwing hand during the supplied pickup clip.
+        var pickup_progress := 1.0 - cast_timer / maxf(0.01, wildheart_attack_duration)
+        var stone_pos := player_pos + Vector2(0, 8).lerp(Vector2(0, -51) + aim_direction * 23.0,
+            clampf(pickup_progress / 0.50, 0.0, 1.0))
+        _draw_rock(stone_pos)
     for enemy in enemies:
         if not area.has_point(enemy["pos"]):
             continue
@@ -1401,6 +1567,19 @@ func _draw() -> void:
         draw_line(rock_pos - direction * 32.0, rock_pos, Color("#888477", 0.42), 7.0)
         _draw_rock(rock_pos)
         draw_arc(rock_pos, 22.0, 0, TAU, 12, Color("#cabda0", 0.7), 2.5)
+    for blast in wildheart_blasts:
+        var life: float = float(blast["age"]) / float(blast["duration"])
+        var position: Vector2 = blast["pos"]
+        var radius: float = float(blast["radius"]) * (0.2 + 0.8 * life)
+        draw_circle(position, radius, Color(0.57, 0.49, 0.38, 0.22 * (1.0 - life)))
+        draw_arc(position, radius, 0.0, TAU, 24, Color(0.84, 0.74, 0.62, 0.85 * (1.0 - life)), 5.0)
+    for rock in wildheart_rocks:
+        var pos: Vector2 = rock["pos"]
+        if not area.has_point(pos):
+            continue
+        var direction: Vector2 = rock["direction"]
+        draw_line(pos - direction * 23.0, pos, Color(0.50, 0.38, 0.27, 0.50), 9.0)
+        _draw_rock(pos)
     for arrow in arrows:
         if not area.has_point(arrow["pos"]):
             continue

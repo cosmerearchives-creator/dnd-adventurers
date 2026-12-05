@@ -76,7 +76,7 @@ func _run() -> void:
     check(landing.portrait.texture.resource_path.contains("/archer/"), "Switching changes the sprite")
     check(landing.stats.text.contains("18.00 damage"), "Archer starts with an independent loadout")
     await _tap(landing.item_buttons["staff_epic"])
-    check(landing.inspector.text.contains("Wizard / Ice Witch only") and landing.equip_button.disabled, "Other-class weapon can be inspected but cannot be equipped")
+    check(landing.inspector.text.contains("Wizard / Ice Witch / Wildheart only") and landing.equip_button.disabled, "Other-class weapon can be inspected but cannot be equipped")
     await _tap(landing.item_buttons["bow_rare"])
     check(landing.inspector.text.contains("Rare Bow") and not landing.equip_button.disabled, "Compatible item can be equipped directly")
     await _tap(landing.equip_button)

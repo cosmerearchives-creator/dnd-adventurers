@@ -118,7 +118,7 @@ class ProjectSmokeChecks(unittest.TestCase):
             self.assertIn(symbol, world)
         for value in ["ice_witch_unlocked", "unlock_ice_witch"]:
             self.assertIn(value, progress)
-        self.assertIn('for kind in ["druid", "archer", "ice_witch"]', landing)
+        self.assertIn('for kind in ["druid", "archer", "ice_witch", "wildheart"]', landing)
         self.assertIn('"ice_witch": {"weapon": "", "armor": ""}', store)
         for symbol in ["violet_astral_ice_witch_animated.glb", "Skating",
                        "ICE_WITCH_MODEL", "mixamorig:RightFoot"]:
@@ -133,6 +133,46 @@ class ProjectSmokeChecks(unittest.TestCase):
                  for frame in range(count)]
         self.assertEqual(set(names), {f.name for f in folder.glob("*.png")})
         for name in names:
+            data = (folder / name).read_bytes()
+            self.assertEqual(data[:8], bytes.fromhex("89504e470d0a1a0a"))
+            self.assertEqual(struct.unpack(">II", data[16:24]), (320, 448))
+            self.assertEqual(data[25], 6)
+            self.assertGreater(len(data), 10000)
+
+    def test_wildheart_rock_throw_and_floor_three_population(self):
+        world = (ROOT / "game/scripts/wilderness.gd").read_text(encoding="utf-8")
+        progress = (ROOT / "game/scripts/arena_progress.gd").read_text(encoding="utf-8")
+        landing = (ROOT / "game/scripts/landing.gd").read_text(encoding="utf-8")
+        store = (ROOT / "game/scripts/equipment_store.gd").read_text(encoding="utf-8")
+        renderer = (ROOT / "game/tools/render_wildheart.py").read_text(encoding="utf-8")
+        workflow = (ROOT / ".github/workflows/publish.yml").read_text(encoding="utf-8")
+        for value in ["IRONHIDE_MAX_ACTIVE := 3", "IRONHIDE_SPAWN_CHANCE := 0.16",
+                      "IRONHIDE_FINAL_SPAWN_CHANCE := 0.04", "_living_ironhide_count",
+                      "_ironhide_spawn_chance", "WILDHEART_THROW_COOLDOWN := 1.45",
+                      "WILDHEART_DIRECT_DAMAGE := 45.0", "WILDHEART_SPLASH_DAMAGE := 16.0",
+                      "WILDHEART_SPLASH_RADIUS := 70.0", "_launch_wildheart_rock",
+                      "_wildheart_rock_impact", "_update_wildheart_rocks",
+                      "WILDHEART_UPGRADES", "rock_power", "rock_splash"]:
+            self.assertIn(value, world)
+        for name in ["wildheart_unlocked", "unlock_wildheart"]:
+            self.assertIn(name, progress)
+        self.assertIn('for kind in ["druid", "archer", "ice_witch", "wildheart"]', landing)
+        self.assertIn('"wildheart": {"weapon": "", "armor": ""}', store)
+        for name in ["crimson_wildheart_animated.glb",
+                     "Female_Crouch_Pick_Throw_Forward", "Walking",
+                     "WILDHEART_MODEL", "mixamorig:RightHand"]:
+            self.assertIn(name, renderer)
+        self.assertIn("test_wildheart.gd", workflow)
+        self.assertTrue((ROOT / "game/tests/test_wildheart.gd").is_file())
+        self.assertIn(" -eq 144", workflow)
+        folder = ROOT / "game/assets/wildheart"
+        expected = [f"{animation}_{direction}_{frame}.png"
+                    for direction in range(8)
+                    for animation, count in [("idle", 1), ("walk", 8), ("throw", 8), ("hit", 1)]
+                    for frame in range(count)]
+        self.assertEqual(len(expected), 144)
+        self.assertEqual(set(expected), {p.name for p in folder.glob("*.png")})
+        for name in expected:
             data = (folder / name).read_bytes()
             self.assertEqual(data[:8], bytes.fromhex("89504e470d0a1a0a"))
             self.assertEqual(struct.unpack(">II", data[16:24]), (320, 448))

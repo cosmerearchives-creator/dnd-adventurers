@@ -7,8 +7,8 @@ The playable gameplay source is a **Godot 4.3 / GDScript** top-down survival pro
 Open `game/project.godot` with Godot 4.3 and run the main scene.
 
 - Move with WASD / arrows or the left-side touchscreen drag joystick.
-- From Arena Preparation, choose Wizard or Archer (or the unlocked Ice Witch), select equipment and an unlocked arena floor, then enter.
-- The Wizard launches homing firebolts; the Archer fires straight-line arrows after a short bow-draw animation. The Ice Witch does not attack automatically: skating lays down damaging, slowing ice. Unlimited ammunition for the two ranged classes.
+- From Arena Preparation, choose Wizard or Archer (or the unlocked Ice Witch/Wildheart), select equipment and an unlocked arena floor, then enter.
+- The Wizard launches homing firebolts; the Archer fires straight-line arrows after a short bow-draw animation. The Ice Witch does not attack automatically: skating lays down damaging, slowing ice. The locked Wildheart character is prepared for a slower, more powerful rock throw with a small blunt splash. Unlimited ammunition for the two ranged classes.
 - Fight wolves, goblins, and skeletons in escalating waves; collect cyan XP orbs.
 - Leveling pauses gameplay and gives three randomized choices from the eligible upgrade pool.
 - Survive 60 seconds to clear the selected floor; Retry Arena retains the character, and Back to Preparation lets you switch character or floor. The native MENU button returns to the app's home screen, allowing a fresh choice.
@@ -22,6 +22,16 @@ Open `game/project.godot` with Godot 4.3 and run the main scene.
 - Ember Seeds: one split firebolt, max five.
 - Growing Flame: +5% projectile size, max +35%.
 - Wildfire: increasing blast radius, currently uncapped.
+
+## Arena Floor 3 population fix and Wildheart setup (v0.3.26)
+
+- **Ironhide population:** The earlier 28% chance on Floor 3 made the armored stone enemies dominate the frantic final 15 seconds. The chance is now **16% during the first 45 seconds** and **4% during the final 15 seconds**, with a hard cap of **three living Ironhides** at any time. When an Ironhide cannot spawn, an ordinary wolf/goblin/skeleton spawns instead; enemy spawn frequency, the one-minute timer, and the final 3x wave cadence are not reduced. Ironhide movement, resistance, stomp and 250-unit throwing range remain unchanged.
+- **New fourth character — Wildheart (working name):** The user-supplied **Meshy Crimson Wildheart** GLB has a 28-joint rig with Walking, Running, `_360_Power_Spin_Jump`, and the real **`Female_Crouch_Pick_Throw_Forward`** animation. `game/tools/render_wildheart.py` generates **144 transparent 320×448 sprites**, covering eight facings × idle 1 / walk 8 / crouch pickup-and-throw 8 / hit 1. The original **13,806,412-byte** model is retained outside Git at `Source Models/crimson_wildheart_animated.glb` (SHA256 `1b0a09e191d79b48847f54d7b1f11d1f38192659ab3614243f88aa82e3051638`). Only ~14 MB of sprite PNGs are committed, so Android builds do not fetch or repackage the GLB.
+- **Rock throw:** Wildheart's actual pickup-and-throw animation plays over a **1.45s attack cycle** (Wizard/Archer use 0.55s). A visible rock lifts from the ground toward the hand during windup. After about **0.84s**, one physical rock projectile releases at **550 world units/s**, toward the enemy's position at release time; it **does not home**, and the thrower selects enemies within **355 units**. The projectile flies up to **500 units**, uses swept collision to avoid tunneling, and creates a short-lived debris shockwave at impact or max travel.
+- **Damage:** **45 blunt damage** to the primary target plus a small **16 blunt damage AoE within 70 units** to other enemies; the primary does not take splash twice. Blunt bypasses Ironhide's 75% piercing/slashing resistance. Optional existing staff items serve as a placeholder **Stone Focus** stat modifier while the model itself throws rocks; shared armor, inventory and equipment saves remain compatible. Physical Soul bonus and level scaling apply to her attack.
+- **Run-level upgrade placeholders** (can be revised with the user later): Swift Casting (+2.5% attack speed up to +20%), Forest Stride, Wild Instinct, Stonebreaker (+10% throw damage per choice, capped +50%), and Aftershock (+10 blast radius per choice, max five).
+- **Unlock not yet defined:** Wildheart appears as a **LOCKED** fourth character on the existing landing screen. A persistent `wildheart_unlocked` flag and `ArenaProgress.unlock_wildheart()` are implemented and covered by tests, but the user has **not chosen an unlock condition**, so there is **no automatic event that awards her** yet. No claim that she is currently obtainable through normal gameplay. Existing `user://arena_progress_v1.json` reads missing fields as false; saves retain the old schema version and existing progression.
+- The new integration suite `game/tests/test_wildheart.gd` checks save roundtrip and locked selection, full directional frames, 1.45-second windup/attack, 45 blunt impact, 16-point single splash, range cutoff, basic rock upgrades, Floor 3 late-phase reduction, and hard three-Ironhide cap. The GitHub signed release pipeline now executes the test and validates the complete sprite bundle.
 
 ## Ice Witch and first-death introduction (v0.3.25)
 
@@ -93,7 +103,7 @@ The v0.3.17 full-screen character-selection parent remained active after enterin
 
 ## Validation
 
-Run Python scripts/validate_project.py from the repository root for fast static smoke checks. Run Godot headless --path game --script res://tests/test_archer.gd, res://tests/test_equipment.gd, res://tests/test_inventory_ui.gd, res://tests/test_level_up_input.gd, res://tests/test_arena_progress.gd, res://tests/test_ironhide.gd and res://tests/test_ice_witch.gd (each in a separate run) for combat, persistent equipment, clickable inventory UI and upgrade-button input checks; CI runs all seven during release packaging. Those checks verify source contracts and assets but do **not** simulate full gameplay. Test on a physical Android device to verify joystick and WebView input, performance during full one-minute runs, XP/upgrade behavior, defeat/victory and updates. The README does not claim a complete device test.
+Run Python scripts/validate_project.py from the repository root for fast static smoke checks. Run Godot headless --path game --script res://tests/test_archer.gd, res://tests/test_equipment.gd, res://tests/test_inventory_ui.gd, res://tests/test_level_up_input.gd, res://tests/test_arena_progress.gd, res://tests/test_ironhide.gd, res://tests/test_ice_witch.gd and res://tests/test_wildheart.gd (each in a separate run) for combat, persistent equipment, clickable inventory UI and upgrade-button input checks; CI runs all eight during release packaging. Those checks verify source contracts and assets but do **not** simulate full gameplay. Test on a physical Android device to verify joystick and WebView input, performance during full one-minute runs, XP/upgrade behavior, defeat/victory and updates. The README does not claim a complete device test.
 
 ## Next work
 

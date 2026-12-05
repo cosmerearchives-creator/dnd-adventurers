@@ -71,6 +71,9 @@ jobs:
       - name: Verify Ice Witch sprite bundle
         run: |
           test "$(find game/assets/ice_witch -name '*.png' | wc -l)" -eq 80
+      - name: Verify Wildheart directional sprites
+        run: |
+          test "$(find game/assets/wildheart -name '*.png' | wc -l)" -eq 144
       - name: Verify bundled firebolt artwork
         run: |
           set -euo pipefail
@@ -95,6 +98,7 @@ jobs:
           godot --headless --path game --script res://tests/test_arena_progress.gd
           godot --headless --path game --script res://tests/test_ironhide.gd
           godot --headless --path game --script res://tests/test_ice_witch.gd
+          godot --headless --path game --script res://tests/test_wildheart.gd
           godot --headless --path game --export-release Web "$GITHUB_WORKSPACE/web-build/index.html"
           test -s web-build/index.html
           cp -a web-build/. app/src/main/assets/game/
@@ -132,7 +136,7 @@ jobs:
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --clobber
           else
-            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --title "DnD Adventurers $VERSION_NAME" --notes "Introduces the Ice Witch, unlocked permanently after the first death. She skates into the cleared arena to speak to the fallen character, then presents the Ice Witch unlock message. Her Skating animation leaves slow and damage-over-time ice trails with Ice Cold, Slice of Ice, Permanent Ice and StalagmICE upgrades. Ironhide rock throw range reduced from 500 to 250. Existing character equipment and arena save data are preserved."
+            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --title "DnD Adventurers $VERSION_NAME" --notes "Reduces the armored Ironhide Valkyrie population on Arena Floor 3: spawn chance 16% normally, only 4% in the final 15-second rush, and at most 3 living Ironhides simultaneously. Sets up the new locked Wildheart character using the uploaded Crimson Wildheart model and original Walking/Pickup-and-Throw clips. Her heavy blunt rock deals 45 damage every 1.45 seconds, with 16 splash damage in a 70-unit radius. Her future unlock requirement remains unset. Existing saves and characters are preserved."
           fi
       - name: Verify updater download URLs
         run: |

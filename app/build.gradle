@@ -10,8 +10,8 @@ android {
         applicationId 'com.silverlight.dndadventurers'
         minSdk 23
         targetSdk 36
-        versionCode 32
-        versionName '0.3.25'
+        versionCode 33
+        versionName '0.3.26'
     }
 
     buildFeatures { buildConfig true }
