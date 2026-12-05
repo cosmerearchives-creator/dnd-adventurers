@@ -102,6 +102,7 @@ jobs:
           godot --headless --path game --script res://tests/test_passive_mastery.gd
           godot --headless --path game --script res://tests/test_wizard_spells.gd
           godot --headless --path game --script res://tests/test_dnd_baseline.gd
+          godot --headless --path game --script res://tests/test_unlimited_progression.gd
           godot --headless --path game --export-release Web "$GITHUB_WORKSPACE/web-build/index.html"
           test -s web-build/index.html
           cp -a web-build/. app/src/main/assets/game/

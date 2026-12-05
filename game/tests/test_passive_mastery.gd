@@ -65,8 +65,9 @@ func _run() -> void:
     world.armor_mastery_cooldown = 0.0
     world._take_player_hit(10.0)
     check(is_equal_approx(world.player_hp, world.player_max_hp) and is_equal_approx(world.armor_mastery_cooldown, 10.0), "Armor mastery absorbs first hit")
+    var armor_hit_expected: float = 10.0 * (1.0 - world._armor_protection())
     world._take_player_hit(10.0)
-    check(is_equal_approx(world.player_hp, world.player_max_hp - 8.0), "Second hit applies +20% armor reduction")
+    check(is_equal_approx(world.player_hp, world.player_max_hp - armor_hit_expected), "Second hit applies existing equipment plus passive armor reduction")
 
     world.passive_ranks = {"dodge": 5}
     world.dodge_chance = 1.0 # force dodge to test the healing mastery, not probability
@@ -102,12 +103,12 @@ func _run() -> void:
     check(world.player_xp == 3, "Fractional +50% XP is carried across pickups")
 
     world.selected_character = "archer"
-    check(world._available_upgrade_ids().has("attack_speed"), "Archer retains class-only attack speed")
+    check(world._available_upgrade_ids().has("ensnaring_strike"), "Archer has its class-only Ranger abilities")
     for id in world.ACTIVE_POOLS["archer"]:
         world._choose_upgrade(id)
     check(world.active_ranks.size() == 5, "Five distinct active lines can be selected")
     world.selected_character = "druid"
-    check(not world._available_upgrade_ids().has("split"), "Active selection is limited to five distinct lines")
+    check(not world._available_upgrade_ids().has("chromatic_orb"), "Active selection is limited to five distinct lines")
     world.queue_free()
     choice.selected_character = previous
     await process_frame

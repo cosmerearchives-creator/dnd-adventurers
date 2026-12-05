@@ -17,11 +17,12 @@ func _ready() -> void:
     load_data()
 
 func fragments_for_seconds(seconds: float) -> int:
-    if seconds >= 60.0:
+    # Three-minute survival tiers, with the full reward on a completed round.
+    if seconds >= 180.0:
         return 3
-    if seconds >= 40.0:
+    if seconds >= 120.0:
         return 2
-    if seconds >= 20.0:
+    if seconds >= 60.0:
         return 1
     return 0
 
@@ -61,7 +62,7 @@ func purchase_soul_level() -> bool:
     return true
 
 func award_run(seconds: float, cleared: bool, floor: int) -> int:
-    # Called once per result screen. A 60-second clear always yields all 3.
+    # Called once per result screen. A 180-second clear always yields all 3.
     var earned := fragments_for_seconds(seconds)
     if cleared:
         earned = 3

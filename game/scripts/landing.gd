@@ -105,8 +105,10 @@ func _ready() -> void:
     stats_panel.add_child(stat_rows)
     _label(stat_rows, "STATS", 24)
     _divider(stat_rows)
-    stats = _label(stat_rows, "", 20)
+    stats = _label(stat_rows, "", 18)
     stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+    stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     _label(stat_rows, "Damage types · Coming later", 16, MUTED)
 
     var progression := _panel(content, GOLD, 2, 15, 10)
@@ -213,7 +215,7 @@ func _refresh_loadout() -> void:
     _button_styles(armor_button, GOLD if armor.is_empty() else EquipmentStore.rarity_color(armor))
     weapon_button.tooltip_text = EquipmentStore.item_name(weapon, selected_character, "weapon")
     armor_button.tooltip_text = EquipmentStore.item_name(armor, selected_character, "armor")
-    var base_health := float(DndCombat.wizard_hp()) if selected_character == "druid" else EquipmentStore.STARTING_HEALTH
+    var base_health := float(DndCombat.class_starting_hp(selected_character)) if selected_character in ["druid", "archer"] else EquipmentStore.STARTING_HEALTH
     var health := base_health * (1.0 + ArenaProgress.soul_bonus("health", 1))
     var protection := EquipmentStore.bonus(armor) + ArenaProgress.soul_bonus("armor", 1)
     var physical := ArenaProgress.soul_bonus("physical", 1)
@@ -221,7 +223,7 @@ func _refresh_loadout() -> void:
     var damage := EquipmentStore.starting_damage(selected_character) * (1.0 + (physical if selected_character == "archer" else magic))
     if selected_character == "druid":
         var a: Dictionary = DndCombat.WIZARD_ABILITIES
-        stats.text = "HP %.0f  |  AC %d\nSTR %d  DEX %d  CON %d\nINT %d  WIS %d  CHA %d\nSpell Attack +%d  |  DC %d\nFire Bolt 1d10 fire\nArmor reduction %.1f%%" % [
+        stats.text = "HP %.0f  |  AC %d\nSTR %d  DEX %d  CON %d\nINT %d  WIS %d  CHA %d\nSpell Attack +%d  |  DC %d\nFire Bolt 1d10 + INT fire\n0.5s cooldown\nArmor reduction %.1f%%" % [
             health, DndCombat.wizard_ac(), int(a["str"]), int(a["dex"]), int(a["con"]),
             int(a["int"]), int(a["wis"]), int(a["cha"]), DndCombat.wizard_spell_attack(),
             DndCombat.wizard_spell_dc(), protection * 100.0]
@@ -234,8 +236,11 @@ func _refresh_loadout() -> void:
         stats.text = "Health    %.1f / %.1f\nArmor    %.2f%% reduction\nPhysical power    +%.2f%%\nMagic power    +%.2f%%\nIce trail    %.1f DPS\nSlow    40%%" % [
             health, health, protection * 100.0, physical * 100.0, magic * 100.0, ice_dps]
     else:
-        stats.text = "Health    %.1f / %.1f\nArmor    %.2f%% reduction\nPhysical power    +%.2f%%\nMagic power    +%.2f%%\nAttack    %.2f damage" % [
-            health, health, protection * 100.0, physical * 100.0, magic * 100.0, damage]
+        var a: Dictionary = DndCombat.ARCHER_ABILITIES
+        stats.text = "HP %.0f  |  AC 13\nSTR %d  DEX %d  CON %d\nINT %d  WIS %d  CHA %d\nLongbow +5: 1d8 + DEX piercing\n0.5s cooldown\nWeapon bonus +%.0f%%\nArmor reduction %.1f%%" % [
+            health, int(a["str"]), int(a["dex"]), int(a["con"]),
+            int(a["int"]), int(a["wis"]), int(a["cha"]),
+            EquipmentStore.bonus(weapon) * 100.0, protection * 100.0]
 
 func _open_slot(slot: String) -> void:
     _inspect(EquipmentStore.equipped(selected_character, slot), slot)

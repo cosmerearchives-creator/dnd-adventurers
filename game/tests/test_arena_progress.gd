@@ -25,21 +25,21 @@ func _run() -> void:
     progress.highest_unlocked_floor = 1
     progress.selected_floor = 1
 
-    for pair in [[0.0, 0], [19.99, 0], [20.0, 1], [39.99, 1],
-                 [40.0, 2], [59.99, 2], [60.0, 3], [80.0, 3]]:
+    for pair in [[0.0, 0], [59.99, 0], [60.0, 1], [119.99, 1],
+                 [120.0, 2], [179.99, 2], [180.0, 3], [200.0, 3]]:
         check(progress.fragments_for_seconds(pair[0]) == pair[1],
               "Fragment threshold for %s seconds" % str(pair[0]))
     check(not progress.can_choose_floor(2), "Floor 2 begins locked")
     check(not progress.choose_floor(2) and progress.selected_floor == 1,
           "Locked floor cannot be selected")
-    check(progress.award_run(20.0, false, 1) == 1 and progress.fragments == 1,
-          "One fragment is awarded for 20 seconds")
-    check(progress.award_run(40.0, false, 1) == 2 and progress.fragments == 3,
-          "Two additional fragments are awarded on a later 40-second run")
-    check(progress.award_run(60.0, true, 1) == 3 and progress.fragments == 6,
+    check(progress.award_run(60.0, false, 1) == 1 and progress.fragments == 1,
+          "One fragment is awarded for 60 seconds")
+    check(progress.award_run(120.0, false, 1) == 2 and progress.fragments == 3,
+          "Two additional fragments are awarded on a later 120-second run")
+    check(progress.award_run(180.0, true, 1) == 3 and progress.fragments == 6,
           "Clearing Floor 1 grants three fragments")
     check(progress.can_choose_floor(2), "Clearing Floor 1 permanently unlocks Floor 2")
-    check(progress.award_run(60.0, true, 1) == 3 and progress.fragments == 9,
+    check(progress.award_run(180.0, true, 1) == 3 and progress.fragments == 9,
           "Replay of Floor 1 awards fragments again")
     check(progress.choose_floor(2) and progress.selected_floor == 2,
           "Unlocked Floor 2 can be selected and saved")
@@ -73,26 +73,32 @@ func _run() -> void:
     root.add_child(world)
     check(world.arena_floor == 2 and world.player_level == 1,
           "Chosen floor loads with character starting at level one")
-    check(is_equal_approx(world._spawn_rate_multiplier(0.0, 1), 1.0),
-          "Floor 1 begins at standard enemy spawn rate")
-    check(is_equal_approx(world._spawn_rate_multiplier(44.99, 1), 1.0),
-          "Floor 1 keeps standard spawn rate before final 15 seconds")
-    check(is_equal_approx(world._spawn_rate_multiplier(45.0, 1), 3.0),
-          "Floor 1 final 15 seconds triples the enemy spawn rate")
-    check(is_equal_approx(world._spawn_rate_multiplier(0.0, 2), 1.5),
-          "Floor 2 begins at 1.5x spawn rate")
-    check(is_equal_approx(world._spawn_rate_multiplier(45.0, 2), 3.0),
-          "Floor 2 final 15 seconds uses 3x spawn rate")
+    check(is_equal_approx(world._spawn_rate_multiplier(0.0, 1), 0.35),
+          "Floor 1 opens at 35 percent of original spawn rate")
+    check(world._spawn_rate_multiplier(60.0, 1) > world._spawn_rate_multiplier(0.0, 1),
+          "Spawn rate increases in the middle minute")
+    check(is_equal_approx(world._spawn_rate_multiplier(120.0, 1), 1.0),
+          "Floor 1 reaches the original normal rate in the final minute")
+    check(is_equal_approx(world._spawn_rate_multiplier(164.99, 1), 1.0),
+          "Original normal pace continues until the last 15 seconds")
+    check(is_equal_approx(world._spawn_rate_multiplier(165.0, 1), 3.0),
+          "Last 15 seconds retain the original 3x rush")
+    check(is_equal_approx(world._spawn_rate_multiplier(0.0, 2), 0.525),
+          "Floor 2 opens at 35 percent of its original 1.5x rate")
+    check(is_equal_approx(world._spawn_rate_multiplier(120.0, 2), 1.5),
+          "Floor 2 returns to its original base rate in the final minute")
+    check(is_equal_approx(world._spawn_rate_multiplier(165.0, 2), 3.0),
+          "Floor 2 last 15 seconds use the original 3x rate")
     world.player_level = 5
     world._refresh_soul_scaling()
-    check(is_equal_approx(world.player_max_hp, 100.5), "HP +0.5 percent at level five")
+    check(is_equal_approx(world.player_max_hp, 12.06), "D&D Archer 12 HP receives 0.5 percent bonus")
     check(is_equal_approx(world.player_damage, root.get_node("EquipmentStore").starting_damage("archer") * 1.005),
           "Physical damage scales with current character level")
-    world.elapsed = 42.0
+    world.elapsed = 142.0
     world.game_over = true
     world._show_result()
     check(world.earned_soul_fragments == 2 and progress.fragments == 2,
-          "Defeat after 40 seconds awards two fragments")
+          "Defeat after 142 seconds awards two fragments")
     world._show_result()
     check(progress.fragments == 2, "Result screen cannot award the same run twice")
     world.queue_free()
@@ -101,12 +107,12 @@ func _run() -> void:
     progress.selected_floor = 1
     var complete: Node = load("res://scenes/wilderness.tscn").instantiate()
     root.add_child(complete)
-    complete.elapsed = 59.95
+    complete.elapsed = 179.95
     complete._process(0.05)
-    check(complete.victory and complete.game_over and is_equal_approx(complete.elapsed, 60.0),
-          "One-minute arena run ends with victory")
+    check(complete.victory and complete.game_over and is_equal_approx(complete.elapsed, 180.0),
+          "Three-minute arena run ends with victory")
     check(complete.earned_soul_fragments == 3 and progress.fragments == 5,
-          "60-second victory awards three fragments")
+          "180-second victory awards three fragments")
     complete.queue_free()
     await process_frame
 

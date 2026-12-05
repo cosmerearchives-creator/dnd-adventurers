@@ -4,18 +4,22 @@ extends Node2D
 ## Blender-rendered sprite atlases without changing movement or combat rules.
 
 const WizardSpells = preload("res://scripts/wizard_spells.gd")
+const ArcherSpells = preload("res://scripts/archer_spells.gd")
 const DndCombat = preload("res://scripts/dnd_combat.gd")
 const WORLD_RADIUS := 2200.0
 const PLAYER_SPEED := 245.0
-const ATTACK_RANGE := 370.0
+const ATTACK_RANGE := 750.0 # 150 ft at five world units per foot
 const FIREBOLT_SPEED := 680.0
-const ARCHER_RANGE := 450.0
+const ARCHER_RANGE := 750.0 # Longbow normal range 150 ft
 const ARROW_SPEED := 1000.0
-const ARROW_DISTANCE := 600.0
+const ARROW_DISTANCE := 3000.0 # Longbow maximum range 600 ft
 const RICOCHET_RANGE := 200.0
-const ATTACK_COOLDOWN := 0.55
+const ATTACK_COOLDOWN := 0.50
 const TOUCH_RADIUS := 105.0
 const MAX_ENEMIES := 85
+const ARENA_DURATION := 180.0
+const FINAL_MINUTE_START := 120.0
+const FINAL_RUSH_START := 165.0
 const IRONHIDE_ROCK_SPEED := 360.0
 const IRONHIDE_ROCK_RANGE := 250.0
 const ICE_BASE_DPS := 45.0
@@ -39,11 +43,33 @@ const WILDHEART_SPLASH_DAMAGE := 16.0
 const WILDHEART_SPLASH_RADIUS := 70.0
 const IRONHIDE_SPAWN_CHANCE := 0.16
 const IRONHIDE_FINAL_SPAWN_CHANCE := 0.04
+# XP gems are colored by the defeated creature's D&D Challenge Rating.
+# Use a stable palette for the common low CRs, then distinct hues for higher CRs.
+const CR_XP := {"0": 10, "1/8": 25, "1/4": 50, "1/2": 100, "1": 200,
+    "2": 450, "3": 700, "4": 1100, "5": 1800, "6": 2300,
+    "7": 2900, "8": 3900, "9": 5000, "10": 5900, "11": 7200,
+    "12": 8400, "13": 10000, "14": 11500, "15": 13000, "16": 15000,
+    "17": 18000, "18": 20000, "19": 22000, "20": 25000,
+    "21": 33000, "22": 41000, "23": 50000, "24": 62000,
+    "25": 75000, "26": 90000, "27": 105000, "28": 120000,
+    "29": 135000, "30": 155000}
+const CR_GEM_COLORS := {"0": Color("#a9bbc8"), "1/8": Color("#63e5e7"),
+    "1/4": Color("#58cb76"), "1/2": Color("#4e91ff"),
+    "1": Color("#b57bff"), "2": Color("#ffbf54"),
+    "3": Color("#ff6b74"), "4": Color("#e9e65c"),
+    "5": Color("#f68cf0")}
+
+func _gem_color(cr: String) -> Color:
+    if CR_GEM_COLORS.has(cr):
+        return CR_GEM_COLORS[cr]
+    var numeric_cr := float(cr)
+    return Color.from_hsv(fposmod(numeric_cr * 0.173, 1.0), 0.77, 1.0)
+
 const ENEMY_TYPES := {
-    "wolf": {"speed": 130.0, "hp": 11.0, "ac": 12, "attack_bonus": 4, "damage_dice": 1, "damage_sides": 6, "damage_bonus": 2, "attacks": 1, "radius": 14.0},
-    "goblin": {"speed": 88.0, "hp": 10.0, "ac": 15, "attack_bonus": 4, "damage_dice": 1, "damage_sides": 6, "damage_bonus": 2, "attacks": 2, "radius": 17.0},
-    "skeleton": {"speed": 72.0, "hp": 54.0, "damage": 16.0, "radius": 18.0},
-    "ironhide": {"speed": 38.0, "hp": 115.0, "damage": 19.0, "radius": 26.0, "physical_resistance": 0.75}
+    "wolf": {"cr": "1/4", "speed": 130.0, "hp": 11.0, "ac": 12, "attack_bonus": 4, "damage_dice": 1, "damage_sides": 6, "damage_bonus": 2, "attacks": 1, "radius": 14.0},
+    "goblin": {"cr": "1/4", "speed": 88.0, "hp": 10.0, "ac": 15, "attack_bonus": 4, "damage_dice": 1, "damage_sides": 6, "damage_bonus": 2, "attacks": 2, "radius": 17.0},
+    "skeleton": {"cr": "1/4", "speed": 72.0, "hp": 13.0, "ac": 13, "attack_bonus": 4, "damage_dice": 1, "damage_sides": 6, "damage_bonus": 2, "attacks": 1, "radius": 18.0},
+    "ironhide": {"cr": "1", "speed": 21.0, "hp": 33.0, "ac": 14, "attack_bonus": 4, "damage_dice": 1, "damage_sides": 10, "damage_bonus": 4, "radius": 26.0, "physical_resistance": 0.50, "bludgeoning_vulnerability": 2.0, "str": 14, "dex": 11, "con": 13, "int": 1, "wis": 3, "cha": 1}
 }
 
 var player_pos := Vector2.ZERO
@@ -51,7 +77,13 @@ var player_hp := EquipmentStore.STARTING_HEALTH
 var player_max_hp := EquipmentStore.STARTING_HEALTH
 var player_level := 1
 var player_xp := 0
-var xp_needed := 6
+var xp_needed := 300
+var base_hit_points := 0
+var level_hit_points := 0
+var ability_scores: Dictionary = {}
+var pending_asi_points := 0
+var asi_panel: PanelContainer
+var asi_points_label: Label
 var player_damage := EquipmentStore.BASE_DAMAGE
 var move_bonus := 0.0
 var attack_speed_bonus := 0.0
@@ -81,6 +113,18 @@ var wizard_preview_mode := false
 var wizard_preview_saved: Dictionary = {}
 var wizard_preview_button: Button
 var selected_character := ""
+var archer_cooldowns: Dictionary = {}
+var archer_visuals: Array[Dictionary] = []
+var archer_traps: Array[Dictionary] = []
+var archer_pending_bursts: Array[Dictionary] = []
+var archer_volleys: Array[Dictionary] = []
+var archer_ensnare_primed := 0
+var archer_hail_primed := 0
+var archer_zephyr_primed := 0
+var archer_zephyr_speed_until := -1.0
+var archer_swift_until := -1.0
+var archer_flame_ammo := 0
+var archer_cordon_group := 0
 var wildheart_frames: Dictionary = {}
 var wildheart_rocks: Array[Dictionary] = []
 var wildheart_blasts: Array[Dictionary] = []
@@ -148,7 +192,7 @@ const PASSIVE_MASTERY := {
 }
 const ACTIVE_POOLS := {
     "druid": WizardSpells.IDS,
-    "archer": ["attack_speed", "multishot", "piercing", "ricochet", "heavy"],
+    "archer": ArcherSpells.IDS,
     "ice_witch": ["ice_cold", "slice_of_ice", "permanent_ice", "stalagmice"],
     "wildheart": ["rock_power", "rock_splash"]
 }
@@ -156,6 +200,9 @@ const ACTIVE_MAX_RANKS := {
     "chromatic_orb": 5, "scorching_ray": 5, "flaming_sphere": 5,
     "aganazzars_scorcher": 5, "fireball": 5, "minute_meteors": 5,
     "wall_of_fire": 5, "fire_shield": 5, "immolation": 5, "meteor_swarm": 5,
+    "ensnaring_strike": 5, "hail_of_thorns": 5, "hunters_mark": 5,
+    "zephyr_strike": 5, "cordon_of_arrows": 5, "lightning_arrow": 5,
+    "conjure_barrage": 5, "flame_arrows": 5, "conjure_volley": 5, "swift_quiver": 5,
     "attack_speed": 8, "multishot": 1, "split": 5, "hitbox": 7,
     "explosion": 5, "piercing": 5, "ricochet": 5, "heavy": 7,
     "ice_cold": 3, "slice_of_ice": 5, "permanent_ice": 5,
@@ -165,7 +212,7 @@ var enemies: Array[Dictionary] = []
 var damage_popups: Array[Dictionary] = []
 var impacts: Array[Dictionary] = []
 var corpses: Array[Dictionary] = []
-var pickups: Array[Vector2] = []
+var pickups: Array[Dictionary] = []
 var equipment_drops: Array[Dictionary] = []
 var run_loot: Array[String] = []
 var duplicate_count := 0
@@ -245,6 +292,7 @@ func _ready() -> void:
     leave_button.pressed.connect(_return_to_landing)
     _create_result_popup()
     _create_level_menu()
+    _create_asi_menu()
     _create_ice_witch_unlock_popup()
     arena_floor = ArenaProgress.selected_floor
     selected_character = CharacterChoice.selected_character
@@ -266,6 +314,8 @@ func _ready() -> void:
         _load_druid_frames()
     if selected_character == "druid":
         _create_wizard_preview_button()
+    base_hit_points = DndCombat.class_starting_hp(selected_character) if selected_character in ["archer", "druid"] else int(EquipmentStore.STARTING_HEALTH)
+    ability_scores = DndCombat.starting_abilities(selected_character)
     _create_ground_cache()
     _load_enemy_frames()
     _apply_equipment_loadout()
@@ -435,7 +485,7 @@ func _apply_equipment_loadout() -> void:
 func _refresh_soul_scaling() -> void:
     # Soul bonuses are earned permanently, but multiply the CURRENT run character level.
     var old_max := player_max_hp
-    var base_health := float(DndCombat.wizard_hp()) if selected_character == "druid" else EquipmentStore.STARTING_HEALTH
+    var base_health := float(base_hit_points + level_hit_points)
     player_max_hp = base_health * (1.0 + ArenaProgress.soul_bonus("health", player_level)) * (1.0 + _passive_bonus("max_health"))
     player_hp = minf(player_max_hp, player_hp + maxf(0.0, player_max_hp - old_max))
     var power_kind := "physical" if selected_character in ["archer", "wildheart"] else "magic"
@@ -443,10 +493,20 @@ func _refresh_soul_scaling() -> void:
     var weapon_bonus := 1.0 + EquipmentStore.bonus(EquipmentStore.equipped("wildheart", "weapon")) if selected_character == "wildheart" else 1.0
     player_damage = base_damage * weapon_bonus * (1.0 + ArenaProgress.soul_bonus(power_kind, player_level)) * (1.0 + wildheart_rock_bonus if selected_character == "wildheart" else 1.0)
 
+# First two minutes ease from a training pace to the old baseline.
+# The last minute matches the original 60-second round, including its final rush.
 func _spawn_rate_multiplier(seconds: float, floor: int) -> float:
-    if seconds >= 45.0:
+    var original_baseline := 1.5 if floor >= 2 else 1.0
+    if seconds >= FINAL_RUSH_START:
         return 3.0
-    return 1.5 if floor >= 2 else 1.0
+    if seconds >= FINAL_MINUTE_START:
+        return original_baseline
+    return lerpf(original_baseline * 0.35, original_baseline, clampf(seconds / FINAL_MINUTE_START, 0.0, 1.0))
+
+func _spawn_batch_size(seconds: float) -> int:
+    # Exactly two enemies per spawn event, as in the original one-minute round.
+    # Spawn frequency, not batch size, provides the smooth difficulty ramp.
+    return 2
 
 func _set_character_hint() -> void:
     if selected_character == "wildheart":
@@ -473,6 +533,8 @@ func _upgrade_color(id: String) -> Color:
         return Color("#8dccbd")
     if id in WizardSpells.IDS:
         return Color("#ff9952")
+    if id in ArcherSpells.IDS:
+        return Color("#77bdec")
     match id:
         "attack_speed": return Color("#d67af1")
         "move_speed": return Color("#83df55")
@@ -521,6 +583,69 @@ func _create_level_menu() -> void:
     layout.add_child(upgrade_list)
     level_panel.hide()
 
+func _create_asi_menu() -> void:
+    var overlay := CenterContainer.new()
+    overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    hud.add_child(overlay)
+    asi_panel = PanelContainer.new()
+    asi_panel.custom_minimum_size = Vector2(480, 460)
+    asi_panel.add_theme_stylebox_override("panel", _menu_style(Color("#2a2328"), Color("#a4d4ff"), 4))
+    overlay.add_child(asi_panel)
+    var column := VBoxContainer.new()
+    asi_panel.add_child(column)
+    var heading := Label.new()
+    heading.text = "ABILITY SCORE IMPROVEMENT"
+    heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    heading.add_theme_font_size_override("font_size", 29)
+    column.add_child(heading)
+    asi_points_label = Label.new()
+    asi_points_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    column.add_child(asi_points_label)
+    var grid := GridContainer.new()
+    grid.columns = 3
+    column.add_child(grid)
+    for stat in ["str", "dex", "con", "int", "wis", "cha"]:
+        var button := Button.new()
+        button.custom_minimum_size = Vector2(145, 80)
+        button.pressed.connect(_spend_asi.bind(stat))
+        button.set_meta("stat", stat)
+        grid.add_child(button)
+    asi_panel.hide()
+
+func _show_asi_menu() -> void:
+    if pending_asi_points <= 0:
+        return
+    leveling = true
+    level_panel.hide()
+    asi_panel.show()
+    asi_points_label.text = "Points remaining: %d" % pending_asi_points
+    for button in asi_panel.find_children("*", "Button", true, false):
+        var stat: String = str(button.get_meta("stat", ""))
+        if not stat.is_empty():
+            button.text = "%s  %d  (+1)" % [stat.to_upper(), int(ability_scores.get(stat, 10))]
+
+func _spend_asi(stat: String) -> void:
+    if pending_asi_points <= 0:
+        return
+    var old_score := int(ability_scores.get(stat, 10))
+    ability_scores[stat] = old_score + 1
+    pending_asi_points -= 1
+    if stat == "con":
+        var improvement := DndCombat.modifier(old_score + 1) - DndCombat.modifier(old_score)
+        base_hit_points += improvement
+        level_hit_points += improvement * (player_level - 1)
+    _refresh_soul_scaling()
+    player_hp = player_max_hp
+    if pending_asi_points > 0:
+        _show_asi_menu()
+    else:
+        asi_panel.hide()
+        if pending_levels > 0:
+            _show_level_menu()
+        else:
+            leveling = false
+
 func _passive_rank(id: String) -> int:
     return int(passive_ranks.get(id, 0))
 
@@ -556,6 +681,8 @@ func _upgrade_label(id: String) -> String:
         return "%s %d/5  +%.1f%% total" % [name, level, bonus]
     if id in WizardSpells.IDS:
         return WizardSpells.rank_label(id, int(active_ranks.get(id, 0)) + 1)
+    if id in ArcherSpells.IDS:
+        return ArcherSpells.rank_label(id, int(active_ranks.get(id, 0)) + 1)
     match id:
         "attack_speed": return "Swift Shot  +2.5% (max 20%)"
         "multishot": return "Twin Shot  +1 arrow (once)" if selected_character == "archer" else "Twin Flame  +1 fireball (once)"
@@ -617,6 +744,8 @@ func _choose_upgrade(id: String) -> void:
         active_ranks[id] = int(active_ranks.get(id, 0)) + 1
         if id in WizardSpells.IDS:
             wizard_cooldowns[id] = 0.0
+        if id in ArcherSpells.IDS:
+            archer_cooldowns[id] = 0.0
         match id:
             "attack_speed": attack_speed_bonus = minf(0.20, attack_speed_bonus + 0.025)
             "multishot":
@@ -640,7 +769,9 @@ func _choose_upgrade(id: String) -> void:
             "rock_splash": wildheart_splash_level = mini(5, wildheart_splash_level + 1)
     level_panel.hide()
     pending_levels = maxi(0, pending_levels - 1)
-    if pending_levels > 0:
+    if pending_asi_points > 0:
+        _show_asi_menu()
+    elif pending_levels > 0:
         _show_level_menu()
     else:
         leveling = false
@@ -675,8 +806,8 @@ func _process(delta: float) -> void:
         queue_redraw()
         return
     elapsed += delta
-    if elapsed >= 60.0:
-        elapsed = 60.0
+    if elapsed >= ARENA_DURATION:
+        elapsed = ARENA_DURATION
         game_over = true
         victory = true
         _show_result()
@@ -691,7 +822,10 @@ func _process(delta: float) -> void:
     else:
         walk_clock = 0.0
     var prior_position := player_pos
-    player_pos += movement.limit_length(1.0) * PLAYER_SPEED * (1.0 + _passive_bonus("move_speed")) * delta
+    var move_speed := PLAYER_SPEED * (1.0 + _passive_bonus("move_speed"))
+    if selected_character == "archer" and archer_zephyr_speed_until > elapsed:
+        move_speed += WizardSpells.radius(30.0)
+    player_pos += movement.limit_length(1.0) * move_speed * delta
     if movement.length() > 0.1:
         movement_facing = movement.normalized()
     player_pos = player_pos.clamp(Vector2.ONE * -WORLD_RADIUS, Vector2.ONE * WORLD_RADIUS)
@@ -719,9 +853,11 @@ func _process(delta: float) -> void:
     spawn_timer -= delta
     if spawn_timer <= 0.0 and enemies.size() < MAX_ENEMIES:
         var wave := int(elapsed / 60.0) + 1
-        for i in range(mini(2 + wave / 2, MAX_ENEMIES - enemies.size())):
+        for i in range(mini(_spawn_batch_size(elapsed), MAX_ENEMIES - enemies.size())):
             _spawn_enemy(wave)
-        spawn_timer = maxf(0.25, 2.0 - elapsed / 420.0) / _spawn_rate_multiplier(elapsed, arena_floor)
+        # Reuse the original round's base cadence during the final minute.
+        var old_round_seconds := maxf(0.0, elapsed - FINAL_MINUTE_START)
+        spawn_timer = maxf(0.25, 2.0 - old_round_seconds / 420.0) / _spawn_rate_multiplier(elapsed, arena_floor)
     _update_enemies(delta)
     _resolve_player_collision()
     camera.position = player_pos
@@ -739,6 +875,8 @@ func _process(delta: float) -> void:
     _update_arrows(delta)
     _update_wildheart_rocks(delta)
     _update_explosions(delta)
+    if selected_character == "archer":
+        _update_archer_abilities(delta)
     _auto_attack()
     if cast_timer > 0.0:
         if not casting_target.is_empty() and enemies.has(casting_target):
@@ -758,7 +896,7 @@ func _process(delta: float) -> void:
 
 func _ironhide_spawn_chance(seconds: float) -> float:
     # Harder armored enemies remain rare even during the final 3x spawn rush.
-    return (IRONHIDE_FINAL_SPAWN_CHANCE if seconds >= 45.0 else IRONHIDE_SPAWN_CHANCE) if arena_floor >= 3 else 0.0
+    return (IRONHIDE_FINAL_SPAWN_CHANCE if seconds >= FINAL_RUSH_START else IRONHIDE_SPAWN_CHANCE) if arena_floor >= 3 else 0.0
 
 func _living_ironhide_count() -> int:
     var active := 0
@@ -775,7 +913,7 @@ func _spawn_enemy(wave: int) -> void:
     var roll := rng.randf()
     if arena_floor >= 3 and roll < _ironhide_spawn_chance(elapsed) and _living_ironhide_count() < IRONHIDE_MAX_ACTIVE:
         kind = "ironhide"
-    elif wave >= 4 and roll < 0.25:
+    elif elapsed >= 90.0 and roll < 0.25:
         kind = "skeleton"
     elif roll < 0.60:
         kind = "goblin"
@@ -783,7 +921,9 @@ func _spawn_enemy(wave: int) -> void:
     enemies.append({"pos": pos, "kind": kind, "hp": stats["hp"], "attack": 0.0, "walk_clock": rng.randf_range(0.0, 1.0), "rock_cooldown": 0.0})
 
 func _resolve_player_collision() -> void:
-    if _passive_rank("move_speed") == 5:
+    if _passive_rank("move_speed") == 5 or (
+            selected_character == "archer" and _archer_rank("zephyr_strike") == 5
+            and archer_zephyr_speed_until > elapsed):
         return
     # The mastery makes enemy unit bodies passable; before mastery they block overlap.
     for enemy in enemies:
@@ -793,9 +933,16 @@ func _resolve_player_collision() -> void:
             var direction := offset.normalized() if offset.length_squared() > 0.01 else Vector2.RIGHT
             player_pos = Vector2(enemy["pos"]) + direction * minimum
 
+func _attack_bonus(stat: String) -> int:
+    return DndCombat.proficiency(player_level) + DndCombat.modifier(int(ability_scores.get(stat, 10)))
+
 func _player_armor_class() -> int:
     # Non-Wizard classes still use legacy combat tuning until their D&D builds are agreed.
-    return DndCombat.wizard_ac() if selected_character == "druid" else 10
+    if selected_character == "druid":
+        return 10 + DndCombat.modifier(int(ability_scores.get("dex", 14)))
+    if selected_character == "archer":
+        return 13
+    return 10
 
 func _enemy_has_pack_tactics(attacker: Dictionary) -> bool:
     for ally in enemies:
@@ -873,11 +1020,11 @@ func _update_enemies(delta: float) -> void:
                 enemy["attack_aim"] = offset.normalized() if distance > 0.01 else Vector2.DOWN
                 enemy["attack_direction"] = _enemy_direction(offset)
                 enemy["rock_cooldown"] = IRONHIDE_ATTACK_COOLDOWN
-            elif distance > 190.0:
+            elif distance > 190.0 and float(enemy.get("thorn_until", 0.0)) <= elapsed:
                 enemy["pos"] += offset.normalized() * minf(distance - 190.0, float(stats["speed"]) * (ICE_SLOW_MULTIPLIER if bool(enemy.get("ice_slow", false)) else 1.0) * delta)
                 enemy["walk_clock"] = float(enemy["walk_clock"]) + delta
             continue
-        if distance > 40.0:
+        if distance > 40.0 and float(enemy.get("thorn_until", 0.0)) <= elapsed:
             enemy["pos"] += offset.normalized() * minf(distance - 40.0, float(stats["speed"]) * (ICE_SLOW_MULTIPLIER if bool(enemy.get("ice_slow", false)) else 1.0) * delta)
             enemy["walk_clock"] = float(enemy["walk_clock"]) + delta
         else:
@@ -893,8 +1040,10 @@ func _summon_ironhide_rock(enemy: Dictionary) -> void:
         direction = Vector2.DOWN
     direction = direction.normalized()
     var origin: Vector2 = enemy["pos"] + direction * 32.0
+    var stats: Dictionary = ENEMY_TYPES["ironhide"]
     enemy_rocks.append({"pos": origin, "direction": direction, "life": 2.0,
-        "damage": float(ENEMY_TYPES["ironhide"]["damage"])})
+        "damage": float(DndCombat.roll_dice(rng, int(stats["damage_dice"]), int(stats["damage_sides"]), int(stats["damage_bonus"]))),
+        "attack_bonus": int(stats["attack_bonus"])})
     impacts.append({"pos": origin, "age": 0.0, "duration": 0.32, "rock": true})
 
 
@@ -911,7 +1060,8 @@ func _update_enemy_rocks(delta: float) -> void:
         if player_pos.distance_to(previous + segment * t) <= 38.0:
             enemy_rocks.remove_at(i)
             impacts.append({"pos": player_pos, "age": 0.0, "duration": 0.35, "rock": true})
-            _take_player_hit(float(rock["damage"]))
+            if DndCombat.attack_hits(rng, int(rock.get("attack_bonus", 4)), _player_armor_class()):
+                _take_player_hit(float(rock["damage"]))
             if game_over:
                 return
         elif float(rock["life"]) <= 0.0:
@@ -1116,10 +1266,13 @@ func _release_pending_arrows() -> void:
         if not enemies.has(target):
             continue
         var direction: Vector2 = (target["pos"] - player_pos).normalized()
-        _spawn_arrow(_casting_origin(direction), target["pos"])
+        var special := _archer_prepare_shot(target) if selected_character == "archer" else {}
+        _spawn_arrow(_casting_origin(direction), target["pos"], special)
+        if selected_character == "archer":
+            _archer_swift_extras(target)
     pending_arrows.clear()
 
-func _spawn_arrow(origin: Vector2, destination: Vector2) -> void:
+func _spawn_arrow(origin: Vector2, destination: Vector2, modifiers: Dictionary = {}) -> void:
     arrows.append({
         "pos": origin,
         "direction": (destination - origin).normalized(),
@@ -1127,7 +1280,8 @@ func _spawn_arrow(origin: Vector2, destination: Vector2) -> void:
         "pierces_left": piercing_level,
         "ricochets_left": ricochet_level,
         "hit_enemies": [],
-        "damage_scale": 1.0
+        "damage_scale": 1.0,
+        "special": modifiers
     })
 
 # Select the first physical collision, not the first element in the enemy array.
@@ -1188,7 +1342,20 @@ func _update_arrows(delta: float) -> void:
             distance -= traversed
             arrow["hit_enemies"].append(target)
             impacts.append({"pos": arrow["pos"], "age": 0.0, "duration": 0.24, "arrow": true})
-            _damage_enemy(target, player_damage * (1.0 + heavy_arrow_bonus) * float(arrow["damage_scale"]), "piercing")
+            var special: Dictionary = arrow.get("special", {})
+            var attack_hit := DndCombat.attack_hits(rng, _attack_bonus("dex"),
+                int(ENEMY_TYPES[target["kind"]].get("ac", 10)),
+                bool(special.get("advantage", false)))
+            if int(special.get("lightning", 0)) > 0:
+                _archer_hit_effects(target, arrow["pos"], special, attack_hit)
+            elif attack_hit:
+                var basic_damage := float(DndCombat.roll_dice(rng,
+                    DndCombat.dice_for_basic_attack(player_level), 8,
+                    DndCombat.modifier(int(ability_scores.get("dex", 17)))))
+                var bow_bonus := 1.0 + EquipmentStore.bonus(EquipmentStore.equipped("archer", "weapon"))
+                _damage_enemy(target, basic_damage * bow_bonus * (1.0 + heavy_arrow_bonus) *
+                    float(arrow["damage_scale"]) * float(special.get("scale", 1.0)), "piercing")
+                _archer_hit_effects(target, arrow["pos"], special, true)
             if int(arrow["pierces_left"]) > 0:
                 arrow["pierces_left"] = int(arrow["pierces_left"]) - 1
                 var nudge := minf(0.25, distance)
@@ -1228,6 +1395,8 @@ func _damage_enemy(target: Dictionary, damage: float, damage_type: String = "mag
     # Ironhide resists arrows and blades, but not Wildheart's blunt rock.
     if damage_type in ["piercing", "slashing", "physical"]:
         damage *= 1.0 - float(ENEMY_TYPES[target["kind"]].get("physical_resistance", 0.0))
+    elif damage_type in ["bludgeoning", "blunt"]:
+        damage *= float(ENEMY_TYPES[target["kind"]].get("bludgeoning_vulnerability", 1.0))
     var critical := false
     if procs:
         damage_hit_counter += 1
@@ -1256,7 +1425,11 @@ func _damage_enemy(target: Dictionary, damage: float, damage_type: String = "mag
         var offset: Vector2 = player_pos - target["pos"]
         corpse["death_direction"] = _enemy_direction(offset)
         corpses.append(corpse)
-        pickups.append(target["pos"])
+        var cr: String = str(ENEMY_TYPES[target["kind"]].get("cr", "1/4"))
+        if selected_character == "archer":
+            _archer_on_kill(target)
+        pickups.append({"pos": target["pos"], "cr": cr,
+            "xp": int(CR_XP.get(cr, 50))})
         _roll_equipment_drop(target["pos"])
         enemies.erase(target)
         if procs and _passive_rank("life_steal") == 5:
@@ -1304,10 +1477,12 @@ func _impact_bolt(bolt: Dictionary, target: Dictionary) -> void:
     var point: Vector2 = bolt["pos"]
     impacts.append({"pos": point, "age": 0.0, "duration": 0.28})
     # Fire Bolt is a ranged spell attack (+5 for the starting Wizard).
-    var attack_hit := DndCombat.attack_hits(rng, DndCombat.wizard_spell_attack(), int(ENEMY_TYPES[target["kind"]].get("ac", 10)))
+    var attack_hit := DndCombat.attack_hits(rng, _attack_bonus("int"), int(ENEMY_TYPES[target["kind"]].get("ac", 10)))
     if not attack_hit:
         return
-    _damage_enemy(target, float(rng.randi_range(1, 10)) * (0.65 if bolt["child"] else 1.0), "fire")
+    var basic_damage := float(DndCombat.roll_dice(rng, DndCombat.dice_for_basic_attack(player_level), 10, DndCombat.modifier(int(ability_scores.get("int", 17)))))
+    var staff_bonus := 1.0 + EquipmentStore.bonus(EquipmentStore.equipped("druid", "weapon"))
+    _damage_enemy(target, basic_damage * staff_bonus * (0.65 if bolt["child"] else 1.0), "fire")
     _ignite_oil_at(point)
     if explosion_level > 0:
         var radius := (65.0 + 25.0 * float(explosion_level)) * (1.0 + _passive_bonus("area"))
@@ -1370,19 +1545,29 @@ func _gain_experience(amount: int) -> void:
     while player_xp >= xp_needed:
         player_xp -= xp_needed
         player_level += 1
+        xp_needed = DndCombat.xp_for_next_level(player_level)
+        var hit_die := DndCombat.hit_die_for_character(selected_character)
+        level_hit_points += DndCombat.roll_dice(rng, 1, hit_die, DndCombat.modifier(int(ability_scores.get("con", 10))))
+        level_hit_points = maxi(0, level_hit_points)
+        if player_level % 5 == 0:
+            pending_asi_points += 4 if player_level % 20 == 0 else 2
         _refresh_soul_scaling()
-        xp_needed += 4
-        pending_levels += 1
-        if _passive_rank("experience") == 5 and rng.randf() < 0.25:
+        player_hp = player_max_hp
+        if not _available_upgrade_ids().is_empty():
             pending_levels += 1
-    if pending_levels > 0 and not leveling:
+            if _passive_rank("experience") == 5 and rng.randf() < 0.25:
+                pending_levels += 1
+    if pending_asi_points > 0:
+        _show_asi_menu()
+    elif pending_levels > 0 and not leveling:
         _show_level_menu()
 
 func _collect_pickups() -> void:
     for i in range(pickups.size() - 1, -1, -1):
-        if player_pos.distance_to(pickups[i]) < 44.0:
+        var gem: Dictionary = pickups[i]
+        if player_pos.distance_to(Vector2(gem["pos"])) < 44.0:
             pickups.remove_at(i)
-            _gain_experience(1)
+            _gain_experience(int(gem["xp"]))
 
 func _update_hud() -> void:
     var wave := int(elapsed / 60.0) + 1
@@ -1654,11 +1839,15 @@ func _draw() -> void:
     var visible := get_viewport_rect().size / camera.zoom
     var area := Rect2(camera.get_screen_center_position() - visible * 0.5, visible).grow(100.0)
 
-    for pickup in pickups:
+    if selected_character == "archer":
+        _draw_archer_visuals(area)
+    for gem in pickups:
+        var pickup: Vector2 = gem["pos"]
         if area.has_point(pickup):
+            var gem_color := _gem_color(str(gem["cr"]))
             var bob := Vector2(0, sin(elapsed * 4.0 + pickup.x) * 3.0)
-            draw_circle(pickup, 12.0, Color(0.3, 0.9, 0.9, 0.18))
-            draw_colored_polygon(PackedVector2Array([pickup + bob + Vector2(0,-10), pickup + bob + Vector2(6,0), pickup + bob + Vector2(0,8), pickup + bob + Vector2(-6,0)]), Color("#63e5e7"))
+            draw_circle(pickup, 12.0, Color(gem_color.r, gem_color.g, gem_color.b, 0.18))
+            draw_colored_polygon(PackedVector2Array([pickup + bob + Vector2(0,-10), pickup + bob + Vector2(6,0), pickup + bob + Vector2(0,8), pickup + bob + Vector2(-6,0)]), gem_color)
     var inventory: Node = get_node("/root/EquipmentStore")
     for drop in equipment_drops:
         var p: Vector2 = drop["pos"]
@@ -1950,7 +2139,11 @@ func _wizard_cast(id: String) -> void:
     match id:
         "chromatic_orb":
             var oily := rank == 5 and rng.randf() < 0.25
-            wizard_projectiles.append({"kind": "orb", "pos": _casting_origin(direction), "target": target, "direction": direction, "speed": 600.0, "life": 2.0, "rank": rank, "oil": oily, "seen": []})
+            var orb_type := "fire"
+            if rank == 5 and not oily and rng.randf() < 0.20:
+                var other_types := ["cold", "lightning", "acid", "thunder", "poison"]
+                orb_type = other_types[rng.randi_range(0, other_types.size() - 1)]
+            wizard_projectiles.append({"kind": "orb", "pos": _casting_origin(direction), "target": target, "direction": direction, "speed": 600.0, "life": 2.0, "rank": rank, "oil": oily, "seen": [], "damage_type": orb_type})
         "scorching_ray":
             for i in range(rank + 2):
                 var foe := _wizard_target() if target.is_empty() else target
@@ -2014,9 +2207,11 @@ func _wizard_projectile_impact(projectile: Dictionary, point: Vector2, foe: Dict
                 wizard_oil.append({"pos": point, "remaining": 10.0})
             else:
                 var result: Dictionary = WizardSpells.orb_roll(rank, rng)
+                var orb_damage_type := str(projectile.get("damage_type", "fire"))
                 if not foe.is_empty() and enemies.has(foe):
-                    _damage_enemy(foe, float(result["damage"]), "fire")
-                _ignite_oil_at(point)
+                    _damage_enemy(foe, float(result["damage"]), orb_damage_type)
+                if orb_damage_type == "fire":
+                    _ignite_oil_at(point)
                 var seen: Array = projectile["seen"]
                 if not foe.is_empty():
                     seen.append(foe)
@@ -2024,7 +2219,7 @@ func _wizard_projectile_impact(projectile: Dictionary, point: Vector2, foe: Dict
                     var next := _wizard_target(seen, point)
                     if not next.is_empty():
                         var aim := (Vector2(next["pos"]) - point).normalized()
-                        wizard_projectiles.append({"kind": "orb", "pos": point, "target": next, "direction": aim, "speed": 600.0, "life": 2.0, "rank": rank, "oil": false, "seen": seen})
+                        wizard_projectiles.append({"kind": "orb", "pos": point, "target": next, "direction": aim, "speed": 600.0, "life": 2.0, "rank": rank, "oil": false, "seen": seen, "damage_type": projectile.get("damage_type", "fire")})
             wizard_effects.append({"kind": "spark", "pos": point, "age": 0.0, "duration": 0.3, "radius": 23.0})
         "ray":
             if not foe.is_empty() and enemies.has(foe):
@@ -2312,6 +2507,12 @@ func _draw_wizard_effects(area: Rect2) -> void:
         var size := 15.0
         if kind == "orb":
             color = Color("#3e2d49") if bool(projectile["oil"]) else Color("#ee6e26")
+            match str(projectile.get("damage_type", "fire")):
+                "cold": color = Color("#8edbff")
+                "lightning": color = Color("#ffe26e")
+                "acid": color = Color("#b2f879")
+                "thunder": color = Color("#d2b6ff")
+                "poison": color = Color("#9a77c9")
             size = 18.0
         elif kind == "ray":
             color = Color("#fff0a3")
@@ -2323,3 +2524,354 @@ func _draw_wizard_effects(area: Rect2) -> void:
         draw_line(point - direction * (size * 2.8), point, Color(color, 0.45), size * 1.3)
         draw_circle(point, size, color)
         draw_circle(point - direction * 3.0, size * 0.45, Color("#fff6c3"))
+
+
+# Archer's Ranger-derived ability effects. Only active on selected_character == "archer".
+func _archer_rank(id: String) -> int:
+    return int(active_ranks.get(id, 0))
+
+func _archer_roll(dice: int, sides: int) -> float:
+    return float(DndCombat.roll_dice(rng, dice, sides))
+
+func _archer_save(enemy: Dictionary, stat: String) -> bool:
+    var score: int = int(ENEMY_TYPES[str(enemy["kind"])].get(stat, 10))
+    return rng.randi_range(1, 20) + DndCombat.modifier(score) >= 8 + _attack_bonus("wis")
+
+func _archer_nearest(exclude: Array = [], origin: Vector2 = Vector2.INF, radius: float = ARCHER_RANGE) -> Dictionary:
+    var point := player_pos if origin == Vector2.INF else origin
+    var target: Dictionary = {}
+    var best := radius
+    for enemy in enemies:
+        if exclude.has(enemy):
+            continue
+        var distance: float = point.distance_to(Vector2(enemy["pos"]))
+        if distance < best:
+            target = enemy
+            best = distance
+    return target
+
+func _archer_burn(enemy: Dictionary) -> void:
+    if enemies.has(enemy):
+        var already_burning := float(enemy.get("burn_until", 0.0)) > elapsed
+        enemy["burn_until"] = elapsed + 3.0
+        if not already_burning:
+            enemy["burn_next"] = elapsed + 1.0
+
+func _archer_ensnare(enemy: Dictionary, rank: int) -> void:
+    if not enemies.has(enemy) or _archer_save(enemy, "str"):
+        return
+    enemy["thorn_until"] = elapsed + 3.0
+    enemy["thorn_rank"] = rank
+    enemy["thorn_next"] = elapsed + 1.0
+
+func _archer_burst(point: Vector2, radius: float, dice: int, sides: int,
+        damage_type: String, half_scale: float = 1.0, saved_half: bool = true) -> void:
+    var damage := _archer_roll(dice, sides) * half_scale
+    archer_visuals.append({"pos": point, "radius": radius, "age": 0.0, "duration": 0.35, "kind": damage_type})
+    for enemy in enemies.duplicate():
+        if not enemies.has(enemy) or Vector2(enemy["pos"]).distance_to(point) > radius:
+            continue
+        if _archer_save(enemy, "dex"):
+            if not saved_half:
+                continue
+            _damage_enemy(enemy, damage * 0.5, damage_type)
+        else:
+            _damage_enemy(enemy, damage, damage_type)
+
+func _archer_on_kill(target: Dictionary) -> void:
+    var old_pos: Vector2 = target["pos"]
+    if float(target.get("thorn_until", 0.0)) > elapsed and _archer_rank("ensnaring_strike") == 5:
+        var count := 0
+        for enemy in enemies.duplicate():
+            if enemy == target or count >= 3:
+                break
+            if Vector2(enemy["pos"]).distance_to(old_pos) <= WizardSpells.radius(10.0):
+                _archer_ensnare(enemy, 5)
+                count += 1
+    if float(target.get("marked_until", 0.0)) > elapsed and _archer_rank("hunters_mark") > 0:
+        var new_target := _archer_nearest([target], old_pos, ARCHER_RANGE)
+        if not new_target.is_empty():
+            new_target["marked_until"] = elapsed + _archer_mark_duration()
+            if _archer_rank("hunters_mark") == 5:
+                var direction: Vector2 = (Vector2(new_target["pos"]) - old_pos).normalized()
+                var carried: Dictionary = _archer_prepare_shot(new_target)
+                carried["transferred_mark"] = true
+                _spawn_arrow(old_pos, new_target["pos"], carried)
+
+func _archer_mark_duration() -> float:
+    var rank := _archer_rank("hunters_mark")
+    return float(24 if rank == 5 else (12 if rank >= 3 else 6))
+
+func _archer_prepare_shot(target: Dictionary) -> Dictionary:
+    var special: Dictionary = {}
+    if archer_ensnare_primed > 0:
+        special["ensnare"] = archer_ensnare_primed
+        archer_ensnare_primed = 0
+    if archer_hail_primed > 0:
+        special["hail"] = archer_hail_primed
+        archer_hail_primed = 0
+    if archer_flame_ammo > 0:
+        special["flame"] = _archer_rank("flame_arrows")
+        archer_flame_ammo -= 1
+    if archer_zephyr_primed > 0:
+        special["zephyr"] = archer_zephyr_primed
+        special["advantage"] = true
+        archer_zephyr_primed = 0
+    return special
+
+func _archer_swift_extras(primary: Dictionary) -> void:
+    if elapsed >= archer_swift_until:
+        return
+    var available: Array = [primary]
+    for i in range(_archer_rank("swift_quiver") + 1):
+        var target := _archer_nearest(available)
+        if target.is_empty():
+            break
+        available.append(target)
+        var special: Dictionary = {"scale": 0.5, "swift_extra": true}
+        if _archer_rank("swift_quiver") == 5 and rng.randf() < 0.25:
+            var possible: Array[String] = []
+            for id in ["ensnaring_strike", "hail_of_thorns", "hunters_mark",
+                       "zephyr_strike", "lightning_arrow", "flame_arrows"]:
+                if _archer_rank(id) > 0:
+                    possible.append(id)
+            if not possible.is_empty():
+                special["wild_effect"] = possible[rng.randi_range(0, possible.size() - 1)]
+        _spawn_arrow(_casting_origin((Vector2(target["pos"]) - player_pos).normalized()),
+            target["pos"], special)
+
+func _archer_hit_effects(target: Dictionary, point: Vector2, special: Dictionary, hit: bool) -> void:
+    var scale := float(special.get("scale", 1.0))
+    var lightning := int(special.get("lightning", 0))
+    if lightning > 0:
+        var lightning_hit := _archer_roll(3 + lightning, 8)
+        if enemies.has(target):
+            _damage_enemy(target, lightning_hit * (1.0 if hit else 0.5), "lightning")
+        _archer_burst(point, WizardSpells.radius(10.0), 1 + lightning, 8, "lightning")
+        if lightning == 5:
+            var chained := 0
+            var nearby := enemies.duplicate()
+            nearby.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+                var first_a := 0 if float(a.get("thorn_until", 0.0)) > elapsed else 1
+                var first_b := 0 if float(b.get("thorn_until", 0.0)) > elapsed else 1
+                return first_a < first_b if first_a != first_b else Vector2(a["pos"]).distance_to(point) < Vector2(b["pos"]).distance_to(point))
+            for foe in nearby:
+                if foe == target or not enemies.has(foe) or Vector2(foe["pos"]).distance_to(point) > WizardSpells.radius(30.0):
+                    continue
+                var arc_scale := 1.0 if float(foe.get("thorn_until", 0.0)) > elapsed and _archer_rank("ensnaring_strike") == 5 else 0.5
+                _damage_enemy(foe, lightning_hit * arc_scale, "lightning")
+                if _archer_rank("flame_arrows") == 5:
+                    _archer_burn(foe)
+                chained += 1
+                if chained >= 3:
+                    break
+        return
+    if not hit:
+        return
+    if enemies.has(target) and float(target.get("marked_until", 0.0)) > elapsed:
+        _damage_enemy(target, _archer_roll(_archer_rank("hunters_mark"), 6) * scale, "force")
+    if int(special.get("ensnare", 0)) > 0:
+        _archer_ensnare(target, int(special["ensnare"]))
+    if int(special.get("hail", 0)) > 0:
+        var rank := int(special["hail"])
+        _archer_burst(point, WizardSpells.radius(5.0), rank, 10, "piercing")
+        if rank == 5 and _archer_rank("ensnaring_strike") == 5:
+            for foe in enemies.duplicate():
+                if Vector2(foe["pos"]).distance_to(point) <= WizardSpells.radius(5.0):
+                    _archer_ensnare(foe, 5)
+        if rank == 5:
+            archer_pending_bursts.append({"pos": point, "remaining": 1.0,
+                "radius": WizardSpells.radius(5.0), "dice": rank, "sides": 10, "scale": 0.5})
+        if _archer_rank("flame_arrows") == 5:
+            _archer_burn(target)
+    if int(special.get("flame", 0)) > 0:
+        _damage_enemy(target, _archer_roll(int(special["flame"]), 6) * scale, "fire")
+        if int(special["flame"]) == 5:
+            _archer_burn(target)
+    if int(special.get("zephyr", 0)) > 0:
+        _damage_enemy(target, _archer_roll(int(special["zephyr"]), 8) * scale, "force")
+    if special.has("wild_effect"):
+        match str(special["wild_effect"]):
+            "ensnaring_strike": _archer_ensnare(target, _archer_rank("ensnaring_strike"))
+            "hail_of_thorns": _archer_burst(point, WizardSpells.radius(5.0), _archer_rank("hail_of_thorns"), 10, "piercing", 0.5)
+            "hunters_mark": target["marked_until"] = elapsed + _archer_mark_duration()
+            "zephyr_strike": _damage_enemy(target, _archer_roll(_archer_rank("zephyr_strike"), 8) * 0.5, "force")
+            "lightning_arrow": _damage_enemy(target, _archer_roll(3 + _archer_rank("lightning_arrow"), 8) * 0.5, "lightning")
+            "flame_arrows": _damage_enemy(target, _archer_roll(_archer_rank("flame_arrows"), 6) * 0.5, "fire")
+
+func _archer_conjure_barrage(rank: int, primary: Dictionary) -> void:
+    var look: Vector2 = (Vector2(primary["pos"]) - player_pos).normalized()
+    var radius := WizardSpells.radius(60.0)
+    var damage := _archer_roll(3 + 2 * rank, 8)
+    archer_visuals.append({"pos": player_pos, "radius": radius, "age": 0.0, "duration": 0.5, "kind": "force"})
+    for enemy in enemies.duplicate():
+        if not enemies.has(enemy):
+            continue
+        var offset: Vector2 = enemy["pos"] - player_pos
+        if offset.length() > radius or offset.length_squared() < 0.001:
+            continue
+        var forward := offset.normalized().dot(look) >= 0.5
+        if not forward and rank < 5:
+            continue
+        var scale := 1.0 if forward or (rank == 5 and float(enemy.get("marked_until", 0.0)) > elapsed) else 0.5
+        _damage_enemy(enemy, damage * scale * (0.5 if _archer_save(enemy, "dex") else 1.0), "force")
+
+func _archer_conjure_volley(point: Vector2, rank: int, pulse: int) -> void:
+    var damage := _archer_roll(6 + 2 * rank, 8)
+    var radius := WizardSpells.radius(40.0)
+    archer_visuals.append({"pos": point, "radius": radius, "age": 0.0, "duration": 0.45, "kind": "piercing"})
+    for enemy in enemies.duplicate():
+        if not enemies.has(enemy) or Vector2(enemy["pos"]).distance_to(point) > radius:
+            continue
+        var scale := 1.0 if pulse == 0 or (rank == 5 and float(enemy.get("marked_until", 0.0)) > elapsed) else 0.5
+        _damage_enemy(enemy, damage * scale * (0.5 if _archer_save(enemy, "dex") else 1.0), "piercing")
+        if enemies.has(enemy) and _archer_rank("ensnaring_strike") == 5:
+            _archer_ensnare(enemy, 5)
+        if enemies.has(enemy) and _archer_rank("flame_arrows") == 5:
+            _archer_burn(enemy)
+    if rank == 5 and _archer_rank("lightning_arrow") == 5:
+        _archer_burst(point, WizardSpells.radius(10.0), 2, 8, "lightning", 0.5)
+
+func _archer_cordon(rank: int, point: Vector2) -> void:
+    var count := 2 + 2 * rank
+    for i in range(count):
+        archer_traps.append({"pos": point + Vector2.RIGHT.rotated(i * TAU / float(count)) * 60.0,
+            "remaining": 10.0, "used": false, "rank": rank, "group": archer_cordon_group})
+    archer_cordon_group += 1
+    # Several cordons can coexist; cap old depleted traps to bound memory.
+    if archer_traps.size() > 120:
+        archer_traps = archer_traps.slice(archer_traps.size() - 120)
+
+func _archer_cast(id: String, rank: int, target: Dictionary) -> void:
+    match id:
+        "ensnaring_strike": archer_ensnare_primed = rank
+        "hail_of_thorns": archer_hail_primed = rank
+        "hunters_mark": target["marked_until"] = elapsed + _archer_mark_duration()
+        "zephyr_strike":
+            archer_zephyr_primed = rank
+            archer_zephyr_speed_until = elapsed + 1.0
+            if rank == 5:
+                var ignored: Array = [target]
+                for i in range(2):
+                    var extra := _archer_nearest(ignored)
+                    if extra.is_empty():
+                        break
+                    ignored.append(extra)
+                    _spawn_arrow(_casting_origin((Vector2(extra["pos"]) - player_pos).normalized()),
+                        extra["pos"], {"scale": 0.5, "zephyr": rank})
+        "cordon_of_arrows": _archer_cordon(rank, target["pos"])
+        "lightning_arrow":
+            _spawn_arrow(_casting_origin((Vector2(target["pos"]) - player_pos).normalized()),
+                target["pos"], {"lightning": rank})
+        "conjure_barrage": _archer_conjure_barrage(rank, target)
+        "flame_arrows": archer_flame_ammo += 10 + rank * 2
+        "conjure_volley":
+            _archer_conjure_volley(target["pos"], rank, 0)
+            if rank == 5:
+                archer_volleys.append({"pos": target["pos"], "rank": rank, "delay": 1.0, "pulse": 1})
+        "swift_quiver": archer_swift_until = elapsed + 3.0
+
+func _update_archer_abilities(delta: float) -> void:
+    for enemy in enemies.duplicate():
+        if not enemies.has(enemy):
+            continue
+        if float(enemy.get("thorn_until", 0.0)) > elapsed and float(enemy.get("thorn_next", 0.0)) <= elapsed:
+            enemy["thorn_next"] = elapsed + 1.0
+            var thorn_damage := _archer_roll(int(enemy.get("thorn_rank", 1)), 6)
+            _damage_enemy(enemy, thorn_damage, "piercing")
+            if enemies.has(enemy) and _archer_rank("flame_arrows") == 5:
+                _damage_enemy(enemy, thorn_damage, "fire")
+        if enemies.has(enemy) and float(enemy.get("burn_until", 0.0)) > elapsed and float(enemy.get("burn_next", 0.0)) <= elapsed:
+            enemy["burn_next"] = elapsed + 1.0
+            _damage_enemy(enemy, _archer_roll(1, 6), "fire")
+    for effect in archer_visuals.duplicate():
+        effect["age"] = float(effect["age"]) + delta
+        if float(effect["age"]) >= float(effect["duration"]):
+            archer_visuals.erase(effect)
+    for burst in archer_pending_bursts.duplicate():
+        burst["remaining"] = float(burst["remaining"]) - delta
+        if float(burst["remaining"]) <= 0.0:
+            _archer_burst(burst["pos"], float(burst["radius"]), int(burst["dice"]),
+                int(burst["sides"]), "piercing", float(burst["scale"]))
+            archer_pending_bursts.erase(burst)
+    for volley in archer_volleys.duplicate():
+        volley["delay"] = float(volley["delay"]) - delta
+        if float(volley["delay"]) <= 0.0:
+            _archer_conjure_volley(volley["pos"], int(volley["rank"]), int(volley["pulse"]))
+            volley["pulse"] = int(volley["pulse"]) + 1
+            volley["delay"] = 1.0
+            if int(volley["pulse"]) > 2:
+                archer_volleys.erase(volley)
+    for trap in archer_traps.duplicate():
+        trap["remaining"] = float(trap["remaining"]) - delta
+        if float(trap["remaining"]) <= 0.0:
+            archer_traps.erase(trap)
+            continue
+        var target := _archer_nearest([], trap["pos"], WizardSpells.radius(30.0))
+        if target.is_empty():
+            continue
+        if not _archer_save(target, "dex"):
+            _damage_enemy(target, _archer_roll(1, 6), "piercing")
+        var group := int(trap["group"])
+        var rank := int(trap["rank"])
+        archer_traps.erase(trap)
+        if rank == 5:
+            var last := true
+            for other in archer_traps:
+                if int(other["group"]) == group:
+                    last = false
+                    break
+            if last:
+                _archer_burst(trap["pos"], WizardSpells.radius(10.0), 4, 6, "piercing")
+                if _archer_rank("hail_of_thorns") == 5:
+                    _archer_burst(trap["pos"], WizardSpells.radius(5.0), 5, 10, "piercing")
+    var target := _archer_nearest()
+    for id in ArcherSpells.IDS:
+        var rank := _archer_rank(id)
+        if rank <= 0:
+            continue
+        archer_cooldowns[id] = maxf(0.0, float(archer_cooldowns.get(id, 0.0)) - delta)
+        if target.is_empty() or float(archer_cooldowns[id]) > 0.0:
+            continue
+        if id == "ensnaring_strike" and archer_ensnare_primed > 0:
+            continue
+        if id == "hail_of_thorns" and archer_hail_primed > 0:
+            continue
+        if id == "hunters_mark" and float(target.get("marked_until", 0.0)) > elapsed:
+            target = _archer_nearest([target])
+            if target.is_empty():
+                continue
+        _archer_cast(id, rank, target)
+        archer_cooldowns[id] = float(ArcherSpells.LEVELS[id])
+        target = _archer_nearest()
+
+func _draw_archer_visuals(area: Rect2) -> void:
+    for enemy in enemies:
+        var pos: Vector2 = enemy["pos"]
+        if not area.has_point(pos):
+            continue
+        if float(enemy.get("marked_until", 0.0)) > elapsed:
+            draw_arc(pos, 32.0, 0, TAU, 32, Color("#ffd55b", 0.85), 3.0)
+        if float(enemy.get("thorn_until", 0.0)) > elapsed:
+            draw_arc(pos, 25.0, 0, TAU, 24, Color("#4fe48b", 0.85), 4.0)
+        if float(enemy.get("burn_until", 0.0)) > elapsed:
+            draw_circle(pos + Vector2(0,-18), 9.0, Color("#ff7444", 0.5))
+    for trap in archer_traps:
+        var pos: Vector2 = trap["pos"]
+        if area.has_point(pos):
+            draw_colored_polygon(PackedVector2Array([pos+Vector2(0,-10), pos+Vector2(5,4),
+                pos+Vector2(-5,4)]), Color("#a8f5a9"))
+    for effect in archer_visuals:
+        var pos: Vector2 = effect["pos"]
+        if not area.has_point(pos):
+            continue
+        var color := Color("#ffcb66")
+        if effect["kind"] == "lightning":
+            color = Color("#6bc7ff")
+        elif effect["kind"] == "force":
+            color = Color("#ba8aff")
+        elif effect["kind"] == "piercing":
+            color = Color("#a5f5a5")
+        var strength := 1.0 - float(effect["age"]) / float(effect["duration"])
+        draw_arc(pos, float(effect["radius"]) * (1.0 - strength * 0.25), 0, TAU,
+            36, Color(color, 0.6 * strength), 5.0)

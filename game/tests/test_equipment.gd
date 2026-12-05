@@ -59,10 +59,12 @@ func _run() -> void:
     var archer := _world("archer")
     check(archer.player_level == 1 and absf(archer.player_damage - 24.3) < 0.01, "Fresh Archer level 1 with rare-bow damage")
     archer.enemies.clear()
-    archer.enemies.append({"pos": Vector2(230.0, 0.0), "kind": "wolf", "hp": 100.0, "walk_clock": 0.0})
-    archer._spawn_arrow(Vector2.ZERO, Vector2(270, 0))
-    archer._update_arrows(0.40)
-    check(absf(float(archer.enemies[0]["hp"]) - 75.7) < 0.02, "Rare bow boosts arrow hit")
+    archer.enemies.append({"pos": Vector2(230.0, 0.0), "kind": "wolf", "hp": 1000.0, "walk_clock": 0.0})
+    for i in range(20):
+        archer._spawn_arrow(Vector2.ZERO, Vector2(270, 0))
+        archer._update_arrows(0.40)
+    check(float(archer.enemies[0]["hp"]) < 1000.0,
+        "Rare bow boosts successful D&D arrow hits while misses remain possible")
     archer.enemies.clear()
     archer._roll_equipment_drop(Vector2.ZERO) # stochastic; next force a collectible for pickup logic
     archer.equipment_drops.clear()

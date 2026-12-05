@@ -43,7 +43,7 @@ func _run() -> void:
     first.enemies.append({"kind": "wolf", "pos": Vector2(100, 0), "hp": 22.0, "walk_clock": 0.0})
     first.enemy_rocks.append({"pos": Vector2.ZERO, "direction": Vector2.RIGHT, "damage": 10.0, "life": 1.0})
     first.game_over = true
-    first.elapsed = 23.0
+    first.elapsed = 63.0
     first._show_result()
     check(progress.ice_witch_unlocked, "First death unlocks Ice Witch persistently")
     check(progress.fragments == int(old_memory[0]) + 1, "Death rewards are saved before the cinematic begins")

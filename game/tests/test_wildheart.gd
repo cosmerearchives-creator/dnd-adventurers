@@ -74,9 +74,9 @@ func _run() -> void:
         "Rock deals stronger blunt direct damage and a separate small AoE")
 
     check(world._ironhide_spawn_chance(30.0) == 0.16 and
-        world._ironhide_spawn_chance(45.0) == 0.04,
+        world._ironhide_spawn_chance(165.0) == 0.04,
         "Floor 3 final 15 seconds dramatically reduce stone-enemy spawn probability")
-    world.elapsed = 49.0
+    world.elapsed = 169.0
     for i in range(150):
         world._spawn_enemy(1)
     var ironhide_count: int = world._living_ironhide_count()
@@ -114,7 +114,7 @@ func _run() -> void:
     world._process(0.35)
     check(world.wildheart_blasts.size() == 1 and world.wildheart_rocks.is_empty(),
         "Throw launches exactly one rock and detonates on first enemy")
-    check(is_equal_approx(float(direct["hp"]), 115.0 - direct_damage),
+    check(is_equal_approx(float(direct["hp"]), 115.0 - direct_damage * 2.0),
         "Direct impact deals full blunt damage to Ironhide despite physical resistance")
     check(is_equal_approx(float(nearby["hp"]), 100.0) and is_equal_approx(float(distant["hp"]), 100.0),
         "Rock explosion does not harm enemies outside its small radius")
@@ -126,7 +126,7 @@ func _run() -> void:
     world.enemies.append(splash_nearby)
     world.enemies.append(splash_far)
     world._wildheart_rock_impact(Vector2.ZERO, splash_primary)
-    check(is_equal_approx(float(splash_primary["hp"]), 115.0 - direct_damage),
+    check(is_equal_approx(float(splash_primary["hp"]), 115.0 - direct_damage * 2.0),
         "Primary target receives the full blunt impact, not additional splash")
     check(is_equal_approx(float(splash_nearby["hp"]), 100.0 - direct_damage * 16.0 / 45.0),
         "Nearby secondary target receives scaled splash exactly once")

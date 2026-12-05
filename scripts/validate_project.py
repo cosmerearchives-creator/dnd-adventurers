@@ -35,7 +35,10 @@ class ProjectSmokeChecks(unittest.TestCase):
         for upgrade in ["attack_speed", "move_speed", "dodge", "multishot",
                         "split", "hitbox", "explosion"]:
             self.assertIn(f'"{upgrade}"', script)
-        self.assertIn("elapsed >= 60.0", script)
+        self.assertIn("ARENA_DURATION := 180.0", script)
+        self.assertIn("elapsed >= ARENA_DURATION", script)
+        self.assertIn("FINAL_RUSH_START := 165.0", script)
+        self.assertIn("_spawn_batch_size", script)
         self.assertIn("pending_levels", script)
 
     def test_arena_progress_and_wizard_art(self):
@@ -73,7 +76,7 @@ class ProjectSmokeChecks(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/publish.yml").read_text(encoding="utf-8")
         self.assertIn("MAX_FLOOR := 3", progress)
         self.assertIn("for floor in [1, 2, 3]", landing)
-        for symbol in ['"ironhide":', '"physical_resistance": 0.75',
+        for symbol in ['"ironhide":', '"physical_resistance": 0.50',
                        "_summon_ironhide_rock", "_update_enemy_rocks",
                        "IRONHIDE_ROCK_SPEED", 'kind == "ironhide"',
                        '"piercing", "slashing", "physical"']:

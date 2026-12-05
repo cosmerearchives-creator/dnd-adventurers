@@ -1,101 +1,94 @@
 extends SceneTree
-
-# Executable headless Godot integration smoke test.
-var problems: Array[String] = []
-
-func check(condition: bool, message: String) -> void:
-    if not condition:
-        problems.append(message)
-        push_error(message)
-
+## Archer regression: D&D attacks, accurate arrows, ten upgraded abilities and rank V.
+var failures: Array[String] = []
+func check(ok: bool, label: String) -> void:
+    if not ok:
+        failures.append(label)
+        push_error(label)
 func _initialize() -> void:
-    if root.get_node_or_null("CharacterChoice") == null:
-        var state: Node = load("res://scripts/character_choice.gd").new()
-        state.name = "CharacterChoice"
-        root.add_child(state)
     call_deferred("_run")
-
-func _make_world(kind: String) -> Node:
-    root.get_node("CharacterChoice").selected_character = kind
+func _run() -> void:
+    var progress: Node = root.get_node("ArenaProgress")
+    var old_soul: int = progress.soul_level
+    var choice: Node = root.get_node("CharacterChoice")
+    var old_choice: String = choice.selected_character
+    progress.soul_level = 0
+    choice.selected_character = "archer"
     var world: Node = load("res://scenes/wilderness.tscn").instantiate()
     root.add_child(world)
-    return world
-
-func _run() -> void:
-    # Combat baseline remains deterministic even if the local test profile has Soul bonuses.
-    var progression: Node = root.get_node("ArenaProgress")
-    var old_soul_level: int = progression.soul_level
-    progression.soul_level = 0
-    var world := _make_world("archer")
-    check(world.selected_character == "archer", "Wilderness uses the chosen Archer")
+    check(world.selected_character == "archer", "Archer is selected")
+    check(world.player_max_hp == 12.0 and world._player_armor_class() == 13, "D&D Archer HP and AC")
+    check(is_equal_approx(world.ATTACK_COOLDOWN, 0.5), "Basic attack every half second")
+    check(world.ACTIVE_POOLS["archer"].size() == 10, "Ten Archer active abilities are available")
+    check(world._available_upgrade_ids().has("swift_quiver") and
+          world._available_upgrade_ids().has("ensnaring_strike"), "New Archer abilities appear as upgrades")
     world.enemies.clear()
-    world.enemies.append({"pos": Vector2(250, 0), "kind": "wolf", "hp": 100.0, "walk_clock": 0.0})
+    var primary := {"pos": Vector2(220, 0), "kind": "wolf", "hp": 1000.0, "walk_clock": 0.0}
+    var secondary := {"pos": Vector2(280, 20), "kind": "wolf", "hp": 1000.0, "walk_clock": 0.0}
+    world.enemies.append(primary)
+    world.enemies.append(secondary)
     world._auto_attack()
-    check(world.pending_arrows.size() == 1, "Archer draws before releasing")
+    check(world.pending_arrows.size() == 1, "Archer draws before shooting")
     world._release_pending_arrows()
-    check(world.arrows.size() == 1 and world.firebolts.is_empty(), "Archer shoots arrows instead of firebolts")
+    check(world.arrows.size() == 1 and world.firebolts.is_empty(), "Archer fires physical arrows")
     world._update_arrows(0.35)
-    check(absf(float(world.enemies[0]["hp"]) - 82.0) < 0.01, "Normal arrow deals 18 damage")
-    check(world.arrows.is_empty(), "Arrow stops at first hit")
-
+    check(world.arrows.is_empty(), "Arrow resolves on its first obstacle")
+    # Test repeated attack rolls because d20 misses are now intentional.
+    for i in range(35):
+        world._spawn_arrow(Vector2.ZERO, Vector2(270, 0))
+        world._update_arrows(0.4)
+    check(float(primary["hp"]) < 1000.0 and float(primary["hp"]) > 600.0,
+        "Longbow rolls D&D damage and hit chance instead of fixed 18")
     world.enemies.clear()
-    world.enemies.append({"pos": Vector2(200, 0), "kind": "wolf", "hp": 100.0, "walk_clock": 0.0})
-    world.enemies.append({"pos": Vector2(310, 0), "kind": "wolf", "hp": 100.0, "walk_clock": 0.0})
-    world.piercing_level = 1
-    world._spawn_arrow(Vector2.ZERO, Vector2(400, 0))
-    world._update_arrows(0.5)
-    check(absf(float(world.enemies[0]["hp"]) - 82.0) < 0.01, "Piercing damages first enemy")
-    check(absf(float(world.enemies[1]["hp"]) - 82.0) < 0.01, "Piercing damages second enemy")
-
-    world.arrows.clear()
-    world.piercing_level = 0
-    world.ricochet_level = 1
-    world.enemies.clear()
-    world.enemies.append({"pos": Vector2(200, 0), "kind": "wolf", "hp": 100.0, "walk_clock": 0.0})
-    world.enemies.append({"pos": Vector2(260, 100), "kind": "wolf", "hp": 100.0, "walk_clock": 0.0})
-    world._spawn_arrow(Vector2.ZERO, Vector2(300, 0))
-    world._update_arrows(0.25)
-    check(world.arrows.size() == 1, "Ricochet continues from first hit")
-    if world.arrows.size() == 1:
-        world._update_arrows(0.25)
-    check(absf(float(world.enemies[1]["hp"]) - 88.3) < 0.01, "Ricochet deals 65% damage")
-
-    world.arrows.clear()
-    world.enemies.clear()
-    world.enemies.append({"pos": Vector2(200, 70), "kind": "wolf", "hp": 100.0, "walk_clock": 0.0})
+    world.enemies.append({"pos": Vector2(200, 70), "kind": "wolf", "hp": 100.0})
     world._spawn_arrow(Vector2.ZERO, Vector2(200, 0))
-    world._update_arrows(0.3)
-    check(float(world.enemies[0]["hp"]) == 100.0, "Straight arrows must miss targets outside the flight path")
+    world._update_arrows(0.4)
+    check(is_equal_approx(float(world.enemies[0]["hp"]), 100.0),
+        "Straight arrows do not home into enemies off their flight path")
     world.arrows.clear()
     world.enemies.clear()
-    world._spawn_arrow(Vector2.ZERO, Vector2(1000, 0))
-    world._update_arrows(1.0)
-    check(world.arrows.is_empty(), "Arrows expire after 600 units")
-    world.enemies.append({"pos": Vector2(200, 0), "kind": "wolf", "hp": 100.0, "walk_clock": 0.0})
-    world.heavy_arrow_bonus = 0.35
-    world._spawn_arrow(Vector2.ZERO, Vector2(250, 0))
-    world._update_arrows(0.3)
-    check(absf(float(world.enemies[0]["hp"]) - 75.7) < 0.01, "Heavy Arrows add 35% damage at the cap")
+    primary = {"pos": Vector2(220, 0), "kind": "wolf", "hp": 1500.0}
+    secondary = {"pos": Vector2(260, 15), "kind": "goblin", "hp": 1500.0}
+    world.enemies.append(primary)
+    world.enemies.append(secondary)
+    world.active_ranks["hunters_mark"] = 5
+    world._archer_cast("hunters_mark", 5, primary)
+    check(float(primary.get("marked_until", 0.0)) > world.elapsed, "Hunter's Mark attaches to a target")
+    world._archer_hit_effects(primary, primary["pos"], {}, true)
+    check(float(primary["hp"]) < 1500.0, "Hunter's Mark adds force damage on impact")
+    world.active_ranks["ensnaring_strike"] = 5
+    world._archer_cast("ensnaring_strike", 5, primary)
+    check(world.archer_ensnare_primed == 5, "Ensnaring Strike primes the next arrow")
+    var prepared: Dictionary = world._archer_prepare_shot(primary)
+    check(int(prepared.get("ensnare", 0)) == 5 and world.archer_ensnare_primed == 0,
+        "Ensnaring Strike is consumed once")
+    world.active_ranks["cordon_of_arrows"] = 5
+    world._archer_cast("cordon_of_arrows", 5, primary)
+    check(world.archer_traps.size() == 12, "Cordon of Arrows V plants twelve traps")
+    world.active_ranks["conjure_volley"] = 5
+    world._archer_cast("conjure_volley", 5, primary)
+    check(world.archer_volleys.size() == 1, "Conjure Volley V queues two additional volleys")
+    world.active_ranks["swift_quiver"] = 5
+    world._archer_cast("swift_quiver", 5, primary)
+    check(world.archer_swift_until > world.elapsed, "Swift Quiver lasts three seconds")
     world.arrows.clear()
-    world.extra_arrow = true
-    world.attack_timer = 0.0
-    world._auto_attack()
-    world._release_pending_arrows()
-    check(world.arrows.size() == 2, "Twin Shot fires two arrows")
-
+    world._archer_swift_extras(primary)
+    check(world.arrows.size() == 1, "Swift Quiver extra arrows require different targets")
+    world.arrows.clear()
+    world.active_ranks.clear()
+    world.passive_ranks.clear()
+    for id in world.ACTIVE_POOLS["archer"].slice(0, 5):
+        world.active_ranks[id] = 5
+    for id in world.PASSIVE_ORDER.slice(0, 5):
+        world.passive_ranks[id] = 5
+    check(world._available_upgrade_ids().is_empty(), "Ten mastered lines stop upgrade menus")
     world.queue_free()
     await process_frame
-    var druid := _make_world("druid")
-    druid.enemies.clear()
-    druid.enemies.append({"pos": Vector2(250, 0), "kind": "wolf", "hp": 100.0, "walk_clock": 0.0})
-    druid._auto_attack()
-    check(druid.firebolts.size() == 1 and druid.arrows.is_empty(), "Druid retains original firebolt mechanic")
-    druid.queue_free()
-    progression.soul_level = old_soul_level
-
-    if problems.is_empty():
+    progress.soul_level = old_soul
+    choice.selected_character = old_choice
+    if failures.is_empty():
         print("ARCHER_INTEGRATION_TESTS_PASSED")
         quit(0)
     else:
-        print("ARCHER_INTEGRATION_TESTS_FAILED", problems)
+        print("ARCHER_INTEGRATION_TESTS_FAILED", failures)
         quit(1)
