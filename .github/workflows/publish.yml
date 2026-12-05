@@ -100,6 +100,7 @@ jobs:
           godot --headless --path game --script res://tests/test_ice_witch.gd
           godot --headless --path game --script res://tests/test_wildheart.gd
           godot --headless --path game --script res://tests/test_passive_mastery.gd
+          godot --headless --path game --script res://tests/test_wizard_spells.gd
           godot --headless --path game --export-release Web "$GITHUB_WORKSPACE/web-build/index.html"
           test -s web-build/index.html
           cp -a web-build/. app/src/main/assets/game/
@@ -137,7 +138,7 @@ jobs:
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --clobber
           else
-            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --title "DnD Adventurers $VERSION_NAME" --notes "Reduces the armored Ironhide Valkyrie population on Arena Floor 3: spawn chance 16% normally, only 4% in the final 15-second rush, and at most 3 living Ironhides simultaneously. Sets up the new locked Wildheart character using the uploaded Crimson Wildheart model and original Walking/Pickup-and-Throw clips. Her heavy blunt rock deals 45 damage every 1.45 seconds, with 16 splash damage in a 70-unit radius. Her future unlock requirement remains unset. Existing saves and characters are preserved."
+            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --title "DnD Adventurers $VERSION_NAME" --notes "Wizard spell overhaul: ten distinct active spells with five ranks and custom rank-five masteries, official D&D-inspired damage dice, and lightweight procedural visual effects. Includes an in-arena PREVIEW ALL SPELLS toggle to inspect every mastered spell before dedicated art is built. Existing Archer, Ice Witch, Wildheart, passives and inventory are retained."
           fi
       - name: Verify updater download URLs
         run: |

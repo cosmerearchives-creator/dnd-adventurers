@@ -3,6 +3,7 @@ extends Node2D
 ## All gameplay is in world coordinates. Art can later be replaced with directional
 ## Blender-rendered sprite atlases without changing movement or combat rules.
 
+const WizardSpells = preload("res://scripts/wizard_spells.gd")
 const WORLD_RADIUS := 2200.0
 const PLAYER_SPEED := 245.0
 const ATTACK_RANGE := 370.0
@@ -68,6 +69,16 @@ var piercing_level := 0
 var ricochet_level := 0
 var heavy_arrow_bonus := 0.0
 var extra_arrow := false
+var wizard_cooldowns: Dictionary = {}
+var wizard_effects: Array[Dictionary] = []
+var wizard_projectiles: Array[Dictionary] = []
+var wizard_oil: Array[Dictionary] = []
+var wizard_immolations: Array[Dictionary] = []
+var wizard_shield_time := 0.0
+var wizard_phoenix_used := false
+var wizard_preview_mode := false
+var wizard_preview_saved: Dictionary = {}
+var wizard_preview_button: Button
 var selected_character := ""
 var wildheart_frames: Dictionary = {}
 var wildheart_rocks: Array[Dictionary] = []
@@ -135,12 +146,15 @@ const PASSIVE_MASTERY := {
     "area": "25% chance of damaging kill shockwave"
 }
 const ACTIVE_POOLS := {
-    "druid": ["multishot", "split", "hitbox", "explosion"],
+    "druid": WizardSpells.IDS,
     "archer": ["attack_speed", "multishot", "piercing", "ricochet", "heavy"],
     "ice_witch": ["ice_cold", "slice_of_ice", "permanent_ice", "stalagmice"],
     "wildheart": ["rock_power", "rock_splash"]
 }
 const ACTIVE_MAX_RANKS := {
+    "chromatic_orb": 5, "scorching_ray": 5, "flaming_sphere": 5,
+    "aganazzars_scorcher": 5, "fireball": 5, "minute_meteors": 5,
+    "wall_of_fire": 5, "fire_shield": 5, "immolation": 5, "meteor_swarm": 5,
     "attack_speed": 8, "multishot": 1, "split": 5, "hitbox": 7,
     "explosion": 5, "piercing": 5, "ricochet": 5, "heavy": 7,
     "ice_cold": 3, "slice_of_ice": 5, "permanent_ice": 5,
@@ -249,6 +263,8 @@ func _ready() -> void:
         _load_archer_frames()
     elif selected_character == "druid":
         _load_druid_frames()
+    if selected_character == "druid":
+        _create_wizard_preview_button()
     _create_ground_cache()
     _load_enemy_frames()
     _apply_equipment_loadout()
@@ -453,6 +469,8 @@ func _menu_style(fill: Color, outline: Color, thickness: int) -> StyleBoxFlat:
 func _upgrade_color(id: String) -> Color:
     if _is_passive(id):
         return Color("#8dccbd")
+    if id in WizardSpells.IDS:
+        return Color("#ff9952")
     match id:
         "attack_speed": return Color("#d67af1")
         "move_speed": return Color("#83df55")
@@ -534,6 +552,8 @@ func _upgrade_label(id: String) -> String:
         if level == 5:
             return "%s V  +%.1f%%\nMASTERY: %s" % [name, bonus, PASSIVE_MASTERY[id]]
         return "%s %d/5  +%.1f%% total" % [name, level, bonus]
+    if id in WizardSpells.IDS:
+        return WizardSpells.rank_label(id, int(active_ranks.get(id, 0)) + 1)
     match id:
         "attack_speed": return "Swift Shot  +2.5% (max 20%)"
         "multishot": return "Twin Shot  +1 arrow (once)" if selected_character == "archer" else "Twin Flame  +1 fireball (once)"
@@ -593,6 +613,8 @@ func _choose_upgrade(id: String) -> void:
             _refresh_soul_scaling()
     else:
         active_ranks[id] = int(active_ranks.get(id, 0)) + 1
+        if id in WizardSpells.IDS:
+            wizard_cooldowns[id] = 0.0
         match id:
             "attack_speed": attack_speed_bonus = minf(0.20, attack_speed_bonus + 0.025)
             "multishot":
@@ -710,6 +732,8 @@ func _process(delta: float) -> void:
     _update_feedback(delta)
     _update_pickup_notices(delta)
     _update_firebolts(delta)
+    if selected_character == "druid":
+        _update_wizard_spells(delta)
     _update_arrows(delta)
     _update_wildheart_rocks(delta)
     _update_explosions(delta)
@@ -779,6 +803,15 @@ func _take_player_hit(raw_damage: float) -> void:
         return
     if _passive_rank("armor") == 5 and armor_mastery_cooldown <= 0.0:
         armor_mastery_cooldown = 10.0
+        return
+    if selected_character == "druid" and wizard_shield_time > 0.0 and raw_damage > 0.0:
+        for foe in enemies.duplicate():
+            if enemies.has(foe) and player_pos.distance_to(foe["pos"]) <= WizardSpells.radius(5.0 if int(active_ranks.get("fire_shield", 0)) <= 1 else (10.0 if int(active_ranks.get("fire_shield", 0)) <= 3 else 15.0)):
+                _damage_enemy(foe, float(WizardSpells.dice(2 if int(active_ranks.get("fire_shield", 0)) <= 2 else (3 if int(active_ranks.get("fire_shield", 0)) <= 4 else 4), 8, rng)), "fire")
+    if actual >= player_hp and wizard_shield_time > 0.0 and int(active_ranks.get("fire_shield", 0)) >= 5 and not wizard_phoenix_used:
+        wizard_phoenix_used = true
+        player_hp = 1.0
+        _wizard_blast(player_pos, 20.0, WizardSpells.dice(8, 6, rng), "phoenix")
         return
     player_hp = maxf(0.0, player_hp - actual)
     hit_timer = 0.2
@@ -1248,7 +1281,8 @@ func _update_pickup_notices(delta: float) -> void:
 func _impact_bolt(bolt: Dictionary, target: Dictionary) -> void:
     var point: Vector2 = bolt["pos"]
     impacts.append({"pos": point, "age": 0.0, "duration": 0.28})
-    _damage_enemy(target, player_damage * (0.65 if bolt["child"] else 1.0))
+    _damage_enemy(target, float(rng.randi_range(1, 10)) * (0.65 if bolt["child"] else 1.0), "fire")
+    _ignite_oil_at(point)
     if explosion_level > 0:
         var radius := (65.0 + 25.0 * float(explosion_level)) * (1.0 + _passive_bonus("area"))
         explosions.append({"pos": point, "radius": radius, "age": 0.0, "duration": 0.38})
@@ -1539,6 +1573,10 @@ func _begin_ice_witch_unlock_scene() -> void:
     pending_arrows.clear()
     firebolts.clear()
     explosions.clear()
+    wizard_projectiles.clear()
+    wizard_effects.clear()
+    wizard_immolations.clear()
+    wizard_oil.clear()
     ice_trail.clear()
     ice_spikes.clear()
     leave_button.hide()
@@ -1611,6 +1649,8 @@ func _draw() -> void:
         notice_index += 1
     if selected_character == "ice_witch" or unlock_scene_phase != 0:
         _draw_ice_effects(area)
+    if selected_character == "druid":
+        _draw_wizard_effects(area)
     var actors: Array[Dictionary] = []
     actors.append({"pos": player_pos, "player": true})
     if unlock_scene_phase != 0:
@@ -1825,3 +1865,429 @@ func _draw_static_rocks(node: Node2D) -> void:
         node.draw_colored_polygon(PackedVector2Array([Vector2(-17,4),Vector2(-12,-10),Vector2(2,-15),Vector2(15,-7),Vector2(18,5),Vector2(5,11)]), Color("#777d70"))
         node.draw_colored_polygon(PackedVector2Array([Vector2(-12,-10),Vector2(2,-15),Vector2(15,-7),Vector2(0,0),Vector2(-17,4)]), Color("#a2a394"))
     node.draw_set_transform(Vector2.ZERO)
+
+# Wizard spell runtime. World units use a visual conversion of 5 pixels per foot.
+func _wizard_rank(id: String) -> int:
+    return int(active_ranks.get(id, 0))
+
+func _wizard_target(exclude: Array = [], source: Vector2 = player_pos) -> Dictionary:
+    var best := 750.0
+    var candidate: Dictionary = {}
+    for foe in enemies:
+        if exclude.has(foe):
+            continue
+        var distance: float = source.distance_to(foe["pos"])
+        if distance < best:
+            best = distance
+            candidate = foe
+    return candidate
+
+func _wizard_roll(count: int, sides: int) -> int:
+    return WizardSpells.dice(count, sides, rng)
+
+func _wizard_blast(point: Vector2, feet: float, damage: float, kind: String = "fire", excluded: Array = []) -> void:
+    var radius: float = WizardSpells.radius(feet) * (1.0 + _passive_bonus("area"))
+    wizard_effects.append({"kind": kind, "pos": point, "radius": radius, "age": 0.0, "duration": 0.45})
+    for foe in enemies.duplicate():
+        if enemies.has(foe) and not excluded.has(foe) and Vector2(foe["pos"]).distance_to(point) <= radius:
+            _damage_enemy(foe, damage, "bludgeoning" if kind == "meteor_rock" else "fire")
+    if kind != "oil":
+        _ignite_oil_at(point, radius)
+
+func _ignite_oil_at(point: Vector2, radius: float = 22.0) -> void:
+    var to_ignite: Array[Dictionary] = []
+    for pool in wizard_oil:
+        if Vector2(pool["pos"]).distance_to(point) <= radius + WizardSpells.radius(5.0):
+            to_ignite.append(pool)
+    for pool in to_ignite:
+        if wizard_oil.has(pool):
+            wizard_oil.erase(pool)
+            _wizard_blast(pool["pos"], 20.0, _wizard_roll(8, 6), "oil")
+
+func _wizard_cast(id: String) -> void:
+    var rank := _wizard_rank(id)
+    if rank < 1:
+        return
+    var target := _wizard_target()
+    if target.is_empty() and id != "fire_shield":
+        return
+    var destination: Vector2 = target["pos"] if not target.is_empty() else player_pos + aim_direction * 140.0
+    var direction: Vector2 = (destination - player_pos).normalized()
+    if direction.length_squared() < 0.01:
+        direction = Vector2.RIGHT
+    match id:
+        "chromatic_orb":
+            var oily := rank == 5 and rng.randf() < 0.25
+            wizard_projectiles.append({"kind": "orb", "pos": _casting_origin(direction), "target": target, "direction": direction, "speed": 600.0, "life": 2.0, "rank": rank, "oil": oily, "seen": []})
+        "scorching_ray":
+            for i in range(rank + 2):
+                var foe := _wizard_target() if target.is_empty() else target
+                if not foe.is_empty():
+                    var aim: Vector2 = (foe["pos"] - _casting_origin(direction)).normalized()
+                    wizard_projectiles.append({"kind": "ray", "pos": _casting_origin(aim), "target": foe, "direction": aim, "speed": 1100.0, "life": 1.0, "rank": rank, "ray_number": i, "ray_cast": elapsed})
+        "flaming_sphere":
+            wizard_effects.append({"kind": "sphere", "pos": player_pos + direction * 70.0, "age": 0.0, "duration": 2.0, "tick": 0.0, "rank": rank, "last": destination})
+        "aganazzars_scorcher":
+            var angles: Array[float] = [0.0]
+            if rank == 5:
+                angles = [0.0, PI * 0.5, -PI * 0.5, PI * 0.75, -PI * 0.75]
+            var already: Array = []
+            for j in range(angles.size()):
+                var ray_dir: Vector2 = direction.rotated(angles[j])
+                var endpoint := player_pos + ray_dir * WizardSpells.radius(30.0)
+                wizard_effects.append({"kind": "line", "from": player_pos, "pos": endpoint, "age": 0.0, "duration": 0.35, "radius": 14.0})
+                for foe in enemies.duplicate():
+                    if not enemies.has(foe) or already.has(foe):
+                        continue
+                    var delta_pos: Vector2 = Vector2(foe["pos"]) - player_pos
+                    var travel: float = clampf(delta_pos.dot(ray_dir), 0.0, WizardSpells.radius(30.0))
+                    if Vector2(foe["pos"]).distance_to(player_pos + ray_dir * travel) <= WizardSpells.radius(2.5):
+                        already.append(foe)
+                        _damage_enemy(foe, float(_wizard_roll(rank + 2, 8)) * (1.0 if j == 0 else 0.5), "fire")
+                _ignite_oil_at(player_pos + ray_dir * WizardSpells.radius(15.0), WizardSpells.radius(15.0))
+        "fireball":
+            wizard_projectiles.append({"kind": "fireball", "pos": _casting_origin(direction), "target": target, "direction": direction, "speed": 510.0, "life": 2.0, "rank": rank})
+        "minute_meteors":
+            for i in range(4 + rank * 2):
+                wizard_effects.append({"kind": "meteor_orbit", "pos": player_pos, "age": 0.0, "duration": 20.0, "launch": 0.5 * floorf(float(i) / 2.0), "index": i, "rank": rank})
+        "wall_of_fire":
+            var start := player_pos + direction * WizardSpells.radius(9.0)
+            var lateral := Vector2(-direction.y, direction.x)
+            wizard_effects.append({"kind": "wall", "pos": start, "from": start - lateral * WizardSpells.radius(30.0), "to": start + lateral * WizardSpells.radius(30.0), "age": 0.0, "duration": 4.0, "tick": 0.0, "rank": rank})
+            if rank == 5:
+                wizard_effects.append({"kind": "ring", "pos": player_pos, "radius": WizardSpells.radius(10.0), "age": 0.0, "duration": 4.0, "tick": 0.0, "rank": rank})
+        "fire_shield":
+            wizard_shield_time = 4.0
+            wizard_effects.append({"kind": "shield", "pos": player_pos, "age": 0.0, "duration": 4.0, "rank": rank})
+        "immolation":
+            var victim := _wizard_target()
+            if not victim.is_empty():
+                _damage_enemy(victim, float(_wizard_roll(8 if rank == 1 else (9 if rank <= 3 else 10), 6)), "fire")
+                if enemies.has(victim):
+                    wizard_immolations.append({"target": victim, "remaining": 5.0, "tick": 0.0, "rank": rank})
+        "meteor_swarm":
+            var choices: Array = []
+            for i in range(mini(rank, 4)):
+                var foe := _wizard_target(choices)
+                if not foe.is_empty():
+                    choices.append(foe)
+                var point: Vector2 = foe["pos"] if not foe.is_empty() else player_pos + Vector2.RIGHT.rotated(i * TAU / 4.0) * 230.0
+                wizard_effects.append({"kind": "meteor_fall", "pos": point, "age": 0.0, "duration": 0.7 + i * 0.16, "rank": rank, "cast": elapsed, "hit": false})
+
+func _wizard_projectile_impact(projectile: Dictionary, point: Vector2, foe: Dictionary = {}) -> void:
+    var rank: int = int(projectile["rank"])
+    match str(projectile["kind"]):
+        "orb":
+            if bool(projectile["oil"]):
+                wizard_oil.append({"pos": point, "remaining": 10.0})
+            else:
+                var result: Dictionary = WizardSpells.orb_roll(rank, rng)
+                if not foe.is_empty() and enemies.has(foe):
+                    _damage_enemy(foe, float(result["damage"]), "fire")
+                _ignite_oil_at(point)
+                var seen: Array = projectile["seen"]
+                if not foe.is_empty():
+                    seen.append(foe)
+                if bool(result["leap"]) and seen.size() <= rank:
+                    var next := _wizard_target(seen, point)
+                    if not next.is_empty():
+                        var aim := (Vector2(next["pos"]) - point).normalized()
+                        wizard_projectiles.append({"kind": "orb", "pos": point, "target": next, "direction": aim, "speed": 600.0, "life": 2.0, "rank": rank, "oil": false, "seen": seen})
+            wizard_effects.append({"kind": "spark", "pos": point, "age": 0.0, "duration": 0.3, "radius": 23.0})
+        "ray":
+            if not foe.is_empty() and enemies.has(foe):
+                var dice: int = _wizard_roll(2, 6)
+                var bonus: int = _wizard_roll(int(projectile["ray_number"]), 6) if rank == 5 else 0
+                _damage_enemy(foe, float(dice + bonus), "fire")
+            _ignite_oil_at(point)
+            wizard_effects.append({"kind": "spark", "pos": point, "age": 0.0, "duration": 0.22, "radius": 15.0})
+        "meteor_small":
+            _wizard_blast(point, 5.0, float(_wizard_roll(2, 6)))
+        "fireball":
+            var damage: int = _wizard_roll(rank + 7, 6)
+            _wizard_blast(point, 20.0, damage)
+            if rank == 5:
+                wizard_effects.append({"kind": "ember", "pos": point, "age": 0.0, "duration": 1.0, "damage": float(damage) * 0.5})
+
+func _update_wizard_spells(delta: float) -> void:
+    for id in WizardSpells.IDS:
+        if _wizard_rank(id) <= 0:
+            continue
+        var cooldown := maxf(0.0, float(wizard_cooldowns.get(id, 0.0)) - delta)
+        if cooldown <= 0.0 and (not enemies.is_empty() or id == "fire_shield"):
+            _wizard_cast(id)
+            cooldown = float(WizardSpells.LEVELS[id])
+        wizard_cooldowns[id] = cooldown
+    wizard_shield_time = maxf(0.0, wizard_shield_time - delta)
+    _update_wizard_projectiles(delta)
+    _update_wizard_effects(delta)
+    _update_wizard_immolations(delta)
+    for i in range(wizard_oil.size() - 1, -1, -1):
+        wizard_oil[i]["remaining"] = float(wizard_oil[i]["remaining"]) - delta
+        if float(wizard_oil[i]["remaining"]) <= 0.0:
+            wizard_oil.remove_at(i)
+
+func _update_wizard_projectiles(delta: float) -> void:
+    var expired: Array[Dictionary] = []
+    for p in wizard_projectiles.duplicate():
+        if not wizard_projectiles.has(p):
+            continue
+        p["life"] = float(p["life"]) - delta
+        var point: Vector2 = p["pos"]
+        var target: Dictionary = p["target"]
+        var aim: Vector2 = p["direction"]
+        if not target.is_empty() and enemies.has(target):
+            aim = (Vector2(target["pos"]) - point).normalized()
+        var next_point := point + aim * float(p["speed"]) * delta
+        p["pos"] = next_point
+        p["direction"] = aim
+        var hit: Dictionary = {}
+        for foe in enemies:
+            if p.has("seen") and p["seen"].has(foe):
+                continue
+            var segment := next_point - point
+            var travel: float = clampf((Vector2(foe["pos"]) - point).dot(segment) / maxf(segment.length_squared(), 0.01), 0.0, 1.0)
+            if Vector2(foe["pos"]).distance_to(point + segment * travel) <= float(ENEMY_TYPES[foe["kind"]]["radius"]) + 12.0:
+                hit = foe
+                break
+        if not hit.is_empty() or float(p["life"]) <= 0.0:
+            _wizard_projectile_impact(p, hit["pos"] if not hit.is_empty() else next_point, hit)
+            expired.append(p)
+    for p in expired:
+        wizard_projectiles.erase(p)
+
+func _wizard_distance_to_line(point: Vector2, start: Vector2, finish: Vector2) -> float:
+    var segment := finish - start
+    var t := clampf((point - start).dot(segment) / maxf(segment.length_squared(), 0.01), 0.0, 1.0)
+    return point.distance_to(start + segment * t)
+
+func _update_wizard_effects(delta: float) -> void:
+    for effect in wizard_effects.duplicate():
+        if not wizard_effects.has(effect):
+            continue
+        effect["age"] = float(effect["age"]) + delta
+        var kind: String = effect["kind"]
+        var point: Vector2 = effect["pos"]
+        var rank: int = int(effect.get("rank", 1))
+        if kind == "sphere":
+            var foe := _wizard_target([], point)
+            var previous: Vector2 = effect["pos"]
+            if not foe.is_empty():
+                effect["pos"] = previous.move_toward(foe["pos"], 115.0 * delta)
+            point = effect["pos"]
+            effect["tick"] = float(effect["tick"]) - delta
+            if float(effect["tick"]) <= 0.0:
+                effect["tick"] = 1.0
+                for enemy in enemies.duplicate():
+                    if enemies.has(enemy) and Vector2(enemy["pos"]).distance_to(point) <= WizardSpells.radius(7.5):
+                        _damage_enemy(enemy, float(_wizard_roll(rank + 1, 6)), "fire")
+                _ignite_oil_at(point)
+            if rank == 5 and previous.distance_to(point) > 1.0:
+                wizard_effects.append({"kind": "trail", "pos": previous, "age": 0.0, "duration": 3.0, "tick": 0.0})
+        elif kind == "trail":
+            effect["tick"] = float(effect["tick"]) - delta
+            if float(effect["tick"]) <= 0.0:
+                effect["tick"] = 1.0
+                for enemy in enemies.duplicate():
+                    if enemies.has(enemy) and Vector2(enemy["pos"]).distance_to(point) <= WizardSpells.radius(3.0):
+                        _damage_enemy(enemy, float(_wizard_roll(2, 6)), "fire")
+                _ignite_oil_at(point)
+        elif kind == "wall" or kind == "ring":
+            effect["tick"] = float(effect["tick"]) - delta
+            if float(effect["tick"]) <= 0.0:
+                effect["tick"] = 1.0
+                for enemy in enemies.duplicate():
+                    if not enemies.has(enemy):
+                        continue
+                    var distance := Vector2(enemy["pos"]).distance_to(point)
+                    var inside := false
+                    if kind == "wall":
+                        inside = _wizard_distance_to_line(enemy["pos"], effect["from"], effect["to"]) <= WizardSpells.radius(10.0)
+                    else:
+                        inside = absf(distance - float(effect["radius"])) <= WizardSpells.radius(10.0)
+                    if inside:
+                        _damage_enemy(enemy, float(_wizard_roll(rank + 4, 8)) * (0.5 if kind == "ring" else 1.0), "fire")
+                _ignite_oil_at(point, WizardSpells.radius(40.0) if kind == "wall" else WizardSpells.radius(20.0))
+        elif kind == "meteor_orbit":
+            var index: int = int(effect["index"])
+            var angle := elapsed * 3.0 + index * 2.399
+            point = player_pos + Vector2.RIGHT.rotated(angle) * (44.0 + 9.0 * float(index % 3))
+            effect["pos"] = point
+            var collide: Dictionary = {}
+            if rank == 5:
+                for enemy in enemies:
+                    if Vector2(enemy["pos"]).distance_to(point) <= WizardSpells.radius(5.0):
+                        collide = enemy
+                        break
+            if not collide.is_empty():
+                _wizard_blast(point, 5.0, float(_wizard_roll(2, 6)))
+                wizard_effects.erase(effect)
+                continue
+            if float(effect["age"]) >= float(effect["launch"]):
+                var foe := _wizard_target([], point)
+                if not foe.is_empty():
+                    var aim := (Vector2(foe["pos"]) - point).normalized()
+                    wizard_projectiles.append({"kind": "meteor_small", "pos": point, "target": foe, "direction": aim, "speed": 750.0, "life": 1.8, "rank": rank})
+                    wizard_effects.erase(effect)
+                    continue
+        elif kind == "ember":
+            if float(effect["age"]) >= float(effect["duration"]):
+                _wizard_blast(point, 10.0, float(effect["damage"]))
+        elif kind == "meteor_fall":
+            if float(effect["age"]) >= float(effect["duration"]) and not bool(effect["hit"]):
+                effect["hit"] = true
+                var meteor_fire := _wizard_roll(20, 6)
+                var meteor_blunt := _wizard_roll(20, 6)
+                var meteor_key: float = float(effect["cast"])
+                for foe in enemies.duplicate():
+                    if enemies.has(foe) and Vector2(foe["pos"]).distance_to(point) <= WizardSpells.radius(40.0):
+                        if float(foe.get("last_meteor_cast", -999.0)) == meteor_key:
+                            continue
+                        foe["last_meteor_cast"] = meteor_key
+                        _damage_enemy(foe, float(meteor_fire), "fire")
+                        if enemies.has(foe):
+                            _damage_enemy(foe, float(meteor_blunt), "bludgeoning")
+                wizard_effects.append({"kind": "meteor_impact", "pos": point, "age": 0.0, "duration": 0.7, "radius": WizardSpells.radius(40.0)})
+                _ignite_oil_at(point, WizardSpells.radius(40.0))
+                if rank == 5:
+                    wizard_effects.append({"kind": "crater", "pos": point, "age": 0.0, "duration": 5.0, "tick": 0.0, "radius": WizardSpells.radius(20.0)})
+        elif kind == "crater":
+            effect["tick"] = float(effect["tick"]) - delta
+            if float(effect["tick"]) <= 0.0:
+                effect["tick"] = 1.0
+                for enemy in enemies.duplicate():
+                    if enemies.has(enemy) and Vector2(enemy["pos"]).distance_to(point) <= float(effect["radius"]):
+                        if float(enemy.get("last_crater_tick", -99.0)) >= floorf(elapsed):
+                            continue
+                        enemy["last_crater_tick"] = floorf(elapsed)
+                        _damage_enemy(enemy, float(_wizard_roll(4, 6)), "fire")
+                _ignite_oil_at(point, float(effect["radius"]))
+        elif kind == "shield":
+            effect["pos"] = player_pos
+        if wizard_effects.has(effect) and float(effect["age"]) >= float(effect["duration"]):
+            wizard_effects.erase(effect)
+
+func _update_wizard_immolations(delta: float) -> void:
+    for burning in wizard_immolations.duplicate():
+        if not wizard_immolations.has(burning):
+            continue
+        var target: Dictionary = burning["target"]
+        if not enemies.has(target):
+            if int(burning["rank"]) == 5:
+                var spread := 0
+                for foe in enemies:
+                    if spread >= 3:
+                        break
+                    if not _wizard_has_immolation(foe) and Vector2(foe["pos"]).distance_to(Vector2(target["pos"])) <= WizardSpells.radius(10.0):
+                        wizard_immolations.append({"target": foe, "remaining": float(burning["remaining"]), "tick": 0.0, "rank": 5})
+                        spread += 1
+            wizard_immolations.erase(burning)
+            continue
+        burning["remaining"] = float(burning["remaining"]) - delta
+        burning["tick"] = float(burning["tick"]) - delta
+        if float(burning["tick"]) <= 0.0:
+            burning["tick"] = 1.0
+            var dice: int = 4 if int(burning["rank"]) <= 2 else (5 if int(burning["rank"]) <= 4 else 6)
+            _damage_enemy(target, float(_wizard_roll(dice, 6)), "fire")
+            _ignite_oil_at(target["pos"])
+        if float(burning["remaining"]) <= 0.0:
+            wizard_immolations.erase(burning)
+
+func _wizard_has_immolation(target: Dictionary) -> bool:
+    for effect in wizard_immolations:
+        if effect["target"] == target:
+            return true
+    return false
+
+func _create_wizard_preview_button() -> void:
+    wizard_preview_button = Button.new()
+    wizard_preview_button.text = "PREVIEW ALL SPELLS: OFF"
+    wizard_preview_button.custom_minimum_size = Vector2(270, 60)
+    hud.add_child(wizard_preview_button)
+    wizard_preview_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+    wizard_preview_button.offset_left = -285
+    wizard_preview_button.offset_right = -15
+    wizard_preview_button.offset_top = 20
+    wizard_preview_button.offset_bottom = 80
+    wizard_preview_button.pressed.connect(_toggle_wizard_preview)
+
+func _toggle_wizard_preview() -> void:
+    wizard_preview_mode = not wizard_preview_mode
+    wizard_preview_button.text = "PREVIEW ALL SPELLS: ON" if wizard_preview_mode else "PREVIEW ALL SPELLS: OFF"
+    if wizard_preview_mode:
+        wizard_preview_saved = active_ranks.duplicate()
+        for id in WizardSpells.IDS:
+            active_ranks[id] = 5
+            wizard_cooldowns[id] = 0.0
+    else:
+        active_ranks = wizard_preview_saved.duplicate()
+        wizard_preview_saved.clear()
+        wizard_cooldowns.clear()
+        wizard_projectiles.clear()
+        wizard_effects.clear()
+        wizard_oil.clear()
+        wizard_immolations.clear()
+        wizard_shield_time = 0.0
+
+func _draw_wizard_effects(area: Rect2) -> void:
+    for pool in wizard_oil:
+        var point: Vector2 = pool["pos"]
+        if area.has_point(point):
+            draw_circle(point, WizardSpells.radius(5.0), Color("#26212a", 0.7))
+            draw_arc(point, WizardSpells.radius(5.0), 0.0, TAU, 24, Color("#b0a477"), 3.0)
+    for effect in wizard_effects:
+        var point: Vector2 = effect["pos"]
+        var kind: String = effect["kind"]
+        var progress: float = clampf(float(effect["age"]) / maxf(float(effect["duration"]), 0.01), 0.0, 1.0)
+        var bright := Color(1.0, 0.44, 0.08, 0.8 * (1.0 - progress * 0.7))
+        if kind == "wall" or kind == "line":
+            var from_point: Vector2 = effect["from"]
+            var to_point: Vector2 = effect["to"] if effect.has("to") else point
+            draw_line(from_point, to_point, Color("#ff5c1a", 0.55), 25.0)
+            draw_line(from_point, to_point, Color("#ffd456", 0.75), 7.0)
+        elif kind == "ring":
+            draw_arc(point, float(effect["radius"]), 0, TAU, 64, Color("#ffb73e", 0.85), 14.0)
+            draw_arc(point, float(effect["radius"]) * 0.85, 0, TAU, 64, Color("#ee3b18", 0.55), 7.0)
+        elif kind == "shield":
+            draw_arc(point, 38.0 + 3.0 * sin(elapsed * 9.0), 0, TAU, 36, Color("#ffb94d", 0.8), 6.0)
+        elif kind == "meteor_fall":
+            draw_arc(point, WizardSpells.radius(40.0) * progress, 0, TAU, 48, Color("#ff6433", 0.65), 6.0)
+            draw_circle(point - Vector2(70, 220) * (1.0 - progress), 20.0 + 12.0 * progress, Color("#ff9e35"))
+        elif kind == "crater":
+            draw_circle(point, float(effect["radius"]), Color("#c34620", 0.24 * (1.0 - progress)))
+            draw_arc(point, float(effect["radius"]), 0, TAU, 40, Color("#ff9e38", 0.55), 6.0)
+        else:
+            var radius: float = float(effect.get("radius", 24.0))
+            if kind == "sphere":
+                radius = 25.0
+            if kind == "meteor_orbit":
+                radius = 9.0
+            if kind == "trail":
+                radius = 19.0
+            if kind == "ember":
+                radius = 10.0
+            if kind == "meteor_impact":
+                radius *= progress
+            draw_circle(point, radius, bright)
+            draw_circle(point, radius * 0.55, Color("#ffe3a0", 0.55 * (1.0 - progress)))
+    for projectile in wizard_projectiles:
+        var point: Vector2 = projectile["pos"]
+        if not area.has_point(point):
+            continue
+        var kind: String = projectile["kind"]
+        var direction: Vector2 = projectile["direction"]
+        var color := Color("#ff9c2e")
+        var size := 15.0
+        if kind == "orb":
+            color = Color("#3e2d49") if bool(projectile["oil"]) else Color("#ee6e26")
+            size = 18.0
+        elif kind == "ray":
+            color = Color("#fff0a3")
+            size = 5.0
+        elif kind == "fireball":
+            size = 24.0
+        elif kind == "meteor_small":
+            size = 10.0
+        draw_line(point - direction * (size * 2.8), point, Color(color, 0.45), size * 1.3)
+        draw_circle(point, size, color)
+        draw_circle(point - direction * 3.0, size * 0.45, Color("#fff6c3"))
