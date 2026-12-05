@@ -797,7 +797,7 @@ func _update_arrows(delta: float) -> void:
             distance -= traversed
             arrow["hit_enemies"].append(target)
             impacts.append({"pos": arrow["pos"], "age": 0.0, "duration": 0.24, "arrow": true})
-            _damage_enemy(target, player_damage * (1.0 + heavy_arrow_bonus) * float(arrow["damage_scale"]), "physical")
+            _damage_enemy(target, player_damage * (1.0 + heavy_arrow_bonus) * float(arrow["damage_scale"]), "piercing")
             if int(arrow["pierces_left"]) > 0:
                 arrow["pierces_left"] = int(arrow["pierces_left"]) - 1
                 var nudge := minf(0.25, distance)
@@ -833,7 +833,9 @@ func _spawn_split_bolt(origin: Vector2, source_enemy: Dictionary) -> void:
 func _damage_enemy(target: Dictionary, damage: float, damage_type: String = "magic") -> void:
     if not enemies.has(target):
         return
-    if damage_type == "physical":
+    # Physical damage uses explicit types; blunt bypasses Ironhide's hard shell.
+    # Keep "physical" as a backward-compatible alias for existing call sites.
+    if damage_type in ["piercing", "slashing", "physical"]:
         damage *= 1.0 - float(ENEMY_TYPES[target["kind"]].get("physical_resistance", 0.0))
     target["hp"] = float(target["hp"]) - damage
     target["hurt"] = 0.15

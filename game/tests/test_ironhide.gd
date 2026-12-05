@@ -63,12 +63,31 @@ func _run() -> void:
     var ironhide: Dictionary = {"kind": "ironhide", "hp": 115.0,
         "pos": Vector2(200, 0), "walk_clock": 0.0, "rock_cooldown": 0.0}
     world.enemies.append(ironhide)
-    world._damage_enemy(ironhide, 40.0, "physical")
+    world._damage_enemy(ironhide, 40.0, "piercing")
     check(is_equal_approx(float(ironhide["hp"]), 105.0),
-        "Ironhide reduces physical attacks by 75 percent")
+        "Ironhide resists piercing damage by 75 percent")
+    world._damage_enemy(ironhide, 40.0, "slashing")
+    check(is_equal_approx(float(ironhide["hp"]), 95.0),
+        "Ironhide resists slashing damage by 75 percent")
+    world._damage_enemy(ironhide, 20.0, "blunt")
+    check(is_equal_approx(float(ironhide["hp"]), 75.0),
+        "Blunt damage bypasses Ironhide physical resistance")
     world._damage_enemy(ironhide, 40.0, "magic")
-    check(is_equal_approx(float(ironhide["hp"]), 65.0),
+    check(is_equal_approx(float(ironhide["hp"]), 35.0),
         "Wizard magic deals its full damage to Ironhide")
+    ironhide["hp"] = 115.0
+    ironhide["pos"] = Vector2(200, 100)
+    world._spawn_arrow(Vector2.ZERO, Vector2(200, 0))
+    world._update_arrows(0.30)
+    check(is_equal_approx(float(ironhide["hp"]), 115.0),
+        "Arrow outside its flight path misses without damage")
+    world.arrows.clear()
+    ironhide["pos"] = Vector2(200, 0)
+    world._spawn_arrow(Vector2.ZERO, Vector2(250, 0))
+    world._update_arrows(0.30)
+    check(is_equal_approx(float(ironhide["hp"]), 115.0 - world.player_damage * 0.25),
+        "Archer arrows are piercing and receive Ironhide's 75 percent resistance")
+    world.arrows.clear()
     ironhide["hp"] = 115.0
     ironhide["pos"] = Vector2(540, 0)
     ironhide["rock_cooldown"] = 100.0

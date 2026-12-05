@@ -75,7 +75,8 @@ class ProjectSmokeChecks(unittest.TestCase):
         self.assertIn("for floor in [1, 2, 3]", landing)
         for symbol in ['"ironhide":', '"physical_resistance": 0.75',
                        "_summon_ironhide_rock", "_update_enemy_rocks",
-                       "IRONHIDE_ROCK_SPEED", 'kind == "ironhide"']:
+                       "IRONHIDE_ROCK_SPEED", 'kind == "ironhide"',
+                       '"piercing", "slashing", "physical"']:
             self.assertIn(symbol, world)
         for symbol in ["ironhide_valkyrie_animated.glb", "Step_in_High_Kick",
                        "Walking", "IRONHIDE_MODEL"]:

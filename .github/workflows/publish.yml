@@ -128,7 +128,7 @@ jobs:
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --clobber
           else
-            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --title "DnD Adventurers $VERSION_NAME" --notes "Adds Arena Floor 3 and the new Ironhide Valkyrie enemy with original walking/step animations from the supplied rigged model. Ironhide moves slowly, resists 75% physical damage, and uses a stomp animation to summon a dodgeable flying rock projectile. Clear Floor 2 to unlock Floor 3. Existing floor rewards, characters, inventory and saves are preserved."
+            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --title "DnD Adventurers $VERSION_NAME" --notes "Refines Ironhide Valkyrie damage resistance to apply to piercing and slashing only, while blunt damage bypasses the resistance. Archer arrows are explicitly piercing. Magic and existing arena mechanics remain unchanged. Adds regression tests for damage types and arrow collision."
           fi
       - name: Verify updater download URLs
         run: |
