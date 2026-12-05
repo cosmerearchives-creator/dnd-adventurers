@@ -108,7 +108,7 @@ class ProjectSmokeChecks(unittest.TestCase):
         store = (ROOT / "game/scripts/equipment_store.gd").read_text(encoding="utf-8")
         renderer = (ROOT / "game/tools/render_ice_witch.py").read_text(encoding="utf-8")
         workflow = (ROOT / ".github/workflows/publish.yml").read_text(encoding="utf-8")
-        self.assertIn("ICE_WITCH_UPGRADES", world)
+        self.assertIn('"ice_witch": ["ice_cold", "slice_of_ice", "permanent_ice", "stalagmice"]', world)
         self.assertIn("IRONHIDE_ROCK_RANGE := 250.0", world)
         for symbol in ["_lay_ice_between", "_update_ice_trails", "_ice_shatter",
                        "_stalagmice_cooldown", "ICE_MAX_TRAIL_NODES",
@@ -152,7 +152,7 @@ class ProjectSmokeChecks(unittest.TestCase):
                       "WILDHEART_DIRECT_DAMAGE := 45.0", "WILDHEART_SPLASH_DAMAGE := 16.0",
                       "WILDHEART_SPLASH_RADIUS := 70.0", "_launch_wildheart_rock",
                       "_wildheart_rock_impact", "_update_wildheart_rocks",
-                      "WILDHEART_UPGRADES", "rock_power", "rock_splash"]:
+                      "ACTIVE_POOLS", "rock_power", "rock_splash"]:
             self.assertIn(value, world)
         for name in ["wildheart_unlocked", "unlock_wildheart"]:
             self.assertIn(name, progress)
@@ -213,7 +213,7 @@ class ProjectSmokeChecks(unittest.TestCase):
         script = (ROOT / "game/scripts/wilderness.gd").read_text(encoding="utf-8")
         for symbol in ["_auto_shoot", "_update_arrows",
                        "_first_arrow_hit", "_ricochet_target", "_release_pending_arrows",
-                       "ARCHER_UPGRADES", "heavy_arrow_bonus", "piercing_level", "ricochet_level"]:
+                       "ACTIVE_POOLS", "heavy_arrow_bonus", "piercing_level", "ricochet_level"]:
             self.assertIn(symbol, script)
         self.assertTrue((ROOT / "game/scripts/character_choice.gd").is_file())
         self.assertTrue((ROOT / "game/tests/test_archer.gd").is_file())

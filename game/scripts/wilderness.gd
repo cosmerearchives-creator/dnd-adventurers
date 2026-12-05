@@ -54,6 +54,12 @@ var player_damage := EquipmentStore.BASE_DAMAGE
 var move_bonus := 0.0
 var attack_speed_bonus := 0.0
 var dodge_chance := 0.0
+var passive_ranks: Dictionary = {}
+var active_ranks: Dictionary = {}
+var damage_hit_counter := 0
+var xp_fraction := 0.0
+var armor_mastery_cooldown := 0.0
+var ice_dot_accumulator := 0.0
 var bolt_size_bonus := 0.0
 var extra_fireball := false
 var split_count := 0
@@ -97,10 +103,49 @@ var leveling := false
 var pending_levels := 0
 var level_panel: PanelContainer
 var upgrade_list: VBoxContainer
-const UPGRADES := ["attack_speed", "move_speed", "dodge", "multishot", "split", "hitbox", "explosion"]
-const ARCHER_UPGRADES := ["attack_speed", "move_speed", "dodge", "multishot", "piercing", "ricochet", "heavy"]
-const ICE_WITCH_UPGRADES := ["ice_cold", "slice_of_ice", "permanent_ice", "stalagmice", "move_speed", "dodge"]
-const WILDHEART_UPGRADES := ["attack_speed", "move_speed", "dodge", "rock_power", "rock_splash"]
+var upgrade_counter_label: Label
+# Five distinct passive lines and five distinct active lines can be selected per run.
+# Ranks within a chosen line do NOT consume an additional selection slot.
+const MAX_PASSIVE_LINES := 5
+const MAX_ACTIVE_LINES := 5
+const PASSIVE_ORDER := ["attack_power", "move_speed", "dodge", "crit_chance", "crit_damage", "max_health", "armor", "experience", "life_steal", "area"]
+const PASSIVE_CURVE := [0.0, 0.10, 0.25, 0.45, 0.70, 1.0]
+const PASSIVE_MAX := {
+    "attack_power": 0.50, "move_speed": 1.0, "dodge": 0.25,
+    "crit_chance": 0.30, "crit_damage": 1.0, "max_health": 0.50,
+    "armor": 0.20, "experience": 0.50, "life_steal": 0.10, "area": 0.50
+}
+const PASSIVE_NAMES := {
+    "attack_power": "Attack Power", "move_speed": "Movement Speed",
+    "dodge": "Dodge Chance", "crit_chance": "Critical Chance",
+    "crit_damage": "Critical Damage", "max_health": "Maximum Health",
+    "armor": "Armor", "experience": "Experience Gain",
+    "life_steal": "Life Steal", "area": "Area of Effect"
+}
+const PASSIVE_MASTERY := {
+    "attack_power": "50% chance to deal double damage",
+    "move_speed": "Ignore enemy collision",
+    "dodge": "50% chance to heal damage dodged",
+    "crit_chance": "Every fifth hit is a critical",
+    "crit_damage": "Critical hits execute weak non-bosses",
+    "max_health": "Regenerate 1 HP per second",
+    "armor": "Block one hit every 10 seconds",
+    "experience": "25% chance for extra level-up choice",
+    "life_steal": "Restore 2% max HP on kill",
+    "area": "25% chance of damaging kill shockwave"
+}
+const ACTIVE_POOLS := {
+    "druid": ["multishot", "split", "hitbox", "explosion"],
+    "archer": ["attack_speed", "multishot", "piercing", "ricochet", "heavy"],
+    "ice_witch": ["ice_cold", "slice_of_ice", "permanent_ice", "stalagmice"],
+    "wildheart": ["rock_power", "rock_splash"]
+}
+const ACTIVE_MAX_RANKS := {
+    "attack_speed": 8, "multishot": 1, "split": 5, "hitbox": 7,
+    "explosion": 5, "piercing": 5, "ricochet": 5, "heavy": 7,
+    "ice_cold": 3, "slice_of_ice": 5, "permanent_ice": 5,
+    "stalagmice": 5, "rock_power": 5, "rock_splash": 5
+}
 var enemies: Array[Dictionary] = []
 var damage_popups: Array[Dictionary] = []
 var impacts: Array[Dictionary] = []
@@ -373,7 +418,7 @@ func _apply_equipment_loadout() -> void:
 func _refresh_soul_scaling() -> void:
     # Soul bonuses are earned permanently, but multiply the CURRENT run character level.
     var old_max := player_max_hp
-    player_max_hp = EquipmentStore.STARTING_HEALTH * (1.0 + ArenaProgress.soul_bonus("health", player_level))
+    player_max_hp = EquipmentStore.STARTING_HEALTH * (1.0 + ArenaProgress.soul_bonus("health", player_level)) * (1.0 + _passive_bonus("max_health"))
     player_hp = minf(player_max_hp, player_hp + maxf(0.0, player_max_hp - old_max))
     var power_kind := "physical" if selected_character in ["archer", "wildheart"] else "magic"
     var base_damage := WILDHEART_DIRECT_DAMAGE if selected_character == "wildheart" else EquipmentStore.starting_damage(selected_character)
@@ -406,6 +451,8 @@ func _menu_style(fill: Color, outline: Color, thickness: int) -> StyleBoxFlat:
     return style
 
 func _upgrade_color(id: String) -> Color:
+    if _is_passive(id):
+        return Color("#8dccbd")
     match id:
         "attack_speed": return Color("#d67af1")
         "move_speed": return Color("#83df55")
@@ -445,16 +492,50 @@ func _create_level_menu() -> void:
         label.add_theme_font_size_override("font_size", 48 if text_value == "LEVEL UP!" else 26)
         layout.add_child(label)
     layout.add_child(HSeparator.new())
+    upgrade_counter_label = Label.new()
+    upgrade_counter_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    upgrade_counter_label.add_theme_font_size_override("font_size", 21)
+    layout.add_child(upgrade_counter_label)
     upgrade_list = VBoxContainer.new()
     upgrade_list.add_theme_constant_override("separation", 17)
     layout.add_child(upgrade_list)
     level_panel.hide()
 
+func _passive_rank(id: String) -> int:
+    return int(passive_ranks.get(id, 0))
+
+func _passive_bonus(id: String) -> float:
+    return float(PASSIVE_MAX.get(id, 0.0)) * PASSIVE_CURVE[_passive_rank(id)]
+
+func _is_passive(id: String) -> bool:
+    return id in PASSIVE_ORDER
+
+func _available_upgrade_ids() -> Array[String]:
+    var pool: Array[String] = []
+    for id in PASSIVE_ORDER:
+        if _passive_rank(id) >= 5:
+            continue
+        if not passive_ranks.has(id) and passive_ranks.size() >= MAX_PASSIVE_LINES:
+            continue
+        pool.append(id)
+    for id in ACTIVE_POOLS.get(selected_character, []):
+        if int(active_ranks.get(id, 0)) >= int(ACTIVE_MAX_RANKS.get(id, 5)):
+            continue
+        if not active_ranks.has(id) and active_ranks.size() >= MAX_ACTIVE_LINES:
+            continue
+        pool.append(id)
+    return pool
+
 func _upgrade_label(id: String) -> String:
+    if _is_passive(id):
+        var level := _passive_rank(id) + 1
+        var bonus: float = float(PASSIVE_MAX[id]) * float(PASSIVE_CURVE[level]) * 100.0
+        var name: String = PASSIVE_NAMES[id]
+        if level == 5:
+            return "%s V  +%.1f%%\nMASTERY: %s" % [name, bonus, PASSIVE_MASTERY[id]]
+        return "%s %d/5  +%.1f%% total" % [name, level, bonus]
     match id:
-        "attack_speed": return "Swift Shot  +2.5% (max 20%)" if selected_character == "archer" else "Swift Casting  +2.5% (max 20%)"
-        "move_speed": return "Forest Stride  +10% (max 100%)"
-        "dodge": return "Evasive Footwork  +5% (max 25%)" if selected_character == "archer" else "Wild Instinct  +5% (max 25%)"
+        "attack_speed": return "Swift Shot  +2.5% (max 20%)"
         "multishot": return "Twin Shot  +1 arrow (once)" if selected_character == "archer" else "Twin Flame  +1 fireball (once)"
         "split": return "Ember Seeds  +1 random split (max 5)"
         "hitbox": return "Growing Flame  +5% size (max 35%)"
@@ -481,26 +562,8 @@ func _show_level_menu() -> void:
     touch_vector = Vector2.ZERO
     for child in upgrade_list.get_children():
         child.queue_free()
-    var pool: Array[String] = []
-    var source_upgrades: Array = (WILDHEART_UPGRADES if selected_character == "wildheart" else
-        (ICE_WITCH_UPGRADES if selected_character == "ice_witch" else (ARCHER_UPGRADES if selected_character == "archer" else UPGRADES)))
-    for id in source_upgrades:
-        if id == "multishot" and (extra_arrow if selected_character == "archer" else extra_fireball): continue
-        if id == "attack_speed" and attack_speed_bonus >= 0.199: continue
-        if id == "move_speed" and move_bonus >= 0.999: continue
-        if id == "dodge" and dodge_chance >= 0.249: continue
-        if id == "split" and split_count >= 5: continue
-        if id == "hitbox" and bolt_size_bonus >= 0.349: continue
-        if id == "piercing" and piercing_level >= 5: continue
-        if id == "ricochet" and ricochet_level >= 5: continue
-        if id == "heavy" and heavy_arrow_bonus >= 0.349: continue
-        if id == "ice_cold" and ice_cold_level >= 3: continue
-        if id == "slice_of_ice" and slice_of_ice_level >= 5: continue
-        if id == "permanent_ice" and permanent_ice_level >= 5: continue
-        if id == "stalagmice" and stalagmice_level >= 5: continue
-        if id == "rock_power" and wildheart_rock_bonus >= 0.499: continue
-        if id == "rock_splash" and wildheart_splash_level >= 5: continue
-        pool.append(id)
+    upgrade_counter_label.text = "PASSIVES %d/5     ACTIVES %d/5" % [passive_ranks.size(), active_ranks.size()]
+    var pool := _available_upgrade_ids()
     if pool.is_empty():
         leveling = false
         pending_levels = 0
@@ -510,7 +573,7 @@ func _show_level_menu() -> void:
     for i in range(mini(3, pool.size())):
         var id: String = pool[i]
         var choice := Button.new()
-        choice.text = _upgrade_label(id).replace("  ", "\n")
+        choice.text = ("PASSIVE\n" if _is_passive(id) else "ACTIVE\n") + _upgrade_label(id).replace("  ", "\n")
         choice.custom_minimum_size = Vector2(550, 135)
         choice.add_theme_font_size_override("font_size", 24)
         choice.add_theme_color_override("font_color", Color("#fff1dc"))
@@ -522,31 +585,37 @@ func _show_level_menu() -> void:
     level_panel.show()
 
 func _choose_upgrade(id: String) -> void:
-    match id:
-        "attack_speed": attack_speed_bonus = minf(0.20, attack_speed_bonus + 0.025)
-        "move_speed": move_bonus = minf(1.0, move_bonus + 0.10)
-        "dodge": dodge_chance = minf(0.25, dodge_chance + 0.05)
-        "multishot":
-            if selected_character == "archer":
-                extra_arrow = true
-            else:
-                extra_fireball = true
-        "split": split_count = mini(5, split_count + 1)
-        "hitbox": bolt_size_bonus = minf(0.35, bolt_size_bonus + 0.05)
-        "explosion": explosion_level += 1
-        "piercing": piercing_level = mini(5, piercing_level + 1)
-        "ricochet": ricochet_level = mini(5, ricochet_level + 1)
-        "heavy": heavy_arrow_bonus = minf(0.35, heavy_arrow_bonus + 0.05)
-        "ice_cold": ice_cold_level = mini(3, ice_cold_level + 1)
-        "slice_of_ice": slice_of_ice_level = mini(5, slice_of_ice_level + 1)
-        "permanent_ice": permanent_ice_level = mini(5, permanent_ice_level + 1)
-        "stalagmice": stalagmice_level = mini(5, stalagmice_level + 1)
-        "rock_power":
-            wildheart_rock_bonus = minf(0.50, wildheart_rock_bonus + 0.10)
+    if not _available_upgrade_ids().has(id):
+        return
+    if _is_passive(id):
+        passive_ranks[id] = _passive_rank(id) + 1
+        if id == "max_health":
             _refresh_soul_scaling()
-        "rock_splash": wildheart_splash_level = mini(5, wildheart_splash_level + 1)
+    else:
+        active_ranks[id] = int(active_ranks.get(id, 0)) + 1
+        match id:
+            "attack_speed": attack_speed_bonus = minf(0.20, attack_speed_bonus + 0.025)
+            "multishot":
+                if selected_character == "archer":
+                    extra_arrow = true
+                else:
+                    extra_fireball = true
+            "split": split_count = mini(5, split_count + 1)
+            "hitbox": bolt_size_bonus = minf(0.35, bolt_size_bonus + 0.05)
+            "explosion": explosion_level = mini(5, explosion_level + 1)
+            "piercing": piercing_level = mini(5, piercing_level + 1)
+            "ricochet": ricochet_level = mini(5, ricochet_level + 1)
+            "heavy": heavy_arrow_bonus = minf(0.35, heavy_arrow_bonus + 0.05)
+            "ice_cold": ice_cold_level = mini(3, ice_cold_level + 1)
+            "slice_of_ice": slice_of_ice_level = mini(5, slice_of_ice_level + 1)
+            "permanent_ice": permanent_ice_level = mini(5, permanent_ice_level + 1)
+            "stalagmice": stalagmice_level = mini(5, stalagmice_level + 1)
+            "rock_power":
+                wildheart_rock_bonus = minf(0.50, wildheart_rock_bonus + 0.10)
+                _refresh_soul_scaling()
+            "rock_splash": wildheart_splash_level = mini(5, wildheart_splash_level + 1)
     level_panel.hide()
-    pending_levels -= 1
+    pending_levels = maxi(0, pending_levels - 1)
     if pending_levels > 0:
         _show_level_menu()
     else:
@@ -598,15 +667,19 @@ func _process(delta: float) -> void:
     else:
         walk_clock = 0.0
     var prior_position := player_pos
-    player_pos += movement.limit_length(1.0) * PLAYER_SPEED * (1.0 + move_bonus) * delta
+    player_pos += movement.limit_length(1.0) * PLAYER_SPEED * (1.0 + _passive_bonus("move_speed")) * delta
     if movement.length() > 0.1:
         movement_facing = movement.normalized()
     player_pos = player_pos.clamp(Vector2.ONE * -WORLD_RADIUS, Vector2.ONE * WORLD_RADIUS)
+    _resolve_player_collision()
     camera.position = player_pos
     if selected_character == "ice_witch" and walking:
         _lay_ice_between(prior_position, player_pos)
     if selected_character == "ice_witch":
         _update_ice_trails(delta)
+    armor_mastery_cooldown = maxf(0.0, armor_mastery_cooldown - delta)
+    if _passive_rank("max_health") == 5:
+        player_hp = minf(player_max_hp, player_hp + delta)
     attack_timer -= delta
     hit_timer -= delta
     attack_flash = maxf(0.0, attack_flash - delta)
@@ -626,6 +699,8 @@ func _process(delta: float) -> void:
             _spawn_enemy(wave)
         spawn_timer = maxf(0.25, 2.0 - elapsed / 420.0) / _spawn_rate_multiplier(elapsed, arena_floor)
     _update_enemies(delta)
+    _resolve_player_collision()
+    camera.position = player_pos
     if game_over:
         return
     _update_enemy_rocks(delta)
@@ -681,6 +756,36 @@ func _spawn_enemy(wave: int) -> void:
     var stats: Dictionary = ENEMY_TYPES[kind]
     enemies.append({"pos": pos, "kind": kind, "hp": stats["hp"], "attack": 0.0, "walk_clock": rng.randf_range(0.0, 1.0), "rock_cooldown": 0.0})
 
+func _resolve_player_collision() -> void:
+    if _passive_rank("move_speed") == 5:
+        return
+    # The mastery makes enemy unit bodies passable; before mastery they block overlap.
+    for enemy in enemies:
+        var offset: Vector2 = player_pos - Vector2(enemy["pos"])
+        var minimum := 20.0 + float(ENEMY_TYPES[enemy["kind"]]["radius"])
+        if offset.length_squared() < minimum * minimum:
+            var direction := offset.normalized() if offset.length_squared() > 0.01 else Vector2.RIGHT
+            player_pos = Vector2(enemy["pos"]) + direction * minimum
+
+func _armor_protection() -> float:
+    return clampf(EquipmentStore.bonus(EquipmentStore.equipped(selected_character, "armor")) +
+        ArenaProgress.soul_bonus("armor", player_level) + _passive_bonus("armor"), 0.0, 0.90)
+
+func _take_player_hit(raw_damage: float) -> void:
+    var actual := raw_damage * (1.0 - _armor_protection())
+    if rng.randf() < maxf(_passive_bonus("dodge"), dodge_chance):
+        if _passive_rank("dodge") == 5 and rng.randf() < 0.50:
+            player_hp = minf(player_max_hp, player_hp + actual)
+        return
+    if _passive_rank("armor") == 5 and armor_mastery_cooldown <= 0.0:
+        armor_mastery_cooldown = 10.0
+        return
+    player_hp = maxf(0.0, player_hp - actual)
+    hit_timer = 0.2
+    if player_hp <= 0.0:
+        game_over = true
+        _show_result()
+
 func _update_enemies(delta: float) -> void:
     for i in range(corpses.size() - 1, -1, -1):
         corpses[i]["age"] = float(corpses[i]["age"]) + delta
@@ -701,16 +806,9 @@ func _update_enemies(delta: float) -> void:
                 _summon_ironhide_rock(enemy)
             elif kind != "ironhide" and age < 0.35 and next_age >= 0.35:
                 var aim: Vector2 = enemy["attack_aim"]
-                if distance <= 52.0 and offset.normalized().dot(aim) >= 0.5 and rng.randf() >= dodge_chance:
-                    var inventory: Node = get_node("/root/EquipmentStore")
-                    var protection: float = clampf(
-                        inventory.bonus(inventory.equipped(selected_character, "armor")) + ArenaProgress.soul_bonus("armor", player_level),
-                        0.0, 0.90)
-                    player_hp = maxf(0.0, player_hp - float(stats["damage"]) * (1.0 - protection))
-                    hit_timer = 0.2
-                    if player_hp <= 0.0:
-                        game_over = true
-                        _show_result()
+                if distance <= 52.0 and offset.normalized().dot(aim) >= 0.5:
+                    _take_player_hit(float(stats["damage"]))
+                    if game_over:
                         return
             enemy["attack_age"] = -1.0 if next_age >= 1.0 else next_age
             continue
@@ -758,16 +856,9 @@ func _update_enemy_rocks(delta: float) -> void:
         if player_pos.distance_to(previous + segment * t) <= 38.0:
             enemy_rocks.remove_at(i)
             impacts.append({"pos": player_pos, "age": 0.0, "duration": 0.35, "rock": true})
-            if rng.randf() >= dodge_chance:
-                var armor_id: String = EquipmentStore.equipped(selected_character, "armor")
-                var protection := clampf(EquipmentStore.bonus(armor_id) +
-                    ArenaProgress.soul_bonus("armor", player_level), 0.0, 0.90)
-                player_hp = maxf(0.0, player_hp - float(rock["damage"]) * (1.0 - protection))
-                hit_timer = 0.2
-                if player_hp <= 0.0:
-                    game_over = true
-                    _show_result()
-                    return
+            _take_player_hit(float(rock["damage"]))
+            if game_over:
+                return
         elif float(rock["life"]) <= 0.0:
             enemy_rocks.remove_at(i)
 
@@ -826,7 +917,7 @@ func _auto_attack() -> void:
             best = distance
     if nearest < 0:
         return
-    attack_timer = ATTACK_COOLDOWN * (1.0 - attack_speed_bonus)
+    attack_timer = ATTACK_COOLDOWN
     cast_timer = 0.28
     attack_flash = 0.20
     var direction: Vector2 = (enemies[nearest]["pos"] - player_pos).normalized()
@@ -859,7 +950,7 @@ func _auto_throw_wildheart() -> void:
             nearest = i
     if nearest < 0:
         return
-    wildheart_attack_duration = WILDHEART_THROW_COOLDOWN * (1.0 - attack_speed_bonus)
+    wildheart_attack_duration = WILDHEART_THROW_COOLDOWN
     attack_timer = wildheart_attack_duration
     cast_timer = wildheart_attack_duration
     wildheart_release_timer = wildheart_attack_duration * 0.42
@@ -888,7 +979,7 @@ func _launch_wildheart_rock() -> void:
     wildheart_throw_target = {}
 
 func _wildheart_splash_radius() -> float:
-    return WILDHEART_SPLASH_RADIUS + 10.0 * float(wildheart_splash_level)
+    return (WILDHEART_SPLASH_RADIUS + 10.0 * float(wildheart_splash_level)) * (1.0 + _passive_bonus("area"))
 
 func _wildheart_rock_impact(position: Vector2, primary: Dictionary = {}) -> void:
     var radius := _wildheart_splash_radius()
@@ -993,7 +1084,7 @@ func _first_arrow_hit(origin: Vector2, direction: Vector2, distance: float, igno
             continue
         var displacement: Vector2 = enemy["pos"] - origin
         var along := displacement.dot(direction)
-        var radius: float = float(ENEMY_TYPES[enemy["kind"]]["radius"]) + 5.0
+        var radius: float = float(ENEMY_TYPES[enemy["kind"]]["radius"]) + 5.0 * (1.0 + _passive_bonus("area"))
         var perpendicular_sq := displacement.length_squared() - along * along
         if perpendicular_sq > radius * radius:
             continue
@@ -1075,17 +1166,32 @@ func _spawn_split_bolt(origin: Vector2, source_enemy: Dictionary) -> void:
     var direction := Vector2.RIGHT.rotated(angle)
     firebolts.append({"pos": origin, "target": {}, "direction": direction, "life": 0.85, "child": true, "random": true, "excluded_enemy": source_enemy})
 
-func _damage_enemy(target: Dictionary, damage: float, damage_type: String = "magic") -> void:
-    if not enemies.has(target):
+func _damage_enemy(target: Dictionary, damage: float, damage_type: String = "magic", procs: bool = true) -> void:
+    if not enemies.has(target) or damage <= 0.0:
         return
-    # Physical damage uses explicit types; blunt bypasses Ironhide's hard shell.
-    # Keep "physical" as a backward-compatible alias for existing call sites.
+    damage *= 1.0 + _passive_bonus("attack_power")
+    # Ironhide resists arrows and blades, but not Wildheart's blunt rock.
     if damage_type in ["piercing", "slashing", "physical"]:
         damage *= 1.0 - float(ENEMY_TYPES[target["kind"]].get("physical_resistance", 0.0))
-    target["hp"] = float(target["hp"]) - damage
+    var critical := false
+    if procs:
+        damage_hit_counter += 1
+        critical = (damage_hit_counter % 5 == 0 and _passive_rank("crit_chance") == 5) or rng.randf() < _passive_bonus("crit_chance")
+        if critical:
+            damage *= 1.5 + _passive_bonus("crit_damage")
+        if _passive_rank("attack_power") == 5 and rng.randf() < 0.50:
+            damage *= 2.0
+    var hp_before := maxf(0.0, float(target["hp"]))
+    var remaining := hp_before - damage
+    if critical and _passive_rank("crit_damage") == 5 and str(target["kind"]) != "ironhide":
+        if remaining <= float(ENEMY_TYPES[target["kind"]]["hp"]) * 0.10:
+            remaining = 0.0
+    target["hp"] = remaining
     target["hurt"] = 0.15
-    damage_popups.append({"pos": target["pos"], "amount": damage, "age": 0.0, "duration": 0.75})
-    if float(target["hp"]) <= 0.0:
+    damage_popups.append({"pos": target["pos"], "amount": damage, "age": 0.0, "duration": 0.75, "critical": critical})
+    if procs and _passive_rank("life_steal") > 0:
+        player_hp = minf(player_max_hp, player_hp + minf(damage, hp_before) * _passive_bonus("life_steal"))
+    if remaining <= 0.0:
         if selected_character == "ice_witch" and damage_type in ["ice", "frostbite", "ice_spike"] and ice_cold_level >= 3 and not bool(target.get("shattered", false)):
             target["shattered"] = true
             _ice_shatter(target["pos"], target)
@@ -1098,6 +1204,17 @@ func _damage_enemy(target: Dictionary, damage: float, damage_type: String = "mag
         pickups.append(target["pos"])
         _roll_equipment_drop(target["pos"])
         enemies.erase(target)
+        if procs and _passive_rank("life_steal") == 5:
+            player_hp = minf(player_max_hp, player_hp + player_max_hp * 0.02)
+        if procs and _passive_rank("area") == 5 and rng.randf() < 0.25:
+            var origin: Vector2 = target["pos"]
+            var radius := 90.0 * (1.0 + _passive_bonus("area"))
+            explosions.append({"pos": origin, "radius": radius, "age": 0.0, "duration": 0.38})
+            if explosions.size() > 40:
+                explosions.pop_front()
+            for other in enemies.duplicate():
+                if enemies.has(other) and Vector2(other["pos"]).distance_to(origin) <= radius:
+                    _damage_enemy(other, player_damage * 0.35, "shockwave", false)
 
 func _roll_equipment_drop(position: Vector2) -> void:
     if rng.randf() < 0.05:
@@ -1133,7 +1250,7 @@ func _impact_bolt(bolt: Dictionary, target: Dictionary) -> void:
     impacts.append({"pos": point, "age": 0.0, "duration": 0.28})
     _damage_enemy(target, player_damage * (0.65 if bolt["child"] else 1.0))
     if explosion_level > 0:
-        var radius := 65.0 + 25.0 * float(explosion_level)
+        var radius := (65.0 + 25.0 * float(explosion_level)) * (1.0 + _passive_bonus("area"))
         explosions.append({"pos": point, "radius": radius, "age": 0.0, "duration": 0.38})
         for enemy in enemies.duplicate():
             if bolt.has("excluded_enemy") and enemy == bolt["excluded_enemy"]:
@@ -1163,7 +1280,7 @@ func _update_firebolts(delta: float) -> void:
             bolt["direction"] = direction
         var previous: Vector2 = bolt["pos"]
         bolt["pos"] = previous + direction * FIREBOLT_SPEED * delta
-        var hit_radius := 10.0 * (1.0 + bolt_size_bonus)
+        var hit_radius := 10.0 * (1.0 + bolt_size_bonus) * (1.0 + _passive_bonus("area"))
         var hit: Dictionary = {}
         for enemy in enemies:
             if bolt.has("excluded_enemy") and enemy == bolt["excluded_enemy"]:
@@ -1185,19 +1302,27 @@ func _update_explosions(delta: float) -> void:
         if float(explosions[i]["age"]) >= float(explosions[i]["duration"]):
             explosions.remove_at(i)
 
+func _gain_experience(amount: int) -> void:
+    xp_fraction += float(amount) * (1.0 + _passive_bonus("experience"))
+    var earned := floori(xp_fraction)
+    xp_fraction -= float(earned)
+    player_xp += earned
+    while player_xp >= xp_needed:
+        player_xp -= xp_needed
+        player_level += 1
+        _refresh_soul_scaling()
+        xp_needed += 4
+        pending_levels += 1
+        if _passive_rank("experience") == 5 and rng.randf() < 0.25:
+            pending_levels += 1
+    if pending_levels > 0 and not leveling:
+        _show_level_menu()
+
 func _collect_pickups() -> void:
     for i in range(pickups.size() - 1, -1, -1):
         if player_pos.distance_to(pickups[i]) < 44.0:
             pickups.remove_at(i)
-            player_xp += 1
-            if player_xp >= xp_needed:
-                player_xp -= xp_needed
-                player_level += 1
-                _refresh_soul_scaling()
-                xp_needed += 4
-                pending_levels += 1
-                if not leveling:
-                    _show_level_menu()
+            _gain_experience(1)
 
 func _update_hud() -> void:
     var wave := int(elapsed / 60.0) + 1
@@ -1230,7 +1355,7 @@ func _show_result() -> void:
     result_panel.show()
 
 func _ice_trail_width() -> float:
-    return ICE_BASE_WIDTH + 15.0 * float(slice_of_ice_level)
+    return (ICE_BASE_WIDTH + 15.0 * float(slice_of_ice_level)) * (1.0 + _passive_bonus("area"))
 
 func _ice_trail_lifetime() -> float:
     return ICE_BASE_LIFETIME + 0.5 * float(permanent_ice_level)
@@ -1271,6 +1396,12 @@ func _update_ice_trails(delta: float) -> void:
                 collection.remove_at(i)
     ice_spike_cooldown = maxf(0.0, ice_spike_cooldown - delta)
     var radius := _ice_trail_width() * 0.5
+    ice_dot_accumulator += delta
+    var dot_time := 0.0
+    if ice_dot_accumulator >= 0.10:
+        dot_time = floorf(ice_dot_accumulator / 0.10) * 0.10
+        ice_dot_accumulator -= dot_time
+    # Limit random damage procs to ten DOT ticks per second, not every render frame.
     # One slow/DOT application per enemy, regardless of overlapping ice circles.
     for enemy in enemies.duplicate():
         if not enemies.has(enemy):
@@ -1291,10 +1422,10 @@ func _update_ice_trails(delta: float) -> void:
             if ice_cold_level >= 2:
                 enemy["frostbite_timer"] = 2.0
         enemy["ice_slow"] = on_ice or float(enemy["ice_chill_timer"]) > 0.0
-        if on_ice:
-            _damage_enemy(enemy, _ice_damage_per_second() * delta, "ice")
-        if enemies.has(enemy) and float(enemy["frostbite_timer"]) > 0.0:
-            _damage_enemy(enemy, ICE_FROSTBITE_DPS * (1.0 + ArenaProgress.soul_bonus("magic", player_level)) * delta, "frostbite")
+        if on_ice and dot_time > 0.0:
+            _damage_enemy(enemy, _ice_damage_per_second() * dot_time, "ice")
+        if enemies.has(enemy) and float(enemy["frostbite_timer"]) > 0.0 and dot_time > 0.0:
+            _damage_enemy(enemy, ICE_FROSTBITE_DPS * (1.0 + ArenaProgress.soul_bonus("magic", player_level)) * dot_time, "frostbite")
     if stalagmice_level <= 0 or ice_spike_cooldown > 0.0:
         return
     # Each ice patch can erupt at most once, at least 1 second after forming.
@@ -1533,7 +1664,7 @@ func _draw() -> void:
             continue
         var t := float(popup["age"]) / float(popup["duration"])
         var p: Vector2 = popup["pos"] - Vector2(12, 60 + 38 * t)
-        draw_string(ThemeDB.fallback_font, p, str(roundi(float(popup["amount"]))), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.9, 0.65, 1-t))
+        draw_string(ThemeDB.fallback_font, p, str(roundi(float(popup["amount"]))) + ("!" if bool(popup.get("critical", false)) else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.55 if bool(popup.get("critical", false)) else 0.9, 0.25 if bool(popup.get("critical", false)) else 0.65, 1-t))
     if cast_timer > 0.0 and selected_character == "druid":
         var hand := _casting_origin(aim_direction)
         draw_circle(hand, 12.0 + 4.0 * sin(elapsed * 30.0), Color("#ffb32b", 0.60))
@@ -1546,7 +1677,7 @@ func _draw() -> void:
         draw_arc(blast["pos"], radius, 0.0, TAU, 40, Color(1.0, 0.76, 0.2, alpha), 10.0)
         draw_circle(blast["pos"], radius * 0.45, Color(1.0, 0.85, 0.28, alpha * 0.32))
     for bolt in firebolts:
-        var bolt_radius := 10.0 * (1.0 + bolt_size_bonus)
+        var bolt_radius := 10.0 * (1.0 + bolt_size_bonus) * (1.0 + _passive_bonus("area"))
         var p: Vector2 = bolt["pos"]
         var d: Vector2 = bolt["direction"]
         if firebolt_texture != null:
