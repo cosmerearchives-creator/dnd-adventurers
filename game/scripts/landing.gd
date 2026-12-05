@@ -27,7 +27,9 @@ var inspected_slot := ""
 var inspected_item := ""
 
 func _ready() -> void:
-    selected_character = "archer" if CharacterChoice.selected_character == "archer" else "druid"
+    selected_character = CharacterChoice.selected_character if CharacterChoice.selected_character in ["archer", "druid", "ice_witch"] else "druid"
+    if selected_character == "ice_witch" and not ArenaProgress.ice_witch_unlocked:
+        selected_character = "druid"
     var scroll := ScrollContainer.new()
     scroll.name = "PreparationScroll"
     scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -56,8 +58,12 @@ func _ready() -> void:
 
     var choices := HBoxContainer.new()
     content.add_child(choices)
-    for kind in ["druid", "archer"]:
-        var choice := _button(choices, "Wizard" if kind == "druid" else "Archer", 64, GOLD)
+    for kind in ["druid", "archer", "ice_witch"]:
+        var name := "Ice Witch" if kind == "ice_witch" else ("Wizard" if kind == "druid" else "Archer")
+        var choice := _button(choices, name, 64, GOLD, 20)
+        choice.disabled = kind == "ice_witch" and not ArenaProgress.ice_witch_unlocked
+        if choice.disabled:
+            choice.text = "Ice Witch\nLOCKED"
         choice.toggle_mode = true
         choice.pressed.connect(_select_character.bind(kind))
         character_buttons[kind] = choice
@@ -186,6 +192,8 @@ func _ready() -> void:
     _refresh_floor_ui()
 
 func _select_character(kind: String) -> void:
+    if kind == "ice_witch" and not ArenaProgress.ice_witch_unlocked:
+        return
     selected_character = kind
     portrait.texture = load("res://assets/%s/idle_1_0.png" % kind) as Texture2D
     for character in character_buttons:
@@ -209,8 +217,13 @@ func _refresh_loadout() -> void:
     var physical := ArenaProgress.soul_bonus("physical", 1)
     var magic := ArenaProgress.soul_bonus("magic", 1)
     var damage := EquipmentStore.starting_damage(selected_character) * (1.0 + (physical if selected_character == "archer" else magic))
-    stats.text = "Health    %.1f / %.1f\nArmor    %.2f%% reduction\nPhysical power    +%.2f%%\nMagic power    +%.2f%%\nAttack    %.2f damage" % [
-        health, health, protection * 100.0, physical * 100.0, magic * 100.0, damage]
+    if selected_character == "ice_witch":
+        var ice_dps := 45.0 * (1.0 + EquipmentStore.bonus(weapon)) * (1.0 + magic)
+        stats.text = "Health    %.1f / %.1f\nArmor    %.2f%% reduction\nPhysical power    +%.2f%%\nMagic power    +%.2f%%\nIce trail    %.1f DPS\nSlow    40%%" % [
+            health, health, protection * 100.0, physical * 100.0, magic * 100.0, ice_dps]
+    else:
+        stats.text = "Health    %.1f / %.1f\nArmor    %.2f%% reduction\nPhysical power    +%.2f%%\nMagic power    +%.2f%%\nAttack    %.2f damage" % [
+            health, health, protection * 100.0, physical * 100.0, magic * 100.0, damage]
 
 func _open_slot(slot: String) -> void:
     _inspect(EquipmentStore.equipped(selected_character, slot), slot)
@@ -224,7 +237,7 @@ func _inspect(item_id: String, slot: String) -> void:
     if slot == "weapon":
         detail = "+%d%% base damage" % roundi(EquipmentStore.bonus(item_id) * 100.0)
     if not compatible:
-        detail += " · " + ("Archer only" if item_id.begins_with("bow_") else "Wizard only")
+        detail += " · " + ("Archer only" if item_id.begins_with("bow_") else "Wizard / Ice Witch only")
     elif equipped:
         detail += " · Equipped"
     inspector.text = EquipmentStore.item_name(item_id, selected_character, slot) + "\n" + detail
@@ -236,7 +249,7 @@ func _inspect(item_id: String, slot: String) -> void:
 func _clear_inspection() -> void:
     inspected_slot = ""
     inspected_item = ""
-    inspector.text = "%s  ·  Tap an item or equipment slot" % ("Wizard" if selected_character == "druid" else "Archer")
+    inspector.text = "%s  ·  Tap an item or equipment slot" % ("Ice Witch" if selected_character == "ice_witch" else ("Wizard" if selected_character == "druid" else "Archer"))
     equip_button.hide()
 
 func _equip_inspected() -> void:

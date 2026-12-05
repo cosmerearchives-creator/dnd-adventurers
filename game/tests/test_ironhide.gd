@@ -94,7 +94,7 @@ func _run() -> void:
     world._update_enemies(1.0)
     check(is_equal_approx(float(ironhide["pos"].x), 502.0),
         "Ironhide advances at 38 units per second when outside attack range")
-    ironhide["pos"] = Vector2(260, 0)
+    ironhide["pos"] = Vector2(220, 0)
     ironhide["rock_cooldown"] = 0.0
     world._update_enemies(0.01)
     check(is_equal_approx(float(ironhide["attack_age"]), 0.0) and world.enemy_rocks.is_empty(),
@@ -108,7 +108,7 @@ func _run() -> void:
         "Stomp rock travels to and damages the player")
     previous_hp = world.player_hp
     world.dodge_chance = 1.0
-    ironhide["pos"] = Vector2(260, 0)
+    ironhide["pos"] = Vector2(220, 0)
     ironhide["attack_aim"] = Vector2.LEFT
     world._summon_ironhide_rock(ironhide)
     world._update_enemy_rocks(0.8)

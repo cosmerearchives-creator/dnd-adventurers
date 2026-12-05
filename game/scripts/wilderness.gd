@@ -15,7 +15,17 @@ const ATTACK_COOLDOWN := 0.55
 const TOUCH_RADIUS := 105.0
 const MAX_ENEMIES := 85
 const IRONHIDE_ROCK_SPEED := 360.0
-const IRONHIDE_ROCK_RANGE := 500.0
+const IRONHIDE_ROCK_RANGE := 250.0
+const ICE_BASE_DPS := 45.0
+const ICE_SLOW_MULTIPLIER := 0.60
+const ICE_BASE_WIDTH := 60.0
+const ICE_BASE_LIFETIME := 2.0
+const ICE_FROSTBITE_DPS := 12.0
+const ICE_SHATTER_DAMAGE := 50.0
+const ICE_SHATTER_RADIUS := 90.0
+const ICE_SPIKE_DAMAGE := 60.0
+const ICE_SPIKE_BASE_COOLDOWN := 3.0
+const ICE_MAX_TRAIL_NODES := 150
 const IRONHIDE_ATTACK_COOLDOWN := 2.6
 const ENEMY_TYPES := {
     "wolf": {"speed": 130.0, "hp": 22.0, "damage": 8.0, "radius": 14.0},
@@ -43,6 +53,22 @@ var ricochet_level := 0
 var heavy_arrow_bonus := 0.0
 var extra_arrow := false
 var selected_character := ""
+var ice_cold_level := 0
+var slice_of_ice_level := 0
+var permanent_ice_level := 0
+var stalagmice_level := 0
+var ice_trail: Array[Dictionary] = []
+var ice_spikes: Array[Dictionary] = []
+var ice_shatters: Array[Dictionary] = []
+var ice_spike_cooldown := 0.0
+var ice_witch_frames: Dictionary = {}
+var unlock_scene_phase := 0 # 0 none, 1 approaching, 2 dialogue, 3 notification.
+var unlock_guest_pos := Vector2.ZERO
+var unlock_guest_clock := 0.0
+var unlock_dialogue_panel: PanelContainer
+var unlock_dialogue_label: Label
+var unlock_dialogue_button: Button
+var leave_button: Button
 var arena_floor := 1
 var earned_soul_fragments := -1
 var arrows: Array[Dictionary] = []
@@ -55,6 +81,7 @@ var level_panel: PanelContainer
 var upgrade_list: VBoxContainer
 const UPGRADES := ["attack_speed", "move_speed", "dodge", "multishot", "split", "hitbox", "explosion"]
 const ARCHER_UPGRADES := ["attack_speed", "move_speed", "dodge", "multishot", "piercing", "ricochet", "heavy"]
+const ICE_WITCH_UPGRADES := ["ice_cold", "slice_of_ice", "permanent_ice", "stalagmice", "move_speed", "dodge"]
 var enemies: Array[Dictionary] = []
 var damage_popups: Array[Dictionary] = []
 var impacts: Array[Dictionary] = []
@@ -128,24 +155,30 @@ func _ready() -> void:
     hud.add_child(hint_label)
     if ResourceLoader.exists("res://assets/firebolt.png"):
         firebolt_texture = load("res://assets/firebolt.png") as Texture2D
-    var leave := Button.new()
-    leave.text = "PREPARATION"
-    hud.add_child(leave)
-    leave.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-    leave.offset_left = -194
-    leave.offset_top = -84
-    leave.offset_right = -14
-    leave.offset_bottom = -14
-    leave.pressed.connect(_return_to_landing)
+    leave_button = Button.new()
+    leave_button.text = "PREPARATION"
+    hud.add_child(leave_button)
+    leave_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+    leave_button.offset_left = -194
+    leave_button.offset_top = -84
+    leave_button.offset_right = -14
+    leave_button.offset_bottom = -14
+    leave_button.pressed.connect(_return_to_landing)
     _create_result_popup()
     _create_level_menu()
+    _create_ice_witch_unlock_popup()
     arena_floor = ArenaProgress.selected_floor
     selected_character = CharacterChoice.selected_character
     if selected_character.is_empty():
         selected_character = "druid"
+    if selected_character == "ice_witch":
+        if ArenaProgress.ice_witch_unlocked:
+            _load_ice_witch_frames(true)
+        else:
+            selected_character = "druid"
     if selected_character == "archer":
         _load_archer_frames()
-    else:
+    elif selected_character == "druid":
         _load_druid_frames()
     _create_ground_cache()
     _load_enemy_frames()
@@ -170,6 +203,21 @@ func _load_archer_frames() -> void:
                 var path := "res://assets/archer/%s_%d_%d.png" % [animation, direction, frame]
                 if ResourceLoader.exists(path):
                     archer_frames["%s_%d_%d" % [animation, direction, frame]] = load(path)
+
+func _load_ice_witch_frames(full: bool = false) -> void:
+    var directions: Array = range(8) if full else [_enemy_direction(Vector2.LEFT)]
+    for direction in directions:
+        for animation in ["idle", "skate", "hit"]:
+            if not full and animation == "hit":
+                continue
+            var count := 8 if animation == "skate" else 1
+            for frame in range(count):
+                var key := "%s_%d_%d" % [animation, direction, frame]
+                if ice_witch_frames.has(key):
+                    continue
+                var path := "res://assets/ice_witch/%s.png" % key
+                if ResourceLoader.exists(path):
+                    ice_witch_frames[key] = load(path)
 
 func _load_enemy_frames() -> void:
     var kinds := ["wolf", "goblin", "skeleton"]
@@ -218,12 +266,13 @@ func _draw_enemy_sprite(enemy: Dictionary) -> bool:
     return true
 
 func _draw_character() -> bool:
-    var frames: Dictionary = archer_frames if selected_character == "archer" else druid_frames
+    var frames: Dictionary = (ice_witch_frames if selected_character == "ice_witch" else
+        (archer_frames if selected_character == "archer" else druid_frames))
     if frames.is_empty():
         return false
     var direction := _enemy_direction(facing)
     var frame := 0
-    if druid_state == "walk":
+    if druid_state == "walk" or druid_state == "skate":
         frame = int(walk_clock * 12.0) % 8
     elif druid_state == "cast":
         var half_cast := 0.14 * (1.0 - attack_speed_bonus) if selected_character == "archer" else 0.14
@@ -272,6 +321,8 @@ func _create_result_popup() -> void:
     result_panel.hide()
 
 func _return_to_landing() -> void:
+    if unlock_scene_phase != 0:
+        return
     # Cash out the earned survival tier even when leaving voluntarily.
     # The result-screen guard prevents duplicate rewards.
     if earned_soul_fragments < 0:
@@ -295,7 +346,10 @@ func _spawn_rate_multiplier(seconds: float, floor: int) -> float:
     return 1.5 if floor >= 2 else 1.0
 
 func _set_character_hint() -> void:
-    hint_label.text = "Drag to move. Arrows fire automatically." if selected_character == "archer" else "Drag to move. Wizard spells cast automatically."
+    if selected_character == "ice_witch":
+        hint_label.text = "Skate to leave damaging ice. No automatic attacks."
+    else:
+        hint_label.text = "Drag to move. Arrows fire automatically." if selected_character == "archer" else "Drag to move. Wizard spells cast automatically."
 
 func _menu_style(fill: Color, outline: Color, thickness: int) -> StyleBoxFlat:
     var style := StyleBoxFlat.new()
@@ -321,6 +375,10 @@ func _upgrade_color(id: String) -> Color:
         "piercing": return Color("#c8bf75")
         "ricochet": return Color("#8dd9c5")
         "heavy": return Color("#dca46f")
+        "ice_cold": return Color("#79caec")
+        "slice_of_ice": return Color("#99dff9")
+        "permanent_ice": return Color("#6ac8ff")
+        "stalagmice": return Color("#b8a8ff")
     return Color("#e9b970")
 
 func _create_level_menu() -> void:
@@ -360,6 +418,15 @@ func _upgrade_label(id: String) -> String:
         "piercing": return "Piercing Shot  +1 enemy pierced (max 5)"
         "ricochet": return "Ricochet Shot  +1 bounce (max 5)"
         "heavy": return "Heavy Arrows  +5% damage (max 35%)"
+        "ice_cold":
+            if ice_cold_level == 0: return "Ice Cold I  Slow persists 2 seconds"
+            if ice_cold_level == 1: return "Ice Cold II  Extra 12 DPS frostbite"
+            return "Ice Cold III  Deaths shatter in ice blast"
+        "slice_of_ice": return "Slice of Ice  +15 trail width (max 5)"
+        "permanent_ice": return "Permanent Ice  +0.5s trail (max 5)"
+        "stalagmice":
+            var next_level := stalagmice_level + 1
+            return "StalagmICE %d  Spikes 60 dmg, CD %.2fs" % [next_level, 3.0 * (1.0 - 0.15 * float(next_level - 1))]
     return id
 
 func _show_level_menu() -> void:
@@ -369,7 +436,8 @@ func _show_level_menu() -> void:
     for child in upgrade_list.get_children():
         child.queue_free()
     var pool: Array[String] = []
-    for id in (ARCHER_UPGRADES if selected_character == "archer" else UPGRADES):
+    var source_upgrades: Array = ICE_WITCH_UPGRADES if selected_character == "ice_witch" else (ARCHER_UPGRADES if selected_character == "archer" else UPGRADES)
+    for id in source_upgrades:
         if id == "multishot" and (extra_arrow if selected_character == "archer" else extra_fireball): continue
         if id == "attack_speed" and attack_speed_bonus >= 0.199: continue
         if id == "move_speed" and move_bonus >= 0.999: continue
@@ -379,6 +447,10 @@ func _show_level_menu() -> void:
         if id == "piercing" and piercing_level >= 5: continue
         if id == "ricochet" and ricochet_level >= 5: continue
         if id == "heavy" and heavy_arrow_bonus >= 0.349: continue
+        if id == "ice_cold" and ice_cold_level >= 3: continue
+        if id == "slice_of_ice" and slice_of_ice_level >= 5: continue
+        if id == "permanent_ice" and permanent_ice_level >= 5: continue
+        if id == "stalagmice" and stalagmice_level >= 5: continue
         pool.append(id)
     if pool.is_empty():
         leveling = false
@@ -416,6 +488,10 @@ func _choose_upgrade(id: String) -> void:
         "piercing": piercing_level = mini(5, piercing_level + 1)
         "ricochet": ricochet_level = mini(5, ricochet_level + 1)
         "heavy": heavy_arrow_bonus = minf(0.35, heavy_arrow_bonus + 0.05)
+        "ice_cold": ice_cold_level = mini(3, ice_cold_level + 1)
+        "slice_of_ice": slice_of_ice_level = mini(5, slice_of_ice_level + 1)
+        "permanent_ice": permanent_ice_level = mini(5, permanent_ice_level + 1)
+        "stalagmice": stalagmice_level = mini(5, stalagmice_level + 1)
     level_panel.hide()
     pending_levels -= 1
     if pending_levels > 0:
@@ -429,6 +505,8 @@ func _input(event: InputEvent) -> void:
         touch_vector = Vector2.ZERO
 
 func _unhandled_input(event: InputEvent) -> void:
+    if unlock_scene_phase != 0:
+        return
     if event.is_action_pressed("ui_cancel"):
         _return_to_landing()
         return
@@ -443,6 +521,10 @@ func _unhandled_input(event: InputEvent) -> void:
         touch_vector = (event.position - touch_origin).limit_length(TOUCH_RADIUS) / TOUCH_RADIUS
 
 func _process(delta: float) -> void:
+    if unlock_scene_phase != 0:
+        _update_ice_witch_unlock_scene(delta)
+        queue_redraw()
+        return
     if game_over or leveling:
         queue_redraw()
         return
@@ -462,11 +544,16 @@ func _process(delta: float) -> void:
         walk_clock += delta
     else:
         walk_clock = 0.0
+    var prior_position := player_pos
     player_pos += movement.limit_length(1.0) * PLAYER_SPEED * (1.0 + move_bonus) * delta
     if movement.length() > 0.1:
         movement_facing = movement.normalized()
     player_pos = player_pos.clamp(Vector2.ONE * -WORLD_RADIUS, Vector2.ONE * WORLD_RADIUS)
     camera.position = player_pos
+    if selected_character == "ice_witch" and walking:
+        _lay_ice_between(prior_position, player_pos)
+    if selected_character == "ice_witch":
+        _update_ice_trails(delta)
     attack_timer -= delta
     hit_timer -= delta
     attack_flash = maxf(0.0, attack_flash - delta)
@@ -504,7 +591,7 @@ func _process(delta: float) -> void:
     else:
         if walking:
             facing = movement_facing
-        druid_state = "hit" if hit_timer > 0.0 else ("walk" if walking else "idle")
+        druid_state = "hit" if hit_timer > 0.0 else (("skate" if selected_character == "ice_witch" else "walk") if walking else "idle")
     _collect_pickups()
     _collect_equipment_drops()
     _update_hud()
@@ -564,12 +651,12 @@ func _update_enemies(delta: float) -> void:
                 enemy["attack_aim"] = offset.normalized() if distance > 0.01 else Vector2.DOWN
                 enemy["attack_direction"] = _enemy_direction(offset)
                 enemy["rock_cooldown"] = IRONHIDE_ATTACK_COOLDOWN
-            elif distance > 260.0:
-                enemy["pos"] += offset.normalized() * minf(distance - 260.0, float(stats["speed"]) * delta)
+            elif distance > 190.0:
+                enemy["pos"] += offset.normalized() * minf(distance - 190.0, float(stats["speed"]) * (ICE_SLOW_MULTIPLIER if bool(enemy.get("ice_slow", false)) else 1.0) * delta)
                 enemy["walk_clock"] = float(enemy["walk_clock"]) + delta
             continue
         if distance > 40.0:
-            enemy["pos"] += offset.normalized() * minf(distance - 40.0, float(stats["speed"]) * delta)
+            enemy["pos"] += offset.normalized() * minf(distance - 40.0, float(stats["speed"]) * (ICE_SLOW_MULTIPLIER if bool(enemy.get("ice_slow", false)) else 1.0) * delta)
             enemy["walk_clock"] = float(enemy["walk_clock"]) + delta
         else:
             enemy["attack_age"] = 0.0
@@ -653,7 +740,7 @@ func _update_feedback(delta: float) -> void:
                 collection.remove_at(i)
 
 func _auto_attack() -> void:
-    if attack_timer > 0.0:
+    if attack_timer > 0.0 or selected_character == "ice_witch":
         return
     if selected_character == "archer":
         _auto_shoot()
@@ -841,6 +928,9 @@ func _damage_enemy(target: Dictionary, damage: float, damage_type: String = "mag
     target["hurt"] = 0.15
     damage_popups.append({"pos": target["pos"], "amount": damage, "age": 0.0, "duration": 0.75})
     if float(target["hp"]) <= 0.0:
+        if selected_character == "ice_witch" and damage_type in ["ice", "frostbite", "ice_spike"] and ice_cold_level >= 3 and not bool(target.get("shattered", false)):
+            target["shattered"] = true
+            _ice_shatter(target["pos"], target)
         var corpse := target.duplicate()
         corpse["dead"] = true
         corpse["age"] = 0.0
@@ -961,6 +1051,12 @@ func _update_hud() -> void:
         hint_label.text = "Choose Retry Arena or return to preparation."
 
 func _show_result() -> void:
+    if not victory and unlock_scene_phase == 0 and not ArenaProgress.ice_witch_unlocked:
+        if ArenaProgress.unlock_ice_witch():
+            _begin_ice_witch_unlock_scene()
+            return
+    if unlock_scene_phase != 0:
+        return
     result_title.text = "ARENA FLOOR %d CLEARED!" % arena_floor if victory else "ARENA RUN ENDED"
     if earned_soul_fragments < 0:
         earned_soul_fragments = ArenaProgress.award_run(elapsed, victory, arena_floor)
@@ -974,6 +1070,224 @@ func _show_result() -> void:
         ArenaProgress.fragments, run_loot.size(), duplicate_count,
         ", ".join(names) if not names.is_empty() else "No new equipment collected"]
     result_panel.show()
+
+func _ice_trail_width() -> float:
+    return ICE_BASE_WIDTH + 15.0 * float(slice_of_ice_level)
+
+func _ice_trail_lifetime() -> float:
+    return ICE_BASE_LIFETIME + 0.5 * float(permanent_ice_level)
+
+func _stalagmice_cooldown() -> float:
+    if stalagmice_level <= 0:
+        return INF
+    return ICE_SPIKE_BASE_COOLDOWN * (1.0 - 0.15 * float(stalagmice_level - 1))
+
+func _ice_damage_per_second() -> float:
+    var weapon: String = EquipmentStore.equipped("ice_witch", "weapon")
+    return ICE_BASE_DPS * (1.0 + EquipmentStore.bonus(weapon)) * (1.0 + ArenaProgress.soul_bonus("magic", player_level))
+
+func _lay_ice_between(previous: Vector2, current: Vector2) -> void:
+    # Spaced circles cover the whole path without producing one node per pixel.
+    var distance := previous.distance_to(current)
+    var steps := maxi(1, ceili(distance / 18.0))
+    for i in range(steps + 1):
+        var point := previous.lerp(current, float(i) / float(steps))
+        if not ice_trail.is_empty():
+            var last: Vector2 = ice_trail.back()["pos"]
+            if last.distance_squared_to(point) < 14.0 * 14.0:
+                continue
+        ice_trail.append({"pos": point, "age": 0.0, "duration": _ice_trail_lifetime(), "spike_used": false})
+        if ice_trail.size() > ICE_MAX_TRAIL_NODES:
+            ice_trail.pop_front()
+
+func _update_ice_trails(delta: float) -> void:
+    for i in range(ice_trail.size() - 1, -1, -1):
+        var patch: Dictionary = ice_trail[i]
+        patch["age"] = float(patch["age"]) + delta
+        if float(patch["age"]) >= float(patch["duration"]):
+            ice_trail.remove_at(i)
+    for collection in [ice_spikes, ice_shatters]:
+        for i in range(collection.size() - 1, -1, -1):
+            collection[i]["age"] = float(collection[i]["age"]) + delta
+            if float(collection[i]["age"]) >= float(collection[i]["duration"]):
+                collection.remove_at(i)
+    ice_spike_cooldown = maxf(0.0, ice_spike_cooldown - delta)
+    var radius := _ice_trail_width() * 0.5
+    # One slow/DOT application per enemy, regardless of overlapping ice circles.
+    for enemy in enemies.duplicate():
+        if not enemies.has(enemy):
+            continue
+        var on_ice := false
+        var center: Vector2 = enemy["pos"]
+        var enemy_radius := float(ENEMY_TYPES[enemy["kind"]]["radius"]) * 0.35
+        var hit_radius_sq := pow(radius + enemy_radius, 2.0)
+        for patch in ice_trail:
+            if center.distance_squared_to(patch["pos"]) <= hit_radius_sq:
+                on_ice = true
+                break
+        enemy["ice_chill_timer"] = maxf(0.0, float(enemy.get("ice_chill_timer", 0.0)) - delta)
+        enemy["frostbite_timer"] = maxf(0.0, float(enemy.get("frostbite_timer", 0.0)) - delta)
+        if on_ice:
+            if ice_cold_level >= 1:
+                enemy["ice_chill_timer"] = 2.0
+            if ice_cold_level >= 2:
+                enemy["frostbite_timer"] = 2.0
+        enemy["ice_slow"] = on_ice or float(enemy["ice_chill_timer"]) > 0.0
+        if on_ice:
+            _damage_enemy(enemy, _ice_damage_per_second() * delta, "ice")
+        if enemies.has(enemy) and float(enemy["frostbite_timer"]) > 0.0:
+            _damage_enemy(enemy, ICE_FROSTBITE_DPS * (1.0 + ArenaProgress.soul_bonus("magic", player_level)) * delta, "frostbite")
+    if stalagmice_level <= 0 or ice_spike_cooldown > 0.0:
+        return
+    # Each ice patch can erupt at most once, at least 1 second after forming.
+    var candidate: Dictionary = {}
+    for patch in ice_trail:
+        if float(patch["age"]) < 1.0 or bool(patch["spike_used"]):
+            continue
+        if candidate.is_empty():
+            candidate = patch
+        for enemy in enemies:
+            if Vector2(enemy["pos"]).distance_squared_to(patch["pos"]) <= pow(radius + 15.0, 2.0):
+                candidate = patch
+                break
+        if candidate == patch and not enemies.is_empty():
+            var close := false
+            for enemy in enemies:
+                if Vector2(enemy["pos"]).distance_squared_to(patch["pos"]) <= pow(radius + 15.0, 2.0):
+                    close = true
+                    break
+            if close:
+                break
+    if candidate.is_empty():
+        return
+    candidate["spike_used"] = true
+    ice_spike_cooldown = _stalagmice_cooldown()
+    var origin: Vector2 = candidate["pos"]
+    ice_spikes.append({"pos": origin, "age": 0.0, "duration": 0.75})
+    for enemy in enemies.duplicate():
+        if enemies.has(enemy) and Vector2(enemy["pos"]).distance_to(origin) <= radius + 15.0:
+            _damage_enemy(enemy, ICE_SPIKE_DAMAGE * (1.0 + ArenaProgress.soul_bonus("magic", player_level)), "ice_spike")
+
+func _ice_shatter(point: Vector2, source_enemy: Dictionary) -> void:
+    ice_shatters.append({"pos": point, "age": 0.0, "duration": 0.55})
+    for enemy in enemies.duplicate():
+        if enemy != source_enemy and enemies.has(enemy) and Vector2(enemy["pos"]).distance_to(point) <= ICE_SHATTER_RADIUS:
+            _damage_enemy(enemy, ICE_SHATTER_DAMAGE * (1.0 + ArenaProgress.soul_bonus("magic", player_level)), "ice_burst")
+
+func _draw_ice_effects(area: Rect2) -> void:
+    var radius := _ice_trail_width() * 0.5
+    for patch in ice_trail:
+        var pos: Vector2 = patch["pos"]
+        if not area.grow(radius).has_point(pos):
+            continue
+        var alpha := clampf(1.0 - float(patch["age"]) / float(patch["duration"]), 0.0, 1.0)
+        draw_circle(pos, radius, Color(0.29, 0.73, 0.99, 0.14 * alpha))
+        draw_arc(pos, radius * 0.88, 0.0, TAU, 18, Color(0.60, 0.93, 1.0, 0.28 * alpha), 1.2)
+    for spike in ice_spikes:
+        var pos: Vector2 = spike["pos"]
+        if not area.has_point(pos):
+            continue
+        var t := clampf(float(spike["age"]) / float(spike["duration"]), 0.0, 1.0)
+        var height := 39.0 * (1.0 - 0.8 * t)
+        var color := Color(0.62, 0.89, 1.0, 1.0 - t)
+        draw_colored_polygon(PackedVector2Array([pos + Vector2(-18, 9), pos + Vector2(-5, -height),
+            pos + Vector2(2, 4), pos + Vector2(12, -height * 0.75), pos + Vector2(20, 10)]), color)
+    for shatter in ice_shatters:
+        var pos: Vector2 = shatter["pos"]
+        if not area.grow(ICE_SHATTER_RADIUS).has_point(pos):
+            continue
+        var t := clampf(float(shatter["age"]) / float(shatter["duration"]), 0.0, 1.0)
+        draw_circle(pos, ICE_SHATTER_RADIUS * t, Color(0.49, 0.82, 1.0, 0.16 * (1.0 - t)))
+        draw_arc(pos, ICE_SHATTER_RADIUS * t, 0.0, TAU, 30, Color(0.7, 0.95, 1.0, 1.0 - t), 4.0)
+
+func _create_ice_witch_unlock_popup() -> void:
+    var overlay := CenterContainer.new()
+    overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    hud.add_child(overlay)
+    unlock_dialogue_panel = PanelContainer.new()
+    unlock_dialogue_panel.custom_minimum_size = Vector2(590, 290)
+    unlock_dialogue_panel.add_theme_stylebox_override("panel", _menu_style(Color("#211f30"), Color("#91d7ff"), 4))
+    overlay.add_child(unlock_dialogue_panel)
+    var layout := VBoxContainer.new()
+    layout.add_theme_constant_override("separation", 20)
+    unlock_dialogue_panel.add_child(layout)
+    var heading := Label.new()
+    heading.text = "ICE WITCH"
+    heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    heading.add_theme_font_size_override("font_size", 32)
+    heading.add_theme_color_override("font_color", Color("#a0e4ff"))
+    layout.add_child(heading)
+    unlock_dialogue_label = Label.new()
+    unlock_dialogue_label.text = "I see you're struggling. Let me show you how to reach your potential."
+    unlock_dialogue_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    unlock_dialogue_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    unlock_dialogue_label.add_theme_font_size_override("font_size", 24)
+    unlock_dialogue_label.add_theme_color_override("font_color", Color("#f6e5e9"))
+    layout.add_child(unlock_dialogue_label)
+    unlock_dialogue_button = Button.new()
+    unlock_dialogue_button.text = "CONTINUE"
+    unlock_dialogue_button.custom_minimum_size = Vector2(500, 75)
+    unlock_dialogue_button.add_theme_font_size_override("font_size", 26)
+    unlock_dialogue_button.pressed.connect(_advance_ice_witch_unlock_dialogue)
+    layout.add_child(unlock_dialogue_button)
+    unlock_dialogue_panel.hide()
+
+func _begin_ice_witch_unlock_scene() -> void:
+    # Bank the reward at death, even if the app closes mid-introduction.
+    if earned_soul_fragments < 0:
+        earned_soul_fragments = ArenaProgress.award_run(elapsed, false, arena_floor)
+    unlock_scene_phase = 1
+    unlock_guest_clock = 0.0
+    unlock_guest_pos = player_pos + Vector2(430, 0)
+    _load_ice_witch_frames(false)
+    enemies.clear()
+    corpses.clear()
+    enemy_rocks.clear()
+    arrows.clear()
+    pending_arrows.clear()
+    firebolts.clear()
+    explosions.clear()
+    ice_trail.clear()
+    ice_spikes.clear()
+    leave_button.hide()
+    unlock_dialogue_panel.hide()
+
+func _update_ice_witch_unlock_scene(delta: float) -> void:
+    if unlock_scene_phase != 1:
+        return
+    unlock_guest_clock += delta
+    var destination := player_pos + Vector2(110, 0)
+    unlock_guest_pos = unlock_guest_pos.move_toward(destination, 265.0 * delta)
+    if unlock_guest_pos.distance_to(destination) <= 2.0:
+        unlock_scene_phase = 2
+        unlock_dialogue_label.text = "I see you're struggling. Let me show you how to reach your potential."
+        unlock_dialogue_button.text = "CONTINUE"
+        unlock_dialogue_panel.show()
+
+func _advance_ice_witch_unlock_dialogue() -> void:
+    if unlock_scene_phase == 2:
+        unlock_scene_phase = 3
+        unlock_dialogue_label.text = "You have unlocked the Ice Witch"
+        unlock_dialogue_button.text = "VIEW RESULTS"
+    elif unlock_scene_phase == 3:
+        unlock_scene_phase = 0
+        unlock_dialogue_panel.hide()
+        leave_button.show()
+        _show_result()
+
+func _draw_ice_witch_visitor() -> void:
+    var direction := _enemy_direction(Vector2.LEFT)
+    var animation := "skate" if unlock_scene_phase == 1 else "idle"
+    var frame := int(unlock_guest_clock * 10.0) % 8 if unlock_scene_phase == 1 else 0
+    var key := "%s_%d_%d" % [animation, direction, frame]
+    if ice_witch_frames.has(key):
+        var texture: Texture2D = ice_witch_frames[key]
+        var size := Vector2(113, 152)
+        draw_texture_rect(texture, Rect2(unlock_guest_pos - Vector2(size.x * 0.5, size.y * 0.9), size), false)
+    else:
+        draw_circle(unlock_guest_pos, 24.0, Color("#a2e5ff"))
+
 
 func _draw() -> void:
     var visible := get_viewport_rect().size / camera.zoom
@@ -1004,8 +1318,12 @@ func _draw() -> void:
         draw_string(ThemeDB.fallback_font, camera.get_screen_center_position() - visible * 0.5 + Vector2(35, 150 + notice_index * 30),
             str(notice["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, notice["color"])
         notice_index += 1
+    if selected_character == "ice_witch" or unlock_scene_phase != 0:
+        _draw_ice_effects(area)
     var actors: Array[Dictionary] = []
     actors.append({"pos": player_pos, "player": true})
+    if unlock_scene_phase != 0:
+        actors.append({"pos": unlock_guest_pos, "ice_visitor": true})
     for tree in trees:
         if area.grow(150.0).has_point(tree):
             actors.append({"pos": tree, "tree": true})
@@ -1021,6 +1339,8 @@ func _draw() -> void:
             _draw_forest_tree(actor["pos"])
         elif actor.get("player", false):
             _draw_player_actor()
+        elif actor.get("ice_visitor", false):
+            _draw_ice_witch_visitor()
         elif actor.get("dead", false):
             _draw_enemy_sprite(actor)
         else:
@@ -1048,7 +1368,7 @@ func _draw() -> void:
         var t := float(popup["age"]) / float(popup["duration"])
         var p: Vector2 = popup["pos"] - Vector2(12, 60 + 38 * t)
         draw_string(ThemeDB.fallback_font, p, str(roundi(float(popup["amount"]))), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.9, 0.65, 1-t))
-    if cast_timer > 0.0 and selected_character != "archer":
+    if cast_timer > 0.0 and selected_character == "druid":
         var hand := _casting_origin(aim_direction)
         draw_circle(hand, 12.0 + 4.0 * sin(elapsed * 30.0), Color("#ffb32b", 0.60))
         draw_circle(hand, 6.0, Color("#fff2a1"))

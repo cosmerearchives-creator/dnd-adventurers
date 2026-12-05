@@ -10,6 +10,7 @@ var fragments := 0
 var soul_level := 0
 var highest_unlocked_floor := 1
 var selected_floor := 1
+var ice_witch_unlocked := false
 
 func _ready() -> void:
     load_data()
@@ -74,13 +75,24 @@ func award_run(seconds: float, cleared: bool, floor: int) -> int:
         return -1
     return earned
 
+func unlock_ice_witch() -> bool:
+    # Persist the first defeated run before the reward scene is presented.
+    if ice_witch_unlocked:
+        return false
+    ice_witch_unlocked = true
+    if not save_data():
+        ice_witch_unlocked = false
+        return false
+    return true
+
 func save_data() -> bool:
     var data := {
         "version": 1,
         "fragments": fragments,
         "soul_level": soul_level,
         "highest_unlocked_floor": highest_unlocked_floor,
-        "selected_floor": selected_floor
+        "selected_floor": selected_floor,
+        "ice_witch_unlocked": ice_witch_unlocked
     }
     var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
     if file == null:
@@ -96,6 +108,7 @@ func load_data() -> void:
     soul_level = 0
     highest_unlocked_floor = 1
     selected_floor = 1
+    ice_witch_unlocked = false
     if not FileAccess.file_exists(SAVE_PATH):
         return
     var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
@@ -110,3 +123,4 @@ func load_data() -> void:
     soul_level = clampi(int(data.get("soul_level", 0)), 0, MAX_SOUL_LEVEL)
     highest_unlocked_floor = clampi(int(data.get("highest_unlocked_floor", 1)), 1, MAX_FLOOR)
     selected_floor = clampi(int(data.get("selected_floor", 1)), 1, highest_unlocked_floor)
+    ice_witch_unlocked = bool(data.get("ice_witch_unlocked", false))

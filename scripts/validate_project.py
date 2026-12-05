@@ -101,6 +101,44 @@ class ProjectSmokeChecks(unittest.TestCase):
             self.assertEqual(data[25], 6)
             self.assertGreater(len(data), 3000)
 
+    def test_ice_witch_first_death_skating_and_ice_bundle(self):
+        world = (ROOT / "game/scripts/wilderness.gd").read_text(encoding="utf-8")
+        progress = (ROOT / "game/scripts/arena_progress.gd").read_text(encoding="utf-8")
+        landing = (ROOT / "game/scripts/landing.gd").read_text(encoding="utf-8")
+        store = (ROOT / "game/scripts/equipment_store.gd").read_text(encoding="utf-8")
+        renderer = (ROOT / "game/tools/render_ice_witch.py").read_text(encoding="utf-8")
+        workflow = (ROOT / ".github/workflows/publish.yml").read_text(encoding="utf-8")
+        self.assertIn("ICE_WITCH_UPGRADES", world)
+        self.assertIn("IRONHIDE_ROCK_RANGE := 250.0", world)
+        for symbol in ["_lay_ice_between", "_update_ice_trails", "_ice_shatter",
+                       "_stalagmice_cooldown", "ICE_MAX_TRAIL_NODES",
+                       "_begin_ice_witch_unlock_scene", "_draw_ice_witch_visitor",
+                       "I see you're struggling. Let me show you how to reach your potential.",
+                       "You have unlocked the Ice Witch"]:
+            self.assertIn(symbol, world)
+        for value in ["ice_witch_unlocked", "unlock_ice_witch"]:
+            self.assertIn(value, progress)
+        self.assertIn('for kind in ["druid", "archer", "ice_witch"]', landing)
+        self.assertIn('"ice_witch": {"weapon": "", "armor": ""}', store)
+        for symbol in ["violet_astral_ice_witch_animated.glb", "Skating",
+                       "ICE_WITCH_MODEL", "mixamorig:RightFoot"]:
+            self.assertIn(symbol, renderer)
+        self.assertIn("test_ice_witch.gd", workflow)
+        self.assertTrue((ROOT / "game/tests/test_ice_witch.gd").is_file())
+        self.assertIn(" -eq 80", workflow)
+        folder = ROOT / "game/assets/ice_witch"
+        names = [f"{animation}_{direction}_{frame}.png"
+                 for direction in range(8)
+                 for animation, count in [("idle", 1), ("skate", 8), ("hit", 1)]
+                 for frame in range(count)]
+        self.assertEqual(set(names), {f.name for f in folder.glob("*.png")})
+        for name in names:
+            data = (folder / name).read_bytes()
+            self.assertEqual(data[:8], bytes.fromhex("89504e470d0a1a0a"))
+            self.assertEqual(struct.unpack(">II", data[16:24]), (320, 448))
+            self.assertEqual(data[25], 6)
+            self.assertGreater(len(data), 10000)
+
     def test_all_player_atlas_frames(self):
         folder = ROOT / "game/assets/druid"
         frames = list(folder.glob("*.png"))

@@ -11,7 +11,7 @@ const RARITY_WEIGHTS := [60, 25, 10, 4, 1]
 const COLORS := ["#c4c7cd", "#4dda76", "#579fff", "#bd7cff", "#ffbb49"]
 
 var owned: Dictionary = {}
-var loadouts: Dictionary = {"druid": {"weapon": "", "armor": ""}, "archer": {"weapon": "", "armor": ""}}
+var loadouts: Dictionary = {"druid": {"weapon": "", "armor": ""}, "archer": {"weapon": "", "armor": ""}, "ice_witch": {"weapon": "", "armor": ""}}
 
 func _ready() -> void:
     load_data()
@@ -25,7 +25,7 @@ func item_name(item_id: String, character: String = "", slot: String = "") -> St
         if slot == "armor":
             return "Starting Armor"
         if slot == "weapon":
-            return "Starting Bow" if character == "archer" else "Starting Staff"
+            return "Starting Bow" if character == "archer" else ("Ice Focus" if character == "ice_witch" else "Starting Staff")
         return "Starting Equipment"
     if not valid_id(item_id):
         return "Unknown Item"
@@ -114,7 +114,7 @@ func save_data() -> bool:
 
 func load_data() -> void:
     owned.clear()
-    loadouts = {"druid": {"weapon": "", "armor": ""}, "archer": {"weapon": "", "armor": ""}}
+    loadouts = {"druid": {"weapon": "", "armor": ""}, "archer": {"weapon": "", "armor": ""}, "ice_witch": {"weapon": "", "armor": ""}}
     if not FileAccess.file_exists(SAVE_PATH):
         return
     var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
@@ -132,7 +132,7 @@ func load_data() -> void:
                 owned[item] = true
     var saved: Variant = parsed.get("loadouts", {})
     if saved is Dictionary:
-        for character in ["druid", "archer"]:
+        for character in ["druid", "archer", "ice_witch"]:
             var entry: Variant = saved.get(character, {})
             if entry is Dictionary:
                 for slot in ["weapon", "armor"]:

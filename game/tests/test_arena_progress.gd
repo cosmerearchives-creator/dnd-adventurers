@@ -17,7 +17,9 @@ func _run() -> void:
     var had_save := FileAccess.file_exists(path)
     var original := FileAccess.get_file_as_string(path) if had_save else ""
     var prior_memory := [progress.fragments, progress.soul_level,
-        progress.highest_unlocked_floor, progress.selected_floor]
+        progress.highest_unlocked_floor, progress.selected_floor, progress.ice_witch_unlocked]
+    # This regression tests ordinary defeat rewards, not the separate first-death unlock.
+    progress.ice_witch_unlocked = true
     progress.fragments = 0
     progress.soul_level = 0
     progress.highest_unlocked_floor = 1
@@ -141,6 +143,7 @@ func _run() -> void:
     progress.soul_level = prior_memory[1]
     progress.highest_unlocked_floor = prior_memory[2]
     progress.selected_floor = prior_memory[3]
+    progress.ice_witch_unlocked = prior_memory[4]
     if problems.is_empty():
         print("ARENA_PROGRESS_TESTS_PASSED")
     else:

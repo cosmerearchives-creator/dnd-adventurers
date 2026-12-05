@@ -49,6 +49,9 @@ func _run() -> void:
     await process_frame
     landing = current_scene
     check(landing.selected_character == "druid" and landing.character_buttons["druid"].text == "Wizard", "New launch shows Wizard with save-compatible internal character ID")
+    check(landing.character_buttons.has("ice_witch"), "Landing includes Ice Witch as a third character")
+    check(landing.character_buttons["ice_witch"].disabled == not progression.ice_witch_unlocked,
+        "Ice Witch button lock follows saved first-death unlock")
     check(landing.portrait.texture.resource_path.contains("/druid/"), "Wizard has the new sprite")
     check(landing.stats.text.contains("27.00 damage"), "Saved Druid loadout immediately affects damage")
     check(landing.arena_button.text.contains("Floor 1"), "First floor selected by default")
@@ -73,7 +76,7 @@ func _run() -> void:
     check(landing.portrait.texture.resource_path.contains("/archer/"), "Switching changes the sprite")
     check(landing.stats.text.contains("18.00 damage"), "Archer starts with an independent loadout")
     await _tap(landing.item_buttons["staff_epic"])
-    check(landing.inspector.text.contains("Wizard only") and landing.equip_button.disabled, "Other-class weapon can be inspected but cannot be equipped")
+    check(landing.inspector.text.contains("Wizard / Ice Witch only") and landing.equip_button.disabled, "Other-class weapon can be inspected but cannot be equipped")
     await _tap(landing.item_buttons["bow_rare"])
     check(landing.inspector.text.contains("Rare Bow") and not landing.equip_button.disabled, "Compatible item can be equipped directly")
     await _tap(landing.equip_button)
