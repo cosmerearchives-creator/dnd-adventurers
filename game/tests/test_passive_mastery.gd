@@ -61,20 +61,20 @@ func _run() -> void:
 
     # Armor mastery: exactly one full hit blocked during each ten-second window.
     world.passive_ranks = {"armor": 5}
-    world.player_hp = 100.0
+    world.player_hp = world.player_max_hp
     world.armor_mastery_cooldown = 0.0
     world._take_player_hit(10.0)
-    check(is_equal_approx(world.player_hp, 100.0) and is_equal_approx(world.armor_mastery_cooldown, 10.0), "Armor mastery absorbs first hit")
+    check(is_equal_approx(world.player_hp, world.player_max_hp) and is_equal_approx(world.armor_mastery_cooldown, 10.0), "Armor mastery absorbs first hit")
     world._take_player_hit(10.0)
-    check(is_equal_approx(world.player_hp, 92.0), "Second hit applies +20% armor reduction")
+    check(is_equal_approx(world.player_hp, world.player_max_hp - 8.0), "Second hit applies +20% armor reduction")
 
     world.passive_ranks = {"dodge": 5}
     world.dodge_chance = 1.0 # force dodge to test the healing mastery, not probability
     world.rng.seed = 212121
-    world.player_hp = 40.0
+    world.player_hp = 4.0
     for i in range(30):
         world._take_player_hit(10.0)
-    check(world.player_hp > 40.0 and world.player_hp <= world.player_max_hp,
+    check(world.player_hp > 4.0 and world.player_hp <= world.player_max_hp,
         "Dodge mastery heals from actual avoided damage with no damage-history tracking")
     world.dodge_chance = 0.0
 
@@ -93,7 +93,7 @@ func _run() -> void:
     world.enemies.clear()
     world.passive_ranks = {"max_health": 5}
     world._refresh_soul_scaling()
-    check(world.player_max_hp >= 150.0, "Max Health mastery gives +50% maximum HP")
+    check(is_equal_approx(world.player_max_hp, 13.5), "Max Health mastery gives +50% of Wizard base 9 HP")
     world.passive_ranks = {"experience": 5}
     world.player_xp = 0
     world.xp_fraction = 0.0

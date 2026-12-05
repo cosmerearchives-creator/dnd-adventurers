@@ -4,6 +4,7 @@ extends Node2D
 ## Blender-rendered sprite atlases without changing movement or combat rules.
 
 const WizardSpells = preload("res://scripts/wizard_spells.gd")
+const DndCombat = preload("res://scripts/dnd_combat.gd")
 const WORLD_RADIUS := 2200.0
 const PLAYER_SPEED := 245.0
 const ATTACK_RANGE := 370.0
@@ -39,8 +40,8 @@ const WILDHEART_SPLASH_RADIUS := 70.0
 const IRONHIDE_SPAWN_CHANCE := 0.16
 const IRONHIDE_FINAL_SPAWN_CHANCE := 0.04
 const ENEMY_TYPES := {
-    "wolf": {"speed": 130.0, "hp": 22.0, "damage": 8.0, "radius": 14.0},
-    "goblin": {"speed": 88.0, "hp": 34.0, "damage": 12.0, "radius": 17.0},
+    "wolf": {"speed": 130.0, "hp": 11.0, "ac": 12, "attack_bonus": 4, "damage_dice": 1, "damage_sides": 6, "damage_bonus": 2, "attacks": 1, "radius": 14.0},
+    "goblin": {"speed": 88.0, "hp": 10.0, "ac": 15, "attack_bonus": 4, "damage_dice": 1, "damage_sides": 6, "damage_bonus": 2, "attacks": 2, "radius": 17.0},
     "skeleton": {"speed": 72.0, "hp": 54.0, "damage": 16.0, "radius": 18.0},
     "ironhide": {"speed": 38.0, "hp": 115.0, "damage": 19.0, "radius": 26.0, "physical_resistance": 0.75}
 }
@@ -434,7 +435,8 @@ func _apply_equipment_loadout() -> void:
 func _refresh_soul_scaling() -> void:
     # Soul bonuses are earned permanently, but multiply the CURRENT run character level.
     var old_max := player_max_hp
-    player_max_hp = EquipmentStore.STARTING_HEALTH * (1.0 + ArenaProgress.soul_bonus("health", player_level)) * (1.0 + _passive_bonus("max_health"))
+    var base_health := float(DndCombat.wizard_hp()) if selected_character == "druid" else EquipmentStore.STARTING_HEALTH
+    player_max_hp = base_health * (1.0 + ArenaProgress.soul_bonus("health", player_level)) * (1.0 + _passive_bonus("max_health"))
     player_hp = minf(player_max_hp, player_hp + maxf(0.0, player_max_hp - old_max))
     var power_kind := "physical" if selected_character in ["archer", "wildheart"] else "magic"
     var base_damage := WILDHEART_DIRECT_DAMAGE if selected_character == "wildheart" else EquipmentStore.starting_damage(selected_character)
@@ -791,6 +793,22 @@ func _resolve_player_collision() -> void:
             var direction := offset.normalized() if offset.length_squared() > 0.01 else Vector2.RIGHT
             player_pos = Vector2(enemy["pos"]) + direction * minimum
 
+func _player_armor_class() -> int:
+    # Non-Wizard classes still use legacy combat tuning until their D&D builds are agreed.
+    return DndCombat.wizard_ac() if selected_character == "druid" else 10
+
+func _enemy_has_pack_tactics(attacker: Dictionary) -> bool:
+    for ally in enemies:
+        if ally != attacker and Vector2(ally["pos"]).distance_to(attacker["pos"]) <= WizardSpells.radius(5.0):
+            return true
+    return false
+
+func _enemy_melee_hit(attacker: Dictionary, stats: Dictionary) -> bool:
+    if selected_character != "druid" or not stats.has("attack_bonus"):
+        return true # Preserve legacy characters and non-D&D enemy placeholders.
+    var pack_advantage: bool = str(attacker["kind"]) == "wolf" and _enemy_has_pack_tactics(attacker)
+    return DndCombat.attack_hits(rng, int(stats.get("attack_bonus", 0)), _player_armor_class(), pack_advantage)
+
 func _armor_protection() -> float:
     return clampf(EquipmentStore.bonus(EquipmentStore.equipped(selected_character, "armor")) +
         ArenaProgress.soul_bonus("armor", player_level) + _passive_bonus("armor"), 0.0, 0.90)
@@ -840,9 +858,13 @@ func _update_enemies(delta: float) -> void:
             elif kind != "ironhide" and age < 0.35 and next_age >= 0.35:
                 var aim: Vector2 = enemy["attack_aim"]
                 if distance <= 52.0 and offset.normalized().dot(aim) >= 0.5:
-                    _take_player_hit(float(stats["damage"]))
-                    if game_over:
-                        return
+                    for strike in range(int(stats.get("attacks", 1))):
+                        if not _enemy_melee_hit(enemy, stats):
+                            continue
+                        var damage := float(DndCombat.roll_dice(rng, int(stats["damage_dice"]), int(stats["damage_sides"]), int(stats["damage_bonus"]))) if stats.has("damage_dice") else float(stats["damage"])
+                        _take_player_hit(damage)
+                        if game_over:
+                            return
             enemy["attack_age"] = -1.0 if next_age >= 1.0 else next_age
             continue
         if kind == "ironhide":
@@ -1281,6 +1303,10 @@ func _update_pickup_notices(delta: float) -> void:
 func _impact_bolt(bolt: Dictionary, target: Dictionary) -> void:
     var point: Vector2 = bolt["pos"]
     impacts.append({"pos": point, "age": 0.0, "duration": 0.28})
+    # Fire Bolt is a ranged spell attack (+5 for the starting Wizard).
+    var attack_hit := DndCombat.attack_hits(rng, DndCombat.wizard_spell_attack(), int(ENEMY_TYPES[target["kind"]].get("ac", 10)))
+    if not attack_hit:
+        return
     _damage_enemy(target, float(rng.randi_range(1, 10)) * (0.65 if bolt["child"] else 1.0), "fire")
     _ignite_oil_at(point)
     if explosion_level > 0:
@@ -1360,10 +1386,16 @@ func _collect_pickups() -> void:
 
 func _update_hud() -> void:
     var wave := int(elapsed / 60.0) + 1
-    status_label.text = "HP %d/%d   LV %d   XP %d/%d   ARENA %d   %02d:%02d" % [
-        int(player_hp), int(player_max_hp), player_level, player_xp, xp_needed,
-        arena_floor, int(elapsed) / 60, int(elapsed) % 60
-    ]
+    if selected_character == "druid":
+        status_label.text = "HP %d/%d   AC %d   LV %d   XP %d/%d   ARENA %d   %02d:%02d" % [
+            int(player_hp), int(player_max_hp), _player_armor_class(), player_level, player_xp, xp_needed,
+            arena_floor, int(elapsed) / 60, int(elapsed) % 60
+        ]
+    else:
+        status_label.text = "HP %d/%d   LV %d   XP %d/%d   ARENA %d   %02d:%02d" % [
+            int(player_hp), int(player_max_hp), player_level, player_xp, xp_needed,
+            arena_floor, int(elapsed) / 60, int(elapsed) % 60
+        ]
     if game_over:
         hint_label.text = "Choose Retry Arena or return to preparation."
 

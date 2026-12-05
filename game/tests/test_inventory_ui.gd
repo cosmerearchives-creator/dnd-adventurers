@@ -53,7 +53,7 @@ func _run() -> void:
     check(landing.character_buttons["ice_witch"].disabled == not progression.ice_witch_unlocked,
         "Ice Witch button lock follows saved first-death unlock")
     check(landing.portrait.texture.resource_path.contains("/druid/"), "Wizard has the new sprite")
-    check(landing.stats.text.contains("27.00 damage"), "Saved Druid loadout immediately affects damage")
+    check(landing.stats.text.contains("HP 9") and landing.stats.text.contains("Fire Bolt 1d10 fire") and is_equal_approx(store.starting_damage("druid"), 27.0), "Wizard displays D&D base stats while preserving equipped staff loadout")
     check(landing.arena_button.text.contains("Floor 1"), "First floor selected by default")
     check(landing.soul_upgrade.disabled, "Soul upgrade disabled until fragments are earned")
     check(landing.soul_info.text == "SOUL LEVEL 0", "Soul Level has a dedicated heading")

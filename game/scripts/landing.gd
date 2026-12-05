@@ -1,5 +1,6 @@
 extends Control
 
+const DndCombat = preload("res://scripts/dnd_combat.gd")
 const GOLD := Color("#e9b86e")
 const TEXT := Color("#f6e5c6")
 const PANEL := Color("#241e20")
@@ -212,12 +213,19 @@ func _refresh_loadout() -> void:
     _button_styles(armor_button, GOLD if armor.is_empty() else EquipmentStore.rarity_color(armor))
     weapon_button.tooltip_text = EquipmentStore.item_name(weapon, selected_character, "weapon")
     armor_button.tooltip_text = EquipmentStore.item_name(armor, selected_character, "armor")
-    var health := EquipmentStore.STARTING_HEALTH * (1.0 + ArenaProgress.soul_bonus("health", 1))
+    var base_health := float(DndCombat.wizard_hp()) if selected_character == "druid" else EquipmentStore.STARTING_HEALTH
+    var health := base_health * (1.0 + ArenaProgress.soul_bonus("health", 1))
     var protection := EquipmentStore.bonus(armor) + ArenaProgress.soul_bonus("armor", 1)
     var physical := ArenaProgress.soul_bonus("physical", 1)
     var magic := ArenaProgress.soul_bonus("magic", 1)
     var damage := EquipmentStore.starting_damage(selected_character) * (1.0 + (physical if selected_character == "archer" else magic))
-    if selected_character == "wildheart":
+    if selected_character == "druid":
+        var a: Dictionary = DndCombat.WIZARD_ABILITIES
+        stats.text = "HP %.0f  |  AC %d\nSTR %d  DEX %d  CON %d\nINT %d  WIS %d  CHA %d\nSpell Attack +%d  |  DC %d\nFire Bolt 1d10 fire\nArmor reduction %.1f%%" % [
+            health, DndCombat.wizard_ac(), int(a["str"]), int(a["dex"]), int(a["con"]),
+            int(a["int"]), int(a["wis"]), int(a["cha"]), DndCombat.wizard_spell_attack(),
+            DndCombat.wizard_spell_dc(), protection * 100.0]
+    elif selected_character == "wildheart":
         stats.text = "Health    %.1f / %.1f\nArmor    %.2f%% reduction\nPhysical power    +%.2f%%\nMagic power    +%.2f%%\nRock throw    %.1f blunt\nSplash    %.0f at 70 radius\nAttack cycle    1.45s" % [
             health, health, protection * 100.0, physical * 100.0, magic * 100.0,
             45.0 * (1.0 + EquipmentStore.bonus(weapon)) * (1.0 + physical), 16.0 * (1.0 + EquipmentStore.bonus(weapon))]
