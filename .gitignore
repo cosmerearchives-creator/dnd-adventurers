@@ -1,0 +1,21 @@
+/.gradle/
+/.idea/
+/.tooling/
+/release-assets/
+**/build/
+/local.properties
+*.iml
+*.jks
+*.keystore
+
+__pycache__/
+*.pyc
+
+# Godot editor caches and generated import metadata
+/game/.godot/
+*.import
+*.uid
+
+# High-resolution source GLBs and local Blender previews stay off Git;
+# committed sprite PNGs are sufficient for the Android release.
+/Source Models/
