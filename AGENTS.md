@@ -6,8 +6,8 @@ This is its own game. It is **not** Forests of Hell / The Amnesia Dimension: don
 - GitHub: https://github.com/cosmerearchives-creator/dnd-adventurers (branch `main`). The repository name is historical; it is the correct home for this game, and the Android updater downloads from its releases.
 
 ## The game
-Top-down, portrait, touch-first wave survival for Android. The player picks a **Swordsman**, **Shooter** or **Sorcerer** stickman and fights through levels made of waves of enemies.
-- Each level starts the hero at character level 1. Enemies drop XP; a level should give roughly 10–20 level-ups (more on harder levels). Each level-up offers 3 random upgrades.
+Top-down, portrait, touch-first wave survival for Android. The player picks a **Swordsman** (sword), **Shooter** (bow) or **Sorcerer** (staff) stickman and fights through levels made of waves of enemies.
+- Each level starts the hero at character level 1. Enemies drop XP; a level should give roughly 10–20 level-ups (more on harder levels). Each level-up offers 3 random upgrades; about half of each hero's upgrade pool is unique to that hero (see `RUN_UPGRADES` in `data.gd`).
 - Clearing a level unlocks the next one and pays gold. Gold buys permanent upgrades that make every level easier.
 - Controls: drag anywhere to move (floating joystick), attacks are automatic, ability button bottom-right, pause top-right. WASD/arrows, Space and Esc work on desktop.
 

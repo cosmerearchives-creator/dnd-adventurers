@@ -11,12 +11,12 @@ const CLASSES := {
 		"ability_desc": "Whirlwind: spin and hit everything around you.",
 	},
 	"shooter": {
-		"name": "Shooter", "color": Color(1.0, 0.85, 0.35), "weapon": "gun",
-		"hp": 95.0, "speed": 250.0, "armor": 0, "damage": 12.0, "cooldown": 0.34,
-		"range": 520.0, "pierce": 0,
-		"ability": "Bullet Storm", "ability_cd": 8.0,
-		"desc": "Fast and fragile. Rapid-fires bullets at the closest enemy.",
-		"ability_desc": "Bullet Storm: fire a ring of piercing bullets.",
+		"name": "Shooter", "color": Color(1.0, 0.85, 0.35), "weapon": "longbow",
+		"hp": 95.0, "speed": 250.0, "armor": 0, "damage": 15.0, "cooldown": 0.42,
+		"range": 540.0, "pierce": 0,
+		"ability": "Arrow Rain", "ability_cd": 8.0,
+		"desc": "Nimble bow wielder. Rapidly looses arrows at the closest enemy.",
+		"ability_desc": "Arrow Rain: a hail of arrows on the nearest crowd.",
 	},
 	"sorcerer": {
 		"name": "Sorcerer", "color": Color(0.8, 0.5, 1.0), "weapon": "staff",
@@ -33,7 +33,7 @@ const CLASS_ORDER := ["swordsman", "shooter", "sorcerer"]
 const ENEMIES := {
 	"grunt": {"hp": 22.0, "speed": 95.0, "dmg": 8.0, "r": 15.0, "xp": 1, "color": Color(0.95, 0.3, 0.3), "size": 1.0, "weapon": "none", "heavy": false},
 	"runner": {"hp": 12.0, "speed": 175.0, "dmg": 6.0, "r": 13.0, "xp": 1, "color": Color(1.0, 0.6, 0.2), "size": 0.85, "weapon": "none", "heavy": false},
-	"archer": {"hp": 18.0, "speed": 90.0, "dmg": 9.0, "r": 15.0, "xp": 2, "color": Color(0.45, 0.9, 0.4), "size": 1.0, "weapon": "bow", "heavy": false},
+	"thrower": {"hp": 18.0, "speed": 90.0, "dmg": 9.0, "r": 15.0, "xp": 2, "color": Color(0.45, 0.9, 0.4), "size": 1.0, "weapon": "spear", "heavy": false},
 	"brute": {"hp": 120.0, "speed": 65.0, "dmg": 18.0, "r": 26.0, "xp": 5, "color": Color(0.7, 0.4, 1.0), "size": 1.75, "weapon": "club", "heavy": true},
 	"bomber": {"hp": 16.0, "speed": 145.0, "dmg": 24.0, "r": 14.0, "xp": 2, "color": Color(1.0, 0.9, 0.25), "size": 0.9, "weapon": "bomb", "heavy": false},
 	"boss": {"hp": 900.0, "speed": 72.0, "dmg": 28.0, "r": 44.0, "xp": 25, "color": Color(0.85, 0.12, 0.2), "size": 2.9, "weapon": "boss", "heavy": true},
@@ -50,24 +50,43 @@ const GROUNDS := [
 	Color(0.12, 0.12, 0.18), Color(0.12, 0.08, 0.13),
 ]
 
+# Level-up choices. An empty "classes" list means every hero can roll it; about half of each
+# hero's pool is unique to that hero.
 const RUN_UPGRADES := [
+	# Shared
 	{"id": "damage", "name": "Sharpened Strikes", "desc": "+20% damage", "max": 8, "classes": []},
 	{"id": "atk_speed", "name": "Fury", "desc": "+15% attack speed", "max": 8, "classes": []},
 	{"id": "vitality", "name": "Toughness", "desc": "+25 max HP and heal 25", "max": 6, "classes": []},
 	{"id": "move", "name": "Swift Feet", "desc": "+10% move speed", "max": 5, "classes": []},
 	{"id": "magnet", "name": "Magnet", "desc": "+40% pickup range", "max": 4, "classes": []},
 	{"id": "regen", "name": "Regeneration", "desc": "+1.5 HP per second", "max": 5, "classes": []},
-	{"id": "area", "name": "Reach", "desc": "+15% attack size", "max": 5, "classes": ["swordsman", "sorcerer"]},
-	{"id": "count_sword", "name": "Twin Slash", "desc": "Slash in +1 more direction", "max": 3, "classes": ["swordsman"]},
-	{"id": "count", "name": "Multishot", "desc": "+1 projectile per attack", "max": 4, "classes": ["shooter", "sorcerer"]},
-	{"id": "pierce", "name": "Piercing Rounds", "desc": "Bullets pass through +1 enemy", "max": 4, "classes": ["shooter"]},
-	{"id": "range", "name": "Long Barrel", "desc": "+15% range", "max": 3, "classes": ["shooter"]},
 	{"id": "crit", "name": "Precision", "desc": "+8% chance to deal double damage", "max": 5, "classes": []},
-	{"id": "lifesteal", "name": "Bloodthirst", "desc": "Heal 1 HP per kill", "max": 4, "classes": []},
-	{"id": "armor", "name": "Iron Skin", "desc": "+2 armor (8% less damage taken)", "max": 5, "classes": []},
-	{"id": "blades", "name": "Spinning Blades", "desc": "+1 blade circling you", "max": 4, "classes": []},
-	{"id": "lightning", "name": "Storm Call", "desc": "Lightning hits +1 nearby enemy every 2s", "max": 4, "classes": []},
-	{"id": "ability", "name": "Focus", "desc": "-15% ability cooldown", "max": 4, "classes": []},
+	# Swordsman
+	{"id": "wide_arc", "name": "Wide Arc", "desc": "Slashes sweep 30 degrees wider and reach 10% further", "max": 4, "classes": ["swordsman"]},
+	{"id": "twin_slash", "name": "Twin Slash", "desc": "Slash in +1 more direction at once", "max": 3, "classes": ["swordsman"]},
+	{"id": "shockwave", "name": "Shockwave", "desc": "Slashes send a piercing wave forward (more often per rank)", "max": 3, "classes": ["swordsman"]},
+	{"id": "iron_skin", "name": "Iron Skin", "desc": "+2 armor (8% less damage taken)", "max": 5, "classes": ["swordsman"]},
+	{"id": "bloodthirst", "name": "Bloodthirst", "desc": "Heal 1 HP per kill", "max": 4, "classes": ["swordsman"]},
+	{"id": "thorns", "name": "Retaliate", "desc": "When hit, strike everything next to you", "max": 3, "classes": ["swordsman"]},
+	{"id": "blades", "name": "Orbiting Swords", "desc": "+1 sword circling you", "max": 4, "classes": ["swordsman"]},
+	{"id": "whirl_mastery", "name": "Whirlwind Mastery", "desc": "Whirlwind: -15% cooldown, +15% size", "max": 4, "classes": ["swordsman"]},
+	# Shooter (bow)
+	{"id": "multishot", "name": "Split Arrows", "desc": "+1 arrow per shot", "max": 4, "classes": ["shooter"]},
+	{"id": "pierce", "name": "Piercing Arrows", "desc": "Arrows pass through +1 enemy", "max": 4, "classes": ["shooter"]},
+	{"id": "longbow", "name": "Longbow", "desc": "+15% range and arrow speed", "max": 3, "classes": ["shooter"]},
+	{"id": "fire_arrows", "name": "Fire Arrows", "desc": "Arrows burst into flame on impact (bigger per rank)", "max": 3, "classes": ["shooter"]},
+	{"id": "poison", "name": "Poison Tips", "desc": "Arrows poison: 30% damage per second for 3s", "max": 3, "classes": ["shooter"]},
+	{"id": "hunters_mark", "name": "Hunter's Mark", "desc": "Critical hits deal +50% more damage", "max": 3, "classes": ["shooter"]},
+	{"id": "evasion", "name": "Evasion", "desc": "+8% chance to dodge an attack", "max": 4, "classes": ["shooter"]},
+	{"id": "rain_mastery", "name": "Volley Mastery", "desc": "Arrow Rain: -15% cooldown, +15% size", "max": 4, "classes": ["shooter"]},
+	# Sorcerer
+	{"id": "multicast", "name": "Multicast", "desc": "+1 orb per cast", "max": 4, "classes": ["sorcerer"]},
+	{"id": "big_blast", "name": "Volatile Orbs", "desc": "+15% explosion size", "max": 5, "classes": ["sorcerer"]},
+	{"id": "frost", "name": "Frost Orbs", "desc": "Explosions slow enemies (stronger per rank)", "max": 3, "classes": ["sorcerer"]},
+	{"id": "lightning", "name": "Chain Lightning", "desc": "Lightning hits +1 nearby enemy every 2s", "max": 4, "classes": ["sorcerer"]},
+	{"id": "wisps", "name": "Arcane Wisps", "desc": "+1 wisp orbiting you", "max": 4, "classes": ["sorcerer"]},
+	{"id": "shield", "name": "Arcane Shield", "desc": "A barrier blocks one hit, recharging every 10s (faster per rank)", "max": 3, "classes": ["sorcerer"]},
+	{"id": "nova_mastery", "name": "Nova Mastery", "desc": "Arcane Nova: -15% cooldown, +15% size", "max": 4, "classes": ["sorcerer"]},
 ]
 
 const FALLBACK_UPGRADES := [

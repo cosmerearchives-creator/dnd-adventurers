@@ -49,6 +49,9 @@ var swing_t := 0.0
 var ability_t := 0.0
 var lightning_t := 2.0
 var blade_angle := 0.0
+var slash_count := 0
+var shield_ready := false
+var shield_t := 0.0
 var char_level := 1
 var xp := 0.0
 var xp_k := 5.0
@@ -143,6 +146,18 @@ func _build_stats() -> void:
 		"blades": 0,
 		"lightning": 0,
 		"ability_cd": float(cls.ability_cd),
+		"ability_area": 1.0,
+		# Hero-specific upgrade stats
+		"arc": 125.0,
+		"wave": 0,
+		"thorns": 0,
+		"fire": 0,
+		"poison": 0,
+		"crit_mult": 2.0,
+		"dodge": 0.0,
+		"slow": 0,
+		"shield": 0,
+		"shot_speed": 950.0,
 	}
 	hp = st.max_hp
 	rerolls = Game.perm_rank("reroll")
@@ -155,7 +170,7 @@ func _pick_type(w: int) -> String:
 	if w >= 1 or i >= 1:
 		weights["runner"] = 0.5
 	if i >= 1:
-		weights["archer"] = 0.3
+		weights["thrower"] = 0.3
 	if (i >= 1 and w >= 2) or i >= 2:
 		weights["brute"] = 0.12 + 0.02 * i
 	if i >= 3:
@@ -270,6 +285,7 @@ func _spawn_enemy(t: String, p: Vector2) -> void:
 		"r": d.r, "xp": d.xp, "color": d.color, "size": d.size, "weapon": d.weapon, "heavy": d.heavy,
 		"phase": rng.randf() * TAU, "flash": 0.0, "kb": Vector2.ZERO, "aim": Vector2.LEFT,
 		"cd": rng.randf_range(1.0, 2.5), "blade_next": 0.0, "dead": false,
+		"slow": 0.0, "slow_t": 0.0, "poison_t": 0.0, "poison_dps": 0.0,
 	})
 	next_id += 1
 
@@ -329,6 +345,10 @@ func _update_player(delta: float) -> void:
 	swing_t -= delta
 	hp = minf(float(st.max_hp), hp + float(st.regen) * delta)
 	ability_t = maxf(0.0, ability_t - delta)
+	if int(st.shield) > 0 and not shield_ready:
+		shield_t -= delta
+		if shield_t <= 0.0:
+			shield_ready = true
 	if autoplay and ability_t <= 0.0 and enemies.size() > 8:
 		use_ability()
 
@@ -341,7 +361,7 @@ func _update_player(delta: float) -> void:
 		paim = mv.normalized()
 	if attack_t <= 0.0 and target != null:
 		attack_t = float(st.cooldown)
-		swing_t = 0.18
+		swing_t = 0.18 if class_id != "shooter" else minf(0.3, float(st.cooldown) * 0.6)
 		match class_id:
 			"swordsman":
 				_sword_slash(reach)
@@ -361,6 +381,8 @@ func _update_player(delta: float) -> void:
 				if time >= e.blade_next and bp.distance_to(e.pos) < 16.0 + e.r:
 					e.blade_next = time + 0.5
 					_hit(e, float(st.damage) * 0.6, (e.pos - ppos).normalized(), 60.0)
+					if class_id == "sorcerer" and int(st.slow) > 0:
+						_chill(e)
 
 	# Lightning
 	var bolts: int = st.lightning
@@ -400,8 +422,13 @@ func _autoplay_move() -> Vector2:
 
 func _sword_slash(radius: float) -> void:
 	var n: int = st.count
-	var arc := deg_to_rad(125.0)
+	var arc := deg_to_rad(float(st.arc))
 	var hit := {}
+	slash_count += 1
+	var wave_rank: int = st.wave
+	if wave_rank > 0 and slash_count % (4 - wave_rank) == 0:
+		shots.append({"kind": "wave", "pos": ppos + Vector2(0, -12), "vel": paim * 650.0, "dmg": float(st.damage) * 0.8,
+			"pierce": 999, "r": 26.0, "life": 0.6, "hit": {}})
 	for i in n:
 		var a := paim.angle() + TAU * i / n
 		fx.append({"kind": "slash", "pos": ppos, "ang": a, "arc": arc, "radius": radius, "t": 0.0, "dur": 0.2,
@@ -423,8 +450,9 @@ func _shoot() -> void:
 	var n: int = st.count
 	for i in n:
 		var a := paim.angle() + (i - (n - 1) * 0.5) * 0.13
-		shots.append({"kind": "bullet", "pos": ppos + paim * 18.0 + Vector2(0, -15), "vel": Vector2.from_angle(a) * 950.0,
-			"dmg": float(st.damage), "pierce": int(st.pierce), "r": 7.0, "life": float(st.range) / 950.0 + 0.15, "hit": {}})
+		var spd: float = st.shot_speed
+		shots.append({"kind": "arrow", "pos": ppos + paim * 18.0 + Vector2(0, -15), "vel": Vector2.from_angle(a) * spd,
+			"dmg": float(st.damage), "pierce": int(st.pierce), "r": 7.0, "life": float(st.range) / spd + 0.15, "hit": {}})
 
 
 func _cast() -> void:
@@ -441,32 +469,48 @@ func use_ability() -> void:
 	ability_t = float(st.ability_cd)
 	match class_id:
 		"swordsman":
-			var r := 190.0 * float(st.area)
+			var r := 190.0 * float(st.area) * float(st.ability_area)
 			fx.append({"kind": "ring", "pos": ppos, "radius": r, "t": 0.0, "dur": 0.35, "color": cls.color})
 			for e in _query(ppos, r + 40.0):
 				if ppos.distance_to(e.pos) < r + e.r:
 					_hit(e, float(st.damage) * 3.0, (e.pos - ppos).normalized(), 320.0)
 		"shooter":
-			for i in 20:
-				shots.append({"kind": "bullet", "pos": ppos + Vector2(0, -15), "vel": Vector2.from_angle(TAU * i / 20.0) * 900.0,
-					"dmg": float(st.damage) * 1.5, "pierce": int(st.pierce) + 2, "r": 8.0, "life": 0.8, "hit": {}})
+			# Arrow Rain: the crowd around the nearest enemy (or straight ahead) is struck from above.
+			var t = _nearest(ppos, 650.0)
+			var center: Vector2 = t.pos if t != null else ppos + paim * 250.0
+			var r := 190.0 * float(st.ability_area)
+			fx.append({"kind": "rain", "pos": center, "radius": r, "t": 0.0, "dur": 0.45, "color": cls.color})
+			for e in _query(center, r + 40.0):
+				if center.distance_to(e.pos) < r + e.r:
+					_hit(e, float(st.damage) * 3.0, Vector2.ZERO, 0.0, "arrow")
 		"sorcerer":
-			_explode(ppos, 280.0 * float(st.area), float(st.damage) * 4.0, 220.0)
+			_explode(ppos, 280.0 * float(st.area) * float(st.ability_area), float(st.damage) * 4.0, 220.0)
 	shake = 6.0
 
 
-func _explode(p: Vector2, radius: float, dmg: float, knock: float = 90.0) -> void:
-	fx.append({"kind": "boom", "pos": p, "radius": radius, "t": 0.0, "dur": 0.3, "color": cls.color})
+func _explode(p: Vector2, radius: float, dmg: float, knock: float = 90.0, color: Color = Color(0, 0, 0, 0), chill: bool = false) -> void:
+	fx.append({"kind": "boom", "pos": p, "radius": radius, "t": 0.0, "dur": 0.3, "color": cls.color if color.a == 0.0 else color})
 	for e in _query(p, radius + 40.0):
 		if p.distance_to(e.pos) < radius + e.r:
 			_hit(e, dmg, (e.pos - p).normalized(), knock)
+			if chill:
+				_chill(e)
 
 
-func _hit(e: Dictionary, dmg: float, dir: Vector2, knock: float) -> void:
+func _chill(e: Dictionary) -> void:
+	e.slow_t = 2.0
+	e.slow = clampf(0.2 + 0.15 * int(st.slow), 0.0, 0.65)
+
+
+## src "arrow" applies the Shooter's poison.
+func _hit(e: Dictionary, dmg: float, dir: Vector2, knock: float, src: String = "") -> void:
 	if e.dead:
 		return
 	var crit := rng.randf() < float(st.crit)
-	var amount := dmg * (2.0 if crit else 1.0)
+	var amount := dmg * (float(st.crit_mult) if crit else 1.0)
+	if src == "arrow" and int(st.poison) > 0:
+		e.poison_t = 3.0
+		e.poison_dps = maxf(float(e.poison_dps), float(st.damage) * 0.3 * int(st.poison))
 	e.hp -= amount
 	e.flash = 0.1
 	e.kb += dir * knock * (0.2 if e.heavy else 1.0)
@@ -496,6 +540,22 @@ func _kill(e: Dictionary) -> void:
 func _hurt(amount: float) -> void:
 	if invuln > 0.0 or not RUNNING.has(state):
 		return
+	if rng.randf() < float(st.dodge):
+		invuln = 0.25
+		_num(ppos + Vector2(0, -55), "Dodge", Color(0.6, 1.0, 0.6), false)
+		return
+	if shield_ready:
+		shield_ready = false
+		shield_t = 10.0 - 2.0 * (int(st.shield) - 1)
+		invuln = 0.4
+		_num(ppos + Vector2(0, -55), "Blocked", Color(0.75, 0.6, 1.0), false)
+		fx.append({"kind": "ring", "pos": ppos + Vector2(0, -10), "radius": 50.0, "t": 0.0, "dur": 0.3, "color": cls.color})
+		return
+	if int(st.thorns) > 0:
+		for e in _query(ppos, 110.0):
+			if ppos.distance_to(e.pos) < 80.0 + e.r:
+				_hit(e, float(st.damage) * int(st.thorns), (e.pos - ppos).normalized(), 160.0)
+		fx.append({"kind": "ring", "pos": ppos, "radius": 90.0, "t": 0.0, "dur": 0.25, "color": Color(1.0, 0.5, 0.4)})
 	var dmg := amount * (1.0 - minf(0.6, float(st.armor) * 0.04))
 	hp -= dmg
 	invuln = 0.45
@@ -564,7 +624,7 @@ func _update_enemies(delta: float) -> void:
 		var want := dir
 		e.aim = dir
 		match e.type:
-			"archer":
+			"thrower":
 				if d < 260.0:
 					want = -dir * 0.5
 				elif d < 400.0:
@@ -573,7 +633,7 @@ func _update_enemies(delta: float) -> void:
 				if e.cd <= 0.0 and d < 620.0:
 					e.cd = 2.4
 					eshots.append({"pos": e.pos + Vector2(0, -15), "vel": dir * 330.0, "dmg": e.dmg, "r": 7.0, "life": 2.5,
-						"color": Color(0.55, 1.0, 0.45)})
+						"color": Color(0.55, 1.0, 0.45), "spear": true})
 			"bomber":
 				if d < float(e.r) + PLAYER_R + 10.0:
 					e.dead = true
@@ -588,7 +648,17 @@ func _update_enemies(delta: float) -> void:
 					for i in 14:
 						eshots.append({"pos": e.pos + Vector2(0, -40), "vel": Vector2.from_angle(off + TAU * i / 14.0) * 240.0,
 							"dmg": e.dmg * 0.6, "r": 9.0, "life": 4.0, "color": Color(1.0, 0.3, 0.3)})
-		e.pos += (want * e.speed + e.kb) * delta
+		var speed_mult := 1.0
+		if e.slow_t > 0.0:
+			e.slow_t -= delta
+			speed_mult = 1.0 - float(e.slow)
+		if e.poison_t > 0.0:
+			e.poison_t -= delta
+			e.hp -= e.poison_dps * delta
+			if e.hp <= 0.0:
+				_kill(e)
+				continue
+		e.pos += (want * e.speed * speed_mult + e.kb) * delta
 		e.kb = e.kb.move_toward(Vector2.ZERO, 1000.0 * delta)
 		e.phase += delta * e.speed * 0.07
 		e.flash -= delta
@@ -627,11 +697,13 @@ func _update_shots(delta: float) -> void:
 				continue
 			if s.pos.distance_to(e.pos) < s.r + e.r:
 				if s.kind == "orb":
-					_explode(s.pos, s.aoe, s.dmg)
+					_explode(s.pos, s.aoe, s.dmg, 90.0, Color(0, 0, 0, 0), int(st.slow) > 0)
 					s.life = 0.0
 					break
 				s.hit[e.id] = true
-				_hit(e, s.dmg, s.vel.normalized(), 45.0)
+				_hit(e, s.dmg, s.vel.normalized(), 45.0, "arrow" if s.kind == "arrow" else "")
+				if s.kind == "arrow" and int(st.fire) > 0:
+					_explode(s.pos, 30.0 + 15.0 * int(st.fire), s.dmg * 0.4, 20.0, Color(1.0, 0.55, 0.15))
 				s.pierce -= 1
 				if s.pierce < 0:
 					s.life = 0.0
@@ -827,16 +899,37 @@ func _pick_upgrade(u: Dictionary) -> void:
 		"move": st.speed *= 1.1
 		"magnet": st.pickup *= 1.4
 		"regen": st.regen += 1.5
-		"area": st.area *= 1.15
-		"count_sword", "count": st.count += 1
-		"pierce": st.pierce += 1
-		"range": st.range *= 1.15
 		"crit": st.crit += 0.08
-		"lifesteal": st.kill_heal += 1
-		"armor": st.armor += 2
-		"blades": st.blades += 1
+		# Swordsman
+		"wide_arc":
+			st.arc += 30.0
+			st.area *= 1.1
+		"twin_slash", "multishot", "multicast": st.count += 1
+		"shockwave": st.wave += 1
+		"iron_skin": st.armor += 2
+		"bloodthirst": st.kill_heal += 1
+		"thorns": st.thorns += 1
+		"blades", "wisps": st.blades += 1
+		"whirl_mastery", "rain_mastery", "nova_mastery":
+			st.ability_cd *= 0.85
+			st.ability_area *= 1.15
+		# Shooter
+		"pierce": st.pierce += 1
+		"longbow":
+			st.range *= 1.15
+			st.shot_speed *= 1.15
+		"fire_arrows": st.fire += 1
+		"poison": st.poison += 1
+		"hunters_mark": st.crit_mult += 0.5
+		"evasion": st.dodge += 0.08
+		# Sorcerer
+		"big_blast": st.area *= 1.15
+		"frost": st.slow += 1
 		"lightning": st.lightning += 1
-		"ability": st.ability_cd *= 0.85
+		"shield":
+			st.shield += 1
+			if not shield_ready and shield_t <= 0.0:
+				shield_ready = true
 		"heal": hp = minf(float(st.max_hp), hp + float(st.max_hp) * 0.3)
 		"gold": gold += 15.0
 	pending_levelups -= 1
@@ -949,7 +1042,13 @@ func _draw() -> void:
 	for e in enemies:
 		if not view.has_point(e.pos):
 			continue
-		var col: Color = Color.WHITE if e.flash > 0.0 else e.color
+		var col: Color = e.color
+		if e.slow_t > 0.0:
+			col = col.lerp(Color(0.55, 0.8, 1.0), 0.6)
+		if e.poison_t > 0.0:
+			col = col.lerp(Color(0.3, 0.9, 0.2), 0.4)
+		if e.flash > 0.0:
+			col = Color.WHITE
 		Stick.draw(self, e.pos, e.size, col, e.phase, true, e.aim, e.weapon, sin(e.phase) * 0.3)
 		if e.hp < e.max_hp:
 			var w: float = 30.0 * maxf(1.0, e.size * 0.8)
@@ -964,26 +1063,40 @@ func _draw() -> void:
 	var body := Color(0.97, 0.97, 1.0, 0.45 if blink else 1.0)
 	var swing := 0.0
 	if swing_t > 0.0:
-		swing = lerpf(1.4, -1.4, 1.0 - swing_t / 0.18)
+		swing = lerpf(1.4, -1.4, 1.0 - swing_t / 0.18) if class_id == "swordsman" else swing_t / 0.3
+	if shield_ready:
+		draw_arc(ppos + Vector2(0, -8), 40, 0, TAU, 32, Color(pc, 0.55), 3.0, true)
 	Stick.draw(self, ppos, 1.25, body, pphase, moving, paim, cls.weapon, swing, pc)
 
 	var blades: int = st.blades
 	for i in blades:
 		var bp := ppos + Vector2.from_angle(blade_angle + TAU * i / blades) * 85.0 * float(st.area)
-		var bd := Vector2.from_angle(blade_angle * 3.0 + i)
-		draw_line(bp - bd * 14, bp + bd * 14, Color(0.85, 0.9, 1.0), 5.0, true)
-		draw_circle(bp, 4.0, pc)
+		if class_id == "sorcerer":
+			draw_circle(bp, 13.0, Color(pc, 0.3))
+			draw_circle(bp, 7.0, Color(0.95, 0.85, 1.0))
+		else:
+			var bd := Vector2.from_angle(blade_angle * 3.0 + i)
+			draw_line(bp - bd * 16, bp + bd * 16, Color(0.85, 0.9, 1.0), 5.0, true)
+			draw_line(bp - bd * 16, bp - bd * 9, pc, 6.0, true)
 
 	for s in shots:
 		if s.kind == "orb":
 			draw_circle(s.pos, s.r + 6.0, Color(pc, 0.3))
 			draw_circle(s.pos, s.r, pc)
+		elif s.kind == "wave":
+			var wa: float = s.vel.angle()
+			draw_arc(s.pos - s.vel.normalized() * 14.0, 30.0, wa - 1.0, wa + 1.0, 14, Color(0.85, 0.95, 1.0, 0.85), 7.0, true)
 		else:
-			var tail: Vector2 = s.vel.normalized() * 16.0
-			draw_line(s.pos - tail, s.pos, Color(1.0, 0.9, 0.5), 5.0, true)
+			_draw_arrow(s.pos, s.vel.normalized(), Color(1.0, 0.55, 0.15) if int(st.fire) > 0 else Color(0.9, 0.85, 0.75),
+				Color(0.4, 1.0, 0.3) if int(st.poison) > 0 else pc)
 	for s in eshots:
-		draw_circle(s.pos, s.r + 3.0, Color(s.color, 0.35))
-		draw_circle(s.pos, s.r, s.color)
+		if s.get("spear", false):
+			var sd: Vector2 = s.vel.normalized()
+			draw_line(s.pos - sd * 22.0, s.pos, Color(0.55, 0.4, 0.22), 3.0, true)
+			draw_colored_polygon(PackedVector2Array([s.pos + sd * 8.0, s.pos + sd.orthogonal() * 4.0, s.pos - sd.orthogonal() * 4.0]), Color(0.85, 0.88, 0.9))
+		else:
+			draw_circle(s.pos, s.r + 3.0, Color(s.color, 0.35))
+			draw_circle(s.pos, s.r, s.color)
 
 	for f in fx:
 		var k: float = f.t / f.dur
@@ -997,6 +1110,16 @@ func _draw() -> void:
 			"boom":
 				draw_circle(f.pos, f.radius * (0.4 + 0.6 * k), Color(c, 0.4 * (1.0 - k)))
 				draw_arc(f.pos, f.radius * (0.4 + 0.6 * k), 0, TAU, 40, Color(c, 0.9 * (1.0 - k)), 4.0, true)
+			"rain":
+				var rr: float = f.radius
+				var center: Vector2 = f.pos
+				for j in 22:
+					var off := Vector2(rng.randf_range(-rr, rr), rng.randf_range(-rr, rr)) * 0.8
+					if off.length() > rr:
+						continue
+					var drop := 60.0 * (1.0 - k)
+					draw_line(center + off + Vector2(4, -drop - 26), center + off + Vector2(0, -drop), Color(0.9, 0.85, 0.75, 1.0 - k), 2.5, true)
+				draw_arc(center, rr, 0, TAU, 40, Color(c, 0.6 * (1.0 - k)), 3.0, true)
 			"poof":
 				draw_arc(f.pos, f.radius * (0.5 + k), 0, TAU, 16, Color(c, 0.7 * (1.0 - k)), 3.0, true)
 			"bolt":
@@ -1013,6 +1136,14 @@ func _draw() -> void:
 		var size := 30 if n.big else 22
 		draw_string_outline(font, n.pos - Vector2(40, 0), n.text, HORIZONTAL_ALIGNMENT_CENTER, 80, size, 4, Color(0, 0, 0, a))
 		draw_string(font, n.pos - Vector2(40, 0), n.text, HORIZONTAL_ALIGNMENT_CENTER, 80, size, Color(n.color, a))
+
+
+func _draw_arrow(p: Vector2, d: Vector2, head: Color, fletch: Color) -> void:
+	draw_line(p - d * 24.0, p, Color(0.6, 0.45, 0.28), 3.0, true)
+	draw_colored_polygon(PackedVector2Array([p + d * 8.0, p + d.orthogonal() * 4.5, p - d.orthogonal() * 4.5]), head)
+	var back := p - d * 24.0
+	draw_line(back, back - d * 6.0 + d.orthogonal() * 4.0, fletch, 2.0, true)
+	draw_line(back, back - d * 6.0 - d.orthogonal() * 4.0, fletch, 2.0, true)
 
 
 func boss_enemy():

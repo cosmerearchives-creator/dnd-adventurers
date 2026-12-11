@@ -27,9 +27,17 @@ static func draw(ci: CanvasItem, pos: Vector2, s: float, col: Color, phase: floa
 			ci.draw_line(hand, hand + bd * 30.0 * s, Color(0.92, 0.95, 1.0), 3.0 * s, true)
 			var guard := hand + bd * 4.0 * s
 			ci.draw_line(guard - bd.orthogonal() * 5 * s, guard + bd.orthogonal() * 5 * s, accent, 2.5 * s, true)
-		"gun":
-			ci.draw_line(hand - dir * 2 * s, hand + dir * 15 * s, Color(0.2, 0.2, 0.25), 5.0 * s, true)
-			ci.draw_line(hand, hand + Vector2(0, 5 * s), Color(0.2, 0.2, 0.25), 3.0 * s, true)
+		"longbow":
+			# Bow held out toward the target; the string pulls back while drawing (swing > 0).
+			var wood := Color(0.62, 0.42, 0.2)
+			var bow_c := hand + dir * 4.0 * s
+			var tip_a := bow_c + dir.rotated(-1.9) * 15.0 * s
+			var tip_b := bow_c + dir.rotated(1.9) * 15.0 * s
+			ci.draw_arc(bow_c - dir * 6.0 * s, 15.0 * s, dir.angle() - 1.1, dir.angle() + 1.1, 12, wood, 3.0 * s, true)
+			var pull := bow_c - dir * (4.0 + 7.0 * clampf(swing, 0.0, 1.0)) * s
+			ci.draw_line(tip_a - dir * 4.0 * s, pull, Color(0.9, 0.9, 0.85), 1.2 * s, true)
+			ci.draw_line(tip_b - dir * 4.0 * s, pull, Color(0.9, 0.9, 0.85), 1.2 * s, true)
+			ci.draw_line(pull, bow_c + dir * 10.0 * s, accent, 1.6 * s, true)
 		"staff":
 			var top := hand + Vector2(0, -24 * s)
 			ci.draw_line(hand + Vector2(0, 12 * s), top, Color(0.55, 0.38, 0.2), 3.0 * s, true)
@@ -38,8 +46,11 @@ static func draw(ci: CanvasItem, pos: Vector2, s: float, col: Color, phase: floa
 		"club":
 			var cd := dir.rotated(-0.7 + swing)
 			ci.draw_line(hand, hand + cd * 22 * s, Color(0.45, 0.3, 0.18), 6.0 * s, true)
-		"bow":
-			ci.draw_arc(hand, 10 * s, dir.angle() - 1.2, dir.angle() + 1.2, 10, Color(0.6, 0.42, 0.22), 2.0 * s, true)
+		"spear":
+			var sd := dir.rotated(-0.9 + swing * 0.5)
+			ci.draw_line(hand - sd * 10 * s, hand + sd * 20 * s, Color(0.55, 0.4, 0.22), 2.4 * s, true)
+			ci.draw_colored_polygon(PackedVector2Array([hand + sd * 26 * s, hand + sd * 19 * s + sd.orthogonal() * 3 * s,
+				hand + sd * 19 * s - sd.orthogonal() * 3 * s]), Color(0.8, 0.82, 0.85))
 		"bomb":
 			ci.draw_circle(hand, 6 * s, Color(0.15, 0.15, 0.15))
 			ci.draw_circle(hand + Vector2(3, -6) * s, 2.2 * s, Color(1.0, 0.6, 0.1))
