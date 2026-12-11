@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Stickman Swordsman and Sorcerers</string>
+    <string name="app_name">Stickman Swordsman, Shooter &amp; Sorcerer</string>
     <string name="installed_version">Version %1$s</string>
     <string name="check_for_update">Check for updates</string>
     <string name="checking_for_update">Checking GitHub for an update…</string>

@@ -1,4 +1,4 @@
-name: Publish Stickman Swordsman and Sorcerers Android
+name: Publish Stickman Swordsman, Shooter & Sorcerer Android
 
 on:
   workflow_dispatch:
@@ -84,7 +84,7 @@ jobs:
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --clobber
           else
-            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --title "Stickman Swordsman and Sorcerers $VERSION_NAME" --notes "Clean project foundation."
+            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --title "Stickman Swordsman, Shooter & Sorcerer $VERSION_NAME" --notes "Stickman Swordsman, Shooter & Sorcerer $VERSION_NAME"
           fi
       - name: Verify updater download URLs
         run: |
