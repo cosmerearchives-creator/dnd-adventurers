@@ -1,0 +1,163 @@
+extends RefCounted
+## Computer control for allies, rival wizards and monsters.
+
+const Data = preload("res://data.gd")
+
+
+static func think(a, arena, delta: float) -> void:
+	if a.kind == "wizard":
+		_wizard(a, arena, delta)
+	else:
+		_monster(a, arena, delta)
+
+
+static func nearest_foe(a, arena):
+	var best = null
+	var bd := INF
+	for o in arena.actors:
+		if o.alive and o.team != a.team:
+			var d: float = a.pos.distance_squared_to(o.pos)
+			if o.pos.length() > arena.radius:
+				d *= 1.4
+			if d < bd:
+				bd = d
+				best = o
+	return best
+
+
+static func _threat(a, arena):
+	for p in arena.shots:
+		if p.team == a.team:
+			continue
+		var to: Vector2 = a.pos - p.pos
+		if to.length() < 190.0 and p.vel.normalized().dot(to.normalized()) > 0.9:
+			return p
+	return null
+
+
+static func _wizard(a, arena, delta: float) -> void:
+	var t = nearest_foe(a, arena)
+	a.think_t -= delta
+	if a.think_t <= 0.0:
+		a.think_t = 0.5 + randf() * 0.9
+		a.strafe = -a.strafe if randf() < 0.45 else a.strafe
+	if t == null:
+		a.move = -a.pos.limit_length(1.0)
+		return
+	var to: Vector2 = t.pos - a.pos
+	var dist := to.length()
+	var dir := to.normalized()
+	var want: float = 210.0 + (60.0 if a.hp < a.max_hp * 0.4 else 0.0)
+	var mv: Vector2 = dir.orthogonal() * a.strafe * 0.8 + dir * clampf((dist - want) / 90.0, -1.0, 1.0)
+	var threat = _threat(a, arena)
+	if threat != null:
+		var side: Vector2 = threat.vel.normalized().orthogonal()
+		if side.dot(a.pos - threat.pos) < 0.0:
+			side = -side
+		mv = mv.lerp(side, a.skill)
+	for z in arena.zones:
+		if z.team != a.team and a.pos.distance_to(z.pos) < z.r + 20.0:
+			mv += (a.pos - z.pos).normalized() * (1.0 + a.skill)
+	var edge: float = arena.radius - a.pos.length()
+	if edge < 80.0:
+		mv += -a.pos.normalized() * (2.5 if edge < 30.0 else 1.2)
+	a.move = mv.limit_length(1.0)
+
+	# Spells. Weaker wizards hesitate and aim worse.
+	a.attack_t -= delta
+	var sloppy: float = (1.0 - a.skill) * 70.0
+	var err := Vector2(randf_range(-sloppy, sloppy), randf_range(-sloppy, sloppy))
+	if edge < -5.0 and _ready_spell(a, 2) and a.spells[2] != "tether":
+		a.casts.append([2, Vector2.ZERO])
+		return
+	if threat != null and _ready_spell(a, 3) and a.spells[3] == "mirror" and randf() < a.skill * 0.2:
+		a.casts.append([3, a.pos])
+	elif _ready_spell(a, 3):
+		if a.spells[3] == "stone" and edge < 60.0:
+			a.casts.append([3, a.pos])
+		elif a.spells[3] == "mend":
+			for o in arena.actors:
+				if o.alive and o.team == a.team and o.hp < o.max_hp * 0.6 and a.pos.distance_to(o.pos) < 160.0:
+					a.casts.append([3, a.pos])
+					break
+	if a.attack_t > 0.0:
+		return
+	var choices: Array = []
+	if _ready_spell(a, 0) and dist < Data.SPELLS[a.spells[0]].range + 30.0:
+		choices.append(0)
+	if _ready_spell(a, 1):
+		var id: String = a.spells[1]
+		if (id == "quake" and dist < 120.0) or (id != "quake" and dist < Data.SPELLS[id].range):
+			choices.append(1)
+			choices.append(1)
+	if _ready_spell(a, 2) and a.spells[2] == "tether" and t.pos.length() < a.pos.length() and dist > 150.0 and dist < 350.0:
+		choices.append(2)
+	if choices.is_empty():
+		return
+	var slot: int = choices[randi() % choices.size()]
+	var spell: Dictionary = Data.SPELLS[a.spells[slot]]
+	var aim: Vector2 = t.pos + err
+	if spell.has("speed"):
+		aim += t.move * t.speed * (dist / spell.speed) * a.skill
+	elif a.spells[slot] == "star":
+		aim += t.move * t.speed * 0.7 * a.skill
+	a.casts.append([slot, aim])
+	a.attack_t = lerpf(1.3, 0.25, a.skill) * (0.6 + randf() * 0.8)
+
+
+static func _ready_spell(a, slot: int) -> bool:
+	return a.spells[slot] != "" and a.cds[slot] <= 0.0
+
+
+static func _monster(a, arena, delta: float) -> void:
+	a.move = Vector2.ZERO
+	a.attack_t -= delta
+	var t = nearest_foe(a, arena)
+	if t == null:
+		return
+	var to: Vector2 = t.pos - a.pos
+	var dist := to.length()
+	var dir := to.normalized()
+	if a.windup > 0.0:
+		a.windup -= delta
+		return
+	a.facing = dir
+	match a.kind:
+		"imp":
+			a.move = (dir + dir.orthogonal() * sin(a.anim * 3.0) * 0.5).limit_length(1.0)
+			if dist < a.radius + t.radius + 6.0 and a.attack_t <= 0.0:
+				a.attack_t = 1.1
+				arena.hit(t, 5.0, dir * 340.0, a)
+		"spitter":
+			if dist > 270.0:
+				a.move = dir
+			elif dist < 170.0:
+				a.move = -dir
+			else:
+				a.move = dir.orthogonal() * a.strafe * 0.5
+			if a.attack_t <= 0.0 and dist < 380.0:
+				a.attack_t = 2.4 + randf()
+				arena.spit(a, dir, 250.0, 8.0, 320.0)
+		"brute":
+			a.move = dir if dist > 55.0 else Vector2.ZERO
+			if a.attack_t <= 0.0 and dist < 90.0:
+				a.attack_t = 2.6
+				a.windup = 0.8
+				arena.slam(a, a.pos + dir * 45.0, 80.0, 0.8, 15.0, 620.0)
+		"warden":
+			a.move = dir if dist > 90.0 else Vector2.ZERO
+			if a.attack_t <= 0.0:
+				a.attack_t = 3.2
+				if dist < 150.0:
+					a.windup = 1.0
+					arena.slam(a, a.pos, 150.0, 1.0, 18.0, 700.0)
+				elif randf() < 0.5:
+					for i in 10:
+						arena.spit(a, Vector2.from_angle(TAU * i / 10.0 + a.anim), 210.0, 9.0, 330.0)
+				else:
+					a.windup = 0.4
+					for o in arena.actors:
+						if o.alive and o.team == 0:
+							arena.slam(a, o.pos, 72.0, 1.1, 14.0, 520.0)
+	if a.pos.length() > arena.radius - a.radius - 6.0 and a.move.dot(a.pos) > 0.0:
+		a.move = a.move.slide(a.pos.normalized())

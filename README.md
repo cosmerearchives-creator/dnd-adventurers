@@ -1,7 +1,10 @@
-# Stickman Swordsman, Shooter & Sorcerer
+# Cinder Circle
 
-Top-down stickman wave-survival game for Android, built with Godot 4.3 and shipped as a WebView APK with a GitHub auto-updater.
+A co-op wizard arena game for Android and Windows, built with Godot 4.3. You and two allies draft spells and knock monsters and rival wizards into the lava across nine rounds.
 
-Pick a Swordsman, Shooter or Sorcerer, survive each level's waves, level up 10–20 times per level, and spend gold on permanent upgrades between levels.
+- **Android:** install `dnd-adventurers.apk` from the latest release. It updates itself.
+- **Windows:** download `CinderCircle-Windows.zip` from the latest release, unzip it and run `CinderCircle.exe`.
+
+This repository used to hold a different game (Stickman Swordsman, Shooter & Sorcerer). Its code is in the history up to v0.3.1.
 
 See `AGENTS.md` for layout, testing and release steps.

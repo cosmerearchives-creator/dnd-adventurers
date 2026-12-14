@@ -1,39 +1,36 @@
-# Stickman Swordsman, Shooter & Sorcerer — agent guide
+# Cinder Circle — agent guide
 
-This is its own game. It is **not** Forests of Hell / The Amnesia Dimension: don't read, copy from or push to that project, and don't apply its rules here.
+An original co-op wizard arena game (PvE), in the genre of MageQuit: do not copy that game's names, characters, art, spells, levels or music.
 
-- Local folder: `F:\Stickman Swordsman and Sorcerers`
-- GitHub: https://github.com/cosmerearchives-creator/dnd-adventurers (branch `main`). The repository name is historical; it is the correct home for this game, and the Android updater downloads from its releases.
+It replaced Stickman Swordsman, Shooter & Sorcerer (history up to v0.3.1). It is **not** Forests of Hell / The Amnesia Dimension.
+
+- Local folder: `D:\Cinder Circle`
+- GitHub: https://github.com/cosmerearchives-creator/dnd-adventurers (branch `main`). The repository name is historical; the Android updater downloads from its releases.
 
 ## The game
-Top-down, portrait, touch-first wave survival for Android. The player picks a **Swordsman** (sword), **Shooter** (bow) or **Sorcerer** (staff) stickman and fights through levels made of waves of enemies.
-- Each level starts the hero at character level 1. Enemies drop XP; a level should give roughly 10–20 level-ups (more on harder levels). Each level-up offers 3 random upgrades; about half of each hero's upgrade pool is unique to that hero (see `RUN_UPGRADES` in `data.gd`).
-- Clearing a level unlocks the next one and pays gold. Gold buys permanent upgrades that make every level easier.
-- Controls: drag anywhere to move (floating joystick), attacks are automatic, ability button bottom-right, pause top-right. WASD/arrows, Space and Esc work on desktop.
+- Top-down 2D, landscape. Three wizards (player plus two computer allies) against nine rounds of monsters, rival wizards and two bosses.
+- Spells knock targets around, lava burns, the platform shrinks. One spell pick before each round (slots: bolt, blast, step, ward; up to level 3).
+- Phone: left-half stick, drag a spell button to aim and release to cast, tap to auto-aim. PC: WASD, mouse aim, LMB/Q, RMB/E, Space, R/F, Esc.
+- Planned: online co-op so two friends can take over the ally wizards (Android and Windows together). Controllers only set `move` and `casts` on an actor; keep it that way so a network controller can slot in. Not built yet.
 
-## Layout
-- `game/` — Godot 4.3 project (GDScript, GL Compatibility, 720x1280 portrait, `canvas_items` stretch with `expand` aspect).
-  - `data.gd` heroes, enemies, levels, run upgrades, permanent upgrades (tune balance here).
-  - `arena.gd` one level: waves, combat, XP curve, overlays. `hud.gd` in-level HUD. `stickman.gd` figure drawing.
-  - `main.gd` menus and level launching. `game.gd` autoload `Game`: save file (`user://save.json`) and UI theme. `ui.gd`, `preview.gd` UI helpers.
-  - Everything is drawn in code; there are no image assets yet.
-- `app/` — Android wrapper: a WebView that loads the Godot Web export, plus the GitHub auto-updater (`GitHubUpdates.java`). Keep the updater working.
-- `.github/workflows/publish.yml` — builds and publishes on every push to `main` that touches `game/`, `app/`, `scripts/` or the workflow.
+## Layout (`game/`)
+- `data.gd` spells, monsters, rounds, draft offers (tune balance here).
+- `arena.gd` one round: simulation, spells, local controls. `brain.gd` computer control. `actor.gd` wizard/monster state.
+- `art.gd` all drawing, `hud.gd` in-round HUD, `main.gd` menus and run flow, `game.gd` autoload (save, theme, synthesised sounds).
+- No image or audio assets: everything is generated in code.
+- `app/` Android WebView wrapper with the GitHub auto-updater (`GitHubUpdates.java`). Keep the updater working.
 
 ## Hard constraints
 - Don't change the application ID `com.silverlight.dndadventurers`, the signing setup, or the release asset names (`dnd-adventurers.apk`, `update.json`): installed copies would stop updating.
-- CI exports with **Godot 4.3**. Don't use features newer than 4.3 (typed dictionaries, etc.). Avoid `:=` where the value comes from an untyped Dictionary.
+- CI exports with **Godot 4.3**. Don't use newer features. Avoid `:=` where the value comes from an untyped Dictionary.
 - Never commit credentials or keystores.
 
 ## Testing
-Godot 4.5.1 is installed locally at `F:\The Amnesia Dimension\Local Toolchain\Godot451\` (newer than CI, so also keep code 4.3-compatible).
-- Import/parse check: `godot --headless --path game --editor --quit`
-- Balance bot (plays levels by itself, never touches the real save):
-  `godot --headless --fixed-fps 20 --path game -- --autotest <level 1-10> [perm=N] [swordsman|shooter|sorcerer]`
-  It prints `AUTOTEST victory/defeat` lines with level-ups reached, kills and time. Add `--shots` (without `--headless`) to save gameplay screenshots to the Godot user folder.
-- Menu screenshots: `godot --path game -- --title-shot [classes|levels|shop|levelup]`.
+Godot 4.5.1 is at `D:\The Amnesia Dimension\Local Toolchain\Godot451\` (newer than CI).
+- Parse check: `godot --headless --path game --editor --quit`
+- Computer-played runs: `godot --headless --fixed-fps 30 --path game -- --autotest 4`
+- Screenshots: `godot --path game -- --shots`
 
 ## Releasing
-- Bump `versionCode` and `versionName` in `app/build.gradle` and `config/version` in `game/project.godot` together; the code must be higher than the latest release or phones won't update.
-- Commit and push to `main`; the workflow builds the signed APK and publishes the GitHub release. Check the run passes (`gh run list`, `gh run watch`).
-- Report what changed, what was tested, and the release/run result honestly.
+- Bump `versionCode` and `versionName` in `app/build.gradle` and `config/version` in `game/project.godot` together.
+- Pushing to `main` builds the signed APK and the Windows zip and publishes a GitHub release. Only publish when the user says so.

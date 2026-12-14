@@ -1,4 +1,4 @@
-name: Publish Stickman Swordsman, Shooter & Sorcerer Android
+name: Publish Cinder Circle (Android and Windows)
 
 on:
   workflow_dispatch:
@@ -50,6 +50,13 @@ jobs:
           godot --headless --path game --export-release Web "$GITHUB_WORKSPACE/web-build/index.html"
           test -s web-build/index.html
           cp -a web-build/. app/src/main/assets/game/
+      - name: Export Windows game
+        run: |
+          set -euo pipefail
+          mkdir -p win-build release-assets
+          godot --headless --path game --export-release "Windows Desktop" "$GITHUB_WORKSPACE/win-build/CinderCircle.exe"
+          test -s win-build/CinderCircle.exe
+          (cd win-build && zip -9 -r ../release-assets/CinderCircle-Windows.zip .)
       - name: Restore permanent signing identity
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -82,9 +89,9 @@ jobs:
         run: |
           set -euo pipefail
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --clobber
+            gh release upload "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json release-assets/CinderCircle-Windows.zip --clobber
           else
-            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json --title "Stickman Swordsman, Shooter & Sorcerer $VERSION_NAME" --notes "Stickman Swordsman, Shooter & Sorcerer $VERSION_NAME"
+            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json release-assets/CinderCircle-Windows.zip --title "Cinder Circle $VERSION_NAME" --notes "Cinder Circle $VERSION_NAME"
           fi
       - name: Verify updater download URLs
         run: |

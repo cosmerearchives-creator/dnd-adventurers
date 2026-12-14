@@ -19,3 +19,6 @@ __pycache__/
 # High-resolution source GLBs and local Blender previews stay off Git;
 # committed sprite PNGs are sufficient for the Android release.
 /Source Models/
+/win-build/
+/web-build/
+/app/src/main/assets/game/

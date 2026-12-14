@@ -1,25 +1,71 @@
 extends Node
-## Autoload "Game": permanent save data and the shared UI theme.
+## Autoload "Game": saved records, the UI theme and the sound effects.
 
-const Data = preload("res://data.gd")
-const SAVE_PATH := "user://save.json"
+const SAVE_PATH := "user://cinder_save.json"
 
-var data := {}
+var data := {"best_round": 0, "wins": 0, "sound": true}
 var theme: Theme
-var persist := true  # false during headless balance tests
+var persist := true  # false during automated tests
+var _sounds := {}
+var _players: Array = []
+var _last := {}
+var _next := 0
 
 
 func _ready() -> void:
 	load_save()
 	theme = _make_theme()
+	_sounds = {
+		"cast": _tone(520.0, 880.0, 0.09, 0.0, 0.16),
+		"hit": _tone(220.0, 90.0, 0.10, 0.5, 0.25),
+		"boom": _tone(120.0, 40.0, 0.35, 0.7, 0.35),
+		"die": _tone(360.0, 70.0, 0.30, 0.2, 0.25),
+		"pick": _tone(660.0, 990.0, 0.14, 0.0, 0.22),
+		"win": _tone(440.0, 880.0, 0.45, 0.0, 0.25),
+		"lose": _tone(300.0, 110.0, 0.6, 0.0, 0.25),
+	}
+	for i in 8:
+		var p := AudioStreamPlayer.new()
+		add_child(p)
+		_players.append(p)
 
 
-func _defaults() -> Dictionary:
-	return {"gold": 0, "unlocked": 1, "cleared": {}, "perm": {}, "last_class": "swordsman"}
+## A short synthesised sound: a pitch sweep mixed with noise.
+func _tone(from: float, to: float, length: float, noise: float, volume: float) -> AudioStreamWAV:
+	var rate := 22050
+	var count := int(rate * length)
+	var bytes := PackedByteArray()
+	bytes.resize(count * 2)
+	var phase := 0.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(from)
+	for i in count:
+		var k := float(i) / count
+		phase += TAU * lerpf(from, to, k) / rate
+		var v := sin(phase) * (1.0 - noise) + rng.randf_range(-1.0, 1.0) * noise
+		v *= (1.0 - k) * minf(1.0, i / 150.0) * volume
+		bytes.encode_s16(i * 2, int(v * 32767.0))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = rate
+	wav.data = bytes
+	return wav
+
+
+func sfx(sound: String) -> void:
+	if not data.sound or not persist:
+		return
+	var now := Time.get_ticks_msec()
+	if now - int(_last.get(sound, 0)) < 60:
+		return
+	_last[sound] = now
+	var p: AudioStreamPlayer = _players[_next]
+	_next = (_next + 1) % _players.size()
+	p.stream = _sounds[sound]
+	p.play()
 
 
 func load_save() -> void:
-	data = _defaults()
 	if not FileAccess.file_exists(SAVE_PATH):
 		return
 	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
@@ -40,53 +86,6 @@ func save() -> void:
 		f.close()
 
 
-func gold() -> int:
-	return int(data.gold)
-
-
-func add_gold(amount: int) -> void:
-	data.gold = gold() + maxi(0, amount)
-	save()
-
-
-func unlocked() -> int:
-	return clampi(int(data.unlocked), 1, Data.level_count())
-
-
-func perm_rank(id: String) -> int:
-	return int(data.perm.get(id, 0))
-
-
-func perm_cost(id: String) -> int:
-	var u := Data.perm(id)
-	return int(round(float(u.cost) * pow(float(u.growth), perm_rank(id))))
-
-
-func buy_perm(id: String) -> bool:
-	var u := Data.perm(id)
-	var cost := perm_cost(id)
-	if perm_rank(id) >= int(u.max) or gold() < cost:
-		return false
-	data.gold = gold() - cost
-	data.perm[id] = perm_rank(id) + 1
-	save()
-	return true
-
-
-func mark_cleared(level: int, class_id: String) -> void:
-	var key := str(level)
-	var list: Array = data.cleared.get(key, [])
-	if not list.has(class_id):
-		list.append(class_id)
-	data.cleared[key] = list
-	data.unlocked = maxi(unlocked(), mini(level + 2, Data.level_count()))
-	save()
-
-
-func cleared_by(level: int) -> Array:
-	return data.cleared.get(str(level), [])
-
-
 func _box(bg: Color, border: Color, radius: int = 16) -> StyleBoxFlat:
 	var b := StyleBoxFlat.new()
 	b.bg_color = bg
@@ -103,18 +102,14 @@ func _box(bg: Color, border: Color, radius: int = 16) -> StyleBoxFlat:
 func _make_theme() -> Theme:
 	var t := Theme.new()
 	t.default_font_size = 28
-	var edge := Color(0.42, 0.5, 0.7)
-	t.set_stylebox("normal", "Button", _box(Color(0.15, 0.17, 0.24), edge))
-	t.set_stylebox("hover", "Button", _box(Color(0.19, 0.22, 0.31), edge))
-	t.set_stylebox("pressed", "Button", _box(Color(0.28, 0.33, 0.48), Color(0.75, 0.85, 1.0)))
-	t.set_stylebox("disabled", "Button", _box(Color(0.1, 0.1, 0.13), Color(0.22, 0.24, 0.3)))
+	var edge := Color(0.75, 0.45, 0.3)
+	t.set_stylebox("normal", "Button", _box(Color(0.19, 0.13, 0.15), edge))
+	t.set_stylebox("hover", "Button", _box(Color(0.27, 0.17, 0.17), Color(1.0, 0.65, 0.35)))
+	t.set_stylebox("pressed", "Button", _box(Color(0.42, 0.24, 0.18), Color(1.0, 0.8, 0.5)))
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
-	t.set_color("font_color", "Button", Color(0.95, 0.96, 1.0))
+	t.set_color("font_color", "Button", Color(1.0, 0.95, 0.9))
 	t.set_color("font_hover_color", "Button", Color.WHITE)
 	t.set_color("font_pressed_color", "Button", Color.WHITE)
-	t.set_color("font_disabled_color", "Button", Color(0.5, 0.52, 0.58))
-	t.set_stylebox("panel", "PanelContainer", _box(Color(0.12, 0.13, 0.18), Color(0.25, 0.28, 0.38)))
-	t.set_color("font_color", "Label", Color(0.93, 0.94, 0.98))
 	t.set_constant("separation", "VBoxContainer", 16)
 	t.set_constant("separation", "HBoxContainer", 16)
 	return t

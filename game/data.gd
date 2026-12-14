@@ -1,135 +1,104 @@
 extends RefCounted
-## Static game data: heroes, enemies, levels and upgrades.
+## Spells, foes and rounds. Tune balance here.
 
-const CLASSES := {
-	"swordsman": {
-		"name": "Swordsman", "color": Color(0.4, 0.8, 1.0), "weapon": "sword",
-		"hp": 155.0, "speed": 235.0, "armor": 2, "damage": 30.0, "cooldown": 0.66,
-		"range": 135.0, "pierce": 0,
-		"ability": "Whirlwind", "ability_cd": 7.0,
-		"desc": "Tough melee fighter. Slashes nearby foes in a wide arc.",
-		"ability_desc": "Whirlwind: spin and hit everything around you.",
-	},
-	"shooter": {
-		"name": "Shooter", "color": Color(1.0, 0.85, 0.35), "weapon": "longbow",
-		"hp": 95.0, "speed": 250.0, "armor": 0, "damage": 15.0, "cooldown": 0.42,
-		"range": 540.0, "pierce": 0,
-		"ability": "Arrow Rain", "ability_cd": 8.0,
-		"desc": "Nimble bow wielder. Rapidly looses arrows at the closest enemy.",
-		"ability_desc": "Arrow Rain: a hail of arrows on the nearest crowd.",
-	},
-	"sorcerer": {
-		"name": "Sorcerer", "color": Color(0.8, 0.5, 1.0), "weapon": "staff",
-		"hp": 85.0, "speed": 220.0, "armor": 0, "damage": 26.0, "cooldown": 1.0,
-		"range": 480.0, "pierce": 0,
-		"ability": "Arcane Nova", "ability_cd": 10.0,
-		"desc": "Casts homing orbs that explode and hit groups of enemies.",
-		"ability_desc": "Arcane Nova: a huge blast centred on you.",
-	},
+# Slots: 0 bolt, 1 blast, 2 movement, 3 ward.
+const SLOT_NAMES := ["Bolt", "Blast", "Step", "Ward"]
+const MAX_LEVEL := 3
+
+const SPELLS := {
+	"ember": {"slot": 0, "name": "Ember Dart", "color": Color(1.0, 0.55, 0.2), "cd": 1.3, "dmg": 9.0, "kb": 430.0, "speed": 540.0, "range": 520.0, "r": 10.0, "desc": "A fiery dart with a solid shove."},
+	"rime": {"slot": 0, "name": "Rime Shard", "color": Color(0.55, 0.85, 1.0), "cd": 1.25, "dmg": 8.0, "kb": 280.0, "speed": 620.0, "range": 520.0, "r": 9.0, "desc": "Slows whatever it hits for two seconds."},
+	"sickle": {"slot": 0, "name": "Moon Sickle", "color": Color(0.85, 0.8, 1.0), "cd": 2.0, "dmg": 9.0, "kb": 360.0, "speed": 470.0, "range": 300.0, "r": 14.0, "desc": "Flies out in a curve, passes through foes and comes back."},
+	"spark": {"slot": 0, "name": "Storm Needle", "color": Color(1.0, 0.95, 0.4), "cd": 0.9, "dmg": 6.0, "kb": 300.0, "speed": 980.0, "range": 560.0, "r": 7.0, "desc": "Very fast and quick to recast."},
+
+	"quake": {"slot": 1, "name": "Quake Ring", "color": Color(0.85, 0.65, 0.35), "cd": 6.0, "dmg": 10.0, "kb": 700.0, "range": 130.0, "desc": "Blasts everything around you away."},
+	"star": {"slot": 1, "name": "Falling Star", "color": Color(1.0, 0.4, 0.3), "cd": 7.0, "dmg": 24.0, "kb": 760.0, "range": 420.0, "desc": "Calls a meteor onto a spot after a short delay."},
+	"briar": {"slot": 1, "name": "Briar Snare", "color": Color(0.45, 0.85, 0.4), "cd": 8.0, "dmg": 7.0, "kb": 0.0, "range": 380.0, "desc": "Thorns that hold foes nearly still and scratch them."},
+	"gale": {"slot": 1, "name": "Gale Fan", "color": Color(0.75, 1.0, 0.95), "cd": 5.0, "dmg": 4.0, "kb": 320.0, "speed": 560.0, "range": 300.0, "r": 11.0, "desc": "Five gusts in a wide fan. Great near the edge."},
+
+	"blink": {"slot": 2, "name": "Blink", "color": Color(0.8, 0.55, 1.0), "cd": 6.0, "dmg": 0.0, "kb": 0.0, "range": 230.0, "desc": "Teleport a short way, even out of the lava."},
+	"rush": {"slot": 2, "name": "Cinder Rush", "color": Color(1.0, 0.65, 0.3), "cd": 5.0, "dmg": 10.0, "kb": 520.0, "range": 250.0, "desc": "Charge forward and ram everything in the way."},
+	"tether": {"slot": 2, "name": "Tether", "color": Color(0.4, 1.0, 0.75), "cd": 5.0, "dmg": 5.0, "kb": 620.0, "speed": 800.0, "range": 380.0, "r": 10.0, "desc": "A hook that yanks its target toward you."},
+
+	"mirror": {"slot": 3, "name": "Mirror Ward", "color": Color(0.7, 0.9, 1.0), "cd": 8.0, "dmg": 0.0, "kb": 0.0, "range": 1.0, "desc": "Briefly reflects incoming spells."},
+	"stone": {"slot": 3, "name": "Stone Skin", "color": Color(0.7, 0.7, 0.75), "cd": 11.0, "dmg": 0.0, "kb": 0.0, "range": 1.0, "desc": "Briefly cannot be shoved and takes half damage."},
+	"mend": {"slot": 3, "name": "Kindle Mend", "color": Color(1.0, 0.75, 0.85), "cd": 12.0, "dmg": 20.0, "kb": 0.0, "range": 170.0, "desc": "Heals you and nearby allies."},
 }
 
-const CLASS_ORDER := ["swordsman", "shooter", "sorcerer"]
+const WIZARD_HP := 100.0
+const TEAM_NAMES := ["You", "Wren", "Bram"]
+const TEAM_COLORS := [Color(0.3, 0.6, 1.0), Color(0.35, 0.85, 0.45), Color(1.0, 0.75, 0.25)]
 
-const ENEMIES := {
-	"grunt": {"hp": 22.0, "speed": 95.0, "dmg": 8.0, "r": 15.0, "xp": 1, "color": Color(0.95, 0.3, 0.3), "size": 1.0, "weapon": "none", "heavy": false},
-	"runner": {"hp": 12.0, "speed": 175.0, "dmg": 6.0, "r": 13.0, "xp": 1, "color": Color(1.0, 0.6, 0.2), "size": 0.85, "weapon": "none", "heavy": false},
-	"thrower": {"hp": 18.0, "speed": 90.0, "dmg": 9.0, "r": 15.0, "xp": 2, "color": Color(0.45, 0.9, 0.4), "size": 1.0, "weapon": "spear", "heavy": false},
-	"brute": {"hp": 120.0, "speed": 65.0, "dmg": 18.0, "r": 26.0, "xp": 5, "color": Color(0.7, 0.4, 1.0), "size": 1.75, "weapon": "club", "heavy": true},
-	"bomber": {"hp": 16.0, "speed": 145.0, "dmg": 24.0, "r": 14.0, "xp": 2, "color": Color(1.0, 0.9, 0.25), "size": 0.9, "weapon": "bomb", "heavy": false},
-	"boss": {"hp": 900.0, "speed": 72.0, "dmg": 28.0, "r": 44.0, "xp": 25, "color": Color(0.85, 0.12, 0.2), "size": 2.9, "weapon": "boss", "heavy": true},
+const FOES := {
+	"imp": {"name": "Cinder Imp", "hp": 20.0, "speed": 145.0, "r": 13.0, "resist": 0.0},
+	"spitter": {"name": "Ash Spitter", "hp": 32.0, "speed": 95.0, "r": 17.0, "resist": 0.1},
+	"brute": {"name": "Slag Brute", "hp": 80.0, "speed": 72.0, "r": 27.0, "resist": 0.5},
+	"warden": {"name": "Magma Warden", "hp": 460.0, "speed": 58.0, "r": 46.0, "resist": 0.85},
 }
 
-const LEVEL_NAMES := [
-	"Grassy Outskirts", "Dusty Road", "Bone Fields", "Haunted Grove", "Ember Wastes",
-	"Frozen Pass", "Shadow Marsh", "Iron Fortress", "Storm Peaks", "Throne of Ink",
-]
-const LEVEL_WAVES := [5, 6, 6, 7, 8, 8, 9, 10, 10, 12]
-const GROUNDS := [
-	Color(0.13, 0.19, 0.13), Color(0.2, 0.17, 0.12), Color(0.17, 0.16, 0.15), Color(0.1, 0.14, 0.13),
-	Color(0.2, 0.11, 0.09), Color(0.14, 0.17, 0.21), Color(0.11, 0.13, 0.1), Color(0.15, 0.15, 0.17),
-	Color(0.12, 0.12, 0.18), Color(0.12, 0.08, 0.13),
-]
-
-# Level-up choices. An empty "classes" list means every hero can roll it; about half of each
-# hero's pool is unique to that hero.
-const RUN_UPGRADES := [
-	# Shared
-	{"id": "damage", "name": "Sharpened Strikes", "desc": "+20% damage", "max": 8, "classes": []},
-	{"id": "atk_speed", "name": "Fury", "desc": "+15% attack speed", "max": 8, "classes": []},
-	{"id": "vitality", "name": "Toughness", "desc": "+25 max HP and heal 25", "max": 6, "classes": []},
-	{"id": "move", "name": "Swift Feet", "desc": "+10% move speed", "max": 5, "classes": []},
-	{"id": "magnet", "name": "Magnet", "desc": "+40% pickup range", "max": 4, "classes": []},
-	{"id": "regen", "name": "Regeneration", "desc": "+1.5 HP per second", "max": 5, "classes": []},
-	{"id": "crit", "name": "Precision", "desc": "+8% chance to deal double damage", "max": 5, "classes": []},
-	# Swordsman
-	{"id": "wide_arc", "name": "Wide Arc", "desc": "Slashes sweep 30 degrees wider and reach 10% further", "max": 4, "classes": ["swordsman"]},
-	{"id": "twin_slash", "name": "Twin Slash", "desc": "Slash in +1 more direction at once", "max": 3, "classes": ["swordsman"]},
-	{"id": "shockwave", "name": "Shockwave", "desc": "Slashes send a piercing wave forward (more often per rank)", "max": 3, "classes": ["swordsman"]},
-	{"id": "iron_skin", "name": "Iron Skin", "desc": "+2 armor (8% less damage taken)", "max": 5, "classes": ["swordsman"]},
-	{"id": "bloodthirst", "name": "Bloodthirst", "desc": "Heal 1 HP per kill", "max": 4, "classes": ["swordsman"]},
-	{"id": "thorns", "name": "Retaliate", "desc": "When hit, strike everything next to you", "max": 3, "classes": ["swordsman"]},
-	{"id": "blades", "name": "Orbiting Swords", "desc": "+1 sword circling you", "max": 4, "classes": ["swordsman"]},
-	{"id": "whirl_mastery", "name": "Whirlwind Mastery", "desc": "Whirlwind: -15% cooldown, +15% size", "max": 4, "classes": ["swordsman"]},
-	# Shooter (bow)
-	{"id": "multishot", "name": "Split Arrows", "desc": "+1 arrow per shot", "max": 4, "classes": ["shooter"]},
-	{"id": "pierce", "name": "Piercing Arrows", "desc": "Arrows pass through +1 enemy", "max": 4, "classes": ["shooter"]},
-	{"id": "longbow", "name": "Longbow", "desc": "+15% range and arrow speed", "max": 3, "classes": ["shooter"]},
-	{"id": "fire_arrows", "name": "Fire Arrows", "desc": "Arrows burst into flame on impact (bigger per rank)", "max": 3, "classes": ["shooter"]},
-	{"id": "poison", "name": "Poison Tips", "desc": "Arrows poison: 30% damage per second for 3s", "max": 3, "classes": ["shooter"]},
-	{"id": "hunters_mark", "name": "Hunter's Mark", "desc": "Critical hits deal +50% more damage", "max": 3, "classes": ["shooter"]},
-	{"id": "evasion", "name": "Evasion", "desc": "+8% chance to dodge an attack", "max": 4, "classes": ["shooter"]},
-	{"id": "rain_mastery", "name": "Volley Mastery", "desc": "Arrow Rain: -15% cooldown, +15% size", "max": 4, "classes": ["shooter"]},
-	# Sorcerer
-	{"id": "multicast", "name": "Multicast", "desc": "+1 orb per cast", "max": 4, "classes": ["sorcerer"]},
-	{"id": "big_blast", "name": "Volatile Orbs", "desc": "+15% explosion size", "max": 5, "classes": ["sorcerer"]},
-	{"id": "frost", "name": "Frost Orbs", "desc": "Explosions slow enemies (stronger per rank)", "max": 3, "classes": ["sorcerer"]},
-	{"id": "lightning", "name": "Chain Lightning", "desc": "Lightning hits +1 nearby enemy every 2s", "max": 4, "classes": ["sorcerer"]},
-	{"id": "wisps", "name": "Arcane Wisps", "desc": "+1 wisp orbiting you", "max": 4, "classes": ["sorcerer"]},
-	{"id": "shield", "name": "Arcane Shield", "desc": "A barrier blocks one hit, recharging every 10s (faster per rank)", "max": 3, "classes": ["sorcerer"]},
-	{"id": "nova_mastery", "name": "Nova Mastery", "desc": "Arcane Nova: -15% cooldown, +15% size", "max": 4, "classes": ["sorcerer"]},
-]
-
-const FALLBACK_UPGRADES := [
-	{"id": "heal", "name": "Second Breath", "desc": "Heal 30% of max HP", "max": 999, "classes": []},
-	{"id": "gold", "name": "Pouch of Gold", "desc": "+15 gold", "max": 999, "classes": []},
-]
-
-const PERM_UPGRADES := [
-	{"id": "vitality", "name": "Vitality", "desc": "+12 max HP", "max": 10, "cost": 30, "growth": 1.45},
-	{"id": "strength", "name": "Strength", "desc": "+6% damage", "max": 10, "cost": 40, "growth": 1.5},
-	{"id": "haste", "name": "Haste", "desc": "+5% attack speed", "max": 8, "cost": 40, "growth": 1.5},
-	{"id": "swiftness", "name": "Swiftness", "desc": "+4% move speed", "max": 5, "cost": 35, "growth": 1.5},
-	{"id": "armor", "name": "Plating", "desc": "+1 armor (4% less damage taken)", "max": 5, "cost": 50, "growth": 1.6},
-	{"id": "recovery", "name": "Recovery", "desc": "+0.4 HP regen per second", "max": 5, "cost": 45, "growth": 1.55},
-	{"id": "magnetism", "name": "Magnetism", "desc": "+20% pickup range", "max": 5, "cost": 25, "growth": 1.45},
-	{"id": "wisdom", "name": "Wisdom", "desc": "+8% XP gained (more level-ups)", "max": 5, "cost": 60, "growth": 1.6},
-	{"id": "greed", "name": "Greed", "desc": "+15% gold earned", "max": 5, "cost": 50, "growth": 1.6},
-	{"id": "reroll", "name": "Fortune", "desc": "+1 level-up reroll per level", "max": 3, "cost": 80, "growth": 1.8},
-	{"id": "second_wind", "name": "Second Wind", "desc": "Revive once per level at 50% HP", "max": 1, "cost": 300, "growth": 1.0},
+# "rivals": computer wizards. "level": their spell level. "skill": 0..1 aim and reactions.
+const ROUNDS := [
+	{"name": "Imp Scramble", "foes": {"imp": 6}},
+	{"name": "First Rivals", "rivals": 2, "level": 1, "skill": 0.25},
+	{"name": "Ash and Embers", "foes": {"imp": 6, "spitter": 3}},
+	{"name": "The Trio", "rivals": 3, "level": 1, "skill": 0.45},
+	{"name": "Magma Warden", "foes": {"warden": 1, "imp": 4}, "boss": true},
+	{"name": "Heavy Footsteps", "foes": {"brute": 3, "spitter": 3}},
+	{"name": "Old Grudges", "rivals": 3, "level": 2, "skill": 0.65},
+	{"name": "The Swarm", "foes": {"imp": 10, "brute": 2, "spitter": 3}},
+	{"name": "The Ashen Archmage", "rivals": 2, "level": 2, "skill": 0.75, "archmage": true, "boss": true},
 ]
 
 
-static func level_count() -> int:
-	return LEVEL_NAMES.size()
+static func empty_loadout() -> Dictionary:
+	return {"spells": ["", "", "", ""], "levels": [0, 0, 0, 0]}
 
 
-static func level(i: int) -> Dictionary:
-	return {
-		"index": i,
-		"name": LEVEL_NAMES[i],
-		"waves": LEVEL_WAVES[i],
-		"hp_mult": 1.0 + 0.38 * i,
-		"dmg_mult": 1.0 + 0.18 * i,
-		"levelups": 10 + i + (1 if i == LEVEL_NAMES.size() - 1 else 0),
-		"gold": 40 + 30 * i,
-		"spawn_interval": maxf(0.45, 1.0 - 0.05 * i),
-		"ground": GROUNDS[i],
-		"difficulty": i + 1,
-	}
+static func spells_in(slot: int) -> Array:
+	var out: Array = []
+	for id in SPELLS:
+		if SPELLS[id].slot == slot:
+			out.append(id)
+	return out
 
 
-static func perm(id: String) -> Dictionary:
-	for u in PERM_UPGRADES:
-		if u.id == id:
-			return u
-	return {}
+## Three spell offers for a loadout. An offer is {"id", "slot", "level", "kind": new|up|swap}.
+static func offers(loadout: Dictionary, rng: RandomNumberGenerator) -> Array:
+	var pool: Array = []
+	var first: bool = loadout.spells[0] == ""
+	for slot in 4:
+		if first and slot != 0:
+			continue
+		var have: String = loadout.spells[slot]
+		var lv: int = loadout.levels[slot]
+		if have != "" and lv < MAX_LEVEL:
+			pool.append({"id": have, "slot": slot, "level": lv + 1, "kind": "up", "w": 3.0})
+		for id in spells_in(slot):
+			if id != have:
+				var kind := "new" if have == "" else "swap"
+				pool.append({"id": id, "slot": slot, "level": maxi(1, lv), "kind": kind, "w": 4.0 if have == "" else 0.6})
+	var out: Array = []
+	while out.size() < 3 and not pool.is_empty():
+		var total := 0.0
+		for o in pool:
+			total += o.w
+		var roll := rng.randf() * total
+		var pick: Dictionary = pool[pool.size() - 1]
+		for o in pool:
+			roll -= o.w
+			if roll <= 0.0:
+				pick = o
+				break
+		out.append(pick)
+		pool.erase(pick)
+		# Offer different slots when possible, so there is a real choice.
+		if not first:
+			var other: Array = pool.filter(func(o): return o.slot != pick.slot)
+			if other.size() >= 3 - out.size():
+				pool = other
+	return out
+
+
+static func take(loadout: Dictionary, offer: Dictionary) -> void:
+	loadout.spells[offer.slot] = offer.id
+	loadout.levels[offer.slot] = offer.level

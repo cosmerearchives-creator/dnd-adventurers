@@ -1,293 +1,234 @@
 extends Node
-## Menus (title, hero select, level select, upgrade shop) and level launching.
+## Menus, the spell draft and the run: nine rounds, one pick before each.
 
 const Data = preload("res://data.gd")
 const UI = preload("res://ui.gd")
 const Arena = preload("res://arena.gd")
-const Preview = preload("res://preview.gd")
 
 var ui_layer: CanvasLayer
 var screen: Control
 var arena: Node2D
+var rng := RandomNumberGenerator.new()
+var round_index := 0
+var loadouts: Array = []
+
 var autotest := false
-var _autotest_runs: Array = []
+var autotest_runs := 0
+var shots := false
 
 
 func _ready() -> void:
-	RenderingServer.set_default_clear_color(Color(0.06, 0.07, 0.1))
+	rng.randomize()
+	RenderingServer.set_default_clear_color(Color(0.09, 0.05, 0.07))
 	ui_layer = CanvasLayer.new()
 	ui_layer.layer = 1
 	add_child(ui_layer)
 	var args := OS.get_cmdline_user_args()
-	if args.has("--title-shot"):
-		Game.persist = false
-		Game.data.gold = 250
-		Game.data.unlocked = 3
-		Game.data.cleared = {"0": ["swordsman", "sorcerer"], "1": ["swordsman"]}
-		if args.has("shop"):
-			show_shop()
-		elif args.has("levels"):
-			show_levels("swordsman")
-		elif args.has("levelup"):
-			start_level(0, "sorcerer")
-			_force_levelup.call_deferred()
-		elif args.has("classes"):
-			show_class_select()
-		else:
-			show_title()
-		_shot_and_quit.call_deferred("user://shot_title.png", 40)
-		return
 	if args.has("--autotest"):
-		_run_autotest(args)
+		autotest = true
+		Game.persist = false
+		autotest_runs = 1
+		for a in args:
+			if a.is_valid_int():
+				autotest_runs = int(a)
+		start_run()
+		return
+	if args.has("--shots"):
+		_take_shots()
 		return
 	show_title()
 
 
 func _new_screen() -> VBoxContainer:
-	if screen:
-		screen.queue_free()
+	_clear_screen()
 	screen = Control.new()
 	screen.theme = Game.theme
 	ui_layer.add_child(screen)
 	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var bg := ColorRect.new()
-	bg.color = Color(0.06, 0.07, 0.1)
+	bg.color = Color(0.09, 0.05, 0.07)
 	screen.add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var m := MarginContainer.new()
-	screen.add_child(m)
-	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	m.add_theme_constant_override("margin_left", 32)
-	m.add_theme_constant_override("margin_right", 32)
-	m.add_theme_constant_override("margin_top", 56)
-	m.add_theme_constant_override("margin_bottom", 40)
+	var center := CenterContainer.new()
+	screen.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 18)
-	m.add_child(v)
+	v.custom_minimum_size.x = 1100
+	center.add_child(v)
 	return v
 
 
-func _header(v: VBoxContainer, title: String, back: Callable) -> void:
-	var h := HBoxContainer.new()
-	v.add_child(h)
-	var b := UI.button("Back", back, 72)
-	b.custom_minimum_size.x = 140
-	h.add_child(b)
-	var t := UI.label(title, 36, Color.WHITE)
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	h.add_child(t)
-	var g := UI.label("%d gold" % Game.gold(), 28, Color(1.0, 0.85, 0.3))
-	g.autowrap_mode = TextServer.AUTOWRAP_OFF
-	g.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	h.add_child(g)
-
-
-func _preview(class_id: String, size: Vector2, figure_scale: float) -> Control:
-	var c: Dictionary = Data.CLASSES[class_id]
-	var p := Preview.new()
-	p.weapon = c.weapon
-	p.accent = c.color
-	p.figure_scale = figure_scale
-	p.custom_minimum_size = size
-	return p
-
-
-# ---------------------------------------------------------------- title
-
-func show_title() -> void:
-	var v := _new_screen()
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_child(UI.label("STICKMAN", 76, Color.WHITE, true))
-	v.add_child(UI.label("Swordsman  -  Shooter  -  Sorcerer", 30, Color(0.75, 0.8, 0.95), true))
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_child(row)
-	for id in Data.CLASS_ORDER:
-		row.add_child(_preview(id, Vector2(190, 250), 2.6))
-	v.add_child(UI.label("%d gold" % Game.gold(), 30, Color(1.0, 0.85, 0.3), true))
-	v.add_child(UI.button("Play", show_class_select, 110))
-	v.add_child(UI.button("Permanent Upgrades", show_shop.bind(0)))
-	var version_label := UI.label("Version %s" % ProjectSettings.get_setting("application/config/version", "?"), 22, Color(0.5, 0.53, 0.6), true)
-	v.add_child(UI.button("Check for Updates", func():
-		if OS.has_feature("web"):
-			JavaScriptBridge.eval("if(window.DnDAndroid) window.DnDAndroid.checkForUpdates();")
-		else:
-			version_label.text = "Updates are available in the Android app.", 72))
-	v.add_child(version_label)
-
-
-# ---------------------------------------------------------------- hero select
-
-func show_class_select() -> void:
-	var v := _new_screen()
-	_header(v, "Choose Hero", show_title)
-	v.add_child(UI.label("Every level starts you at character level 1. Permanent upgrades carry over.", 24, Color(0.7, 0.74, 0.82)))
-	for id in Data.CLASS_ORDER:
-		var c: Dictionary = Data.CLASSES[id]
-		var body := "%s\nHP %d  -  Armor %d  -  Speed %d\n%s" % [c.desc, int(c.hp), int(c.armor), int(c.speed), c.ability_desc]
-		var card := UI.card(c.name, body, c.color, 270, show_levels.bind(id))
-		var content: HBoxContainer = card.get_meta("content")
-		var p := _preview(id, Vector2(130, 200), 2.2)
-		content.add_child(p)
-		content.move_child(p, 0)
-		v.add_child(card)
-
-
-# ---------------------------------------------------------------- level select
-
-func show_levels(class_id: String) -> void:
-	Game.data.last_class = class_id
-	Game.save()
-	var c: Dictionary = Data.CLASSES[class_id]
-	var v := _new_screen()
-	_header(v, c.name, show_class_select)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.scroll_deadzone = 14
-	v.add_child(scroll)
-	var list := VBoxContainer.new()
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(list)
-	for i in Data.level_count():
-		var L := Data.level(i)
-		var locked := i >= Game.unlocked()
-		var body := ""
-		if locked:
-			body = "Locked - clear level %d to unlock." % i
-		else:
-			body = "%d waves  -  difficulty %d/10  -  about %d level-ups\nReward: %d gold" % [L.waves, L.difficulty, L.levelups, L.gold]
-			var who: Array = []
-			for cid in Game.cleared_by(i):
-				who.append(Data.CLASSES[cid].name)
-			if not who.is_empty():
-				body += "\nCleared as: " + ", ".join(who)
-		var title := "%d. %s" % [i + 1, L.name]
-		var accent: Color = c.color
-		if locked:
-			accent = Color(0.5, 0.52, 0.58)
-		elif Game.cleared_by(i).has(class_id):
-			accent = Color(0.5, 1.0, 0.6)
-		var card := UI.card(title, body, accent, 130 if locked else 196, start_level.bind(i, class_id))
-		card.disabled = locked
-		list.add_child(card)
-
-
-func start_level(level: int, class_id: String) -> void:
+func _clear_screen() -> void:
 	if screen:
 		screen.queue_free()
 		screen = null
+
+
+func _narrow_box(parent: Control) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.custom_minimum_size.x = 440
+	box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	parent.add_child(box)
+	return box
+
+
+func show_title() -> void:
+	var v := _new_screen()
+	v.add_child(UI.label("CINDER CIRCLE", 92, Color(1.0, 0.62, 0.25), true))
+	v.add_child(UI.label("Draft your spells. Knock them into the fire.", 28, Color(0.9, 0.82, 0.8), true))
+	var box := _narrow_box(v)
+	box.add_child(UI.button("New Run", start_run, 104))
+	box.add_child(UI.button("How to Play", show_help, 72))
+	box.add_child(UI.button("Sound: On" if Game.data.sound else "Sound: Off", func():
+		Game.data.sound = not Game.data.sound
+		Game.save()
+		show_title(), 72))
+	if OS.has_feature("web"):
+		box.add_child(UI.button("Check for Updates", func():
+			JavaScriptBridge.eval("if(window.DnDAndroid) window.DnDAndroid.checkForUpdates();"), 72))
+	else:
+		box.add_child(UI.button("Quit", func(): get_tree().quit(), 72))
+	var note := "Version %s" % ProjectSettings.get_setting("application/config/version", "?")
+	if int(Game.data.best_round) > 0:
+		note += "   |   Best: round %d/%d   |   Victories: %d" % [int(Game.data.best_round), Data.ROUNDS.size(), int(Game.data.wins)]
+	v.add_child(UI.label(note, 20, Color(0.6, 0.52, 0.55), true))
+
+
+func show_help() -> void:
+	var v := _new_screen()
+	v.add_child(UI.label("How to Play", 52, Color(1.0, 0.62, 0.25), true))
+	v.add_child(UI.label("You and two allies fight nine rounds against monsters and rival wizards. Spells shove. Lava burns. The more hurt you are, the further you fly, and the circle shrinks if a fight drags on.\n\nBefore each round you pick one spell: learn a new one, make one stronger, or swap it. Win a round and everyone is healed. Lose all three wizards and the run is over.\n\nPhone: left thumb moves. Drag a spell button to aim and let go to cast, or tap it to aim at the nearest foe.\nPC: WASD or arrows move, mouse aims. Left click or Q, right click or E, Space, and R cast. Esc pauses.", 27))
+	v.add_child(UI.button("Back", show_title, 80))
+
+
+func start_run() -> void:
+	round_index = 0
+	loadouts = [Data.empty_loadout(), Data.empty_loadout(), Data.empty_loadout()]
+	show_draft()
+
+
+func show_draft() -> void:
+	# Allies pick for themselves. A friend's device will do this in co-op.
+	for i in range(1, 3):
+		var theirs := Data.offers(loadouts[i], rng)
+		Data.take(loadouts[i], theirs[rng.randi() % theirs.size()])
+	var offers := Data.offers(loadouts[0], rng)
+	if autotest:
+		Data.take(loadouts[0], offers[rng.randi() % offers.size()])
+		start_round.call_deferred()
+		return
+	var v := _new_screen()
+	var def: Dictionary = Data.ROUNDS[round_index]
+	v.add_child(UI.label("Choose your first bolt" if round_index == 0 else "Choose a spell", 48, Color(1.0, 0.62, 0.25), true))
+	v.add_child(UI.label("Next: round %d of %d, %s" % [round_index + 1, Data.ROUNDS.size(), def.name], 26, Color(0.9, 0.82, 0.8), true))
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(row)
+	for offer in offers:
+		var spell: Dictionary = Data.SPELLS[offer.id]
+		var tag: String = "New %s" % Data.SLOT_NAMES[offer.slot]
+		if offer.kind == "up":
+			tag = "Stronger %s, level %d" % [Data.SLOT_NAMES[offer.slot], offer.level]
+		elif offer.kind == "swap":
+			tag = "Replaces %s" % Data.SPELLS[loadouts[0].spells[offer.slot]].name
+		var body: String = "%s\n\n%s\n\nRecharges in %.1fs" % [tag, spell.desc, spell.cd * (1.0 - 0.1 * (offer.level - 1))]
+		var card := UI.card(spell.name, body, spell.color, 330, _pick.bind(offer))
+		card.custom_minimum_size.x = 350
+		row.add_child(card)
+	var owned: Array = []
+	for slot in 4:
+		var id: String = loadouts[0].spells[slot]
+		if id != "":
+			owned.append("%s %s" % [Data.SPELLS[id].name, "*".repeat(loadouts[0].levels[slot])])
+	v.add_child(UI.label("Your spells: " + (", ".join(owned) if not owned.is_empty() else "none yet"), 24, Color(0.75, 0.68, 0.7), true))
+
+
+func _pick(offer: Dictionary) -> void:
+	# A second tap on the same frame must not start a second round.
+	if arena:
+		return
+	Data.take(loadouts[0], offer)
+	Game.sfx("pick")
+	start_round()
+
+
+func start_round() -> void:
+	_clear_screen()
 	arena = Arena.new()
-	arena.setup(level, class_id)
-	arena.autoplay = autotest
-	arena.finished.connect(_on_arena_finished)
+	arena.round_index = round_index
+	arena.loadouts = loadouts
+	arena.autoplay = autotest or shots
+	arena.finished.connect(_on_round_finished)
 	add_child(arena)
 
 
-func _on_arena_finished(action: String, level: int, class_id: String) -> void:
-	if arena:
-		arena.queue_free()
-		arena = null
-	if action == "quit":
-		_autotest_next()
+func _on_round_finished(result: String) -> void:
+	if autotest:
+		print("AUTOTEST round %d %s after %.0fs" % [round_index + 1, result, arena.time])
+	arena.queue_free()
+	arena = null
+	if result == "won":
+		Game.data.best_round = maxi(int(Game.data.best_round), round_index + 1)
+		if round_index + 1 >= Data.ROUNDS.size():
+			Game.data.wins = int(Game.data.wins) + 1
+		Game.save()
+	if autotest:
+		if result == "won" and round_index + 1 < Data.ROUNDS.size():
+			round_index += 1
+			show_draft()
+		else:
+			autotest_runs -= 1
+			if autotest_runs > 0:
+				start_run()
+			else:
+				get_tree().quit()
 		return
-	if action == "retry":
-		start_level.call_deferred(level, class_id)
+	if result == "quit":
+		show_title()
+	elif result == "lost":
+		_show_end("Your Circle Fell", "You reached round %d of %d." % [round_index + 1, Data.ROUNDS.size()])
+	elif round_index + 1 >= Data.ROUNDS.size():
+		_show_end("The Archmage Is Ash", "All nine rounds cleared. The circle is yours.")
 	else:
-		show_levels(class_id)
+		round_index += 1
+		show_draft()
 
 
-# ---------------------------------------------------------------- shop
-
-func show_shop(scroll_to: int = 0) -> void:
+func _show_end(title: String, body: String) -> void:
 	var v := _new_screen()
-	_header(v, "Upgrades", show_title)
-	v.add_child(UI.label("Permanent bonuses for every hero in every level.", 24, Color(0.7, 0.74, 0.82)))
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.scroll_deadzone = 14
-	v.add_child(scroll)
-	var list := VBoxContainer.new()
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(list)
-	for u in Data.PERM_UPGRADES:
-		var rank := Game.perm_rank(u.id)
-		var maxed := rank >= int(u.max)
-		var panel := PanelContainer.new()
-		list.add_child(panel)
-		var h := HBoxContainer.new()
-		panel.add_child(h)
-		var col := VBoxContainer.new()
-		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_theme_constant_override("separation", 4)
-		h.add_child(col)
-		col.add_child(UI.label("%s   %d/%d" % [u.name, rank, int(u.max)], 30, Color(0.6, 0.85, 1.0)))
-		col.add_child(UI.label(u.desc, 23, Color(0.78, 0.8, 0.86)))
-		var cost := Game.perm_cost(u.id)
-		var id: String = u.id
-		var b := UI.button("MAX" if maxed else "%d g" % cost, func():
-			if Game.buy_perm(id):
-				show_shop(int(scroll.scroll_vertical)), 84)
-		b.custom_minimum_size.x = 170
-		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		b.disabled = maxed or Game.gold() < cost
-		h.add_child(b)
-	if scroll_to > 0:
-		_restore_scroll(scroll, scroll_to)
+	v.add_child(UI.label(title, 68, Color(1.0, 0.62, 0.25), true))
+	v.add_child(UI.label(body, 30, Color.WHITE, true))
+	var box := _narrow_box(v)
+	box.add_child(UI.button("New Run", start_run, 100))
+	box.add_child(UI.button("Main Menu", show_title, 72))
 
 
-func _restore_scroll(scroll: ScrollContainer, value: int) -> void:
-	await get_tree().process_frame
-	await get_tree().process_frame
-	if is_instance_valid(scroll):
-		scroll.scroll_vertical = value
-
-
-# ---------------------------------------------------------------- headless balance check
-# godot --headless --fixed-fps 20 --path game -- --autotest [level number] [class ...]
-
-func _run_autotest(args: PackedStringArray) -> void:
-	autotest = true
+# godot --path game -- --shots   saves screenshots to the user folder, then quits.
+func _take_shots() -> void:
+	shots = true
 	Game.persist = false
-	Game.data = Game._defaults()
-	var level := 0
-	var classes: Array = []
-	for a in args:
-		if a.is_valid_int():
-			level = int(a) - 1
-		elif a.begins_with("perm="):
-			for u in Data.PERM_UPGRADES:
-				if u.id != "second_wind":
-					Game.data.perm[u.id] = mini(int(a.substr(5)), int(u.max))
-		elif Data.CLASSES.has(a):
-			classes.append(a)
-	if classes.is_empty():
-		classes = Data.CLASS_ORDER.duplicate()
-	for c in classes:
-		_autotest_runs.append([level, c])
-	_autotest_next()
-
-
-func _autotest_next() -> void:
-	if _autotest_runs.is_empty():
-		get_tree().quit()
-		return
-	var run: Array = _autotest_runs.pop_front()
-	start_level.call_deferred(run[0], run[1])
-
-
-func _shot_and_quit(path: String, frames: int) -> void:
-	for i in frames:
-		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png(path)
-	print("SHOT ", ProjectSettings.globalize_path(path))
+	show_title()
+	await _shot("title")
+	start_run()
+	await _shot("draft")
+	for r in [2, 4, 6]:
+		round_index = r
+		loadouts = [
+			{"spells": ["ember", "star", "blink", "mirror"], "levels": [2, 2, 1, 1]},
+			{"spells": ["rime", "gale", "rush", "mend"], "levels": [2, 1, 1, 1]},
+			{"spells": ["sickle", "quake", "tether", "stone"], "levels": [1, 2, 1, 1]},
+		]
+		if arena:
+			arena.queue_free()
+		start_round()
+		await get_tree().create_timer(4.0).timeout
+		await _shot("round%d" % (r + 1))
 	get_tree().quit()
 
 
-func _force_levelup() -> void:
-	for i in 20:
+func _shot(label: String) -> void:
+	for i in 10:
 		await get_tree().process_frame
-	arena.pending_levelups = 2
-	arena.char_level = 3
+	var path := "user://shot_%s.png" % label
+	get_viewport().get_texture().get_image().save_png(path)
+	print("SHOT ", ProjectSettings.globalize_path(path))

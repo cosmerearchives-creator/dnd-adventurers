@@ -1,0 +1,131 @@
+extends RefCounted
+## All artwork, drawn in code.
+
+
+static func tint(a) -> Color:
+	match a.kind:
+		"imp": return Color(0.9, 0.3, 0.25)
+		"spitter": return Color(0.6, 0.35, 0.75)
+		"brute": return Color(0.45, 0.35, 0.32)
+		"warden": return Color(0.35, 0.22, 0.22)
+	return a.color
+
+
+static func lava(c: CanvasItem, t: float) -> void:
+	c.draw_rect(Rect2(-1400, -800, 2800, 1600), Color(0.55, 0.13, 0.06))
+	for i in 90:
+		var p := Vector2(fposmod(i * 397.0, 1800.0) - 900.0, fposmod(i * 241.0, 860.0) - 430.0)
+		p += Vector2(sin(t * 0.5 + i), cos(t * 0.4 + i * 2.0)) * 14.0
+		var r := 16.0 + fposmod(i * 53.0, 40.0)
+		var hot := i % 3 == 0
+		c.draw_circle(p, r * (1.0 + 0.12 * sin(t * 1.5 + i)), Color(1.0, 0.55, 0.1, 0.35) if hot else Color(0.35, 0.05, 0.03, 0.4))
+
+
+static func platform(c: CanvasItem, r: float, full: float, t: float) -> void:
+	if r < full - 1.0:
+		c.draw_arc(Vector2.ZERO, full, 0, TAU, 96, Color(0, 0, 0, 0.25), 2.0, true)
+	c.draw_circle(Vector2(0, 14), r + 4.0, Color(0.13, 0.09, 0.1))
+	c.draw_circle(Vector2.ZERO, r + 7.0, Color(1.0, 0.55 + 0.1 * sin(t * 4.0), 0.15, 0.8))
+	c.draw_circle(Vector2.ZERO, r, Color(0.31, 0.29, 0.33))
+	for ring in [0.72, 0.42]:
+		c.draw_arc(Vector2.ZERO, r * ring, 0, TAU, 72, Color(0.24, 0.22, 0.27), 3.0, true)
+	for i in 12:
+		var d := Vector2.from_angle(TAU * i / 12.0)
+		c.draw_line(d * r * 0.42, d * r, Color(0.24, 0.22, 0.27), 3.0, true)
+	c.draw_arc(Vector2.ZERO, r * 0.2, 0, TAU, 48, Color(0.9, 0.55, 0.25, 0.35), 5.0, true)
+
+
+static func zone(c: CanvasItem, z: Dictionary) -> void:
+	if z.kind == "briar":
+		c.draw_circle(z.pos, z.r, Color(0.2, 0.5, 0.18, 0.4))
+		for i in 18:
+			var d := Vector2.from_angle(i * 2.4)
+			var p: Vector2 = z.pos + d * z.r * fposmod(i * 0.37, 0.9)
+			c.draw_line(p, p + Vector2(0, -12).rotated(sin(i) * 0.8), Color(0.45, 0.8, 0.3), 3.0, true)
+		c.draw_arc(z.pos, z.r, 0, TAU, 48, Color(z.color, 0.8), 2.0, true)
+	else:
+		var k: float = 1.0 - z.delay / z.max
+		c.draw_circle(z.pos, z.r, Color(z.color, 0.16))
+		c.draw_circle(z.pos, z.r * k, Color(z.color, 0.28))
+		c.draw_arc(z.pos, z.r, 0, TAU, 56, Color(z.color, 0.9), 3.0, true)
+
+
+static func shot(c: CanvasItem, p: Dictionary) -> void:
+	var back: Vector2 = -p.vel.normalized()
+	if p.id == "sickle":
+		var a: float = p.life * 18.0
+		c.draw_arc(p.pos, p.r, a, a + 4.0, 16, p.color, 6.0, true)
+		return
+	for i in 3:
+		c.draw_circle(p.pos + back * (i + 1) * p.r * 0.9, p.r * (0.8 - i * 0.2), Color(p.color, 0.45 - i * 0.12))
+	c.draw_circle(p.pos, p.r, p.color)
+	c.draw_circle(p.pos, p.r * 0.45, Color(1, 1, 1, 0.85))
+
+
+static func _oval(c: CanvasItem, p: Vector2, rx: float, ry: float, color: Color) -> void:
+	c.draw_set_transform(p, 0.0, Vector2(1.0, ry / rx))
+	c.draw_circle(Vector2.ZERO, rx, color)
+	c.draw_set_transform(Vector2.ZERO)
+
+
+static func _eyes(c: CanvasItem, p: Vector2, facing: Vector2, gap: float, color: Color) -> void:
+	var f := facing * gap * 0.7
+	c.draw_circle(p + f + Vector2(-gap * 0.6, 0), 2.6, color)
+	c.draw_circle(p + f + Vector2(gap * 0.6, 0), 2.6, color)
+
+
+static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
+	var p: Vector2 = a.pos
+	var r: float = a.radius
+	var bob: float = sin(a.anim * 9.0) * 2.0 if a.move != Vector2.ZERO else 0.0
+	_oval(c, p + Vector2(0, r * 0.7), r * 1.05, r * 0.45, Color(0, 0, 0, 0.35))
+	if is_me:
+		c.draw_arc(p + Vector2(0, r * 0.4), r + 8.0, 0, TAU, 32, Color(1, 1, 1, 0.9), 3.0, true)
+	var body: Color = Color.WHITE if a.hurt_t > 0.0 else tint(a)
+	if a.stone_t > 0.0:
+		body = body.lerp(Color(0.6, 0.6, 0.62), 0.75)
+	var o := p + Vector2(0, bob)
+	match a.kind:
+		"wizard":
+			c.draw_colored_polygon(PackedVector2Array([o + Vector2(-r, r * 0.8), o + Vector2(0, -r * 0.9), o + Vector2(r, r * 0.8)]), body.darkened(0.15))
+			_oval(c, o + Vector2(0, r * 0.75), r, r * 0.32, body.darkened(0.15))
+			var head := o + Vector2(0, -r * 0.55)
+			c.draw_circle(head, r * 0.55, Color(0.95, 0.78, 0.62))
+			_eyes(c, head + Vector2(0, 1), a.facing, r * 0.32, Color(0.12, 0.1, 0.14))
+			_oval(c, head + Vector2(0, -r * 0.3), r * 0.95, r * 0.28, body)
+			var tip: Vector2 = head + Vector2(-a.facing.x * r * 0.5, -r * 1.55)
+			c.draw_colored_polygon(PackedVector2Array([head + Vector2(-r * 0.6, -r * 0.32), tip, head + Vector2(r * 0.6, -r * 0.32)]), body)
+			c.draw_circle(tip, r * 0.14, Color(1.0, 0.9, 0.45))
+			var hand: Vector2 = o + a.facing.orthogonal() * r * 0.8 + a.facing * r * 0.5
+			c.draw_line(hand + Vector2(0, r * 0.7), hand + Vector2(0, -r * 0.8), Color(0.45, 0.3, 0.18), 3.5, true)
+			c.draw_circle(hand + Vector2(0, -r * 0.85), r * 0.2, Color(1.0, 0.7, 0.3))
+		"imp":
+			for s in [-1.0, 1.0]:
+				c.draw_colored_polygon(PackedVector2Array([o + Vector2(s * r * 0.9, -r * 0.2), o + Vector2(s * r * 0.9, -r * 1.3), o + Vector2(s * r * 0.2, -r * 0.8)]), body.darkened(0.3))
+			c.draw_circle(o, r, body)
+			_eyes(c, o, a.facing, r * 0.45, Color(1.0, 0.95, 0.4))
+		"spitter":
+			_oval(c, o + Vector2(0, 2), r * 1.1, r * 0.95, body)
+			_eyes(c, o + Vector2(0, -r * 0.35), a.facing, r * 0.4, Color(0.9, 1.0, 0.5))
+			c.draw_circle(o + a.facing * r * 0.55 + Vector2(0, r * 0.25), r * 0.32 * (1.4 if a.attack_t < 0.3 else 1.0), Color(0.15, 0.03, 0.2))
+		"brute", "warden":
+			for s in [-1.0, 1.0]:
+				var lift: float = -r * 0.8 if a.windup > 0.0 else 0.0
+				c.draw_circle(o + Vector2(s * r * 0.95, r * 0.25 + lift), r * 0.42, body.lightened(0.08))
+			c.draw_circle(o, r * 0.95, body)
+			c.draw_circle(o + Vector2(0, -r * 0.6), r * 0.5, body.lightened(0.1))
+			var glow := Color(1.0, 0.5, 0.1)
+			c.draw_polyline(PackedVector2Array([o + Vector2(-r * 0.5, -r * 0.1), o + Vector2(-r * 0.1, r * 0.2), o + Vector2(-r * 0.3, r * 0.6)]), glow, 3.0, true)
+			c.draw_polyline(PackedVector2Array([o + Vector2(r * 0.55, 0), o + Vector2(r * 0.2, r * 0.3), o + Vector2(r * 0.4, r * 0.65)]), glow, 3.0, true)
+			_eyes(c, o + Vector2(0, -r * 0.6), a.facing, r * 0.25, glow)
+	if a.mirror_t > 0.0:
+		c.draw_arc(p, r + 15.0, 0, TAU, 40, Color(0.8, 0.95, 1.0, 0.9), 4.0, true)
+	if a.slow_t > 0.0:
+		c.draw_arc(p + Vector2(0, r * 0.6), r + 3.0, 0, TAU, 32, Color(0.55, 0.85, 1.0, 0.7), 2.0, true)
+	if in_lava:
+		_oval(c, p + Vector2(0, r * 0.75), r * 1.1, r * 0.4, Color(1.0, 0.5, 0.1, 0.85))
+	# Health bar.
+	var w := maxf(34.0, r * 2.0)
+	var top := p + Vector2(-w / 2, -r * 2.5 - 8 if a.kind == "wizard" else -r - 18)
+	c.draw_rect(Rect2(top - Vector2(1, 1), Vector2(w + 2, 7)), Color(0, 0, 0, 0.7))
+	c.draw_rect(Rect2(top, Vector2(w * clampf(a.hp / a.max_hp, 0.0, 1.0), 5)), Color(0.4, 0.9, 0.45) if a.team == 0 else Color(0.95, 0.3, 0.3))
