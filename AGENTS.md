@@ -36,3 +36,10 @@ Godot 4.5.1 is at `D:\The Amnesia Dimension\Local Toolchain\Godot451\` (newer th
 ## Releasing
 - Bump `versionCode` and `versionName` in `app/build.gradle` and `config/version` in `game/project.godot` together.
 - Pushing to `main` builds the signed APK and the Windows zip and publishes a GitHub release. Only publish when the user says so.
+
+## Bugs (player, allies and rivals)
+- Characters are top-down bugs built from parts: Beetle (fire), Spider (plasma), Mantis (grass). `game/bugs.gd` holds the shapes; each ability slot owns a part (primary right claw, secondary back gland, melee left claw, movement legs, utility abdomen, ultimate head). Parts without an ability come from the bug picked first (`Actor.base`). A new family (water, air) is one more `PARTS` entry with the same six parts.
+- Monsters are not bugs yet.
+
+## Testing
+- Run tests so no window ever appears: `--headless` for logic tests (`--autotest`, `--adventuretest`, `--spelltest`), and `scripts/run_hidden.ps1 -Test shots|advshots|padtest` for anything that needs rendering.

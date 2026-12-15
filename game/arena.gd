@@ -27,6 +27,7 @@ const TURN_RATE := 12.0  # radians a second: about a quarter second to turn righ
 const LOOK_RATE := 14.0
 
 var round_index := 0
+var bases: Array = []  # the bug each team member started as
 var kits: Array = []  # the seven ability ids of each team member, you first
 var levels: Array = []  # ability levels per team member (optional)
 var adventure := false
@@ -129,6 +130,8 @@ func _spawn_team() -> void:
 		a.max_hp = Data.WIZARD_HP
 		if i < levels.size():
 			a.levels = levels[i].duplicate()
+		if i < bases.size():
+			a.base = bases[i]
 		if adventure:
 			a.pos = Vector2(-40 * minf(i, 1), (i - 1) * 50 if i > 0 else 0)
 		else:
@@ -148,7 +151,8 @@ func set_element(a, element: String) -> void:
 ## Gives a wizard any set of seven abilities.
 func set_kit(a, kit: Array) -> void:
 	a.spells = kit.duplicate()
-	# Their orb takes the colour of their primary attack.
+	a.radius = Data.BUG_RADIUS
+	# The element of their primary attack.
 	a.element = Data.ABILITIES[kit[Data.PRIMARY]].el if kit[Data.PRIMARY] != "" else ""
 	for i in Data.SLOTS:
 		a.cds[i] = 0.0
@@ -180,7 +184,7 @@ func _spawn_enemies() -> void:
 		list.append(a)
 	if def.get("archmage", false):
 		var boss := Actor.new()
-		boss.title = "Ashen Archmage"
+		boss.title = "Ember Queen"
 		boss.color = Color(0.45, 0.4, 0.5)
 		set_element(boss, "fire")
 		boss.power = 1.2
@@ -216,7 +220,7 @@ func _spawn_enemies() -> void:
 
 func boss_actor():
 	for a in actors:
-		if a.alive and (a.kind == "warden" or a.title == "Ashen Archmage"):
+		if a.alive and (a.kind == "warden" or a.title == "Ember Queen"):
 			return a
 	return null
 
@@ -527,6 +531,8 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 	cast_pow = a.power * Data.level_mult(lv)
 	cast_heal = Data.level_mult(lv)
 	a.cds[slot] = cooldown(id, lv) * (1.35 if a.team == 1 else 1.0)
+	a.act_t = 0.16
+	a.act_slot = slot
 	var dir: Vector2 = (aim - a.pos).normalized()
 	if dir == Vector2.ZERO:
 		dir = a.facing
@@ -981,6 +987,7 @@ func open_menu() -> void:
 
 func _turn_looks(delta: float) -> void:
 	for a in actors:
+		a.act_t = maxf(0.0, a.act_t - delta)
 		var turn: float = a.look.angle_to(a.facing)
 		a.look = a.look.rotated(clampf(turn, -LOOK_RATE * delta, LOOK_RATE * delta))
 

@@ -8,6 +8,9 @@ var control := "ai"   # "local" or "ai"
 var title := ""
 var color := Color.WHITE
 var element := ""
+var base := ""       # the bug this one started as; parts without an ability come from it
+var act_t := 0.0     # a moment after using an ability, while that body part jabs
+var act_slot := -1
 
 var pos := Vector2.ZERO
 var knock := Vector2.ZERO

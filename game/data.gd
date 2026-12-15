@@ -70,6 +70,10 @@ const ABILITIES := {
 }
 
 const WIZARD_HP := 100.0
+const BUG_RADIUS := 20.0
+## The bug that goes with each element, and the body part each ability slot owns.
+const BUGS := {"fire": "Beetle", "plasma": "Spider", "grass": "Mantis"}
+const PART_NAMES := ["right claw", "back gland", "left claw", "legs", "abdomen", "head"]
 const MAX_LEVEL_ARENA := 3
 const MAX_LEVEL_ADVENTURE := 5
 ## Which slot is raced for before each arena round. Round 1 starts with only a primary.
@@ -100,7 +104,7 @@ const ROUNDS := [
 	{"name": "Heavy Footsteps", "foes": {"brute": 3, "spitter": 3}},
 	{"name": "Old Grudges", "rivals": 3, "level": 2, "skill": 0.65},
 	{"name": "The Swarm", "foes": {"imp": 10, "brute": 2, "spitter": 3}},
-	{"name": "The Ashen Archmage", "rivals": 2, "level": 2, "skill": 0.75, "archmage": true, "boss": true},
+	{"name": "The Ember Queen", "rivals": 2, "level": 2, "skill": 0.75, "archmage": true, "boss": true},
 ]
 
 

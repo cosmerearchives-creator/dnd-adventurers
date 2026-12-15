@@ -3,6 +3,7 @@ extends Node
 
 const Data = preload("res://data.gd")
 const UI = preload("res://ui.gd")
+const Bugs = preload("res://bugs.gd")
 const Arena = preload("res://arena.gd")
 const Practice = preload("res://practice.gd")
 
@@ -13,6 +14,8 @@ var arena: Node2D
 var rng := RandomNumberGenerator.new()
 var round_index := 0
 var kits: Array = []    # seven ability ids per team member, you first
+var bases: Array = ["", "", ""]  # the bug each team member started as
+var bug_next := "arena"  # which race follows the pick of a bug
 var levels: Array = []  # ability levels per team member (arena)
 
 # The ability draft: every slot is a race for one of its three versions.
@@ -111,7 +114,7 @@ func _narrow_box(parent: Control) -> VBoxContainer:
 func show_title(on_sound: bool = false) -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("CINDER CIRCLE", 68, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Race for your abilities. Knock them into the fire.", 24, Color(0.9, 0.82, 0.8), true))
+	v.add_child(UI.label("Build your bug. Knock the others into the fire.", 24, Color(0.9, 0.82, 0.8), true))
 	var box := _narrow_box(v)
 	box.add_child(UI.button("Arena", start_run, 72))
 	box.add_child(UI.button("Adventure", show_adventure_menu, 72))
@@ -138,7 +141,7 @@ func show_title(on_sound: bool = false) -> void:
 func show_help() -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("How to Play", 44, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Arena: you and two allies fight nine rounds against monsters and rival wizards. Attacks shove, lava burns, and the more hurt you are the further you fly. Before each round you race your allies for an ability: Fire (burning damage), Plasma (wild damage rolls) or Grass (heals while it hurts). Picking an ability you already own levels it up.\nAdventure: explore an island with your allies, wake monster camps and beat the boss. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, right click slow attack, E melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots.\nController: left stick walks, A attack, X slow attack, B melee, RB movement, D-pad up utility, Y ultimate, LB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 21))
+	v.add_child(UI.label("Arena: you and two allies fight nine rounds against monsters and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. You pick a bug, then before each round you race your allies for an ability that rebuilds one part of it: Fire (burning damage), Plasma (wild damage rolls) or Grass (heals while it hurts). Picking an ability you already own levels it up.\nAdventure: explore an island with your allies, wake monster camps and beat the boss. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, right click slow attack, E melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots.\nController: left stick walks, A attack, X slow attack, B melee, RB movement, D-pad up utility, Y ultimate, LB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 21))
 	back_action = show_title
 	v.add_child(UI.button("Back", show_title, 56))
 
@@ -147,7 +150,56 @@ func start_run() -> void:
 	round_index = 0
 	kits = [["", "", "", "", "", "", "ward"], ["", "", "", "", "", "", "ward"], ["", "", "", "", "", "", "ward"]]
 	levels = [[1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1]]
-	_start_arena_race()
+	_start_bug_race("arena")
+
+
+## First of all everyone races for a starting bug: the whole body, until abilities replace parts.
+func _start_bug_race(next: String) -> void:
+	bug_next = next
+	if autotest:
+		var order: Array = Data.ELEMENT_ORDER.duplicate()
+		order.shuffle()
+		bases = order
+		_start_arena_race()
+		return
+	draft_mode = "bug"
+	draft_order = [-1]
+	_start_race()
+
+
+## What can be picked in the race on screen: bugs (slot -1) or one slot's abilities.
+func _options() -> Array:
+	return Data.ELEMENT_ORDER.duplicate() if draft_slot < 0 else Data.versions(draft_slot)
+
+
+func _el_of(id: String) -> String:
+	return id if draft_slot < 0 else Data.ABILITIES[id].el
+
+
+func _name_of(id: String) -> String:
+	return "the %s" % Data.BUGS[id] if draft_slot < 0 else Data.ABILITIES[id].name
+
+
+## The body the player would have after taking `id`.
+func _preview_parts(id: String) -> Dictionary:
+	if draft_slot < 0:
+		return Bugs.build(["", "", "", "", "", "", ""], id)
+	var spells: Array = ["", "", "", "", "", "", ""]
+	if draft_mode == "arena":
+		spells = kits[0].duplicate()
+	else:
+		for i in draft_picks[0].size():
+			spells[draft_order[i]] = draft_picks[0][i]
+	spells[draft_slot] = id
+	return Bugs.build(spells, bases[0])
+
+
+func _preview(parts: Dictionary) -> Control:
+	var pic := Control.new()
+	pic.custom_minimum_size = Vector2(0, 124)
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pic.draw.connect(func(): Bugs.draw(pic, parts, Vector2(pic.size.x / 2.0, pic.size.y / 2.0 - 2.0), -PI / 2.0, 0.88, Data.TEAM_COLORS[0]))
+	return pic
 
 
 ## Before every arena round the team races for one slot.
@@ -199,28 +251,45 @@ func _begin_slot() -> void:
 	# The computer-controlled allies take a moment to decide, and each has a favourite element.
 	draft_ai_t = [0.0, rng.randf_range(0.9, 3.2), rng.randf_range(1.4, 4.0)]
 	var v := _new_screen()
-	v.add_child(UI.label("Pick your %s" % Data.SLOT_NAMES[draft_slot], 52, Color(1.0, 0.62, 0.25), true))
-	if draft_mode == "arena":
+	var heading: String = "Pick your bug" if draft_slot < 0 else "Pick your %s" % Data.SLOT_NAMES[draft_slot]
+	v.add_child(UI.label(heading, 48, Color(1.0, 0.62, 0.25), true))
+	if draft_slot < 0:
+		v.add_child(UI.label("It is your whole body at first. Each ability you take swaps in its own part.", 24, Color(0.9, 0.82, 0.8), true))
+	elif draft_mode == "arena":
 		var round_name: String = Data.ROUNDS[round_index].name
-		v.add_child(UI.label("Round %d of %d, %s. A race: the first to grab one keeps it." % [round_index + 1, Data.ROUNDS.size(), round_name], 26, Color(0.9, 0.82, 0.8), true))
+		v.add_child(UI.label("Round %d of %d, %s. Changes your %s." % [round_index + 1, Data.ROUNDS.size(), round_name, Data.PART_NAMES[draft_slot]], 24, Color(0.9, 0.82, 0.8), true))
 	else:
-		v.add_child(UI.label("A race: the first to grab one keeps it. Ability %d of %d." % [draft_i + 1, draft_order.size()], 26, Color(0.9, 0.82, 0.8), true))
+		v.add_child(UI.label("Ability %d of %d. Changes your %s." % [draft_i + 1, draft_order.size(), Data.PART_NAMES[draft_slot]], 24, Color(0.9, 0.82, 0.8), true))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(row)
-	for id in Data.versions(draft_slot):
-		var ab: Dictionary = Data.ABILITIES[id]
-		var note := ""
-		if draft_mode == "arena" and kits[0][draft_slot] == id:
-			var next_level: int = mini(int(levels[0][draft_slot]) + 1, Data.MAX_LEVEL_ARENA)
-			note = "You have this: it becomes level %d.\n\n" % next_level if next_level > int(levels[0][draft_slot]) else "You have this at the top level.\n\n"
-		var card := UI.card(ab.name, "%s%s\n\n%s" % [note, ab.desc, Practice.stats(id)], Data.element_color(ab.el), 330, _grab.bind(id))
+	for id in _options():
+		var title: String
+		var body: String
+		if draft_slot < 0:
+			title = Data.BUGS[id]
+			body = "%s. %s" % [Data.ELEMENTS[id].name, Data.ELEMENTS[id].tag]
+		else:
+			var ab: Dictionary = Data.ABILITIES[id]
+			var note := ""
+			if draft_mode == "arena" and kits[0][draft_slot] == id:
+				var next_level: int = mini(int(levels[0][draft_slot]) + 1, Data.MAX_LEVEL_ARENA)
+				note = "You have this: it becomes level %d.\n" % next_level if next_level > int(levels[0][draft_slot]) else "You have this at the top level.\n"
+			title = ab.name
+			body = "%s%s\n%s" % [note, ab.desc, Practice.stats(id)]
+		var card := UI.card(title, body, Data.element_color(_el_of(id)), 410, _grab.bind(id))
 		card.custom_minimum_size.x = 350
 		row.add_child(card)
+		var column: VBoxContainer = card.get_meta("content").get_child(0)
+		var pic := _preview(_preview_parts(id))
+		column.add_child(pic)
+		column.move_child(pic, 1)
 		draft_cards[id] = card
 	draft_log = UI.label("", 24, Color(0.85, 0.8, 0.8), true)
 	v.add_child(draft_log)
 	var have: Array = []
+	if draft_slot < 0:
+		return
 	if draft_mode == "arena":
 		for slot in Data.SLOTS - 1:
 			if kits[0][slot] != "":
@@ -256,7 +325,7 @@ func _claim(member: int, id: String) -> void:
 	Game.sfx("pick")
 	# The last one left goes to whoever has not picked.
 	if draft_claims.size() == 2:
-		for id2 in Data.versions(draft_slot):
+		for id2 in _options():
 			if not draft_claims.has(id2):
 				for m in 3:
 					if not _has_pick(m):
@@ -268,14 +337,14 @@ func _claim(member: int, id: String) -> void:
 
 func _ai_pick(member: int) -> void:
 	var options: Array = []
-	for id in Data.versions(draft_slot):
+	for id in _options():
 		if not draft_claims.has(id):
 			options.append(id)
 	if options.is_empty():
 		return
 	var pick: String = options[rng.randi() % options.size()]
 	for id in options:
-		if Data.ABILITIES[id].el == ALLY_LEAN[member] and rng.randf() < 0.65:
+		if _el_of(id) == ALLY_LEAN[member] and rng.randf() < 0.65:
 			pick = id
 	_claim(member, pick)
 
@@ -307,7 +376,7 @@ func _process(delta: float) -> void:
 				return
 	# Someone who dithers gets whatever is left.
 	if draft_time > DRAFT_LIMIT and not _has_pick(0):
-		var left: Array = Data.versions(draft_slot).filter(func(id): return not draft_claims.has(id))
+		var left: Array = _options().filter(func(id): return not draft_claims.has(id))
 		if not left.is_empty():
 			_claim(0, left[rng.randi() % left.size()])
 	if is_instance_valid(draft_log):
@@ -318,12 +387,20 @@ func _who_picked() -> String:
 	var lines: Array = []
 	for id in draft_claims:
 		if draft_claims[id] != 0:
-			lines.append("%s took %s." % [Data.TEAM_NAMES[draft_claims[id]], Data.ABILITIES[id].name])
+			lines.append("%s took %s." % [Data.TEAM_NAMES[draft_claims[id]], _name_of(id)])
 	return "  ".join(lines)
 
 
 func _finish_draft() -> void:
 	drafting = false
+	if draft_mode == "bug":
+		for m in 3:
+			bases[m] = draft_picks[m][0]
+		if bug_next == "arena":
+			_start_arena_race()
+		else:
+			_start_adventure_race()
+		return
 	if draft_mode == "arena":
 		var picks: Array = []
 		for m in 3:
@@ -335,7 +412,7 @@ func _finish_draft() -> void:
 	var adv_kits: Array = draft_picks
 	for m in 3:
 		adv_kits[m].append("ward")
-	Game.data.adventure = {"kits": adv_kits, "levels": [[1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1]],
+	Game.data.adventure = {"kits": adv_kits, "bases": bases.duplicate(), "levels": [[1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1]],
 		"level": 1, "xp": 0, "points": 0}
 	Game.save()
 	start_adventure()
@@ -347,6 +424,7 @@ func start_round() -> void:
 	arena = Arena.new()
 	arena.round_index = round_index
 	arena.kits = kits
+	arena.bases = bases
 	arena.levels = levels
 	arena.autoplay = autotest or shots
 	arena.finished.connect(_on_round_finished)
@@ -379,7 +457,7 @@ func _on_round_finished(result: String) -> void:
 	elif result == "lost":
 		_show_end("Your Circle Fell", "You reached round %d of %d." % [round_index + 1, Data.ROUNDS.size()])
 	elif round_index + 1 >= Data.ROUNDS.size():
-		_show_end("The Archmage Is Ash", "All nine rounds cleared. The circle is yours.")
+		_show_end("The Queen Is Ash", "All nine rounds cleared. The circle is yours.")
 	else:
 		round_index += 1
 		_start_arena_race()
@@ -402,14 +480,14 @@ func _adventure_save() -> Dictionary:
 func show_adventure_menu() -> void:
 	var adv := _adventure_save()
 	if adv.is_empty():
-		_start_adventure_race()
+		_start_bug_race("adventure")
 		return
 	var v := _new_screen()
 	v.add_child(UI.label("Adventure", 64, Color(1.0, 0.62, 0.25), true))
 	v.add_child(UI.label("Level %d   |   %d ability point(s) to spend" % [adv.level, adv.points], 26, Color(0.9, 0.82, 0.8), true))
 	var box := _narrow_box(v)
 	box.add_child(UI.button("Continue", start_adventure, 100))
-	box.add_child(UI.button("New Adventure", _start_adventure_race, 72))
+	box.add_child(UI.button("New Adventure", _start_bug_race.bind("adventure"), 72))
 	box.add_child(UI.button("Back", show_title, 72))
 	back_action = show_title
 
@@ -427,6 +505,7 @@ func start_adventure() -> void:
 	arena.adventure = true
 	arena.adv = adv
 	arena.kits = adv.kits
+	arena.bases = adv.get("bases", [])
 	arena.levels = adv.levels
 	arena.autoplay = autotest
 	arena.finished.connect(_on_adventure_finished)
@@ -473,6 +552,9 @@ func _take_shots() -> void:
 	await _shot("help")
 	start_run()
 	await _shot("pick")
+	bases = ["plasma", "fire", "grass"]
+	_start_arena_race()
+	await _shot("pick_ability")
 	for r in [2, 4, 6]:
 		round_index = r
 		kits = [Data.kit("fire"), Data.kit("plasma"), Data.kit("grass")]
@@ -631,13 +713,15 @@ func _pad_test() -> void:
 	await _pad(JOY_BUTTON_DPAD_RIGHT)
 	_report("right")
 	await _pad(JOY_BUTTON_A)
-	await _wait(6.5)
+	await _wait(1.6)
+	_report("ability race after the bug pick")
+	await _wait_for_round()
 	print("PADTEST in a round: %s, my abilities %s" % [arena != null, kits[0]])
 	if arena == null:
 		get_tree().quit()
 		return
 	# Walk down, then left: the body swings round instead of snapping.
-	await _wait(2.0)
+	await _wait(2.6)
 	_stick_to(Vector2(0, 1))
 	await _wait(0.6)
 	print("PADTEST walking down, facing %s" % arena.me.facing.snapped(Vector2(0.1, 0.1)))
@@ -676,6 +760,11 @@ func _pad_test() -> void:
 		await _shot("turn%d" % i)
 		i += 1
 	get_tree().quit()
+
+
+func _wait_for_round() -> void:
+	while arena == null:
+		await get_tree().process_frame
 
 
 func _wait(seconds: float) -> void:
