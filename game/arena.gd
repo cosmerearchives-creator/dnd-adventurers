@@ -98,7 +98,7 @@ func _ready() -> void:
 	# Slow-changing scenery sits behind the actors and is only repainted now and then.
 	lava_layer = Layer.new()
 	lava_layer.show_behind_parent = true
-	lava_layer.painter = func(c): Art.lava(c, time + INTRO - maxf(0.0, intro_t), 2.2 if adventure else 1.0)
+	lava_layer.painter = func(c): Art.lava(c, time + INTRO - maxf(0.0, intro_t), 2.2 if adventure else 1.0, cam.position, get_viewport_rect().size / 2.0 + Vector2(220, 220))
 	add_child(lava_layer)
 	platform_layer = Layer.new()
 	platform_layer.show_behind_parent = true
@@ -232,7 +232,8 @@ func _process(delta: float) -> void:
 	if lava_age > 0.12:
 		lava_age = 0.0
 		lava_layer.queue_redraw()
-	if platform_age > 0.12 or absf(radius - drawn_radius) > 0.6:
+	# The island never shrinks, so its picture only needs repainting once.
+	if (platform_age > 0.12 and not adventure) or absf(radius - drawn_radius) > 0.6:
 		platform_age = 0.0
 		drawn_radius = radius
 		platform_layer.queue_redraw()
@@ -989,17 +990,24 @@ func open_menu() -> void:
 # ---------------------------------------------------------------- drawing
 
 func _draw() -> void:
+	# Anything off screen is skipped: the island is much bigger than the view.
+	var half: Vector2 = get_viewport_rect().size / 2.0 + Vector2(130, 130)
+	var view := Rect2(cam.position - half, half * 2.0)
 	for z in zones:
-		Art.zone(self, z)
+		if view.grow(z.r).has_point(z.pos):
+			Art.zone(self, z)
 	if me.alive and me.control == "local":
 		_draw_aim()
-	var order := actors.filter(func(a): return a.alive)
+	var order := actors.filter(func(a): return a.alive and view.has_point(a.pos))
 	order.sort_custom(func(a, b): return a.pos.y < b.pos.y)
 	for a in order:
 		Art.actor(self, a, a == me, a.pos.length() > radius)
 	for p in shots:
-		Art.shot(self, p)
+		if view.has_point(p.pos):
+			Art.shot(self, p)
 	for f in fx:
+		if not view.grow(f.get("r", 100.0)).has_point(f.pos):
+			continue
 		var k: float = f.t / f.max
 		if f.kind == "ring":
 			draw_circle(f.pos, f.r * (1.0 - k * 0.5), Color(f.color, 0.22 * k))
@@ -1015,6 +1023,8 @@ func _draw() -> void:
 			draw_circle(f.pos, f.r * k, Color(f.color, k))
 	var font := ThemeDB.fallback_font
 	for n in nums:
+		if not view.has_point(n.pos):
+			continue
 		draw_string_outline(font, n.pos - Vector2(30, 0), n.text, HORIZONTAL_ALIGNMENT_CENTER, 60, 19, 5, Color(0, 0, 0, 0.8))
 		draw_string(font, n.pos - Vector2(30, 0), n.text, HORIZONTAL_ALIGNMENT_CENTER, 60, 19, n.color)
 

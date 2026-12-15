@@ -8,10 +8,14 @@ static func think(a, arena, delta: float) -> void:
 	# Adventure monsters sleep until someone comes close.
 	if arena.adventure and a.team == 1 and not a.awake:
 		a.move = Vector2.ZERO
-		for o in arena.actors:
-			if o.alive and o.team == 0 and o.pos.distance_to(a.pos) < a.aggro:
-				arena.wake(a)
-				break
+		# Looking around is checked a few times a second, not every frame.
+		a.think_t -= delta
+		if a.think_t <= 0.0:
+			a.think_t = 0.2
+			for o in arena.actors:
+				if o.alive and o.team == 0 and o.pos.distance_to(a.pos) < a.aggro:
+					arena.wake(a)
+					break
 		return
 	if a.kind == "wizard":
 		_wizard(a, arena, delta)

@@ -14,10 +14,16 @@ static func tint(a) -> Color:
 	return a.color
 
 
-static func lava(c: CanvasItem, t: float, k: float = 1.0) -> void:
-	c.draw_rect(Rect2(-1400 * k, -800 * k, 2800 * k, 1600 * k), Color(0.55, 0.13, 0.06))
+## On a big map only the part around `center` (half the screen plus a margin) is painted.
+static func lava(c: CanvasItem, t: float, k: float = 1.0, center: Vector2 = Vector2.ZERO, half: Vector2 = Vector2(1400, 800)) -> void:
+	if k <= 1.0:
+		c.draw_rect(Rect2(-1400, -800, 2800, 1600), Color(0.55, 0.13, 0.06))
+	else:
+		c.draw_rect(Rect2(center - half, half * 2.0), Color(0.55, 0.13, 0.06))
 	for i in int(44 * k * k):
 		var p := Vector2(fposmod(i * 397.0, 1800.0 * k) - 900.0 * k, fposmod(i * 241.0, 860.0 * k) - 430.0 * k)
+		if k > 1.0 and (absf(p.x - center.x) > half.x + 60.0 or absf(p.y - center.y) > half.y + 60.0):
+			continue
 		p += Vector2(sin(t * 0.5 + i), cos(t * 0.4 + i * 2.0)) * 14.0
 		var r := 16.0 + fposmod(i * 53.0, 40.0)
 		var hot := i % 3 == 0
@@ -27,8 +33,9 @@ static func lava(c: CanvasItem, t: float, k: float = 1.0) -> void:
 static func platform(c: CanvasItem, r: float, full: float, t: float) -> void:
 	if r < full - 1.0:
 		c.draw_arc(Vector2.ZERO, full, 0, TAU, 96, Color(0, 0, 0, 0.25), 2.0, true)
-	c.draw_circle(Vector2(0, 14), r + 4.0, Color(0.13, 0.09, 0.1))
-	c.draw_circle(Vector2.ZERO, r + 7.0, Color(1.0, 0.55 + 0.1 * sin(t * 4.0), 0.15, 0.8))
+	# Rims are drawn as rings, so only the platform itself fills the screen.
+	c.draw_arc(Vector2(0, 14), r + 1.0, 0, TAU, 96, Color(0.13, 0.09, 0.1), 10.0, true)
+	c.draw_arc(Vector2.ZERO, r + 3.5, 0, TAU, 96, Color(1.0, 0.55 + 0.1 * sin(t * 4.0), 0.15, 0.8), 8.0, true)
 	c.draw_circle(Vector2.ZERO, r, Color(0.31, 0.29, 0.33))
 	for ring in [0.72, 0.42]:
 		c.draw_arc(Vector2.ZERO, r * ring, 0, TAU, 72, Color(0.24, 0.22, 0.27), 3.0, true)
