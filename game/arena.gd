@@ -26,10 +26,19 @@ const STICK_DEAD := 0.25
 
 var round_index := 0
 var kits: Array = []  # the seven ability ids of each team member, you first
+var levels: Array = []  # ability levels per team member (optional)
+var adventure := false
+var adv: Dictionary = {}  # saved adventure progress: level, xp, points, levels
+var full_radius := START_RADIUS
+var boss_ref = null
+var level_pending := false
+var cast_pow := 1.0   # damage multiplier of the ability being cast
+var cast_heal := 1.0  # healing multiplier of the ability being cast
 var autoplay := false
 var practice := false
 var no_cooldowns := false
 var practice_focus := ""
+var practice_level := 1
 
 var actors: Array = []
 var shots: Array = []
@@ -74,20 +83,26 @@ var prev_held := [false, false, false, false, false, false, false]
 
 func _ready() -> void:
 	touch_mode = DisplayServer.is_touchscreen_available()
+	if adventure:
+		full_radius = Data.ADV_RADIUS
+		radius = full_radius
+		intro_t = 0.0
 	_spawn_team()
 	if practice:
 		intro_t = 0.0
 		_spawn_dummies()
+	elif adventure:
+		_spawn_adventure()
 	else:
 		_spawn_enemies()
 	# Slow-changing scenery sits behind the actors and is only repainted now and then.
 	lava_layer = Layer.new()
 	lava_layer.show_behind_parent = true
-	lava_layer.painter = func(c): Art.lava(c, time + INTRO - maxf(0.0, intro_t))
+	lava_layer.painter = func(c): Art.lava(c, time + INTRO - maxf(0.0, intro_t), 2.2 if adventure else 1.0)
 	add_child(lava_layer)
 	platform_layer = Layer.new()
 	platform_layer.show_behind_parent = true
-	platform_layer.painter = func(c): Art.platform(c, radius, START_RADIUS, time + INTRO - maxf(0.0, intro_t))
+	platform_layer.painter = func(c): Art.platform(c, radius, full_radius, time + INTRO - maxf(0.0, intro_t))
 	add_child(platform_layer)
 	cam = Camera2D.new()
 	add_child(cam)
@@ -112,7 +127,12 @@ func _spawn_team() -> void:
 		a.power = Data.power_for_round(round_index)
 		a.hp = Data.WIZARD_HP
 		a.max_hp = Data.WIZARD_HP
-		a.pos = Vector2(-150, 0) if practice else Vector2(-210, (i - 1) * 110)
+		if i < levels.size():
+			a.levels = levels[i].duplicate()
+		if adventure:
+			a.pos = Vector2(-40 * minf(i, 1), (i - 1) * 50 if i > 0 else 0)
+		else:
+			a.pos = Vector2(-150, 0) if practice else Vector2(-210, (i - 1) * 110)
 		a.skill = 0.55
 		a.control = "local" if i == 0 and not autoplay else "ai"
 		if i == 0:
@@ -129,7 +149,7 @@ func set_element(a, element: String) -> void:
 func set_kit(a, kit: Array) -> void:
 	a.spells = kit.duplicate()
 	# Their orb takes the colour of their primary attack.
-	a.element = Data.ABILITIES[kit[Data.PRIMARY]].el
+	a.element = Data.ABILITIES[kit[Data.PRIMARY]].el if kit[Data.PRIMARY] != "" else ""
 	for i in Data.SLOTS:
 		a.cds[i] = 0.0
 	a.cds[Data.ULTIMATE] = Data.ULTIMATE_START
@@ -147,9 +167,13 @@ func _spawn_enemies() -> void:
 		set_element(a, Data.ELEMENT_ORDER[rng.randi() % 3])
 		# Rivals never have an ultimate, and the first ones carry only the basics.
 		a.spells[Data.ULTIMATE] = ""
-		if round_index < 3:
+		# Early rivals carry only a few abilities.
+		if round_index < 6:
 			a.spells[Data.UTILITY] = ""
 			a.spells[Data.SHIELD] = ""
+		if round_index < 3:
+			a.spells[Data.MELEE] = ""
+			a.spells[Data.MOVEMENT] = ""
 		a.power = 1.0 + 0.3 * (int(def.level) - 1) + 0.04 * round_index
 		a.hp = 70.0 + 7.0 * round_index
 		a.skill = def.skill
@@ -221,7 +245,7 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 	time += delta
-	if time > SHRINK_AFTER and end_t < 0.0 and not practice:
+	if time > SHRINK_AFTER and end_t < 0.0 and not practice and not adventure:
 		radius = maxf(MIN_RADIUS, radius - SHRINK_SPEED * delta)
 	if me.control == "local":
 		_read_local()
@@ -247,6 +271,24 @@ func _process(delta: float) -> void:
 		_practice_upkeep(delta)
 	else:
 		_check_end(delta)
+	if adventure:
+		if me.alive:
+			cam.position = cam.position.lerp(me.pos, 1.0 - exp(-7.0 * delta))
+		if level_pending and not paused and end_t < 0.0:
+			level_pending = false
+			if autoplay:
+				# The computer simply strengthens whatever it can.
+				while int(adv.points) > 0:
+					var slot := randi() % (Data.SLOTS - 1)
+					if int(adv.levels[0][slot]) < Data.MAX_LEVEL_ADVENTURE:
+						adv.levels[0][slot] = int(adv.levels[0][slot]) + 1
+						adv.points = int(adv.points) - 1
+					elif int(adv.levels[0].min()) >= Data.MAX_LEVEL_ADVENTURE:
+						break
+				_sync_levels()
+			else:
+				paused = true
+				open_menu()
 	queue_redraw()
 
 
@@ -265,6 +307,9 @@ func _check_end(delta: float) -> void:
 				mine = true
 			else:
 				theirs = true
+	if adventure:
+		# The island is cleared when its boss falls.
+		theirs = boss_ref != null and boss_ref.alive
 	if not theirs or not mine:
 		result = "won" if mine else "lost"
 		end_t = 1.6
@@ -295,7 +340,7 @@ func _update_actor(a, delta: float) -> void:
 			if a.trail_t <= 0.0:
 				a.trail_t = 0.05
 				zones.append({"kind": "fire", "pos": a.pos, "r": 30.0, "delay": 2.0, "max": 2.0, "team": a.team,
-					"power": a.power, "from": a, "color": Data.element_color("fire")})
+					"power": a.trail_pow, "from": a, "color": Data.element_color("fire")})
 	a.pos += (walk + a.knock) * delta
 	a.knock *= exp(-3.0 * delta)
 	if a.pos.length() > radius:
@@ -311,7 +356,7 @@ func _update_actor(a, delta: float) -> void:
 		if a.lava_t <= 0.0:
 			a.lava_t = 0.12
 			fx.append({"kind": "spark", "pos": a.pos + Vector2(randf_range(-12, 12), randf_range(-6, 10)), "t": 0.4, "max": 0.4, "color": Color(1.0, 0.75, 0.2), "r": 4.0})
-		a.pos = a.pos.limit_length(START_RADIUS + 60.0)
+		a.pos = a.pos.limit_length(full_radius + 60.0)
 		if a.hp <= 0.0:
 			_die(a)
 
@@ -333,7 +378,7 @@ func _update_status(a, delta: float) -> void:
 		var ab: Dictionary = Data.ABILITIES.smolder_aura
 		for o in actors:
 			if o.alive and o.team != a.team and a.pos.distance_to(o.pos) <= a.aura_r + o.radius:
-				ignite(o, ab.burn[0] * a.power, ab.burn[1], a)
+				ignite(o, ab.burn[0] * a.aura_pow, ab.burn[1], a)
 	if a.field_t > 0.0:
 		a.field_t -= delta
 		a.field_tick -= delta
@@ -344,10 +389,10 @@ func _update_status(a, delta: float) -> void:
 				if not o.alive or a.pos.distance_to(o.pos) > a.field_r + o.radius:
 					continue
 				if o.team == a.team:
-					heal(o, ab.hps * 0.5)
+					heal(o, ab.hps * 0.5 * a.field_heal)
 				else:
 					o.slow_t = maxf(o.slow_t, 0.7)
-					dot(o, ab.dps * 0.5 * a.power, Color(0.55, 0.9, 0.4))
+					dot(o, ab.dps * 0.5 * a.field_pow, Color(0.55, 0.9, 0.4))
 
 
 func _separate() -> void:
@@ -370,6 +415,8 @@ func _separate() -> void:
 func hit(a, dmg: float, kb: Vector2, _from) -> void:
 	if not a.alive or end_t >= 0.0:
 		return
+	if adventure and a.team == 1 and not a.awake:
+		wake(a)
 	if a.shield_hp > 0.0:
 		var soaked := minf(a.shield_hp, dmg)
 		a.shield_hp -= soaked
@@ -403,6 +450,8 @@ func hit(a, dmg: float, kb: Vector2, _from) -> void:
 func dot(a, amount: float, color: Color) -> void:
 	if not a.alive or end_t >= 0.0:
 		return
+	if adventure and a.team == 1 and not a.awake:
+		wake(a)
 	a.hp -= amount
 	a.since_hit = 0.0
 	if practice and a.team == 0:
@@ -437,6 +486,8 @@ func _die(a) -> void:
 	a.alive = false
 	a.hp = 0.0
 	a.burn_t = 0.0
+	if adventure and a.team == 1:
+		_add_xp(int(Data.XP.get(a.kind, 10)))
 	for i in 14:
 		var off := Vector2.from_angle(TAU * i / 14.0) * randf_range(8, 40)
 		fx.append({"kind": "spark", "pos": a.pos + off, "t": 0.6, "max": 0.6, "color": Art.tint(a), "r": 6.0})
@@ -445,8 +496,8 @@ func _die(a) -> void:
 
 # ---------------------------------------------------------------- abilities
 
-func cooldown(id: String) -> float:
-	return Data.ABILITIES[id].cd
+func cooldown(id: String, level: int = 1) -> float:
+	return Data.ABILITIES[id].cd * Data.cd_mult(level)
 
 
 ## Hit one target with a roll between lo and hi; burn it and heal the caster if the ability says so.
@@ -461,7 +512,7 @@ func _strike(o, lo: float, hi: float, kb: Vector2, from, burn: Array, heal_self:
 func _burn_of(ab: Dictionary, a) -> Array:
 	if not ab.has("burn"):
 		return []
-	return [ab.burn[0] * a.power, ab.burn[1]]
+	return [ab.burn[0] * cast_pow, ab.burn[1]]
 
 
 func _cast(a, slot: int, aim: Vector2) -> void:
@@ -469,7 +520,10 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 	if id == "" or a.cds[slot] > 0.0:
 		return
 	var ab: Dictionary = Data.ABILITIES[id]
-	a.cds[slot] = cooldown(id) * (1.35 if a.team == 1 else 1.0)
+	var lv: int = a.levels[slot]
+	cast_pow = a.power * Data.level_mult(lv)
+	cast_heal = Data.level_mult(lv)
+	a.cds[slot] = cooldown(id, lv) * (1.35 if a.team == 1 else 1.0)
 	var dir: Vector2 = (aim - a.pos).normalized()
 	if dir == Vector2.ZERO:
 		dir = a.facing
@@ -489,9 +543,10 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 		"aura":
 			a.aura_t = ab.time
 			a.aura_r = ab.range
+			a.aura_pow = cast_pow
 			_ring(a.pos, ab.range, Data.element_color(ab.el))
 		"nova":
-			_blast(a.pos, ab.range, a.team, ab.lo * a.power, ab.hi * a.power, ab.kb, a, Data.element_color(ab.el), _burn_of(ab, a), 0.0)
+			_blast(a.pos, ab.range, a.team, ab.lo * cast_pow, ab.hi * cast_pow, ab.kb, a, Data.element_color(ab.el), _burn_of(ab, a), 0.0)
 			_ring(a.pos, ab.range * 0.6, Color(1.0, 0.85, 0.5))
 			shake = maxf(shake, 10.0)
 		"pulse":
@@ -499,6 +554,8 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 		"field":
 			a.field_t = ab.time
 			a.field_r = ab.range
+			a.field_pow = cast_pow
+			a.field_heal = cast_heal
 			a.field_tick = 0.0
 			_ring(a.pos, ab.range, Data.element_color(ab.el))
 		"beam":
@@ -512,9 +569,10 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 
 func _shoot(a, id: String, ab: Dictionary, dir: Vector2) -> Dictionary:
 	var p := {"pos": a.pos + dir * (a.radius + ab.r), "vel": dir * ab.speed, "team": a.team, "from": a, "id": id,
-		"lo": ab.lo * a.power, "hi": ab.hi * a.power, "kb": ab.kb, "r": ab.r, "life": ab.range / ab.speed,
-		"color": Data.element_color(ab.el), "burn": _burn_of(ab, a), "heal_self": ab.get("heal_self", 0.0),
-		"blast": ab.get("blast", 0.0), "seed": ab.get("seed", 0.0), "steer": a.control == "local", "hit": {}}
+		"lo": ab.lo * cast_pow, "hi": ab.hi * cast_pow, "kb": ab.kb, "r": ab.r, "life": ab.range / ab.speed,
+		"color": Data.element_color(ab.el), "burn": _burn_of(ab, a), "heal_self": ab.get("heal_self", 0.0) * cast_heal,
+		"blast": ab.get("blast", 0.0), "seed": ab.get("seed", 0.0), "steer": a.control == "local", "hit": {},
+		"pow": cast_pow, "heal": cast_heal}
 	shots.append(p)
 	return p
 
@@ -523,7 +581,7 @@ func _shoot(a, id: String, ab: Dictionary, dir: Vector2) -> Dictionary:
 func spit(a, dir: Vector2, speed: float, dmg: float, kb: float) -> void:
 	shots.append({"pos": a.pos + dir * a.radius, "vel": dir * speed, "team": a.team, "from": a, "id": "spit",
 		"lo": dmg, "hi": dmg, "kb": kb, "r": 10.0, "life": 2.2, "color": Color(0.75, 0.35, 0.95),
-		"burn": [], "heal_self": 0.0, "blast": 0.0, "seed": 0.0, "steer": false, "hit": {}})
+		"burn": [], "heal_self": 0.0, "blast": 0.0, "seed": 0.0, "steer": false, "hit": {}, "pow": 1.0, "heal": 1.0})
 
 
 ## A warned area that strikes after a delay.
@@ -563,20 +621,21 @@ func _melee(a, ab: Dictionary, dir: Vector2) -> void:
 		# A foe's body still counts when its centre is just outside the swing.
 		var slack: float = asin(clampf(o.radius / maxf(d, 1.0), 0.0, 1.0))
 		if absf(dir.angle_to(to)) <= MELEE_HALF + slack:
-			_strike(o, ab.lo * a.power, ab.hi * a.power, to.normalized() * ab.kb, a, _burn_of(ab, a), ab.get("heal_self", 0.0))
+			_strike(o, ab.lo * cast_pow, ab.hi * cast_pow, to.normalized() * ab.kb, a, _burn_of(ab, a), ab.get("heal_self", 0.0) * cast_heal)
 
 
 func _dash(a, ab: Dictionary, dir: Vector2) -> void:
 	a.rush_dir = dir
 	a.rush_t = ab.dist / DASH_SPEED
 	a.trail = ab.get("trail", "")
+	a.trail_pow = cast_pow
 	a.trail_t = 0.0
 	a.knock = Vector2.ZERO
 	if ab.has("heal_start"):
 		_ring(a.pos, ab.heal_range, Data.element_color(ab.el))
 		for o in actors:
 			if o.alive and o.team == a.team and a.pos.distance_to(o.pos) <= ab.heal_range + o.radius:
-				heal(o, ab.heal_start)
+				heal(o, ab.heal_start * cast_heal)
 
 
 func _teleport(a, ab: Dictionary, dir: Vector2) -> void:
@@ -590,7 +649,7 @@ func _teleport(a, ab: Dictionary, dir: Vector2) -> void:
 	_ring(a.pos, ab.range, color)
 	for o in actors:
 		if o.alive and o.team != a.team and a.pos.distance_to(o.pos) <= ab.range + o.radius:
-			_strike(o, ab.lo * a.power, ab.hi * a.power, (o.pos - a.pos).normalized() * ab.kb, a, [], 0.0)
+			_strike(o, ab.lo * cast_pow, ab.hi * cast_pow, (o.pos - a.pos).normalized() * ab.kb, a, [], 0.0)
 
 
 ## A burst around the caster: hurts the other side, heals this one if the ability heals.
@@ -604,10 +663,10 @@ func _pulse(a, ab: Dictionary) -> void:
 			continue
 		if o.team == a.team:
 			if ab.has("heal"):
-				heal(o, ab.heal)
+				heal(o, ab.heal * cast_heal)
 		else:
 			var away: Vector2 = (o.pos - a.pos).normalized()
-			_strike(o, ab.lo * a.power, ab.hi * a.power, away * ab.kb, a, [], 0.0)
+			_strike(o, ab.lo * cast_pow, ab.hi * cast_pow, away * ab.kb, a, [], 0.0)
 
 
 ## A piercing beam: everything along its length is struck.
@@ -623,7 +682,7 @@ func _beam(a, ab: Dictionary, dir: Vector2) -> void:
 		if along < 0.0 or along > ab.range + o.radius:
 			continue
 		if absf(to.cross(dir)) <= ab.r + o.radius:
-			_strike(o, ab.lo * a.power, ab.hi * a.power, dir * ab.kb, a, [], 0.0)
+			_strike(o, ab.lo * cast_pow, ab.hi * cast_pow, dir * ab.kb, a, [], 0.0)
 
 
 func _update_shots(delta: float) -> void:
@@ -659,7 +718,7 @@ func _update_shots(delta: float) -> void:
 ## A seed takes root where it stopped: a thorn patch that heals this side and cuts the other.
 func _plant(p: Dictionary) -> void:
 	zones.append({"kind": "briar", "pos": p.pos, "r": p.seed, "delay": 3.0, "max": 3.0, "team": p.team,
-		"power": p.from.power, "from": p.from, "color": p.color, "tick": 0.0})
+		"power": p.pow, "heal": p.heal, "from": p.from, "color": p.color, "tick": 0.0})
 	_ring(p.pos, p.seed * 0.5, p.color)
 
 
@@ -675,7 +734,7 @@ func _update_zones(delta: float) -> void:
 					continue
 				if o.team == z.team:
 					if strike:
-						heal(o, 1.0)
+						heal(o, 1.0 * z.heal)
 				else:
 					o.slow_t = maxf(o.slow_t, 0.25)
 					o.knock *= exp(-5.0 * delta)
@@ -918,6 +977,9 @@ func open_menu() -> void:
 	if practice:
 		Practice.fill(self, v)
 		return
+	if adventure:
+		_adventure_menu(v)
+		return
 	v.custom_minimum_size.x = 420
 	v.add_child(UI.label("Paused", 56, Color.WHITE, true))
 	v.add_child(UI.button("Resume", toggle_pause))
@@ -1014,6 +1076,142 @@ func _draw_cone(origin: Vector2, dir: Vector2, reach: float, half: float, color:
 	draw_line(origin, pts[13], Color(color, 0.9), 2.0, true)
 
 
+# ---------------------------------------------------------------- adventure
+
+func _make_foe(kind: String):
+	var f: Dictionary = Data.FOES[kind]
+	var a := Actor.new()
+	a.kind = kind
+	a.title = f.name
+	a.hp = f.hp
+	a.speed = f.speed
+	a.radius = f.r
+	a.resist = f.resist
+	a.attack_t = 1.0
+	return a
+
+
+func _make_rival(rng: RandomNumberGenerator):
+	var a := Actor.new()
+	a.title = "Rival"
+	a.color = [Color(0.85, 0.25, 0.3), Color(0.75, 0.3, 0.75), Color(0.9, 0.45, 0.2)][rng.randi() % 3]
+	set_element(a, Data.ELEMENT_ORDER[rng.randi() % 3])
+	a.spells[Data.ULTIMATE] = ""
+	a.power = 1.1
+	a.hp = 80.0
+	a.skill = 0.45
+	return a
+
+
+func _place_sleeper(m, pos: Vector2, aggro: float) -> void:
+	m.team = 1
+	m.max_hp = m.hp
+	m.pos = pos
+	m.home = pos
+	m.facing = Vector2.LEFT
+	m.awake = false
+	m.aggro = aggro
+	m.strafe = 1.0 if actors.size() % 2 == 0 else -1.0
+	actors.append(m)
+
+
+## Camps of sleeping monsters around the island, and a boss on the far side.
+func _spawn_adventure() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for camp in Data.ADV_CAMPS:
+		var center: Vector2 = Vector2.from_angle(camp.a) * camp.r
+		var members: Array = []
+		var foes: Dictionary = camp.get("foes", {})
+		for kind in foes:
+			for i in int(foes[kind]):
+				members.append(_make_foe(kind))
+		for i in int(camp.get("rivals", 0)):
+			members.append(_make_rival(rng))
+		for i in members.size():
+			var spot: Vector2 = center + Vector2.from_angle(TAU * i / members.size() + camp.a) * (24.0 + 14.0 * members.size())
+			_place_sleeper(members[i], spot, 240.0 if members[i].kind == "brute" else 300.0)
+	var boss_pos: Vector2 = Vector2.from_angle(Data.ADV_BOSS.a) * Data.ADV_BOSS.r
+	boss_ref = _make_foe("warden")
+	_place_sleeper(boss_ref, boss_pos, 320.0)
+	for i in 4:
+		_place_sleeper(_make_foe("imp"), boss_pos + Vector2.from_angle(TAU * i / 4.0) * 110.0, 320.0)
+	_sync_levels()
+
+
+## Wake a monster and its neighbours.
+func wake(a) -> void:
+	a.awake = true
+	for o in actors:
+		if o.alive and o.team == a.team and not o.awake and o.pos.distance_to(a.pos) < 260.0:
+			o.awake = true
+
+
+## Your abilities come from the saved adventure; allies' levels follow yours.
+func _sync_levels() -> void:
+	if adv.is_empty():
+		return
+	me.levels = adv.levels[0].duplicate()
+	var ally: int = clampi(1 + (int(adv.level) - 1) / 2, 1, Data.MAX_LEVEL_ADVENTURE)
+	for a in actors:
+		if a.team == 0 and a != me:
+			a.levels = [ally, ally, ally, ally, ally, ally, 1]
+
+
+func _add_xp(amount: int) -> void:
+	if adv.is_empty():
+		return
+	adv.xp = int(adv.xp) + amount
+	nums.append({"pos": me.pos + Vector2(0, -56), "text": "+%d xp" % amount, "t": 0.8, "color": Color(0.6, 0.85, 1.0)})
+	while int(adv.xp) >= Data.xp_to_next(int(adv.level)):
+		adv.xp = int(adv.xp) - Data.xp_to_next(int(adv.level))
+		adv.level = int(adv.level) + 1
+		adv.points = int(adv.points) + 1
+		level_pending = true
+		Game.sfx("win")
+	Game.save()
+
+
+func _spend(slot: int) -> void:
+	if int(adv.points) <= 0 or int(adv.levels[0][slot]) >= Data.MAX_LEVEL_ADVENTURE:
+		return
+	adv.levels[0][slot] = int(adv.levels[0][slot]) + 1
+	adv.points = int(adv.points) - 1
+	_sync_levels()
+	Game.save()
+	Game.sfx("pick")
+	open_menu()
+
+
+func _adventure_menu(v: VBoxContainer) -> void:
+	v.custom_minimum_size.x = 800
+	v.add_theme_constant_override("separation", 8)
+	v.add_child(UI.label("Adventure: level %d" % int(adv.level), 48, Color(1.0, 0.62, 0.25), true))
+	v.add_child(UI.label("Experience %d / %d" % [int(adv.xp), Data.xp_to_next(int(adv.level))], 24, Color(0.6, 0.85, 1.0), true))
+	if int(adv.points) > 0:
+		v.add_child(UI.label("Strengthen an ability (%d to spend)" % int(adv.points), 28, Color(1.0, 0.9, 0.55), true))
+	else:
+		v.add_child(UI.label("Defeat monsters to earn ability points.", 24, Color(0.85, 0.8, 0.8), true))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 8)
+	v.add_child(grid)
+	for slot in Data.SLOTS - 1:
+		var id: String = me.spells[slot]
+		var lv := int(adv.levels[0][slot])
+		var can: bool = int(adv.points) > 0 and lv < Data.MAX_LEVEL_ADVENTURE
+		var text := "%s  Lv %d" % [Data.ABILITIES[id].name, lv] + ("  +" if can else ("  max" if lv >= Data.MAX_LEVEL_ADVENTURE else ""))
+		var b := UI.button(text, _spend.bind(slot), 58)
+		b.add_theme_font_size_override("font_size", 24)
+		b.add_theme_color_override("font_color", Data.element_color(Data.ABILITIES[id].el))
+		b.disabled = not can
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(b)
+	v.add_child(UI.button("Resume", toggle_pause, 70))
+	v.add_child(UI.button("Leave the island", func(): finished.emit("quit"), 70))
+
+
 # ---------------------------------------------------------------- practice range
 
 func _spawn_dummies() -> void:
@@ -1086,6 +1284,13 @@ func practice_element(element: String) -> void:
 
 
 ## Swap one slot to another element's version.
+func practice_set_level(level: int) -> void:
+	practice_level = level
+	for i in Data.SLOTS:
+		me.levels[i] = level
+	Game.sfx("pick")
+
+
 func practice_equip(slot: int, id: String) -> void:
 	me.spells[slot] = id
 	me.cds[slot] = 0.0

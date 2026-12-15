@@ -3,7 +3,7 @@ extends Node
 
 const SAVE_PATH := "user://cinder_save.json"
 
-var data := {"best_round": 0, "wins": 0, "sound": true}
+var data := {"best_round": 0, "wins": 0, "sound": true, "adventure": {}}
 var theme: Theme
 var persist := true  # false during automated tests
 var _sounds := {}

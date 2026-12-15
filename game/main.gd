@@ -1,5 +1,5 @@
 extends Node
-## Menus and the run: pick an element, then fight nine rounds.
+## Menus, the ability races, the arena run (nine rounds) and the adventure.
 
 const Data = preload("res://data.gd")
 const UI = preload("res://ui.gd")
@@ -11,13 +11,17 @@ var screen: Control
 var arena: Node2D
 var rng := RandomNumberGenerator.new()
 var round_index := 0
-var kits: Array = []  # seven ability ids per team member, you first
+var kits: Array = []    # seven ability ids per team member, you first
+var levels: Array = []  # ability levels per team member (arena)
 
 # The ability draft: every slot is a race for one of its three versions.
 const DRAFT_LIMIT := 10.0
 const ALLY_LEAN := {1: "grass", 2: "plasma"}
 var drafting := false
 var draft_slot := 0
+var draft_order: Array = []  # the slots being raced for, in order
+var draft_i := 0
+var draft_mode := "arena"    # "arena" (one slot before each round) or "adventure" (all six, once)
 var draft_claims := {}  # ability id -> team member
 var draft_picks: Array = []
 var draft_time := 0.0
@@ -52,6 +56,12 @@ func _ready() -> void:
 		return
 	if args.has("--drafttest"):
 		_draft_test.call_deferred()
+		return
+	if args.has("--advshots"):
+		_adv_shots.call_deferred()
+		return
+	if args.has("--adventuretest"):
+		_adventure_test.call_deferred()
 		return
 	if args.has("--spelltest"):
 		_spell_test.call_deferred()
@@ -97,7 +107,8 @@ func show_title() -> void:
 	v.add_child(UI.label("CINDER CIRCLE", 92, Color(1.0, 0.62, 0.25), true))
 	v.add_child(UI.label("Race for your abilities. Knock them into the fire.", 28, Color(0.9, 0.82, 0.8), true))
 	var box := _narrow_box(v)
-	box.add_child(UI.button("New Run", start_run, 104))
+	box.add_child(UI.button("Arena", start_run, 100))
+	box.add_child(UI.button("Adventure", show_adventure_menu, 100))
 	box.add_child(UI.button("Practice Range", start_practice, 72))
 	box.add_child(UI.button("How to Play", show_help, 72))
 	box.add_child(UI.button("Sound: On" if Game.data.sound else "Sound: Off", func():
@@ -118,28 +129,47 @@ func show_title() -> void:
 func show_help() -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("How to Play", 52, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("You and two allies fight nine rounds against monsters and rival wizards. Attacks shove. Lava burns. The more hurt you are, the further you fly, and the circle shrinks if a fight drags on. Pick Fire (burning damage), Plasma (wild damage rolls) or Grass (heals while it hurts); your allies take the other two. Your side hits a little harder every round.\n\nEvery attack starts at you and flies the way you face.\nPhone: left thumb moves, right thumb turns you. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD moves, mouse aims. Left click attack, right click slow attack, E melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots.\nController: left stick moves, right stick aims, A attack, X slow attack, B melee, RB movement, D-pad up utility, Y ultimate, LB shield. Hold the triggers to bend your shots left or right.", 24))
+	v.add_child(UI.label("Arena: you and two allies fight nine rounds against monsters and rival wizards. Attacks shove, lava burns, and the more hurt you are the further you fly. Before each round you race your allies for an ability: Fire (burning damage), Plasma (wild damage rolls) or Grass (heals while it hurts). Picking an ability you already own levels it up.\nAdventure: explore an island with your allies, wake monster camps and beat the boss. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nEvery attack starts at you and flies the way you face.\nPhone: left thumb moves, right thumb turns you. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD moves, mouse aims. Left click attack, right click slow attack, E melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots.\nController: left stick moves, right stick aims, A attack, X slow attack, B melee, RB movement, D-pad up utility, Y ultimate, LB shield. Hold the triggers to bend your shots left or right.", 24))
 	v.add_child(UI.button("Back", show_title, 80))
 
 
 func start_run() -> void:
 	round_index = 0
+	kits = [["", "", "", "", "", "", "ward"], ["", "", "", "", "", "", "ward"], ["", "", "", "", "", "", "ward"]]
+	levels = [[1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1]]
+	_start_arena_race()
+
+
+## Before every arena round the team races for one slot.
+func _start_arena_race() -> void:
+	var slot: int = Data.ARENA_PICKS[round_index]
 	if autotest:
-		# The computer drafts at random.
-		kits = [[], [], []]
-		for slot in Data.SLOTS - 1:
-			var order := Data.versions(slot)
-			order.shuffle()
-			for m in 3:
-				kits[m].append(order[m])
-		for m in 3:
-			kits[m].append("ward")
+		var order := Data.versions(slot)
+		order.shuffle()
+		_apply_picks([order[0], order[1], order[2]], slot)
 		start_round.call_deferred()
 		return
+	draft_mode = "arena"
+	draft_order = [slot]
+	_start_race()
+
+
+func _start_race() -> void:
 	draft_picks = [[], [], []]
-	draft_slot = 0
+	draft_i = 0
+	draft_slot = draft_order[0]
 	drafting = true
 	_begin_slot()
+
+
+## Taking what you already have levels it up; taking something else replaces it at level 1.
+func _apply_picks(picks: Array, slot: int) -> void:
+	for m in 3:
+		if kits[m][slot] == picks[m]:
+			levels[m][slot] = mini(int(levels[m][slot]) + 1, Data.MAX_LEVEL_ARENA)
+		else:
+			kits[m][slot] = picks[m]
+			levels[m][slot] = 1
 
 
 func start_practice() -> void:
@@ -160,21 +190,34 @@ func _begin_slot() -> void:
 	draft_ai_t = [0.0, rng.randf_range(0.9, 3.2), rng.randf_range(1.4, 4.0)]
 	var v := _new_screen()
 	v.add_child(UI.label("Pick your %s" % Data.SLOT_NAMES[draft_slot], 52, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("A race: the first to grab one keeps it. Ability %d of %d." % [draft_slot + 1, Data.SLOTS - 1], 26, Color(0.9, 0.82, 0.8), true))
+	if draft_mode == "arena":
+		var round_name: String = Data.ROUNDS[round_index].name
+		v.add_child(UI.label("Round %d of %d, %s. A race: the first to grab one keeps it." % [round_index + 1, Data.ROUNDS.size(), round_name], 26, Color(0.9, 0.82, 0.8), true))
+	else:
+		v.add_child(UI.label("A race: the first to grab one keeps it. Ability %d of %d." % [draft_i + 1, draft_order.size()], 26, Color(0.9, 0.82, 0.8), true))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(row)
 	for id in Data.versions(draft_slot):
 		var ab: Dictionary = Data.ABILITIES[id]
-		var card := UI.card(ab.name, "%s\n\n%s" % [ab.desc, Practice.stats(id)], Data.element_color(ab.el), 330, _grab.bind(id))
+		var note := ""
+		if draft_mode == "arena" and kits[0][draft_slot] == id:
+			var next_level: int = mini(int(levels[0][draft_slot]) + 1, Data.MAX_LEVEL_ARENA)
+			note = "You have this: it becomes level %d.\n\n" % next_level if next_level > int(levels[0][draft_slot]) else "You have this at the top level.\n\n"
+		var card := UI.card(ab.name, "%s%s\n\n%s" % [note, ab.desc, Practice.stats(id)], Data.element_color(ab.el), 330, _grab.bind(id))
 		card.custom_minimum_size.x = 350
 		row.add_child(card)
 		draft_cards[id] = card
 	draft_log = UI.label("", 24, Color(0.85, 0.8, 0.8), true)
 	v.add_child(draft_log)
 	var have: Array = []
-	for id in draft_picks[0]:
-		have.append(Data.ABILITIES[id].name)
+	if draft_mode == "arena":
+		for slot in Data.SLOTS - 1:
+			if kits[0][slot] != "":
+				have.append("%s %s" % [Data.ABILITIES[kits[0][slot]].name, "*".repeat(int(levels[0][slot]))])
+	else:
+		for id in draft_picks[0]:
+			have.append(Data.ABILITIES[id].name)
 	v.add_child(UI.label("Your abilities: " + (", ".join(have) if not have.is_empty() else "none yet"), 22, Color(0.75, 0.68, 0.7), true))
 
 
@@ -185,7 +228,7 @@ func _grab(id: String) -> void:
 
 
 func _has_pick(member: int) -> bool:
-	return draft_picks[member].size() > draft_slot
+	return draft_picks[member].size() > draft_i
 
 
 func _claim(member: int, id: String) -> void:
@@ -230,10 +273,11 @@ func _process(delta: float) -> void:
 	if draft_next_t >= 0.0:
 		draft_next_t -= delta
 		if draft_next_t < 0.0:
-			draft_slot += 1
-			if draft_slot >= Data.SLOTS - 1:
+			draft_i += 1
+			if draft_i >= draft_order.size():
 				_finish_draft()
 			else:
+				draft_slot = draft_order[draft_i]
 				_begin_slot()
 		return
 	draft_time += delta
@@ -261,24 +305,21 @@ func _who_picked() -> String:
 
 func _finish_draft() -> void:
 	drafting = false
-	kits = draft_picks
-	for m in 3:
-		kits[m].append("ward")
-	start_round()
-
-
-## Between rounds.
-func show_next() -> void:
-	if autotest:
-		start_round.call_deferred()
+	if draft_mode == "arena":
+		var picks: Array = []
+		for m in 3:
+			picks.append(draft_picks[m][0])
+		_apply_picks(picks, draft_slot)
+		start_round()
 		return
-	var def: Dictionary = Data.ROUNDS[round_index]
-	var v := _new_screen()
-	v.add_child(UI.label("Round %d cleared" % round_index, 56, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Next: round %d of %d, %s" % [round_index + 1, Data.ROUNDS.size(), def.name], 28, Color(0.9, 0.82, 0.8), true))
-	v.add_child(UI.label("Everyone is healed. Your side hits %d%% harder than in round 1." % int(round(100.0 * (Data.power_for_round(round_index) - 1.0))), 22, Color(0.75, 0.68, 0.7), true))
-	var box := _narrow_box(v)
-	box.add_child(UI.button("Fight", start_round, 100))
+	# Adventure: the kits are kept, and abilities start at level 1.
+	var adv_kits: Array = draft_picks
+	for m in 3:
+		adv_kits[m].append("ward")
+	Game.data.adventure = {"kits": adv_kits, "levels": [[1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1]],
+		"level": 1, "xp": 0, "points": 0}
+	Game.save()
+	start_adventure()
 
 
 func start_round() -> void:
@@ -287,6 +328,7 @@ func start_round() -> void:
 	arena = Arena.new()
 	arena.round_index = round_index
 	arena.kits = kits
+	arena.levels = levels
 	arena.autoplay = autotest or shots
 	arena.finished.connect(_on_round_finished)
 	add_child(arena)
@@ -305,7 +347,7 @@ func _on_round_finished(result: String) -> void:
 	if autotest:
 		if result == "won" and round_index + 1 < Data.ROUNDS.size():
 			round_index += 1
-			show_next()
+			_start_arena_race()
 		else:
 			autotest_runs -= 1
 			if autotest_runs > 0:
@@ -321,15 +363,83 @@ func _on_round_finished(result: String) -> void:
 		_show_end("The Archmage Is Ash", "All nine rounds cleared. The circle is yours.")
 	else:
 		round_index += 1
-		show_next()
+		_start_arena_race()
 
 
-func _show_end(title: String, body: String) -> void:
+## The adventure's saved state, with the numbers the save file turned into decimals put back.
+func _adventure_save() -> Dictionary:
+	var adv: Dictionary = Game.data.adventure
+	if adv.is_empty():
+		return adv
+	adv.level = int(adv.level)
+	adv.xp = int(adv.xp)
+	adv.points = int(adv.points)
+	for row in adv.levels:
+		for i in row.size():
+			row[i] = int(row[i])
+	return adv
+
+
+func show_adventure_menu() -> void:
+	var adv := _adventure_save()
+	if adv.is_empty():
+		_start_adventure_race()
+		return
+	var v := _new_screen()
+	v.add_child(UI.label("Adventure", 64, Color(1.0, 0.62, 0.25), true))
+	v.add_child(UI.label("Level %d   |   %d ability point(s) to spend" % [adv.level, adv.points], 26, Color(0.9, 0.82, 0.8), true))
+	var box := _narrow_box(v)
+	box.add_child(UI.button("Continue", start_adventure, 100))
+	box.add_child(UI.button("New Adventure", _start_adventure_race, 72))
+	box.add_child(UI.button("Back", show_title, 72))
+
+
+func _start_adventure_race() -> void:
+	draft_mode = "adventure"
+	draft_order = [0, 1, 2, 3, 4, 5]
+	_start_race()
+
+
+func start_adventure() -> void:
+	var adv := _adventure_save()
+	_clear_screen()
+	arena = Arena.new()
+	arena.adventure = true
+	arena.adv = adv
+	arena.kits = adv.kits
+	arena.levels = adv.levels
+	arena.autoplay = autotest
+	arena.finished.connect(_on_adventure_finished)
+	add_child(arena)
+
+
+func _on_adventure_finished(result: String) -> void:
+	var adv := _adventure_save()
+	arena.queue_free()
+	arena = null
+	if autotest:
+		print("ADVENTURETEST %s level %d xp %d" % [result, adv.level, adv.xp])
+		get_tree().quit()
+		return
+	if result == "quit":
+		show_title()
+	elif result == "lost":
+		_show_end("You Fell", "Your levels are kept. Heal up and try the island again.", true)
+	else:
+		adv.points = int(adv.points) + 2
+		Game.save()
+		_show_end("The Warden Falls", "Island cleared. You gained 2 ability points; spend them from the pause menu next time.", true)
+
+
+func _show_end(title: String, body: String, adventure_end: bool = false) -> void:
 	var v := _new_screen()
 	v.add_child(UI.label(title, 68, Color(1.0, 0.62, 0.25), true))
 	v.add_child(UI.label(body, 30, Color.WHITE, true))
 	var box := _narrow_box(v)
-	box.add_child(UI.button("New Run", start_run, 100))
+	if adventure_end:
+		box.add_child(UI.button("Back to the Island", show_adventure_menu, 100))
+	else:
+		box.add_child(UI.button("New Arena Run", start_run, 100))
 	box.add_child(UI.button("Main Menu", show_title, 72))
 
 
@@ -426,4 +536,50 @@ func _draft_test() -> void:
 		for id in kits[m]:
 			names.append(id)
 		print("DRAFTTEST ", Data.TEAM_NAMES[m], " ", names)
+	get_tree().quit()
+
+
+## godot --path game --fixed-fps 30 -- --adventuretest   the computer plays the island for up to ten minutes of game time.
+func _adventure_test() -> void:
+	Game.persist = false
+	autotest = true
+	var up: Array = []
+	for m in 3:
+		up.append([1, 1, 1, 1, 1, 1, 1])
+	Game.data.adventure = {"kits": [Data.kit("fire"), Data.kit("plasma"), Data.kit("grass")], "levels": up, "level": 1, "xp": 0, "points": 0}
+	start_adventure()
+	while arena != null and is_instance_valid(arena) and arena.time < 600.0:
+		await get_tree().process_frame
+	if arena != null and is_instance_valid(arena):
+		var alive := 0
+		for a in arena.actors:
+			if a.alive and a.team == 1:
+				alive += 1
+		var mine := 0
+		for a in arena.actors:
+			if a.alive and a.team == 0:
+				mine += 1
+		var bh := -1.0
+		if arena.boss_ref != null:
+			bh = arena.boss_ref.hp
+		print("ADVENTURETEST timeout level %d xp %d foes left %d allies alive %d boss hp %.0f time %.0f" % [Game.data.adventure.level, Game.data.adventure.xp, alive, mine, bh, arena.time])
+		get_tree().quit()
+
+
+## godot --path game -- --advshots   screenshots of the island and the level-up menu.
+func _adv_shots() -> void:
+	shots = true
+	Game.persist = false
+	var up: Array = []
+	for m in 3:
+		up.append([1, 2, 1, 1, 3, 1, 1])
+	Game.data.adventure = {"kits": [Data.kit("fire"), Data.kit("plasma"), Data.kit("grass")], "levels": up, "level": 3, "xp": 25, "points": 2}
+	start_adventure()
+	await get_tree().create_timer(1.0).timeout
+	arena.me.pos = Vector2(330, 60)
+	arena.cam.position = arena.me.pos
+	await get_tree().create_timer(2.5).timeout
+	await _shot("adv_island")
+	arena.toggle_pause()
+	await _shot("adv_menu")
 	get_tree().quit()

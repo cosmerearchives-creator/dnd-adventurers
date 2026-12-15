@@ -48,8 +48,16 @@ static func fill(arena, v: VBoxContainer) -> void:
 	row.add_child(kit_label)
 	for el in Data.ELEMENT_ORDER:
 		var b := _small(Data.ELEMENTS[el].name, _pick.bind(arena, el), 40.0, Data.element_color(el))
-		b.custom_minimum_size.x = 200
+		b.custom_minimum_size.x = 150
 		row.add_child(b)
+	var lv_label := UI.label("   Ability level:", 22, Color(0.8, 0.72, 0.7))
+	lv_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	row.add_child(lv_label)
+	for lv in range(1, Data.MAX_LEVEL_ADVENTURE + 1):
+		var chosen: bool = arena.practice_level == lv
+		var lb := _small(("[%d]" if chosen else "%d") % lv, _level.bind(arena, lv), 40.0, Color(1.0, 0.85, 0.4) if chosen else Color(0.85, 0.8, 0.8))
+		lb.custom_minimum_size.x = 56
+		row.add_child(lb)
 
 	var grid := GridContainer.new()
 	grid.columns = 4
@@ -118,6 +126,11 @@ static func _info(arena) -> String:
 static func _equip(arena, slot: int, id: String) -> void:
 	arena.practice_equip(slot, id)
 	arena.practice_focus = id
+	arena.open_menu()
+
+
+static func _level(arena, level: int) -> void:
+	arena.practice_set_level(level)
 	arena.open_menu()
 
 

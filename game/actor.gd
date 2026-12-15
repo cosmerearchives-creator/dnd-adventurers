@@ -22,6 +22,7 @@ var alive := true
 
 var spells := ["", "", "", "", "", "", ""]  # ability ids by slot
 var cds := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+var levels := [1, 1, 1, 1, 1, 1, 1]  # ability levels by slot
 
 # Commands for this tick.
 var move := Vector2.ZERO
@@ -38,13 +39,17 @@ var shield_t := 0.0
 var shield_hp := 0.0
 var aura_t := 0.0
 var aura_r := 0.0
+var aura_pow := 1.0
 var field_t := 0.0
 var field_r := 0.0
+var field_pow := 1.0
+var field_heal := 1.0
 var field_tick := 0.0
 var rush_t := 0.0
 var rush_dir := Vector2.ZERO
 var trail_t := 0.0
 var trail := ""
+var trail_pow := 1.0
 var hurt_t := 0.0
 var lava_t := 0.0
 
@@ -59,3 +64,7 @@ var anim := 0.0
 # Practice range dummies.
 var home := Vector2.ZERO
 var since_hit := 0.0
+
+# Adventure monsters sleep until someone comes close.
+var awake := true
+var aggro := 320.0

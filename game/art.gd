@@ -14,10 +14,10 @@ static func tint(a) -> Color:
 	return a.color
 
 
-static func lava(c: CanvasItem, t: float) -> void:
-	c.draw_rect(Rect2(-1400, -800, 2800, 1600), Color(0.55, 0.13, 0.06))
-	for i in 44:
-		var p := Vector2(fposmod(i * 397.0, 1800.0) - 900.0, fposmod(i * 241.0, 860.0) - 430.0)
+static func lava(c: CanvasItem, t: float, k: float = 1.0) -> void:
+	c.draw_rect(Rect2(-1400 * k, -800 * k, 2800 * k, 1600 * k), Color(0.55, 0.13, 0.06))
+	for i in int(44 * k * k):
+		var p := Vector2(fposmod(i * 397.0, 1800.0 * k) - 900.0 * k, fposmod(i * 241.0, 860.0 * k) - 430.0 * k)
 		p += Vector2(sin(t * 0.5 + i), cos(t * 0.4 + i * 2.0)) * 14.0
 		var r := 16.0 + fposmod(i * 53.0, 40.0)
 		var hot := i % 3 == 0

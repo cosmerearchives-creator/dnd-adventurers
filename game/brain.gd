@@ -5,6 +5,14 @@ const Data = preload("res://data.gd")
 
 
 static func think(a, arena, delta: float) -> void:
+	# Adventure monsters sleep until someone comes close.
+	if arena.adventure and a.team == 1 and not a.awake:
+		a.move = Vector2.ZERO
+		for o in arena.actors:
+			if o.alive and o.team == 0 and o.pos.distance_to(a.pos) < a.aggro:
+				arena.wake(a)
+				break
+		return
 	if a.kind == "wizard":
 		_wizard(a, arena, delta)
 	else:
@@ -37,11 +45,22 @@ static func _threat(a, arena):
 
 static func _wizard(a, arena, delta: float) -> void:
 	var t = nearest_foe(a, arena)
+	# In the adventure, allies only fight what is near them and otherwise stay with the leader.
+	if arena.adventure and a.team == 0 and a != arena.me:
+		if t != null and a.pos.distance_to(t.pos) > 520.0:
+			t = null
 	a.think_t -= delta
 	if a.think_t <= 0.0:
 		a.think_t = 0.5 + randf() * 0.9
 		a.strafe = -a.strafe if randf() < 0.45 else a.strafe
 	if t == null:
+		if arena.adventure and a.team == 0:
+			var leader = arena.me if arena.me.alive and a != arena.me else null
+			if leader != null:
+				var gap: Vector2 = leader.pos - a.pos
+				a.move = gap.normalized() if gap.length() > 130.0 else Vector2.ZERO
+				a.facing = leader.facing
+			return
 		a.move = -a.pos.limit_length(1.0)
 		return
 	var to: Vector2 = t.pos - a.pos

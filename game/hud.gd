@@ -96,8 +96,9 @@ func _draw() -> void:
 	if a == null:
 		return
 	var s := get_viewport_rect().size
-	var def: Dictionary = {"name": "Try every ability"} if a.practice else Data.ROUNDS[a.round_index]
-	_text(Vector2(18, 36), "Practice Range" if a.practice else "Round %d/%d" % [a.round_index + 1, Data.ROUNDS.size()], 28, Color.WHITE, 260, HORIZONTAL_ALIGNMENT_LEFT)
+	var def: Dictionary = {"name": "Try every ability"} if a.practice else ({"name": "Level %d" % int(a.adv.level)} if a.adventure else Data.ROUNDS[a.round_index])
+	var heading := "Practice Range" if a.practice else ("Adventure" if a.adventure else "Round %d/%d" % [a.round_index + 1, Data.ROUNDS.size()])
+	_text(Vector2(18, 36), heading, 28, Color.WHITE, 260, HORIZONTAL_ALIGNMENT_LEFT)
 	_text(Vector2(18, 64), def.name, 21, Color(1.0, 0.85, 0.5), 260, HORIZONTAL_ALIGNMENT_LEFT)
 	var y := 90.0
 	for w in a.actors:
@@ -115,8 +116,22 @@ func _draw() -> void:
 	draw_rect(Rect2(pr.position + Vector2(22, 18), Vector2(9, 34)), Color.WHITE)
 	draw_rect(Rect2(pr.position + Vector2(40, 18), Vector2(9, 34)), Color.WHITE)
 
+	if a.adventure:
+		var need: int = Data.xp_to_next(int(a.adv.level))
+		draw_rect(Rect2(18, y + 4, 192, 8), Color(0, 0, 0, 0.6))
+		draw_rect(Rect2(18, y + 4, 192 * clampf(float(a.adv.xp) / need, 0.0, 1.0), 8), Color(0.6, 0.85, 1.0))
+		if int(a.adv.points) > 0:
+			_text(Vector2(18, y + 34), "%d ability point(s): open the pause menu" % int(a.adv.points), 16, Color(1.0, 0.9, 0.55), 330, HORIZONTAL_ALIGNMENT_LEFT)
+		# An arrow points toward the boss, once you are far from it.
+		if a.boss_ref != null and a.boss_ref.alive and a.me.alive:
+			var to: Vector2 = a.boss_ref.pos - a.me.pos
+			if to.length() > 420.0:
+				var c := Vector2(s.x / 2, 96.0)
+				var d := to.normalized()
+				draw_colored_polygon(PackedVector2Array([c + d * 26.0, c + d.rotated(2.5) * 18.0, c + d.rotated(-2.5) * 18.0]), Color(1.0, 0.45, 0.3, 0.85))
+				_text(c + Vector2(-60, 50), "Boss  %dm" % int(to.length() / 10.0), 17, Color(1.0, 0.75, 0.6), 120)
 	var boss = a.boss_actor()
-	if boss != null:
+	if boss != null and (not a.adventure or boss.awake):
 		var bw := 420.0
 		var x := (s.x - bw) / 2
 		draw_rect(Rect2(x, 12, bw, 16), Color(0, 0, 0, 0.7))
@@ -174,13 +189,16 @@ func _ability_button(canvas: CanvasItem, c: Vector2, r: float, slot: int, hint: 
 		return
 	var ab: Dictionary = Data.ABILITIES[id]
 	var col := _kit_color(id)
-	var left: float = arena.me.cds[slot] / arena.cooldown(id)
+	var left: float = arena.me.cds[slot] / arena.cooldown(id, arena.me.levels[slot])
 	canvas.draw_circle(c, r, Color(0, 0, 0, 0.55))
 	if left <= 0.0:
 		canvas.draw_circle(c, r - 6, Color(col.darkened(0.45), 0.85))
 		canvas.draw_arc(c, r - 2, 0, TAU, 48, col, 4.0, true)
 	else:
 		canvas.draw_arc(c, r - 6, -PI / 2, -PI / 2 + TAU * (1.0 - left), 48, Color(col, 0.8), 7.0, true)
+	var level: int = arena.me.levels[slot]
+	if level > 1:
+		_ctext(canvas, c + Vector2(-r, r - 10), "*".repeat(level), 15, Color(1.0, 0.85, 0.4), r * 2)
 	var words: PackedStringArray = ab.name.split(" ")
 	var size_px := 17 if r > 45.0 else 13
 	for i in words.size():
@@ -202,7 +220,7 @@ func _draw_radial() -> void:
 		if id == "":
 			continue
 		var col := _kit_color(id)
-		var left: float = me.cds[slot] / arena.cooldown(id)
+		var left: float = me.cds[slot] / arena.cooldown(id, me.levels[slot])
 		if chosen:
 			_stick.draw_circle(c, PETAL_RADIUS + 4.0, Color(col, 0.55))
 		_stick.draw_arc(c, PETAL_RADIUS, -PI / 2, -PI / 2 + TAU * (1.0 - left), 40, col if left <= 0.0 else Color(col, 0.5), 5.0, true)
