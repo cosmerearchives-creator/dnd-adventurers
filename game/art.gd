@@ -8,6 +8,7 @@ static func tint(a) -> Color:
 		"spitter": return Color(0.6, 0.35, 0.75)
 		"brute": return Color(0.45, 0.35, 0.32)
 		"warden": return Color(0.35, 0.22, 0.22)
+		"dummy": return Color(0.75, 0.6, 0.38)
 	return a.color
 
 
@@ -108,6 +109,12 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 			_oval(c, o + Vector2(0, 2), r * 1.1, r * 0.95, body)
 			_eyes(c, o + Vector2(0, -r * 0.35), a.facing, r * 0.4, Color(0.9, 1.0, 0.5))
 			c.draw_circle(o + a.facing * r * 0.55 + Vector2(0, r * 0.25), r * 0.32 * (1.4 if a.attack_t < 0.3 else 1.0), Color(0.15, 0.03, 0.2))
+		"dummy":
+			c.draw_rect(Rect2(o + Vector2(-4, -r * 0.2), Vector2(8, r * 1.2)), body.darkened(0.35))
+			c.draw_rect(Rect2(o + Vector2(-r, -r * 0.1), Vector2(r * 2.0, 7)), body.darkened(0.2))
+			c.draw_circle(o + Vector2(0, -r * 0.55), r * 0.62, body)
+			c.draw_arc(o + Vector2(0, -r * 0.55), r * 0.42, 0, TAU, 20, Color(0.8, 0.2, 0.2), 3.0, true)
+			c.draw_circle(o + Vector2(0, -r * 0.55), r * 0.12, Color(0.8, 0.2, 0.2))
 		"brute", "warden":
 			for s in [-1.0, 1.0]:
 				var lift: float = -r * 0.8 if a.windup > 0.0 else 0.0

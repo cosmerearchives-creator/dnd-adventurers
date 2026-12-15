@@ -43,3 +43,7 @@ var strafe := 1.0
 var attack_t := 1.0
 var windup := 0.0
 var anim := 0.0
+
+# Practice range dummies.
+var home := Vector2.ZERO
+var since_hit := 0.0

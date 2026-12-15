@@ -33,6 +33,7 @@ const FOES := {
 	"imp": {"name": "Cinder Imp", "hp": 20.0, "speed": 145.0, "r": 13.0, "resist": 0.0},
 	"spitter": {"name": "Ash Spitter", "hp": 32.0, "speed": 95.0, "r": 17.0, "resist": 0.1},
 	"brute": {"name": "Slag Brute", "hp": 80.0, "speed": 72.0, "r": 27.0, "resist": 0.5},
+	"dummy": {"name": "Training Dummy", "hp": 300.0, "speed": 0.0, "r": 22.0, "resist": 0.0},
 	"warden": {"name": "Magma Warden", "hp": 460.0, "speed": 58.0, "r": 46.0, "resist": 0.85},
 }
 

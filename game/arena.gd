@@ -11,6 +11,7 @@ const Art = preload("res://art.gd")
 const Hud = preload("res://hud.gd")
 const UI = preload("res://ui.gd")
 const Layer = preload("res://layer.gd")
+const Practice = preload("res://practice.gd")
 
 const START_RADIUS := 345.0
 const MIN_RADIUS := 140.0
@@ -22,6 +23,10 @@ const INTRO := 1.8
 var round_index := 0
 var loadouts: Array = []
 var autoplay := false
+var practice := false
+var no_cooldowns := false
+var practice_focus := ""
+var practice_level := 1
 
 var actors: Array = []
 var shots: Array = []
@@ -46,21 +51,26 @@ var hud: Control
 var pause_layer: CanvasLayer
 var me = null  # the actor this device controls
 
-# Touch controls
+# Touch controls: left stick moves, right stick turns, spell buttons fire where you face.
 var touch_mode := false
 var stick_id := -1
 var stick_origin := Vector2.ZERO
 var stick_vec := Vector2.ZERO
-var aim_id := -1
-var aim_slot := -1
-var aim_from := Vector2.ZERO
-var aim_drag := Vector2.ZERO
+var aim_stick_id := -1
+var aim_stick_origin := Vector2.ZERO
+var aim_stick_vec := Vector2.ZERO
+var aim_frac := 0.75  # how far ground-targeted spells reach, set by how far the right stick is pushed
+var held_slots := {}  # touch index -> spell slot
 
 
 func _ready() -> void:
 	touch_mode = DisplayServer.is_touchscreen_available()
 	_spawn_team()
-	_spawn_enemies()
+	if practice:
+		intro_t = 0.0
+		_spawn_dummies()
+	else:
+		_spawn_enemies()
 	# Slow-changing scenery sits behind the actors and is only repainted now and then.
 	lava_layer = Layer.new()
 	lava_layer.show_behind_parent = true
@@ -84,7 +94,7 @@ func _ready() -> void:
 
 
 func _spawn_team() -> void:
-	for i in 3:
+	for i in (1 if practice else 3):
 		var a := Actor.new()
 		a.team = 0
 		a.title = Data.TEAM_NAMES[i]
@@ -93,7 +103,7 @@ func _spawn_team() -> void:
 		a.levels = loadouts[i].levels.duplicate()
 		a.hp = Data.WIZARD_HP
 		a.max_hp = Data.WIZARD_HP
-		a.pos = Vector2(-210, (i - 1) * 110)
+		a.pos = Vector2(-150, 0) if practice else Vector2(-210, (i - 1) * 110)
 		a.skill = 0.55
 		a.control = "local" if i == 0 and not autoplay else "ai"
 		if i == 0:
@@ -187,7 +197,7 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 	time += delta
-	if time > SHRINK_AFTER and end_t < 0.0:
+	if time > SHRINK_AFTER and end_t < 0.0 and not practice:
 		radius = maxf(MIN_RADIUS, radius - SHRINK_SPEED * delta)
 	if me.control == "local":
 		_read_local()
@@ -209,7 +219,10 @@ func _process(delta: float) -> void:
 	nums = nums.filter(func(n): return n.t > 0.0)
 	shake = maxf(0.0, shake - delta * 30.0)
 	cam.offset = Vector2(randf_range(-shake, shake), randf_range(-shake, shake))
-	_check_end(delta)
+	if practice:
+		_practice_upkeep(delta)
+	else:
+		_check_end(delta)
 	queue_redraw()
 
 
@@ -256,8 +269,6 @@ func _update_actor(a, delta: float) -> void:
 				hit(o, _dmg("rush", lv), a.rush_dir * _kb("rush", lv), a)
 	a.pos += (walk + a.knock) * delta
 	a.knock *= exp(-3.0 * delta)
-	if a.kind == "wizard" and a.move != Vector2.ZERO:
-		a.facing = a.move.normalized()
 	if a.pos.length() > radius:
 		var burn: float = LAVA_DPS
 		if a.kind == "warden":
@@ -265,6 +276,8 @@ func _update_actor(a, delta: float) -> void:
 		elif a.kind != "wizard":
 			burn *= 2.0
 		a.hp -= burn * delta
+		if practice and a.team == 0:
+			a.hp = a.max_hp
 		a.lava_t -= delta
 		if a.lava_t <= 0.0:
 			a.lava_t = 0.12
@@ -298,6 +311,9 @@ func hit(a, dmg: float, kb: Vector2, _from) -> void:
 		dmg *= 0.5
 		kb = Vector2.ZERO
 	a.hp -= dmg
+	a.since_hit = 0.0
+	if practice and a.team == 0:
+		a.hp = a.max_hp
 	# The more hurt you are, the further you fly.
 	var hurt: float = 1.0 + (1.0 - clampf(a.hp / a.max_hp, 0.0, 1.0)) * 0.9
 	a.knock += kb * hurt * (1.0 - a.resist)
@@ -520,9 +536,18 @@ func _read_local() -> void:
 	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
 		v.y += 1
 	me.move = v.normalized() if v != Vector2.ZERO else stick_vec
-	if not touch_mode:
-		# Holding a button keeps casting whenever the spell is ready.
+	if touch_mode:
+		# Moving never turns you. Only the right stick does, and you keep the heading when you let go.
+		if aim_stick_vec.length() > 0.15:
+			me.facing = aim_stick_vec.normalized()
+		for slot in held_slots.values():
+			if me.cds[slot] <= 0.0:
+				me.casts.append([slot, facing_aim(slot)])
+	else:
 		var m := get_global_mouse_position()
+		if m.distance_to(me.pos) > 8.0:
+			me.facing = (m - me.pos).normalized()
+		# Holding a button keeps casting whenever the spell is ready.
 		var held := [
 			Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_physical_key_pressed(KEY_Q),
 			Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_physical_key_pressed(KEY_E),
@@ -534,18 +559,16 @@ func _read_local() -> void:
 				me.casts.append([slot, m])
 
 
-## Where a touch aim would cast: the drag direction, or a sensible target for a plain tap.
-func touch_aim(slot: int) -> Vector2:
+## Where a touch cast lands: straight ahead along the way you are facing.
+func facing_aim(slot: int) -> Vector2:
 	var id: String = me.spells[slot]
+	# Steps taken from the lava edge go back toward the middle instead.
+	if (id == "blink" or id == "rush") and me.pos.length() > radius - 30.0:
+		return Vector2.ZERO
 	var reach: float = Data.SPELLS[id].range
-	if aim_drag.length() > 24.0:
-		return me.pos + aim_drag.normalized() * reach * clampf(aim_drag.length() / 110.0, 0.2, 1.0)
-	if id == "blink" or id == "rush":
-		if me.pos.length() > radius - 30.0:
-			return Vector2.ZERO
-		return me.pos + me.facing * reach
-	var t = Brain.nearest_foe(me, self)
-	return t.pos if t != null else me.pos + me.facing * reach
+	if id == "star" or id == "briar" or id == "blink":
+		reach *= aim_frac
+	return me.pos + me.facing * reach
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -570,8 +593,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			if d.length() > 90.0:
 				stick_origin = event.position - d.limit_length(90.0)
 			stick_vec = (d / 60.0).limit_length(1.0)
-		elif event.index == aim_id:
-			aim_drag = event.position - aim_from
+		elif event.index == aim_stick_id:
+			var d: Vector2 = event.position - aim_stick_origin
+			if d.length() > 90.0:
+				aim_stick_origin = event.position - d.limit_length(90.0)
+			aim_stick_vec = (d / 60.0).limit_length(1.0)
+			aim_frac = clampf(aim_stick_vec.length(), 0.3, 1.0)
 
 
 func _touch_down(index: int, p: Vector2) -> void:
@@ -582,27 +609,27 @@ func _touch_down(index: int, p: Vector2) -> void:
 		return
 	for slot in 4:
 		if me.spells[slot] != "" and p.distance_to(hud.button_center(slot)) < hud.button_radius(slot) + 14.0:
-			if aim_id == -1:
-				aim_id = index
-				aim_slot = slot
-				aim_from = p
-				aim_drag = Vector2.ZERO
+			held_slots[index] = slot
 			return
-	if stick_id == -1 and p.x < get_viewport_rect().size.x * 0.55:
-		stick_id = index
-		stick_origin = p
-		stick_vec = Vector2.ZERO
+	if p.x < get_viewport_rect().size.x * 0.45:
+		if stick_id == -1:
+			stick_id = index
+			stick_origin = p
+			stick_vec = Vector2.ZERO
+	elif aim_stick_id == -1:
+		aim_stick_id = index
+		aim_stick_origin = p
+		aim_stick_vec = Vector2.ZERO
 
 
 func _touch_up(index: int) -> void:
+	held_slots.erase(index)
 	if index == stick_id:
 		stick_id = -1
 		stick_vec = Vector2.ZERO
-	elif index == aim_id:
-		if me.alive and intro_t <= 0.0 and not paused:
-			me.casts.append([aim_slot, touch_aim(aim_slot)])
-		aim_id = -1
-		aim_slot = -1
+	elif index == aim_stick_id:
+		aim_stick_id = -1
+		aim_stick_vec = Vector2.ZERO
 
 
 func _notification(what: int) -> void:
@@ -614,17 +641,26 @@ func toggle_pause() -> void:
 	paused = not paused
 	stick_id = -1
 	stick_vec = Vector2.ZERO
-	aim_id = -1
-	aim_slot = -1
+	aim_stick_id = -1
+	aim_stick_vec = Vector2.ZERO
+	held_slots.clear()
 	if not paused:
-		pause_layer.queue_free()
-		pause_layer = null
+		if pause_layer:
+			pause_layer.queue_free()
+			pause_layer = null
 		return
+	open_menu()
+
+
+## The pause menu. The practice range's version also lets you change spells.
+func open_menu() -> void:
+	if pause_layer:
+		pause_layer.queue_free()
 	pause_layer = CanvasLayer.new()
 	pause_layer.layer = 10
 	add_child(pause_layer)
 	var root := ColorRect.new()
-	root.color = Color(0, 0, 0, 0.65)
+	root.color = Color(0, 0, 0, 0.8 if practice else 0.65)
 	root.theme = Game.theme
 	pause_layer.add_child(root)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -632,8 +668,11 @@ func toggle_pause() -> void:
 	root.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var v := VBoxContainer.new()
-	v.custom_minimum_size.x = 420
 	center.add_child(v)
+	if practice:
+		Practice.fill(self, v)
+		return
+	v.custom_minimum_size.x = 420
 	v.add_child(UI.label("Paused", 56, Color.WHITE, true))
 	v.add_child(UI.button("Resume", toggle_pause))
 	v.add_child(UI.button("Give Up Run", func(): finished.emit("quit")))
@@ -666,16 +705,22 @@ func _draw() -> void:
 
 
 func _draw_aim() -> void:
-	var slot := aim_slot
-	var target := Vector2.ZERO
+	var f: Vector2 = me.facing
+	# A small arrow always shows which way you are facing.
+	var tip: Vector2 = me.pos + f * 58.0
+	var white := Color(1, 1, 1, 0.75)
+	draw_line(me.pos + f * 36.0, tip, white, 3.0, true)
+	draw_line(tip, tip - f.rotated(0.55) * 13.0, white, 3.0, true)
+	draw_line(tip, tip - f.rotated(-0.55) * 13.0, white, 3.0, true)
+	var slot := 0
+	var target: Vector2
 	if touch_mode:
-		if slot < 0:
-			return
-		target = touch_aim(slot)
+		for held_slot in held_slots.values():
+			slot = held_slot
+		target = facing_aim(slot)
 		if target == Vector2.ZERO:
 			return
 	else:
-		slot = 0
 		target = get_global_mouse_position()
 	var id: String = me.spells[slot]
 	if id == "":
@@ -690,3 +735,95 @@ func _draw_aim() -> void:
 		draw_arc(me.pos, s.range, 0, TAU, 48, col, 3.0, true)
 	else:
 		draw_circle(end, 7.0, col)
+
+
+# ---------------------------------------------------------------- practice range
+
+func _spawn_dummies() -> void:
+	for spot in [Vector2(130, 0), Vector2(230, -120), Vector2(230, 120)]:
+		var f: Dictionary = Data.FOES.dummy
+		var a := Actor.new()
+		a.kind = "dummy"
+		a.title = f.name
+		a.team = 1
+		a.hp = f.hp
+		a.max_hp = f.hp
+		a.speed = 0.0
+		a.radius = f.r
+		a.pos = spot
+		a.home = spot
+		a.facing = Vector2.LEFT
+		actors.append(a)
+
+
+## Dummies heal and drift home a moment after the last hit, so every test starts from the same place.
+func _practice_upkeep(delta: float) -> void:
+	me.hp = me.max_hp
+	if no_cooldowns:
+		for i in 4:
+			me.cds[i] = 0.0
+	for a in actors:
+		if a.kind != "dummy":
+			continue
+		a.since_hit += delta
+		if not a.alive:
+			if a.since_hit > 1.5:
+				a.alive = true
+				a.hp = a.max_hp
+				a.pos = a.home
+				a.knock = Vector2.ZERO
+				_ring(a.pos, 30.0, Color(1, 1, 1))
+		elif a.since_hit > 2.5:
+			a.hp = a.max_hp
+			a.pos = a.pos.move_toward(a.home, 300.0 * delta)
+
+
+func practice_reset() -> void:
+	actors = actors.filter(func(a): return a.team == 0 or a.kind == "dummy")
+	zones.clear()
+	shots.clear()
+	for a in actors:
+		if a.kind == "dummy":
+			a.alive = true
+			a.hp = a.max_hp
+			a.pos = a.home
+			a.knock = Vector2.ZERO
+		for i in 4:
+			a.cds[i] = 0.0
+	me.pos = Vector2(-150, 0)
+	me.knock = Vector2.ZERO
+
+
+func practice_spawn(kind: String) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var list: Array = []
+	if kind == "imps":
+		for i in 3:
+			var f: Dictionary = Data.FOES.imp
+			var a := Actor.new()
+			a.kind = "imp"
+			a.title = f.name
+			a.hp = f.hp
+			a.speed = f.speed
+			a.radius = f.r
+			a.attack_t = 1.0
+			a.pos = Vector2(250, (i - 1) * 90)
+			list.append(a)
+	else:
+		var a := Actor.new()
+		a.title = "Rival"
+		a.color = Color(0.85, 0.25, 0.3)
+		for slot in 4:
+			var pool := Data.spells_in(slot)
+			a.spells[slot] = pool[rng.randi() % pool.size()]
+			a.levels[slot] = practice_level
+		a.hp = 70.0
+		a.skill = 0.5
+		a.pos = Vector2(250, 0)
+		list.append(a)
+	for a in list:
+		a.team = 1
+		a.max_hp = a.hp
+		a.facing = Vector2.LEFT
+		actors.append(a)

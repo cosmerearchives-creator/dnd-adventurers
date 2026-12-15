@@ -47,6 +47,7 @@ static func _wizard(a, arena, delta: float) -> void:
 	var to: Vector2 = t.pos - a.pos
 	var dist := to.length()
 	var dir := to.normalized()
+	a.facing = dir
 	var want: float = 210.0 + (60.0 if a.hp < a.max_hp * 0.4 else 0.0)
 	var mv: Vector2 = dir.orthogonal() * a.strafe * 0.8 + dir * clampf((dist - want) / 90.0, -1.0, 1.0)
 	var threat = _threat(a, arena)
@@ -111,6 +112,8 @@ static func _ready_spell(a, slot: int) -> bool:
 
 static func _monster(a, arena, delta: float) -> void:
 	a.move = Vector2.ZERO
+	if a.kind == "dummy":
+		return
 	a.attack_t -= delta
 	var t = nearest_foe(a, arena)
 	if t == null:

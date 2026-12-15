@@ -29,7 +29,14 @@ func _process(delta: float) -> void:
 
 
 func _draw_stick() -> void:
-	if arena == null or not arena.touch_mode or arena.stick_id < 0:
+	if arena == null or not arena.touch_mode:
+		return
+	if arena.aim_stick_id >= 0:
+		var orange := Color(1.0, 0.7, 0.35)
+		_stick.draw_circle(arena.aim_stick_origin, 80, Color(orange, 0.1))
+		_stick.draw_arc(arena.aim_stick_origin, 80, 0, TAU, 40, Color(orange, 0.45), 3.0, true)
+		_stick.draw_circle(arena.aim_stick_origin + arena.aim_stick_vec * 70.0, 34, Color(orange, 0.6))
+	if arena.stick_id < 0:
 		return
 	_stick.draw_circle(arena.stick_origin, 80, Color(1, 1, 1, 0.08))
 	_stick.draw_arc(arena.stick_origin, 80, 0, TAU, 40, Color(1, 1, 1, 0.3), 3.0, true)
@@ -65,12 +72,13 @@ func _draw() -> void:
 	if a == null:
 		return
 	var s := get_viewport_rect().size
-	var def: Dictionary = Data.ROUNDS[a.round_index]
-	_text(Vector2(18, 36), "Round %d/%d" % [a.round_index + 1, Data.ROUNDS.size()], 28, Color.WHITE, 260, HORIZONTAL_ALIGNMENT_LEFT)
+	var def: Dictionary = {"name": "Try every spell"} if a.practice else Data.ROUNDS[a.round_index]
+	_text(Vector2(18, 36), "Practice Range" if a.practice else "Round %d/%d" % [a.round_index + 1, Data.ROUNDS.size()], 28, Color.WHITE, 260, HORIZONTAL_ALIGNMENT_LEFT)
 	_text(Vector2(18, 64), def.name, 21, Color(1.0, 0.85, 0.5), 260, HORIZONTAL_ALIGNMENT_LEFT)
 	var y := 90.0
-	for i in 3:
-		var w = a.actors[i]
+	for w in a.actors:
+		if w.team != 0:
+			continue
 		_text(Vector2(18, y + 13), w.title, 17, w.color, 60, HORIZONTAL_ALIGNMENT_LEFT)
 		draw_rect(Rect2(80, y, 130, 14), Color(0, 0, 0, 0.6))
 		draw_rect(Rect2(80, y, 130 * clampf(w.hp / w.max_hp, 0.0, 1.0), 14), w.color)
@@ -117,7 +125,7 @@ func _draw() -> void:
 	var mid := s.y * 0.34
 	if a.intro_t > 0.0:
 		_text(Vector2(0, mid), def.name, 60, Color(1.0, 0.9, 0.55), s.x)
-		var hint := "Left thumb moves. Drag a spell to aim, let go to cast." if a.touch_mode else "WASD moves. Aim with the mouse."
+		var hint := "Left thumb moves. Right thumb turns you. Tap a spell to cast." if a.touch_mode else "WASD moves. Aim with the mouse."
 		_text(Vector2(0, mid + 46), hint, 24, Color.WHITE, s.x)
 	elif a.end_t >= 0.0:
 		_text(Vector2(0, mid), "Round Won!" if a.result == "won" else "Your Circle Fell", 64, Color(1.0, 0.9, 0.55), s.x)

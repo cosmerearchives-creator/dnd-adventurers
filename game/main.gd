@@ -78,6 +78,7 @@ func show_title() -> void:
 	v.add_child(UI.label("Draft your spells. Knock them into the fire.", 28, Color(0.9, 0.82, 0.8), true))
 	var box := _narrow_box(v)
 	box.add_child(UI.button("New Run", start_run, 104))
+	box.add_child(UI.button("Practice Range", start_practice, 72))
 	box.add_child(UI.button("How to Play", show_help, 72))
 	box.add_child(UI.button("Sound: On" if Game.data.sound else "Sound: Off", func():
 		Game.data.sound = not Game.data.sound
@@ -97,7 +98,7 @@ func show_title() -> void:
 func show_help() -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("How to Play", 52, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("You and two allies fight nine rounds against monsters and rival wizards. Spells shove. Lava burns. The more hurt you are, the further you fly, and the circle shrinks if a fight drags on.\n\nBefore each round you pick one spell: learn a new one, make one stronger, or swap it. Win a round and everyone is healed. Lose all three wizards and the run is over.\n\nPhone: left thumb moves. Drag a spell button to aim and let go to cast, or tap it to aim at the nearest foe.\nPC: WASD or arrows move, mouse aims. Left click or Q, right click or E, Space, and R cast. Esc pauses.", 27))
+	v.add_child(UI.label("You and two allies fight nine rounds against monsters and rival wizards. Spells shove. Lava burns. The more hurt you are, the further you fly, and the circle shrinks if a fight drags on.\n\nBefore each round you pick one spell: learn a new one, make one stronger, or swap it. Win a round and everyone is healed. Lose all three wizards and the run is over.\n\nPhone: the left thumb moves. The right thumb turns you and you keep facing that way when you let go. Tap a spell to fire it where you face; hold it to keep firing. Push the right stick further to throw ground spells further.\nPC: WASD or arrows move and the mouse turns you. Left click or Q, right click or E, Space, and R cast. Esc pauses.", 27))
 	v.add_child(UI.button("Back", show_title, 80))
 
 
@@ -105,6 +106,15 @@ func start_run() -> void:
 	round_index = 0
 	loadouts = [Data.empty_loadout(), Data.empty_loadout(), Data.empty_loadout()]
 	show_draft()
+
+
+func start_practice() -> void:
+	_clear_screen()
+	arena = Arena.new()
+	arena.practice = true
+	arena.loadouts = [{"spells": ["ember", "star", "blink", "mirror"], "levels": [1, 1, 1, 1]}]
+	arena.finished.connect(_on_round_finished)
+	add_child(arena)
 
 
 func show_draft() -> void:
