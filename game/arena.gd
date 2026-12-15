@@ -23,6 +23,8 @@ const CURVE_RATE := 2.4      # radians a second a fully held trigger bends a sho
 const DASH_SPEED := 760.0
 const MELEE_HALF := 0.95     # half the swing arc, in radians
 const STICK_DEAD := 0.25
+const TURN_RATE := 12.0  # radians a second: about a quarter second to turn right around
+const LOOK_RATE := 14.0
 
 var round_index := 0
 var kits: Array = []  # the seven ability ids of each team member, you first
@@ -63,22 +65,20 @@ var hud: Control
 var pause_layer: CanvasLayer
 var me = null  # the actor this device controls
 
-# Touch controls: left stick moves, right stick turns, the big button attacks (tap = primary,
+# Touch controls: left stick walks, the big button attacks (tap = primary,
 # hold and swipe = the others), and two small buttons for movement and shield.
 var touch_mode := false
 var pad_mode := false  # a controller was the last thing used
 var stick_id := -1
 var stick_origin := Vector2.ZERO
 var stick_vec := Vector2.ZERO
-var aim_stick_id := -1
-var aim_stick_origin := Vector2.ZERO
-var aim_stick_vec := Vector2.ZERO
 var radial_id := -1
 var radial_origin := Vector2.ZERO
 var radial_vec := Vector2.ZERO
 var radial_t := 0.0
 var radial_sel := -1  # slot chosen by the swipe, or -1
 var prev_held := [false, false, false, false, false, false, false]
+var swallow := true  # buttons still held from a menu do nothing until let go
 
 
 func _ready() -> void:
@@ -227,6 +227,7 @@ func boss_actor():
 ## A fixed 60 Hz step would show the same picture on some frames and jump on others.
 func _process(delta: float) -> void:
 	delta = minf(delta, 1.0 / 30.0)  # a long hitch must not teleport anyone
+	_turn_looks(delta)
 	lava_age += delta
 	platform_age += delta
 	if lava_age > 0.12:
@@ -250,6 +251,7 @@ func _process(delta: float) -> void:
 		radius = maxf(MIN_RADIUS, radius - SHRINK_SPEED * delta)
 	if me.control == "local":
 		_read_local()
+		_turn_me(delta)
 	for a in actors:
 		if a.alive:
 			if a.control == "ai":
@@ -773,7 +775,6 @@ func _read_local() -> void:
 	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
 		v.y += 1
 	var pad_move := Vector2(Input.get_joy_axis(0, JOY_AXIS_LEFT_X), Input.get_joy_axis(0, JOY_AXIS_LEFT_Y))
-	var pad_aim := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
 	if v != Vector2.ZERO:
 		me.move = v.normalized()
 	elif pad_move.length() > STICK_DEAD:
@@ -790,24 +791,9 @@ func _read_local() -> void:
 	elif Input.is_physical_key_pressed(KEY_Z):
 		bend = -1.0
 	me.curve_in = clampf(bend, -1.0, 1.0)
-	if pad_aim.length() > 0.3:
-		pad_mode = true
 	if touch_mode:
-		# Moving never turns you. Only the right stick does, and you keep the heading when you let go.
-		if aim_stick_vec.length() > 0.15:
-			me.facing = aim_stick_vec.normalized()
-		if pad_aim.length() > 0.3:
-			me.facing = pad_aim.normalized()
 		return
-	var aim_point: Vector2
-	if pad_mode:
-		if pad_aim.length() > 0.3:
-			me.facing = pad_aim.normalized()
-		aim_point = me.pos + me.facing * 100.0
-	else:
-		aim_point = get_global_mouse_position()
-		if aim_point.distance_to(me.pos) > 8.0:
-			me.facing = (aim_point - me.pos).normalized()
+	var aim_point: Vector2 = me.pos + me.facing * 100.0
 	var held := [
 		Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT),
 		Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT),
@@ -821,11 +807,16 @@ func _read_local() -> void:
 		if Input.is_joy_button_pressed(0, PAD_BUTTONS[slot]):
 			held[slot] = true
 			pad_mode = true
+	if swallow:
+		swallow = held.has(true)
+		for slot in Data.SLOTS:
+			prev_held[slot] = held[slot]
+		return
 	for slot in Data.SLOTS:
 		# Attacks keep firing while held; movement, utility, ultimate and shield fire once per press.
 		var repeat: bool = slot <= Data.MELEE
 		if held[slot] and (repeat or not prev_held[slot]) and me.cds[slot] <= 0.0:
-			me.casts.append([slot, aim_point])
+			me.casts.append([slot, facing_aim(slot) if slot == Data.MOVEMENT else aim_point])
 		prev_held[slot] = held[slot]
 
 
@@ -837,7 +828,16 @@ func facing_aim(slot: int) -> Vector2:
 		reach = Data.ABILITIES[id].range
 	if id != "" and Data.ABILITIES[id].has("dist"):
 		reach = Data.ABILITIES[id].dist
-	return me.pos + me.facing * reach
+	# A dash or blink goes the way you are pushing, even before the body has finished turning.
+	var heading: Vector2 = me.move.normalized() if slot == Data.MOVEMENT and me.move != Vector2.ZERO else me.facing
+	return me.pos + heading * reach
+
+
+## Walking turns you: the body swings round towards the way you are pushing.
+func _turn_me(delta: float) -> void:
+	if me.alive and me.move != Vector2.ZERO:
+		var turn: float = me.facing.angle_to(me.move)
+		me.facing = me.facing.rotated(clampf(turn, -TURN_RATE * delta, TURN_RATE * delta))
 
 
 ## The slot a swipe picks: right secondary, down melee, left utility, up ultimate.
@@ -862,7 +862,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventJoypadButton and event.pressed:
 		touch_mode = false
 		pad_mode = true
-		if event.button_index == JOY_BUTTON_START:
+		if event.button_index == JOY_BUTTON_START or (paused and event.button_index == JOY_BUTTON_B):
 			toggle_pause()
 	elif event is InputEventMouseButton and event.pressed and event.device != InputEvent.DEVICE_ID_EMULATION:
 		touch_mode = false
@@ -883,11 +883,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			if d.length() > 90.0:
 				stick_origin = event.position - d.limit_length(90.0)
 			stick_vec = (d / 60.0).limit_length(1.0)
-		elif event.index == aim_stick_id:
-			var d: Vector2 = event.position - aim_stick_origin
-			if d.length() > 90.0:
-				aim_stick_origin = event.position - d.limit_length(90.0)
-			aim_stick_vec = (d / 60.0).limit_length(1.0)
 		elif event.index == radial_id:
 			radial_vec = event.position - radial_origin
 			radial_sel = radial_slot(radial_vec)
@@ -915,10 +910,6 @@ func _touch_down(index: int, p: Vector2) -> void:
 			stick_id = index
 			stick_origin = p
 			stick_vec = Vector2.ZERO
-	elif aim_stick_id == -1:
-		aim_stick_id = index
-		aim_stick_origin = p
-		aim_stick_vec = Vector2.ZERO
 
 
 func _touch_up(index: int) -> void:
@@ -932,25 +923,21 @@ func _touch_up(index: int) -> void:
 	if index == stick_id:
 		stick_id = -1
 		stick_vec = Vector2.ZERO
-	elif index == aim_stick_id:
-		aim_stick_id = -1
-		aim_stick_vec = Vector2.ZERO
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and not autoplay and not paused and is_inside_tree():
-		toggle_pause()
+		toggle_pause.call_deferred()
 
 
 func toggle_pause() -> void:
 	paused = not paused
 	stick_id = -1
 	stick_vec = Vector2.ZERO
-	aim_stick_id = -1
-	aim_stick_vec = Vector2.ZERO
 	radial_id = -1
 	radial_sel = -1
 	if not paused:
+		swallow = true
 		if pause_layer:
 			pause_layer.queue_free()
 			pause_layer = null
@@ -960,7 +947,9 @@ func toggle_pause() -> void:
 
 ## The pause menu. The practice range's version also lets you change element.
 func open_menu() -> void:
+	var keep := -1
 	if pause_layer:
+		keep = UI.focus_index(pause_layer)
 		pause_layer.queue_free()
 	pause_layer = CanvasLayer.new()
 	pause_layer.layer = 10
@@ -975,6 +964,7 @@ func open_menu() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var v := VBoxContainer.new()
 	center.add_child(v)
+	UI.focus_first.call_deferred(root, keep)
 	if practice:
 		Practice.fill(self, v)
 		return
@@ -988,6 +978,12 @@ func open_menu() -> void:
 
 
 # ---------------------------------------------------------------- drawing
+
+func _turn_looks(delta: float) -> void:
+	for a in actors:
+		var turn: float = a.look.angle_to(a.facing)
+		a.look = a.look.rotated(clampf(turn, -LOOK_RATE * delta, LOOK_RATE * delta))
+
 
 func _draw() -> void:
 	# Anything off screen is skipped: the island is much bigger than the view.
@@ -1180,7 +1176,9 @@ func _adventure_menu(v: VBoxContainer) -> void:
 		b.disabled = not can
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(b)
-	v.add_child(UI.button("Resume", toggle_pause, 70))
+	var resume := UI.button("Resume", toggle_pause, 70)
+	resume.set_meta("default_focus", true)
+	v.add_child(resume)
 	v.add_child(UI.button("Leave the island", func(): finished.emit("quit"), 70))
 
 

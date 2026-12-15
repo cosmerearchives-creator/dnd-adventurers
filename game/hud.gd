@@ -33,11 +33,6 @@ func _draw_stick() -> void:
 		return
 	if arena.radial_open():
 		_draw_radial()
-	if arena.aim_stick_id >= 0:
-		var orange := Color(1.0, 0.7, 0.35)
-		_stick.draw_circle(arena.aim_stick_origin, 80, Color(orange, 0.1))
-		_stick.draw_arc(arena.aim_stick_origin, 80, 0, TAU, 40, Color(orange, 0.45), 3.0, true)
-		_stick.draw_circle(arena.aim_stick_origin + arena.aim_stick_vec * 70.0, 34, Color(orange, 0.6))
 	if arena.stick_id < 0:
 		return
 	_stick.draw_circle(arena.stick_origin, 80, Color(1, 1, 1, 0.08))
@@ -165,7 +160,7 @@ func _draw() -> void:
 	var mid := s.y * 0.34
 	if a.intro_t > 0.0:
 		_text(Vector2(0, mid), def.name, 60, Color(1.0, 0.9, 0.55), s.x)
-		var hint := "Left thumb moves. Right thumb turns you. Tap to attack. Hold and swipe for more." if a.touch_mode else ("Left stick moves, right stick aims. Hold a trigger to bend your shots." if a.pad_mode else "WASD moves. Aim with the mouse. Hold Z or C to bend your shots.")
+		var hint := "Left thumb walks. You attack the way you walk. Tap to attack, hold and swipe for more." if a.touch_mode else ("Left stick walks, and you attack the way you face. Hold a trigger to bend your shots." if a.pad_mode else "WASD walks, and you attack the way you face. Hold Z or C to bend your shots.")
 		_text(Vector2(0, mid + 46), hint, 24, Color.WHITE, s.x)
 	elif a.end_t >= 0.0:
 		_text(Vector2(0, mid), "Round Won!" if a.result == "won" else "Your Circle Fell", 64, Color(1.0, 0.9, 0.55), s.x)

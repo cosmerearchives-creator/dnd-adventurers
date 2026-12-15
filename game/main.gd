@@ -8,6 +8,7 @@ const Practice = preload("res://practice.gd")
 
 var ui_layer: CanvasLayer
 var screen: Control
+var back_action := Callable()  # what B / Escape does on the current screen
 var arena: Node2D
 var rng := RandomNumberGenerator.new()
 var round_index := 0
@@ -57,6 +58,9 @@ func _ready() -> void:
 	if args.has("--drafttest"):
 		_draft_test.call_deferred()
 		return
+	if args.has("--padtest"):
+		_pad_test.call_deferred()
+		return
 	if args.has("--advshots"):
 		_adv_shots.call_deferred()
 		return
@@ -85,6 +89,8 @@ func _new_screen() -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.custom_minimum_size.x = 1100
 	center.add_child(v)
+	back_action = Callable()
+	UI.focus_first.call_deferred(screen)
 	return v
 
 
@@ -102,7 +108,7 @@ func _narrow_box(parent: Control) -> VBoxContainer:
 	return box
 
 
-func show_title() -> void:
+func show_title(on_sound: bool = false) -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("CINDER CIRCLE", 68, Color(1.0, 0.62, 0.25), true))
 	v.add_child(UI.label("Race for your abilities. Knock them into the fire.", 24, Color(0.9, 0.82, 0.8), true))
@@ -111,10 +117,13 @@ func show_title() -> void:
 	box.add_child(UI.button("Adventure", show_adventure_menu, 72))
 	box.add_child(UI.button("Practice Range", start_practice, 56))
 	box.add_child(UI.button("How to Play", show_help, 56))
-	box.add_child(UI.button("Sound: On" if Game.data.sound else "Sound: Off", func():
+	var sound := UI.button("Sound: On" if Game.data.sound else "Sound: Off", func():
 		Game.data.sound = not Game.data.sound
 		Game.save()
-		show_title(), 56))
+		show_title(true), 56)
+	if on_sound:
+		sound.set_meta("default_focus", true)
+	box.add_child(sound)
 	if OS.has_feature("web"):
 		box.add_child(UI.button("Check for Updates", func():
 			JavaScriptBridge.eval("if(window.DnDAndroid) window.DnDAndroid.checkForUpdates();"), 56))
@@ -129,7 +138,8 @@ func show_title() -> void:
 func show_help() -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("How to Play", 44, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Arena: you and two allies fight nine rounds against monsters and rival wizards. Attacks shove, lava burns, and the more hurt you are the further you fly. Before each round you race your allies for an ability: Fire (burning damage), Plasma (wild damage rolls) or Grass (heals while it hurts). Picking an ability you already own levels it up.\nAdventure: explore an island with your allies, wake monster camps and beat the boss. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nEvery attack starts at you and flies the way you face.\nPhone: left thumb moves, right thumb turns you. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD moves, mouse aims. Left click attack, right click slow attack, E melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots.\nController: left stick moves, right stick aims, A attack, X slow attack, B melee, RB movement, D-pad up utility, Y ultimate, LB shield. Hold the triggers to bend your shots left or right.", 21))
+	v.add_child(UI.label("Arena: you and two allies fight nine rounds against monsters and rival wizards. Attacks shove, lava burns, and the more hurt you are the further you fly. Before each round you race your allies for an ability: Fire (burning damage), Plasma (wild damage rolls) or Grass (heals while it hurts). Picking an ability you already own levels it up.\nAdventure: explore an island with your allies, wake monster camps and beat the boss. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, right click slow attack, E melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots.\nController: left stick walks, A attack, X slow attack, B melee, RB movement, D-pad up utility, Y ultimate, LB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 21))
+	back_action = show_title
 	v.add_child(UI.button("Back", show_title, 56))
 
 
@@ -235,7 +245,10 @@ func _claim(member: int, id: String) -> void:
 	draft_claims[id] = member
 	draft_picks[member].append(id)
 	var card: Button = draft_cards[id]
+	var had_focus := card.has_focus()
 	card.disabled = true
+	if had_focus:
+		UI.focus_first(screen)
 	var column: VBoxContainer = card.get_meta("content").get_child(0)
 	column.add_child(UI.label("YOURS" if member == 0 else "Taken by %s" % Data.TEAM_NAMES[member], 26, Color(1.0, 0.85, 0.4) if member == 0 else Color(0.9, 0.5, 0.5)))
 	if member != 0:
@@ -265,6 +278,12 @@ func _ai_pick(member: int) -> void:
 		if Data.ABILITIES[id].el == ALLY_LEAN[member] and rng.randf() < 0.65:
 			pick = id
 	_claim(member, pick)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if screen and back_action.is_valid() and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		back_action.call()
 
 
 func _process(delta: float) -> void:
@@ -392,6 +411,7 @@ func show_adventure_menu() -> void:
 	box.add_child(UI.button("Continue", start_adventure, 100))
 	box.add_child(UI.button("New Adventure", _start_adventure_race, 72))
 	box.add_child(UI.button("Back", show_title, 72))
+	back_action = show_title
 
 
 func _start_adventure_race() -> void:
@@ -589,3 +609,104 @@ func _adv_shots() -> void:
 	arena.toggle_pause()
 	await _shot("adv_menu")
 	get_tree().quit()
+
+
+## godot --path game -- --padtest   drives the menus and the walking with made-up controller input.
+func _pad_test() -> void:
+	Game.persist = false
+	Game.data.adventure = {}
+	show_title()
+	await _wait(0.3)
+	_report("title")
+	await _pad(JOY_BUTTON_DPAD_DOWN)
+	await _pad(JOY_BUTTON_DPAD_DOWN)
+	await _pad(JOY_BUTTON_DPAD_DOWN)
+	_report("down x3")
+	await _pad(JOY_BUTTON_A)
+	_report("A (How to Play)")
+	await _pad(JOY_BUTTON_B)
+	_report("B")
+	await _pad(JOY_BUTTON_A)
+	_report("A on Arena")
+	await _pad(JOY_BUTTON_DPAD_RIGHT)
+	_report("right")
+	await _pad(JOY_BUTTON_A)
+	await _wait(6.5)
+	print("PADTEST in a round: %s, my abilities %s" % [arena != null, kits[0]])
+	if arena == null:
+		get_tree().quit()
+		return
+	# Walk down, then left: the body swings round instead of snapping.
+	await _wait(2.0)
+	_stick_to(Vector2(0, 1))
+	await _wait(0.6)
+	print("PADTEST walking down, facing %s" % arena.me.facing.snapped(Vector2(0.1, 0.1)))
+	_stick_to(Vector2(-1, 0))
+	await _wait(0.06)
+	print("PADTEST just after pushing left, facing %s" % arena.me.facing.snapped(Vector2(0.1, 0.1)))
+	await _wait(0.5)
+	print("PADTEST half a second later, facing %s" % arena.me.facing.snapped(Vector2(0.1, 0.1)))
+	_stick_to(Vector2.ZERO)
+	await _pad(JOY_BUTTON_START)
+	_report("Start (pause)")
+	await _pad(JOY_BUTTON_B)
+	print("PADTEST after B, paused: %s" % arena.paused)
+	await _pad(JOY_BUTTON_START)
+	await _pad(JOY_BUTTON_DPAD_DOWN)
+	await _pad(JOY_BUTTON_A)
+	_report("Give Up Run")
+	arena = null
+	start_practice()
+	await _wait(0.5)
+	await _pad(JOY_BUTTON_START)
+	_report("practice menu")
+	await _pad(JOY_BUTTON_DPAD_DOWN)
+	_report("practice down")
+	await _pad(JOY_BUTTON_DPAD_RIGHT)
+	_report("practice right")
+	await _pad(JOY_BUTTON_A)
+	_report("practice equip (focus should stay)")
+	print("PADTEST equipped primary: %s" % arena.me.spells[0])
+	# A turnaround, one picture for each way.
+	await _pad(JOY_BUTTON_B)
+	var i := 0
+	for dir in [Vector2(0, 1), Vector2(1, 0), Vector2(0, -1), Vector2(-1, 0)]:
+		arena.me.facing = dir
+		await _wait(0.5)
+		await _shot("turn%d" % i)
+		i += 1
+	get_tree().quit()
+
+
+func _wait(seconds: float) -> void:
+	await get_tree().create_timer(seconds).timeout
+
+
+func _pad(button: int) -> void:
+	for down in [true, false]:
+		var e := InputEventJoypadButton.new()
+		e.button_index = button
+		e.pressed = down
+		Input.parse_input_event(e)
+		await _wait(0.12)
+	await _wait(0.15)
+
+
+func _stick_to(v: Vector2) -> void:
+	for pair in [[JOY_AXIS_LEFT_X, v.x], [JOY_AXIS_LEFT_Y, v.y]]:
+		var e := InputEventJoypadMotion.new()
+		e.axis = pair[0]
+		e.axis_value = pair[1]
+		Input.parse_input_event(e)
+
+
+func _report(label: String) -> void:
+	var f := get_viewport().gui_get_focus_owner()
+	var text := "nothing"
+	if f is Button:
+		text = f.text if f.text != "" else "card"
+		if f.text == "" and not draft_cards.is_empty():
+			for id in draft_cards:
+				if draft_cards[id] == f:
+					text = "card " + id
+	print("PADTEST %-34s focus: %s" % [label, text])

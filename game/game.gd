@@ -14,6 +14,7 @@ var _next := 0
 
 func _ready() -> void:
 	load_save()
+	_add_pad_menu_buttons()
 	theme = _make_theme()
 	_sounds = {
 		"cast": _tone(520.0, 880.0, 0.09, 0.0, 0.16),
@@ -28,6 +29,27 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_players.append(p)
+
+
+## Godot's menu actions, with the controller's buttons added where they are missing.
+func _add_pad_menu_buttons() -> void:
+	var buttons := {"ui_accept": JOY_BUTTON_A, "ui_cancel": JOY_BUTTON_B, "ui_up": JOY_BUTTON_DPAD_UP,
+		"ui_down": JOY_BUTTON_DPAD_DOWN, "ui_left": JOY_BUTTON_DPAD_LEFT, "ui_right": JOY_BUTTON_DPAD_RIGHT}
+	for action in buttons:
+		var e := InputEventJoypadButton.new()
+		e.button_index = buttons[action]
+		e.device = -1
+		if not InputMap.action_has_event(action, e):
+			InputMap.action_add_event(action, e)
+	var sticks := {"ui_up": [JOY_AXIS_LEFT_Y, -1.0], "ui_down": [JOY_AXIS_LEFT_Y, 1.0],
+		"ui_left": [JOY_AXIS_LEFT_X, -1.0], "ui_right": [JOY_AXIS_LEFT_X, 1.0]}
+	for action in sticks:
+		var m := InputEventJoypadMotion.new()
+		m.axis = sticks[action][0]
+		m.axis_value = sticks[action][1]
+		m.device = -1
+		if not InputMap.action_has_event(action, m):
+			InputMap.action_add_event(action, m)
 
 
 ## A short synthesised sound: a pitch sweep mixed with noise.
@@ -106,7 +128,12 @@ func _make_theme() -> Theme:
 	t.set_stylebox("normal", "Button", _box(Color(0.19, 0.13, 0.15), edge))
 	t.set_stylebox("hover", "Button", _box(Color(0.27, 0.17, 0.17), Color(1.0, 0.65, 0.35)))
 	t.set_stylebox("pressed", "Button", _box(Color(0.42, 0.24, 0.18), Color(1.0, 0.8, 0.5)))
-	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	var ring := _box(Color(0, 0, 0, 0), Color(1.0, 0.95, 0.6))
+	ring.draw_center = false
+	ring.set_border_width_all(6)
+	ring.set_expand_margin_all(3)
+	t.set_stylebox("focus", "Button", ring)
+	t.set_color("font_focus_color", "Button", Color.WHITE)
 	t.set_color("font_color", "Button", Color(1.0, 0.95, 0.9))
 	t.set_color("font_hover_color", "Button", Color.WHITE)
 	t.set_color("font_pressed_color", "Button", Color.WHITE)

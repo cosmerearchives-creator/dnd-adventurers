@@ -63,7 +63,7 @@ static func _wizard(a, arena, delta: float) -> void:
 			if leader != null:
 				var gap: Vector2 = leader.pos - a.pos
 				a.move = gap.normalized() if gap.length() > 130.0 else Vector2.ZERO
-				a.facing = leader.facing
+				a.facing = a.move.normalized() if a.move != Vector2.ZERO else leader.facing
 			return
 		a.move = -a.pos.limit_length(1.0)
 		return

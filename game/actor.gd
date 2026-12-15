@@ -12,6 +12,7 @@ var element := ""
 var pos := Vector2.ZERO
 var knock := Vector2.ZERO
 var facing := Vector2.RIGHT
+var look := Vector2.RIGHT  # the way the body is drawn; turns towards `facing`
 var radius := 17.0
 var speed := 175.0
 var hp := 100.0

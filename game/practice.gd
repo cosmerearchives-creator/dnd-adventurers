@@ -70,6 +70,7 @@ static func fill(arena, v: VBoxContainer) -> void:
 		title.custom_minimum_size.x = 130
 		grid.add_child(title)
 		var options: Array = Data.versions(slot)
+		var row_buttons: Array = []
 		for id in options:
 			if id == "":
 				grid.add_child(Control.new())
@@ -79,6 +80,12 @@ static func fill(arena, v: VBoxContainer) -> void:
 			var b := _small(("> " if equipped else "") + ab.name, _equip.bind(arena, slot, id), 38.0, Data.element_color(ab.el) if ab.el != "" else Color(0.8, 0.95, 1.0))
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			grid.add_child(b)
+			row_buttons.append(b)
+		# Left and right stay on the same row; Godot's own guess can jump to another row.
+		for i in row_buttons.size():
+			var here: Button = row_buttons[i]
+			here.focus_neighbor_left = here.get_path_to(row_buttons[maxi(i - 1, 0)])
+			here.focus_neighbor_right = here.get_path_to(row_buttons[mini(i + 1, row_buttons.size() - 1)])
 
 	var info := UI.label(_info(arena), 20, Color(0.95, 0.9, 0.88), true)
 	info.custom_minimum_size.y = 52

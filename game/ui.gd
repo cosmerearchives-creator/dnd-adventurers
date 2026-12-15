@@ -2,6 +2,42 @@ extends RefCounted
 ## Small helpers for building touch-friendly UI in code.
 
 
+static func _buttons(root: Node, out: Array) -> Array:
+	for child in root.get_children():
+		if child is Button and not child.is_queued_for_deletion():
+			out.append(child)
+		_buttons(child, out)
+	return out
+
+
+## Which button (counting from the top) has the focus, or -1.
+static func focus_index(root: Node) -> int:
+	var all := _buttons(root, [])
+	for i in all.size():
+		if all[i].has_focus():
+			return i
+	return -1
+
+
+## Gives a screen's buttons the focus so a controller or the keyboard can work it:
+## the one at `keep`, else the one marked "default_focus", else the first.
+static func focus_first(root: Node, keep: int = -1) -> void:
+	if not is_instance_valid(root) or not root.is_inside_tree():
+		return
+	var all := _buttons(root, [])
+	if keep >= 0 and keep < all.size() and not all[keep].disabled:
+		all[keep].grab_focus()
+		return
+	for b in all:
+		if b.has_meta("default_focus") and not b.disabled:
+			b.grab_focus()
+			return
+	for b in all:
+		if not b.disabled:
+			b.grab_focus()
+			return
+
+
 static func label(text: String, size: int = 28, color: Color = Color(0.93, 0.94, 0.98), center: bool = false) -> Label:
 	var l := Label.new()
 	l.text = text
