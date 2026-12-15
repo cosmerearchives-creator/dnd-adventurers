@@ -1,33 +1,79 @@
 extends RefCounted
-## Spells, foes and rounds. Tune balance here.
+## Elements, abilities, foes and rounds. Tune balance here.
+## Every wizard has the same seven slots; an element fills six of them and everyone shares the shield.
 
-# Slots: 0 bolt, 1 blast, 2 movement, 3 ward.
-const SLOT_NAMES := ["Bolt", "Blast", "Step", "Ward"]
-const MAX_LEVEL := 3
+const SLOT_NAMES := ["Primary", "Secondary", "Melee", "Movement", "Utility", "Ultimate", "Shield"]
+const PRIMARY := 0
+const SECONDARY := 1
+const MELEE := 2
+const MOVEMENT := 3
+const UTILITY := 4
+const ULTIMATE := 5
+const SHIELD := 6
+const SLOTS := 7
 
-const SPELLS := {
-	"ember": {"slot": 0, "name": "Ember Dart", "color": Color(1.0, 0.55, 0.2), "cd": 1.3, "dmg": 9.0, "kb": 430.0, "speed": 540.0, "range": 520.0, "r": 10.0, "desc": "A fiery dart with a solid shove."},
-	"rime": {"slot": 0, "name": "Rime Shard", "color": Color(0.55, 0.85, 1.0), "cd": 1.25, "dmg": 8.0, "kb": 280.0, "speed": 620.0, "range": 520.0, "r": 9.0, "desc": "Slows whatever it hits for two seconds."},
-	"sickle": {"slot": 0, "name": "Moon Sickle", "color": Color(0.85, 0.8, 1.0), "cd": 2.0, "dmg": 9.0, "kb": 360.0, "speed": 470.0, "range": 300.0, "r": 14.0, "desc": "Flies out in a curve, passes through foes and comes back."},
-	"spark": {"slot": 0, "name": "Storm Needle", "color": Color(1.0, 0.95, 0.4), "cd": 0.9, "dmg": 6.0, "kb": 300.0, "speed": 980.0, "range": 560.0, "r": 7.0, "desc": "Very fast and quick to recast."},
+const ELEMENTS := {
+	"fire": {"name": "Fire", "color": Color(1.0, 0.5, 0.2), "tag": "Damage over time. Everything it touches keeps burning.",
+		"kit": ["ember_dart", "fireball", "cinder_lash", "flame_dash", "smolder_aura", "pyre_nova", "ward"]},
+	"grass": {"name": "Grass", "color": Color(0.45, 0.85, 0.4), "tag": "Heals you and your allies while it hurts the other side.",
+		"kit": ["thorn_shot", "seed_bomb", "vine_whip", "vine_vault", "bloom", "overgrowth", "ward"]},
+	"plasma": {"name": "Plasma", "color": Color(0.7, 0.55, 1.0), "tag": "Wild damage. A hit might tickle or might flatten.",
+		"kit": ["arc_bolt", "plasma_orb", "static_slash", "phase_step", "ion_burst", "plasma_lance", "ward"]},
+}
+const ELEMENT_ORDER := ["fire", "plasma", "grass"]
 
-	"quake": {"slot": 1, "name": "Quake Ring", "color": Color(0.85, 0.65, 0.35), "cd": 6.0, "dmg": 10.0, "kb": 700.0, "range": 190.0, "desc": "A wide cone of force in front of you that blasts everything in it away."},
-	"star": {"slot": 1, "name": "Falling Star", "color": Color(1.0, 0.4, 0.3), "cd": 7.0, "dmg": 24.0, "kb": 760.0, "speed": 480.0, "range": 520.0, "r": 15.0, "desc": "A fireball that flies straight ahead and explodes on the first foe it hits."},
-	"briar": {"slot": 1, "name": "Briar Snare", "color": Color(0.45, 0.85, 0.4), "cd": 8.0, "dmg": 7.0, "kb": 0.0, "speed": 520.0, "range": 400.0, "r": 11.0, "desc": "A thorn seed. Where it hits, or runs out of range, a patch grows that holds foes nearly still and scratches them."},
-	"gale": {"slot": 1, "name": "Gale Fan", "color": Color(0.75, 1.0, 0.95), "cd": 5.0, "dmg": 4.0, "kb": 320.0, "speed": 560.0, "range": 300.0, "r": 11.0, "desc": "Five gusts in a wide fan. Great near the edge."},
-
-	"blink": {"slot": 2, "name": "Blink", "color": Color(0.8, 0.55, 1.0), "cd": 6.0, "dmg": 0.0, "kb": 0.0, "range": 230.0, "desc": "Teleport a short way, even out of the lava."},
-	"rush": {"slot": 2, "name": "Cinder Rush", "color": Color(1.0, 0.65, 0.3), "cd": 5.0, "dmg": 10.0, "kb": 520.0, "range": 250.0, "desc": "Charge forward and ram everything in the way."},
-	"tether": {"slot": 2, "name": "Tether", "color": Color(0.4, 1.0, 0.75), "cd": 5.0, "dmg": 5.0, "kb": 620.0, "speed": 800.0, "range": 380.0, "r": 10.0, "desc": "A hook that yanks its target toward you."},
-
-	"mirror": {"slot": 3, "name": "Mirror Ward", "color": Color(0.7, 0.9, 1.0), "cd": 8.0, "dmg": 0.0, "kb": 0.0, "range": 1.0, "desc": "Briefly reflects incoming spells."},
-	"stone": {"slot": 3, "name": "Stone Skin", "color": Color(0.7, 0.7, 0.75), "cd": 11.0, "dmg": 0.0, "kb": 0.0, "range": 1.0, "desc": "Briefly cannot be shoved and takes half damage."},
-	"mend": {"slot": 3, "name": "Kindle Mend", "color": Color(1.0, 0.75, 0.85), "cd": 12.0, "dmg": 20.0, "kb": 0.0, "range": 170.0, "desc": "Heals you and nearby allies."},
+# lo/hi: damage range (a roll between them). burn: [damage per second, seconds].
+# Distances are in game units; the arena is 345 from the middle to the lava.
+const ABILITIES := {
+	# ---- Fire
+	"ember_dart": {"slot": 0, "el": "fire", "name": "Ember Dart", "kind": "shot", "cd": 0.9, "lo": 4.0, "hi": 4.0, "kb": 160.0, "speed": 560.0, "range": 480.0, "r": 9.0, "burn": [3.0, 3.0],
+		"desc": "A fast dart that sets the target alight."},
+	"fireball": {"slot": 1, "el": "fire", "name": "Fireball", "kind": "shot", "cd": 5.0, "lo": 8.0, "hi": 8.0, "kb": 520.0, "speed": 400.0, "range": 520.0, "r": 15.0, "blast": 80.0, "burn": [4.0, 4.0],
+		"desc": "Slow. Explodes on the first foe and ignites everyone in the blast."},
+	"cinder_lash": {"slot": 2, "el": "fire", "name": "Cinder Lash", "kind": "melee", "cd": 1.4, "lo": 8.0, "hi": 8.0, "kb": 260.0, "range": 90.0, "burn": [3.0, 3.0],
+		"desc": "A close sweep in front of you. Ignites."},
+	"flame_dash": {"slot": 3, "el": "fire", "name": "Flame Dash", "kind": "dash", "cd": 6.0, "dist": 220.0, "trail": "fire",
+		"desc": "Dash forward, leaving a trail of fire that burns anyone crossing it."},
+	"smolder_aura": {"slot": 4, "el": "fire", "name": "Smolder Aura", "kind": "aura", "cd": 10.0, "time": 4.0, "range": 90.0, "burn": [5.0, 2.0],
+		"desc": "A ring of flame follows you for four seconds and ignites anyone it touches."},
+	"pyre_nova": {"slot": 5, "el": "fire", "name": "Pyre Nova", "kind": "nova", "cd": 45.0, "lo": 10.0, "hi": 10.0, "kb": 700.0, "range": 300.0, "burn": [6.0, 5.0],
+		"desc": "A huge wave of fire out from you. Heavy shove and a long burn."},
+	# ---- Grass
+	"thorn_shot": {"slot": 0, "el": "grass", "name": "Thorn Shot", "kind": "shot", "cd": 1.0, "lo": 6.0, "hi": 6.0, "kb": 160.0, "speed": 520.0, "range": 460.0, "r": 9.0, "heal_self": 2.0,
+		"desc": "A fast thorn. Heals you a little when it lands."},
+	"seed_bomb": {"slot": 1, "el": "grass", "name": "Seed Bomb", "kind": "shot", "cd": 6.0, "lo": 12.0, "hi": 12.0, "kb": 200.0, "speed": 380.0, "range": 480.0, "r": 13.0, "seed": 70.0,
+		"desc": "Slow seed that grows a thorn patch: foes slow and scratch, allies heal."},
+	"vine_whip": {"slot": 2, "el": "grass", "name": "Vine Whip", "kind": "melee", "cd": 1.4, "lo": 9.0, "hi": 9.0, "kb": 200.0, "range": 110.0, "heal_self": 4.0,
+		"desc": "A close lash. Heals you for each foe it hits."},
+	"vine_vault": {"slot": 3, "el": "grass", "name": "Vine Vault", "kind": "dash", "cd": 6.0, "dist": 200.0, "heal_start": 5.0, "heal_range": 120.0,
+		"desc": "Leap forward. A burst of growth heals allies where you started."},
+	"bloom": {"slot": 4, "el": "grass", "name": "Bloom", "kind": "pulse", "cd": 10.0, "lo": 6.0, "hi": 6.0, "kb": 120.0, "range": 170.0, "heal": 15.0,
+		"desc": "A pulse around you. Heals you and allies, hurts foes."},
+	"overgrowth": {"slot": 5, "el": "grass", "name": "Overgrowth", "kind": "field", "cd": 45.0, "time": 5.0, "range": 220.0, "dps": 6.0, "hps": 8.0,
+		"desc": "For five seconds the ground around you heals allies and cuts and slows foes."},
+	# ---- Plasma
+	"arc_bolt": {"slot": 0, "el": "plasma", "name": "Arc Bolt", "kind": "shot", "cd": 0.7, "lo": 1.0, "hi": 14.0, "kb": 200.0, "speed": 900.0, "range": 520.0, "r": 8.0,
+		"desc": "A very fast bolt. Damage is a roll from 1 to 14."},
+	"plasma_orb": {"slot": 1, "el": "plasma", "name": "Plasma Orb", "kind": "shot", "cd": 5.0, "lo": 2.0, "hi": 40.0, "kb": 400.0, "speed": 380.0, "range": 520.0, "r": 14.0, "blast": 60.0,
+		"desc": "A slow orb that bursts on the first foe. Damage is a roll from 2 to 40."},
+	"static_slash": {"slot": 2, "el": "plasma", "name": "Static Slash", "kind": "melee", "cd": 1.2, "lo": 1.0, "hi": 24.0, "kb": 240.0, "range": 90.0,
+		"desc": "A close slash. Damage is a roll from 1 to 24."},
+	"phase_step": {"slot": 3, "el": "plasma", "name": "Phase Step", "kind": "teleport", "cd": 5.0, "dist": 200.0, "lo": 1.0, "hi": 10.0, "kb": 300.0, "range": 80.0,
+		"desc": "Teleport forward. Foes where you land get zapped."},
+	"ion_burst": {"slot": 4, "el": "plasma", "name": "Ion Burst", "kind": "pulse", "cd": 10.0, "lo": 1.0, "hi": 15.0, "kb": 350.0, "range": 150.0,
+		"desc": "A ring of lightning around you. Damage is a roll from 1 to 15."},
+	"plasma_lance": {"slot": 5, "el": "plasma", "name": "Plasma Lance", "kind": "beam", "cd": 45.0, "lo": 10.0, "hi": 70.0, "kb": 800.0, "range": 700.0, "r": 22.0,
+		"desc": "A piercing beam. Damage is a roll from 10 to 70."},
+	# ---- Everyone
+	"ward": {"slot": 6, "el": "", "name": "Ward", "kind": "shield", "cd": 10.0, "time": 3.0, "absorb": 25.0,
+		"desc": "A shield that soaks 25 damage and cannot be shoved, for three seconds."},
 }
 
 const WIZARD_HP := 100.0
 const TEAM_NAMES := ["You", "Wren", "Bram"]
 const TEAM_COLORS := [Color(0.3, 0.6, 1.0), Color(0.35, 0.85, 0.45), Color(1.0, 0.75, 0.25)]
+## The ultimate starts this many seconds from ready, so it is not available on the first frame.
+const ULTIMATE_START := 15.0
 
 const FOES := {
 	"imp": {"name": "Cinder Imp", "hp": 20.0, "speed": 145.0, "r": 13.0, "resist": 0.0},
@@ -37,7 +83,7 @@ const FOES := {
 	"warden": {"name": "Magma Warden", "hp": 460.0, "speed": 58.0, "r": 46.0, "resist": 0.85},
 }
 
-# "rivals": computer wizards. "level": their spell level. "skill": 0..1 aim and reactions.
+# "rivals": computer wizards. "level": how hard they hit. "skill": 0..1 aim and reactions.
 const ROUNDS := [
 	{"name": "Imp Scramble", "foes": {"imp": 6}},
 	{"name": "First Rivals", "rivals": 2, "level": 1, "skill": 0.25},
@@ -51,55 +97,15 @@ const ROUNDS := [
 ]
 
 
-static func empty_loadout() -> Dictionary:
-	return {"spells": ["", "", "", ""], "levels": [0, 0, 0, 0]}
+## The seven ability ids of an element, in slot order.
+static func kit(element: String) -> Array:
+	return ELEMENTS[element].kit.duplicate()
 
 
-static func spells_in(slot: int) -> Array:
-	var out: Array = []
-	for id in SPELLS:
-		if SPELLS[id].slot == slot:
-			out.append(id)
-	return out
+static func element_color(element: String) -> Color:
+	return ELEMENTS[element].color
 
 
-## Three spell offers for a loadout. An offer is {"id", "slot", "level", "kind": new|up|swap}.
-static func offers(loadout: Dictionary, rng: RandomNumberGenerator) -> Array:
-	var pool: Array = []
-	var first: bool = loadout.spells[0] == ""
-	for slot in 4:
-		if first and slot != 0:
-			continue
-		var have: String = loadout.spells[slot]
-		var lv: int = loadout.levels[slot]
-		if have != "" and lv < MAX_LEVEL:
-			pool.append({"id": have, "slot": slot, "level": lv + 1, "kind": "up", "w": 3.0})
-		for id in spells_in(slot):
-			if id != have:
-				var kind := "new" if have == "" else "swap"
-				pool.append({"id": id, "slot": slot, "level": maxi(1, lv), "kind": kind, "w": 4.0 if have == "" else 0.6})
-	var out: Array = []
-	while out.size() < 3 and not pool.is_empty():
-		var total := 0.0
-		for o in pool:
-			total += o.w
-		var roll := rng.randf() * total
-		var pick: Dictionary = pool[pool.size() - 1]
-		for o in pool:
-			roll -= o.w
-			if roll <= 0.0:
-				pick = o
-				break
-		out.append(pick)
-		pool.erase(pick)
-		# Offer different slots when possible, so there is a real choice.
-		if not first:
-			var other: Array = pool.filter(func(o): return o.slot != pick.slot)
-			if other.size() >= 3 - out.size():
-				pool = other
-	return out
-
-
-static func take(loadout: Dictionary, offer: Dictionary) -> void:
-	loadout.spells[offer.slot] = offer.id
-	loadout.levels[offer.slot] = offer.level
+## How much harder your side hits as the run goes on.
+static func power_for_round(round_index: int) -> float:
+	return 1.0 + 0.035 * round_index

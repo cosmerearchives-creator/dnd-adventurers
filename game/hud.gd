@@ -31,6 +31,8 @@ func _process(delta: float) -> void:
 func _draw_stick() -> void:
 	if arena == null or not arena.touch_mode:
 		return
+	if arena.radial_open():
+		_draw_radial()
 	if arena.aim_stick_id >= 0:
 		var orange := Color(1.0, 0.7, 0.35)
 		_stick.draw_circle(arena.aim_stick_origin, 80, Color(orange, 0.1))
@@ -47,18 +49,40 @@ func pause_rect() -> Rect2:
 	return Rect2(get_viewport_rect().size.x - 84, 14, 70, 70)
 
 
-func button_center(slot: int) -> Vector2:
+const MAIN_RADIUS := 78.0
+const SMALL_RADIUS := 52.0
+const PETAL_RADIUS := 38.0
+const PETAL_DIST := 118.0
+const KEYS := ["LMB", "RMB", "E", "Space", "Q", "F", "Shift"]
+const PAD_KEYS := ["A", "X", "B", "RB", "D-pad up", "Y", "LB"]
+
+
+## The big attack button on a touch screen.
+func main_center() -> Vector2:
+	return get_viewport_rect().size - Vector2(190, 190)
+
+
+## Movement and shield buttons on a touch screen.
+func small_center(slot: int) -> Vector2:
 	var s := get_viewport_rect().size
-	if not arena.touch_mode:
-		return Vector2(s.x - 82, s.y - 370 + slot * 100)
-	var from_corner: Vector2 = [Vector2(115, 115), Vector2(268, 90), Vector2(92, 275), Vector2(240, 230)][slot]
-	return s - from_corner
+	if slot == Data.MOVEMENT:
+		return s - Vector2(335, 70)
+	return s - Vector2(60, 330)
 
 
-func button_radius(slot: int) -> float:
-	if not arena.touch_mode:
-		return 40.0
-	return 74.0 if slot == 0 else 58.0
+## Where a swipe petal sits around the big button.
+func petal_center(slot: int) -> Vector2:
+	var dir := Vector2.RIGHT
+	match slot:
+		Data.MELEE: dir = Vector2.DOWN
+		Data.UTILITY: dir = Vector2.LEFT
+		Data.ULTIMATE: dir = Vector2.UP
+	return main_center() + dir * PETAL_DIST
+
+
+## Desktop and controller: all seven abilities in a column down the right edge.
+func column_center(slot: int) -> Vector2:
+	return Vector2(get_viewport_rect().size.x - 82, 150 + slot * 78)
 
 
 func _text(p: Vector2, text: String, size_px: int, color: Color, width: float, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_CENTER) -> void:
@@ -72,7 +96,7 @@ func _draw() -> void:
 	if a == null:
 		return
 	var s := get_viewport_rect().size
-	var def: Dictionary = {"name": "Try every spell"} if a.practice else Data.ROUNDS[a.round_index]
+	var def: Dictionary = {"name": "Try every ability"} if a.practice else Data.ROUNDS[a.round_index]
 	_text(Vector2(18, 36), "Practice Range" if a.practice else "Round %d/%d" % [a.round_index + 1, Data.ROUNDS.size()], 28, Color.WHITE, 260, HORIZONTAL_ALIGNMENT_LEFT)
 	_text(Vector2(18, 64), def.name, 21, Color(1.0, 0.85, 0.5), 260, HORIZONTAL_ALIGNMENT_LEFT)
 	var y := 90.0
@@ -99,33 +123,29 @@ func _draw() -> void:
 		draw_rect(Rect2(x, 12, bw * clampf(boss.hp / boss.max_hp, 0.0, 1.0), 16), Color(0.9, 0.15, 0.2))
 		_text(Vector2(x, 50), boss.title, 20, Color(1.0, 0.7, 0.7), bw)
 
-	var keys := ["LMB / Q", "RMB / E", "Space", "R / F"]
-	for slot in 4:
-		var id: String = a.me.spells[slot]
-		var c := button_center(slot)
-		var r := button_radius(slot)
-		if id == "":
-			draw_arc(c, r, 0, TAU, 40, Color(1, 1, 1, 0.15), 3.0, true)
-			continue
-		var spell: Dictionary = Data.SPELLS[id]
-		var left: float = a.me.cds[slot] / a.cooldown(id, a.me.levels[slot])
-		draw_circle(c, r, Color(0, 0, 0, 0.55))
-		if left <= 0.0:
-			draw_circle(c, r - 6, Color(spell.color.darkened(0.45), 0.85))
-			draw_arc(c, r - 2, 0, TAU, 48, spell.color, 4.0, true)
-		else:
-			draw_arc(c, r - 6, -PI / 2, -PI / 2 + TAU * (1.0 - left), 48, Color(spell.color, 0.8), 7.0, true)
-		var words: PackedStringArray = spell.name.split(" ")
-		for i in words.size():
-			_text(c + Vector2(-r, 5 + (i - (words.size() - 1) * 0.5) * 18), words[i], 17, Color(1, 1, 1, 1.0 if left <= 0.0 else 0.5), r * 2)
-		_text(c + Vector2(-r, r - 8), "*".repeat(a.me.levels[slot]), 17, Color(1.0, 0.85, 0.4), r * 2)
-		if not a.touch_mode:
-			_text(c + Vector2(-r - 120, 6), keys[slot], 17, Color(1, 1, 1, 0.8), 110, HORIZONTAL_ALIGNMENT_RIGHT)
+	var me = a.me
+	if a.touch_mode:
+		_ability_button(self, main_center(), MAIN_RADIUS, Data.PRIMARY, "")
+		# Four dots show whether the swipe attacks are ready.
+		for slot in [Data.SECONDARY, Data.MELEE, Data.UTILITY, Data.ULTIMATE]:
+			var dir: Vector2 = (petal_center(slot) - main_center()).normalized()
+			var id: String = me.spells[slot]
+			if id != "":
+				var ready: bool = me.cds[slot] <= 0.0
+				var dc: Vector2 = main_center() + dir * (MAIN_RADIUS + 14.0)
+				draw_circle(dc, 8.0, Color(0, 0, 0, 0.6))
+				draw_circle(dc, 6.0, _kit_color(id) if ready else Color(0.35, 0.35, 0.38))
+		for slot in [Data.MOVEMENT, Data.SHIELD]:
+			_ability_button(self, small_center(slot), SMALL_RADIUS, slot, "")
+	else:
+		var keys: Array = PAD_KEYS if a.pad_mode else KEYS
+		for slot in Data.SLOTS:
+			_ability_button(self, column_center(slot), 36.0, slot, keys[slot])
 
 	var mid := s.y * 0.34
 	if a.intro_t > 0.0:
 		_text(Vector2(0, mid), def.name, 60, Color(1.0, 0.9, 0.55), s.x)
-		var hint := "Left thumb moves. Right thumb turns you. Tap a spell to cast." if a.touch_mode else "WASD moves. Aim with the mouse."
+		var hint := "Left thumb moves. Right thumb turns you. Tap to attack. Hold and swipe for more." if a.touch_mode else ("Left stick moves, right stick aims. Hold a trigger to bend your shots." if a.pad_mode else "WASD moves. Aim with the mouse. Hold Z or C to bend your shots.")
 		_text(Vector2(0, mid + 46), hint, 24, Color.WHITE, s.x)
 	elif a.end_t >= 0.0:
 		_text(Vector2(0, mid), "Round Won!" if a.result == "won" else "Your Circle Fell", 64, Color(1.0, 0.9, 0.55), s.x)
@@ -133,3 +153,59 @@ func _draw() -> void:
 		_text(Vector2(0, s.y - 30), "You're down. Your allies fight on.", 24, Color.WHITE, s.x)
 	elif a.time > a.SHRINK_AFTER and a.time < a.SHRINK_AFTER + 2.5:
 		_text(Vector2(0, 90), "The circle is shrinking!", 30, Color(1.0, 0.6, 0.3), s.x)
+
+
+func _kit_color(id: String) -> Color:
+	var ab: Dictionary = Data.ABILITIES[id]
+	return Data.element_color(ab.el) if ab.el != "" else Color(0.8, 0.95, 1.0)
+
+
+func _ctext(canvas: CanvasItem, p: Vector2, text: String, size_px: int, color: Color, width: float) -> void:
+	var font := ThemeDB.fallback_font
+	canvas.draw_string_outline(font, p, text, HORIZONTAL_ALIGNMENT_CENTER, width, size_px, 6, Color(0, 0, 0, color.a * 0.85))
+	canvas.draw_string(font, p, text, HORIZONTAL_ALIGNMENT_CENTER, width, size_px, color)
+
+
+## One round ability button with its recharge ring. `hint` is a key or controller label.
+func _ability_button(canvas: CanvasItem, c: Vector2, r: float, slot: int, hint: String) -> void:
+	var id: String = arena.me.spells[slot]
+	if id == "":
+		canvas.draw_arc(c, r, 0, TAU, 40, Color(1, 1, 1, 0.15), 3.0, true)
+		return
+	var ab: Dictionary = Data.ABILITIES[id]
+	var col := _kit_color(id)
+	var left: float = arena.me.cds[slot] / arena.cooldown(id)
+	canvas.draw_circle(c, r, Color(0, 0, 0, 0.55))
+	if left <= 0.0:
+		canvas.draw_circle(c, r - 6, Color(col.darkened(0.45), 0.85))
+		canvas.draw_arc(c, r - 2, 0, TAU, 48, col, 4.0, true)
+	else:
+		canvas.draw_arc(c, r - 6, -PI / 2, -PI / 2 + TAU * (1.0 - left), 48, Color(col, 0.8), 7.0, true)
+	var words: PackedStringArray = ab.name.split(" ")
+	var size_px := 17 if r > 45.0 else 13
+	for i in words.size():
+		_ctext(canvas, c + Vector2(-r, 5 + (i - (words.size() - 1) * 0.5) * (size_px + 1)), words[i], size_px, Color(1, 1, 1, 1.0 if left <= 0.0 else 0.5), r * 2)
+	if hint != "":
+		var font := ThemeDB.fallback_font
+		canvas.draw_string_outline(font, c + Vector2(-r - 130, 6), hint, HORIZONTAL_ALIGNMENT_RIGHT, 120, 17, 6, Color(0, 0, 0, 0.7))
+		canvas.draw_string(font, c + Vector2(-r - 130, 6), hint, HORIZONTAL_ALIGNMENT_RIGHT, 120, 17, Color(1, 1, 1, 0.8))
+
+
+## The swipe menu that opens while the big button is held.
+func _draw_radial() -> void:
+	var me = arena.me
+	for slot in [Data.SECONDARY, Data.MELEE, Data.UTILITY, Data.ULTIMATE]:
+		var c := petal_center(slot)
+		var id: String = me.spells[slot]
+		var chosen: bool = arena.radial_sel == slot
+		_stick.draw_circle(c, PETAL_RADIUS + (6.0 if chosen else 0.0), Color(0, 0, 0, 0.6))
+		if id == "":
+			continue
+		var col := _kit_color(id)
+		var left: float = me.cds[slot] / arena.cooldown(id)
+		if chosen:
+			_stick.draw_circle(c, PETAL_RADIUS + 4.0, Color(col, 0.55))
+		_stick.draw_arc(c, PETAL_RADIUS, -PI / 2, -PI / 2 + TAU * (1.0 - left), 40, col if left <= 0.0 else Color(col, 0.5), 5.0, true)
+		var words: PackedStringArray = Data.ABILITIES[id].name.split(" ")
+		for i in words.size():
+			_ctext(_stick, c + Vector2(-PETAL_RADIUS, 4 + (i - (words.size() - 1) * 0.5) * 14), words[i], 12, Color(1, 1, 1, 1.0 if left <= 0.0 else 0.5), PETAL_RADIUS * 2)

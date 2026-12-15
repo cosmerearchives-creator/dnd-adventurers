@@ -64,44 +64,63 @@ static func _wizard(a, arena, delta: float) -> void:
 		mv += -a.pos.normalized() * (2.5 if edge < 30.0 else 1.2)
 	a.move = mv.limit_length(1.0)
 
-	# Spells. Weaker wizards hesitate and aim worse.
+	# Abilities. Weaker wizards hesitate and aim worse.
 	a.attack_t -= delta
 	var sloppy: float = (1.0 - a.skill) * 70.0
 	var err := Vector2(randf_range(-sloppy, sloppy), randf_range(-sloppy, sloppy))
-	if edge < -5.0 and _ready_spell(a, 2) and a.spells[2] != "tether":
-		a.casts.append([2, Vector2.ZERO])
+	# Out of the circle: step toward the middle (a zero aim means "go to safety").
+	if edge < -5.0 and _ready_spell(a, Data.MOVEMENT):
+		a.casts.append([Data.MOVEMENT, Vector2.ZERO])
 		return
-	if threat != null and _ready_spell(a, 3) and a.spells[3] == "mirror" and randf() < a.skill * 0.2:
-		a.casts.append([3, a.pos])
-	elif _ready_spell(a, 3):
-		if a.spells[3] == "stone" and edge < 60.0:
-			a.casts.append([3, a.pos])
-		elif a.spells[3] == "mend":
-			for o in arena.actors:
-				if o.alive and o.team == a.team and o.hp < o.max_hp * 0.6 and a.pos.distance_to(o.pos) < 160.0:
-					a.casts.append([3, a.pos])
-					break
+	if _ready_spell(a, Data.SHIELD):
+		if (threat != null and randf() < a.skill * 0.25) or (a.hp < a.max_hp * 0.35 and dist < 170.0 and randf() < 0.05):
+			a.casts.append([Data.SHIELD, a.pos])
+	if _ready_spell(a, Data.UTILITY) and randf() < 0.2:
+		var ub: Dictionary = Data.ABILITIES[a.spells[Data.UTILITY]]
+		if dist < ub.range + 20.0 or (ub.has("heal") and _ally_hurt(a, arena, ub.range, 0.65)):
+			a.casts.append([Data.UTILITY, t.pos])
+	if _ready_spell(a, Data.ULTIMATE):
+		var ult: Dictionary = Data.ABILITIES[a.spells[Data.ULTIMATE]]
+		var go := false
+		match ult.kind:
+			"beam":
+				go = dist < ult.range * 0.9
+			"field":
+				go = dist < ult.range or _ally_hurt(a, arena, ult.range, 0.55)
+			_:
+				go = dist < ult.range * 0.85
+		if go and randf() < 0.3:
+			a.casts.append([Data.ULTIMATE, t.pos + t.move * t.speed * 0.2])
 	if a.attack_t > 0.0:
 		return
 	var choices: Array = []
-	if _ready_spell(a, 0) and dist < Data.SPELLS[a.spells[0]].range + 30.0:
-		choices.append(0)
-	if _ready_spell(a, 1):
-		var id: String = a.spells[1]
-		if (id == "quake" and dist < 160.0) or (id != "quake" and dist < Data.SPELLS[id].range * 0.85):
-			choices.append(1)
-			choices.append(1)
-	if _ready_spell(a, 2) and a.spells[2] == "tether" and t.pos.length() < a.pos.length() and dist > 150.0 and dist < 350.0:
-		choices.append(2)
+	if _ready_spell(a, Data.PRIMARY) and dist < Data.ABILITIES[a.spells[Data.PRIMARY]].range + 30.0:
+		choices.append(Data.PRIMARY)
+		choices.append(Data.PRIMARY)
+	if _ready_spell(a, Data.SECONDARY) and dist < Data.ABILITIES[a.spells[Data.SECONDARY]].range * 0.9:
+		choices.append(Data.SECONDARY)
+		choices.append(Data.SECONDARY)
+	if _ready_spell(a, Data.MELEE) and dist < Data.ABILITIES[a.spells[Data.MELEE]].range + t.radius:
+		choices.append(Data.MELEE)
+		choices.append(Data.MELEE)
+		choices.append(Data.MELEE)
 	if choices.is_empty():
 		return
 	var slot: int = choices[randi() % choices.size()]
-	var spell: Dictionary = Data.SPELLS[a.spells[slot]]
+	var spell: Dictionary = Data.ABILITIES[a.spells[slot]]
 	var aim: Vector2 = t.pos + err
 	if spell.has("speed"):
 		aim += t.move * t.speed * (dist / spell.speed) * a.skill
 	a.casts.append([slot, aim])
 	a.attack_t = lerpf(1.3, 0.25, a.skill) * (0.6 + randf() * 0.8)
+
+
+## Is a teammate (or the caster) hurt and close enough to be worth a heal?
+static func _ally_hurt(a, arena, within: float, fraction: float) -> bool:
+	for o in arena.actors:
+		if o.alive and o.team == a.team and o.kind == "wizard" and o.hp < o.max_hp * fraction and a.pos.distance_to(o.pos) < within:
+			return true
+	return false
 
 
 static func _ready_spell(a, slot: int) -> bool:

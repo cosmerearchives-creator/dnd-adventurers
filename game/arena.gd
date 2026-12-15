@@ -1,5 +1,5 @@
 extends Node2D
-## One round: the platform, the lava, every spell, and this device's controls.
+## One round: the platform, the lava, every ability, and this device's controls.
 ## The arena is centred on (0, 0).
 
 signal finished(result: String)  # "won", "lost" or "quit"
@@ -19,14 +19,16 @@ const SHRINK_AFTER := 18.0
 const SHRINK_SPEED := 4.0
 const LAVA_DPS := 24.0
 const INTRO := 1.8
+const CURVE_RATE := 2.4      # radians a second a fully held trigger bends a shot
+const DASH_SPEED := 760.0
+const MELEE_HALF := 0.95     # half the swing arc, in radians
+const STICK_DEAD := 0.25
 
 var round_index := 0
-var loadouts: Array = []
+var elements: Array = []  # element of each team member, you first
 var autoplay := false
 var practice := false
 var no_cooldowns := false
-var practice_focus := ""
-var practice_level := 1
 
 var actors: Array = []
 var shots: Array = []
@@ -51,16 +53,22 @@ var hud: Control
 var pause_layer: CanvasLayer
 var me = null  # the actor this device controls
 
-# Touch controls: left stick moves, right stick turns, spell buttons fire where you face.
+# Touch controls: left stick moves, right stick turns, the big button attacks (tap = primary,
+# hold and swipe = the others), and two small buttons for movement and shield.
 var touch_mode := false
+var pad_mode := false  # a controller was the last thing used
 var stick_id := -1
 var stick_origin := Vector2.ZERO
 var stick_vec := Vector2.ZERO
 var aim_stick_id := -1
 var aim_stick_origin := Vector2.ZERO
 var aim_stick_vec := Vector2.ZERO
-var aim_frac := 0.75  # how far Blink reaches, set by how far the right stick is pushed
-var held_slots := {}  # touch index -> spell slot
+var radial_id := -1
+var radial_origin := Vector2.ZERO
+var radial_vec := Vector2.ZERO
+var radial_t := 0.0
+var radial_sel := -1  # slot chosen by the swipe, or -1
+var prev_held := [false, false, false, false, false, false, false]
 
 
 func _ready() -> void:
@@ -99,8 +107,8 @@ func _spawn_team() -> void:
 		a.team = 0
 		a.title = Data.TEAM_NAMES[i]
 		a.color = Data.TEAM_COLORS[i]
-		a.spells = loadouts[i].spells.duplicate()
-		a.levels = loadouts[i].levels.duplicate()
+		set_element(a, elements[i])
+		a.power = Data.power_for_round(round_index)
 		a.hp = Data.WIZARD_HP
 		a.max_hp = Data.WIZARD_HP
 		a.pos = Vector2(-150, 0) if practice else Vector2(-210, (i - 1) * 110)
@@ -109,6 +117,15 @@ func _spawn_team() -> void:
 		if i == 0:
 			me = a
 		actors.append(a)
+
+
+## Gives a wizard an element's whole kit.
+func set_element(a, element: String) -> void:
+	a.element = element
+	a.spells = Data.kit(element)
+	for i in Data.SLOTS:
+		a.cds[i] = 0.0
+	a.cds[Data.ULTIMATE] = Data.ULTIMATE_START
 
 
 func _spawn_enemies() -> void:
@@ -120,25 +137,23 @@ func _spawn_enemies() -> void:
 		var a := Actor.new()
 		a.title = "Rival"
 		a.color = [Color(0.85, 0.25, 0.3), Color(0.75, 0.3, 0.75), Color(0.9, 0.45, 0.2)][i % 3]
-		var lo := Data.empty_loadout()
-		for slot in 4:
-			# The first rivals only carry a bolt and a blast.
-			if slot < 2 or round_index >= 3:
-				var pool := Data.spells_in(slot)
-				lo.spells[slot] = pool[rng.randi() % pool.size()]
-				lo.levels[slot] = def.level
-		a.spells = lo.spells
-		a.levels = lo.levels
-		a.hp = 55.0 + 5.0 * round_index
+		set_element(a, Data.ELEMENT_ORDER[rng.randi() % 3])
+		# Rivals never have an ultimate, and the first ones carry only the basics.
+		a.spells[Data.ULTIMATE] = ""
+		if round_index < 3:
+			a.spells[Data.UTILITY] = ""
+			a.spells[Data.SHIELD] = ""
+		a.power = 1.0 + 0.3 * (int(def.level) - 1) + 0.04 * round_index
+		a.hp = 70.0 + 7.0 * round_index
 		a.skill = def.skill
 		list.append(a)
 	if def.get("archmage", false):
 		var boss := Actor.new()
 		boss.title = "Ashen Archmage"
 		boss.color = Color(0.45, 0.4, 0.5)
-		boss.spells = ["ember", "star", "blink", "mirror"]
-		boss.levels = [3, 3, 2, 2]
-		boss.hp = 320.0
+		set_element(boss, "fire")
+		boss.power = 1.35
+		boss.hp = 390.0
 		boss.radius = 27.0
 		boss.resist = 0.55
 		boss.skill = 0.85
@@ -192,6 +207,8 @@ func _process(delta: float) -> void:
 		platform_layer.queue_redraw()
 	if paused:
 		return
+	if radial_id >= 0:
+		radial_t += delta
 	if intro_t > 0.0:
 		intro_t -= delta
 		queue_redraw()
@@ -251,22 +268,27 @@ func _update_actor(a, delta: float) -> void:
 	a.anim += delta
 	a.hurt_t = maxf(0.0, a.hurt_t - delta)
 	a.slow_t = maxf(0.0, a.slow_t - delta)
-	a.mirror_t = maxf(0.0, a.mirror_t - delta)
-	a.stone_t = maxf(0.0, a.stone_t - delta)
-	for i in 4:
+	a.shield_t = maxf(0.0, a.shield_t - delta)
+	if a.shield_t <= 0.0:
+		a.shield_hp = 0.0
+	for i in Data.SLOTS:
 		a.cds[i] = maxf(0.0, a.cds[i] - delta)
 	for c in a.casts:
 		_cast(a, c[0], c[1])
 	a.casts.clear()
+	_update_status(a, delta)
+	if not a.alive:
+		return
 	var walk: Vector2 = a.move * a.speed * (0.45 if a.slow_t > 0.0 else 1.0)
 	if a.rush_t > 0.0:
 		a.rush_t -= delta
-		walk = a.rush_dir * 760.0
-		for o in actors:
-			if o.alive and o.team != a.team and not a.rush_hit.has(o) and a.pos.distance_to(o.pos) < a.radius + o.radius + 8.0:
-				a.rush_hit[o] = true
-				var lv: int = a.levels[2]
-				hit(o, _dmg("rush", lv), a.rush_dir * _kb("rush", lv), a)
+		walk = a.rush_dir * DASH_SPEED
+		if a.trail == "fire":
+			a.trail_t -= delta
+			if a.trail_t <= 0.0:
+				a.trail_t = 0.05
+				zones.append({"kind": "fire", "pos": a.pos, "r": 30.0, "delay": 2.0, "max": 2.0, "team": a.team,
+					"power": a.power, "from": a, "color": Data.element_color("fire")})
 	a.pos += (walk + a.knock) * delta
 	a.knock *= exp(-3.0 * delta)
 	if a.pos.length() > radius:
@@ -285,6 +307,40 @@ func _update_actor(a, delta: float) -> void:
 		a.pos = a.pos.limit_length(START_RADIUS + 60.0)
 		if a.hp <= 0.0:
 			_die(a)
+
+
+## Burning, the flame ring and the overgrowth field.
+func _update_status(a, delta: float) -> void:
+	if a.burn_t > 0.0:
+		a.burn_t -= delta
+		a.burn_acc += a.burn_dps * delta
+		if a.burn_acc >= a.burn_dps * 0.5 or a.burn_t <= 0.0:
+			var amount: float = a.burn_acc
+			a.burn_acc = 0.0
+			if amount > 0.0:
+				dot(a, amount, Color(1.0, 0.6, 0.25))
+	if not a.alive:
+		return
+	if a.aura_t > 0.0:
+		a.aura_t -= delta
+		var ab: Dictionary = Data.ABILITIES.smolder_aura
+		for o in actors:
+			if o.alive and o.team != a.team and a.pos.distance_to(o.pos) <= a.aura_r + o.radius:
+				ignite(o, ab.burn[0] * a.power, ab.burn[1], a)
+	if a.field_t > 0.0:
+		a.field_t -= delta
+		a.field_tick -= delta
+		if a.field_tick <= 0.0:
+			a.field_tick = 0.5
+			var ab: Dictionary = Data.ABILITIES.overgrowth
+			for o in actors:
+				if not o.alive or a.pos.distance_to(o.pos) > a.field_r + o.radius:
+					continue
+				if o.team == a.team:
+					heal(o, ab.hps * 0.5)
+				else:
+					o.slow_t = maxf(o.slow_t, 0.7)
+					dot(o, ab.dps * 0.5 * a.power, Color(0.55, 0.9, 0.4))
 
 
 func _separate() -> void:
@@ -307,9 +363,17 @@ func _separate() -> void:
 func hit(a, dmg: float, kb: Vector2, _from) -> void:
 	if not a.alive or end_t >= 0.0:
 		return
-	if a.stone_t > 0.0:
-		dmg *= 0.5
+	if a.shield_hp > 0.0:
+		var soaked := minf(a.shield_hp, dmg)
+		a.shield_hp -= soaked
+		dmg -= soaked
 		kb = Vector2.ZERO
+		_ring(a.pos, a.radius + 14.0, Color(0.8, 0.95, 1.0))
+		if a.shield_hp <= 0.0:
+			a.shield_t = 0.0
+		if dmg < 0.5:
+			Game.sfx("hit")
+			return
 	a.hp -= dmg
 	a.since_hit = 0.0
 	if practice and a.team == 0:
@@ -318,8 +382,8 @@ func hit(a, dmg: float, kb: Vector2, _from) -> void:
 	var hurt: float = 1.0 + (1.0 - clampf(a.hp / a.max_hp, 0.0, 1.0)) * 0.9
 	a.knock += kb * hurt * (1.0 - a.resist)
 	a.hurt_t = 0.18
-	if dmg >= 1.0:
-		nums.append({"pos": a.pos + Vector2(randf_range(-10, 10), -30), "text": str(int(round(dmg))), "t": 0.6,
+	if dmg >= 0.5:
+		nums.append({"pos": a.pos + Vector2(randf_range(-10, 10), -30), "text": str(maxi(1, int(round(dmg)))), "t": 0.6,
 			"color": Color(1, 0.5, 0.45) if a.team == 0 else Color.WHITE})
 	if a == me:
 		shake = maxf(shake, 6.0)
@@ -328,99 +392,122 @@ func hit(a, dmg: float, kb: Vector2, _from) -> void:
 		_die(a)
 
 
+## Damage over time: no flinch, no shove, no sound.
+func dot(a, amount: float, color: Color) -> void:
+	if not a.alive or end_t >= 0.0:
+		return
+	a.hp -= amount
+	a.since_hit = 0.0
+	if practice and a.team == 0:
+		a.hp = a.max_hp
+	if amount >= 0.5:
+		nums.append({"pos": a.pos + Vector2(randf_range(-14, 14), -22), "text": str(maxi(1, int(round(amount)))), "t": 0.5, "color": color})
+	if a.hp <= 0.0:
+		_die(a)
+
+
+func heal(a, amount: float) -> void:
+	if not a.alive or amount <= 0.0:
+		return
+	var got := minf(amount, a.max_hp - a.hp)
+	if got <= 0.0:
+		return
+	a.hp += got
+	if got >= 0.5:
+		nums.append({"pos": a.pos + Vector2(randf_range(-12, 12), -34), "text": "+%d" % maxi(1, int(round(got))), "t": 0.7, "color": Color(0.5, 1.0, 0.6)})
+
+
+func ignite(o, dps: float, dur: float, from) -> void:
+	if not o.alive:
+		return
+	if o.burn_t <= 0.0 or dps >= o.burn_dps:
+		o.burn_dps = dps
+	o.burn_t = maxf(o.burn_t, dur)
+	o.burn_from = from
+
+
 func _die(a) -> void:
 	a.alive = false
 	a.hp = 0.0
+	a.burn_t = 0.0
 	for i in 14:
 		var off := Vector2.from_angle(TAU * i / 14.0) * randf_range(8, 40)
 		fx.append({"kind": "spark", "pos": a.pos + off, "t": 0.6, "max": 0.6, "color": Art.tint(a), "r": 6.0})
 	Game.sfx("die")
 
 
-func _dmg(id: String, level: int) -> float:
-	return Data.SPELLS[id].dmg * (1.0 + 0.25 * (level - 1))
+# ---------------------------------------------------------------- abilities
+
+func cooldown(id: String) -> float:
+	return Data.ABILITIES[id].cd
 
 
-func _kb(id: String, level: int) -> float:
-	return Data.SPELLS[id].kb * (1.0 + 0.12 * (level - 1))
+## Hit one target with a roll between lo and hi; burn it and heal the caster if the ability says so.
+func _strike(o, lo: float, hi: float, kb: Vector2, from, burn: Array, heal_self: float) -> void:
+	hit(o, randf_range(lo, hi), kb, from)
+	if not burn.is_empty() and o.alive:
+		ignite(o, burn[0], burn[1], from)
+	if heal_self > 0.0 and from != null and from.alive:
+		heal(from, heal_self)
 
 
-func cooldown(id: String, level: int) -> float:
-	return Data.SPELLS[id].cd * (1.0 - 0.1 * (level - 1))
+func _burn_of(ab: Dictionary, a) -> Array:
+	if not ab.has("burn"):
+		return []
+	return [ab.burn[0] * a.power, ab.burn[1]]
 
 
 func _cast(a, slot: int, aim: Vector2) -> void:
 	var id: String = a.spells[slot]
 	if id == "" or a.cds[slot] > 0.0:
 		return
-	var s: Dictionary = Data.SPELLS[id]
-	var lv: int = a.levels[slot]
-	a.cds[slot] = cooldown(id, lv)
-	if a.team == 1:
-		a.cds[slot] *= 1.35
+	var ab: Dictionary = Data.ABILITIES[id]
+	a.cds[slot] = cooldown(id) * (1.35 if a.team == 1 else 1.0)
 	var dir: Vector2 = (aim - a.pos).normalized()
 	if dir == Vector2.ZERO:
 		dir = a.facing
+	# A step taken from the lava's rim never goes further into it.
+	if slot == Data.MOVEMENT and a.pos.length() > radius - 30.0 and dir.dot(a.pos) > 0.0:
+		dir = -a.pos.normalized()
 	a.facing = dir
-	match id:
-		"ember", "rime", "spark":
-			_shoot(a, id, lv, dir)
-		"sickle":
-			var p := _shoot(a, id, lv, dir.rotated(-0.55))
-			p.curve = 1.7
-			p.life = 1.5
-			p.boomerang = true
-		"gale":
-			for i in 5:
-				_shoot(a, id, lv, dir.rotated((i - 2) * 0.22))
-		"tether":
-			var p := _shoot(a, id, lv, dir)
-			p.pull = true
-		"quake":
-			_cone(a, dir, s.range + 15.0 * (lv - 1), _dmg(id, lv), _kb(id, lv), s.color)
-		"star":
-			var p := _shoot(a, id, lv, dir)
-			p.blast = 90.0 + 8.0 * (lv - 1)
-		"briar":
-			var p := _shoot(a, id, lv, dir)
-			p.seed = 78.0 + 8.0 * (lv - 1)
-			p.zdmg = _dmg(id, lv)
-			p.dmg = 0.0
-		"blink":
-			# No aim means "get me to safety".
-			var to: Vector2 = -a.pos if aim == Vector2.ZERO else aim - a.pos
-			_ring(a.pos, 30.0, s.color)
-			a.pos += to.limit_length(s.range + 30.0 * (lv - 1))
-			a.knock = Vector2.ZERO
-			_ring(a.pos, 30.0, s.color)
-		"rush":
-			if aim == Vector2.ZERO:
-				dir = -a.pos.normalized()
-			a.rush_dir = dir
-			a.rush_t = 0.32
-			a.rush_hit = {}
-			a.knock = Vector2.ZERO
-		"mirror":
-			a.mirror_t = 1.1 + 0.25 * (lv - 1)
-		"stone":
-			a.stone_t = 2.4 + 0.5 * (lv - 1)
-			a.knock = Vector2.ZERO
-		"mend":
-			_ring(a.pos, s.range, s.color)
-			for o in actors:
-				if o.alive and o.team == a.team and a.pos.distance_to(o.pos) <= s.range + o.radius:
-					var heal := minf(_dmg(id, lv), o.max_hp - o.hp)
-					o.hp += heal
-					if heal >= 1.0:
-						nums.append({"pos": o.pos + Vector2(0, -30), "text": "+%d" % int(heal), "t": 0.7, "color": Color(0.5, 1.0, 0.6)})
+	match ab.kind:
+		"shot":
+			_shoot(a, id, ab, dir)
+		"melee":
+			_melee(a, ab, dir)
+		"dash":
+			_dash(a, ab, dir)
+		"teleport":
+			_teleport(a, ab, dir)
+		"aura":
+			a.aura_t = ab.time
+			a.aura_r = ab.range
+			_ring(a.pos, ab.range, Data.element_color(ab.el))
+		"nova":
+			_blast(a.pos, ab.range, a.team, ab.lo * a.power, ab.hi * a.power, ab.kb, a, Data.element_color(ab.el), _burn_of(ab, a), 0.0)
+			_ring(a.pos, ab.range * 0.6, Color(1.0, 0.85, 0.5))
+			shake = maxf(shake, 10.0)
+		"pulse":
+			_pulse(a, ab)
+		"field":
+			a.field_t = ab.time
+			a.field_r = ab.range
+			a.field_tick = 0.0
+			_ring(a.pos, ab.range, Data.element_color(ab.el))
+		"beam":
+			_beam(a, ab, dir)
+		"shield":
+			a.shield_t = ab.time
+			a.shield_hp = ab.absorb
+			_ring(a.pos, a.radius + 14.0, Color(0.8, 0.95, 1.0))
 	Game.sfx("cast")
 
 
-func _shoot(a, id: String, lv: int, dir: Vector2) -> Dictionary:
-	var s: Dictionary = Data.SPELLS[id]
-	var p := {"pos": a.pos + dir * (a.radius + s.r), "vel": dir * s.speed, "team": a.team, "from": a, "id": id,
-		"dmg": _dmg(id, lv), "kb": _kb(id, lv), "r": s.r, "life": s.range / s.speed, "color": s.color,
-		"curve": 0.0, "boomerang": false, "pull": false, "hit": {}, "blast": 0.0, "seed": 0.0, "zdmg": 0.0}
+func _shoot(a, id: String, ab: Dictionary, dir: Vector2) -> Dictionary:
+	var p := {"pos": a.pos + dir * (a.radius + ab.r), "vel": dir * ab.speed, "team": a.team, "from": a, "id": id,
+		"lo": ab.lo * a.power, "hi": ab.hi * a.power, "kb": ab.kb, "r": ab.r, "life": ab.range / ab.speed,
+		"color": Data.element_color(ab.el), "burn": _burn_of(ab, a), "heal_self": ab.get("heal_self", 0.0),
+		"blast": ab.get("blast", 0.0), "seed": ab.get("seed", 0.0), "steer": a.control == "local", "hit": {}}
 	shots.append(p)
 	return p
 
@@ -428,8 +515,8 @@ func _shoot(a, id: String, lv: int, dir: Vector2) -> Dictionary:
 ## A monster's projectile.
 func spit(a, dir: Vector2, speed: float, dmg: float, kb: float) -> void:
 	shots.append({"pos": a.pos + dir * a.radius, "vel": dir * speed, "team": a.team, "from": a, "id": "spit",
-		"dmg": dmg, "kb": kb, "r": 10.0, "life": 2.2, "color": Color(0.75, 0.35, 0.95),
-		"curve": 0.0, "boomerang": false, "pull": false, "hit": {}, "blast": 0.0, "seed": 0.0, "zdmg": 0.0})
+		"lo": dmg, "hi": dmg, "kb": kb, "r": 10.0, "life": 2.2, "color": Color(0.75, 0.35, 0.95),
+		"burn": [], "heal_self": 0.0, "blast": 0.0, "seed": 0.0, "steer": false, "hit": {}})
 
 
 ## A warned area that strikes after a delay.
@@ -442,24 +529,7 @@ func _ring(pos: Vector2, r: float, color: Color) -> void:
 	fx.append({"kind": "ring", "pos": pos, "r": r, "t": 0.35, "max": 0.35, "color": color})
 
 
-## A wide wedge of force in front of the caster.
-func _cone(a, dir: Vector2, reach: float, dmg: float, kb: float, color: Color) -> void:
-	fx.append({"kind": "cone", "pos": a.pos, "dir": dir, "r": reach, "t": 0.3, "max": 0.3, "color": color})
-	shake = maxf(shake, 6.0)
-	Game.sfx("boom")
-	for o in actors:
-		if not o.alive or o.team == a.team:
-			continue
-		var to: Vector2 = o.pos - a.pos
-		if to.length() > reach + o.radius:
-			continue
-		# Wide enough that a foe's body still counts when its center is just outside the wedge.
-		var slack: float = asin(clampf(o.radius / maxf(to.length(), 1.0), 0.0, 1.0))
-		if absf(dir.angle_to(to)) <= 0.8 + slack:
-			hit(o, dmg, to.normalized() * kb, a)
-
-
-func _blast(pos: Vector2, r: float, team: int, dmg: float, kb: float, from, color: Color) -> void:
+func _blast(pos: Vector2, r: float, team: int, lo: float, hi: float, kb: float, from, color: Color, burn: Array, heal_self: float) -> void:
 	_ring(pos, r, color)
 	shake = maxf(shake, 7.0)
 	Game.sfx("boom")
@@ -468,58 +538,108 @@ func _blast(pos: Vector2, r: float, team: int, dmg: float, kb: float, from, colo
 			var away: Vector2 = (o.pos - pos).normalized()
 			if away == Vector2.ZERO:
 				away = Vector2.RIGHT
-			hit(o, dmg, away * kb, from)
+			_strike(o, lo, hi, away * kb, from, burn, heal_self)
+
+
+## A swing in front of the caster.
+func _melee(a, ab: Dictionary, dir: Vector2) -> void:
+	var color: Color = Data.element_color(ab.el)
+	fx.append({"kind": "cone", "pos": a.pos, "dir": dir, "r": ab.range, "half": MELEE_HALF, "t": 0.22, "max": 0.22, "color": color})
+	Game.sfx("boom")
+	for o in actors:
+		if not o.alive or o.team == a.team:
+			continue
+		var to: Vector2 = o.pos - a.pos
+		var d := to.length()
+		if d > ab.range + o.radius:
+			continue
+		# A foe's body still counts when its centre is just outside the swing.
+		var slack: float = asin(clampf(o.radius / maxf(d, 1.0), 0.0, 1.0))
+		if absf(dir.angle_to(to)) <= MELEE_HALF + slack:
+			_strike(o, ab.lo * a.power, ab.hi * a.power, to.normalized() * ab.kb, a, _burn_of(ab, a), ab.get("heal_self", 0.0))
+
+
+func _dash(a, ab: Dictionary, dir: Vector2) -> void:
+	a.rush_dir = dir
+	a.rush_t = ab.dist / DASH_SPEED
+	a.trail = ab.get("trail", "")
+	a.trail_t = 0.0
+	a.knock = Vector2.ZERO
+	if ab.has("heal_start"):
+		_ring(a.pos, ab.heal_range, Data.element_color(ab.el))
+		for o in actors:
+			if o.alive and o.team == a.team and a.pos.distance_to(o.pos) <= ab.heal_range + o.radius:
+				heal(o, ab.heal_start)
+
+
+func _teleport(a, ab: Dictionary, dir: Vector2) -> void:
+	var color: Color = Data.element_color(ab.el)
+	_ring(a.pos, 30.0, color)
+	var to: Vector2 = a.pos + dir * ab.dist
+	if a.pos.length() <= radius:
+		to = to.limit_length(radius - 12.0)
+	a.pos = to
+	a.knock = Vector2.ZERO
+	_ring(a.pos, ab.range, color)
+	for o in actors:
+		if o.alive and o.team != a.team and a.pos.distance_to(o.pos) <= ab.range + o.radius:
+			_strike(o, ab.lo * a.power, ab.hi * a.power, (o.pos - a.pos).normalized() * ab.kb, a, [], 0.0)
+
+
+## A burst around the caster: hurts the other side, heals this one if the ability heals.
+func _pulse(a, ab: Dictionary) -> void:
+	var color: Color = Data.element_color(ab.el)
+	_ring(a.pos, ab.range, color)
+	shake = maxf(shake, 5.0)
+	Game.sfx("boom")
+	for o in actors:
+		if not o.alive or a.pos.distance_to(o.pos) > ab.range + o.radius:
+			continue
+		if o.team == a.team:
+			if ab.has("heal"):
+				heal(o, ab.heal)
+		else:
+			var away: Vector2 = (o.pos - a.pos).normalized()
+			_strike(o, ab.lo * a.power, ab.hi * a.power, away * ab.kb, a, [], 0.0)
+
+
+## A piercing beam: everything along its length is struck.
+func _beam(a, ab: Dictionary, dir: Vector2) -> void:
+	fx.append({"kind": "beam", "pos": a.pos, "dir": dir, "len": ab.range, "w": ab.r, "t": 0.35, "max": 0.35, "color": Data.element_color(ab.el)})
+	shake = maxf(shake, 9.0)
+	Game.sfx("boom")
+	for o in actors:
+		if not o.alive or o.team == a.team:
+			continue
+		var to: Vector2 = o.pos - a.pos
+		var along := to.dot(dir)
+		if along < 0.0 or along > ab.range + o.radius:
+			continue
+		if absf(to.cross(dir)) <= ab.r + o.radius:
+			_strike(o, ab.lo * a.power, ab.hi * a.power, dir * ab.kb, a, [], 0.0)
 
 
 func _update_shots(delta: float) -> void:
 	var keep: Array = []
 	for p in shots:
 		p.life -= delta
-		if p.boomerang:
-			if p.life < 0.75 and p.from.alive:
-				var back: Vector2 = (p.from.pos - p.pos).normalized() * p.vel.length()
-				p.vel = p.vel.lerp(back, minf(1.0, 7.0 * delta))
-				if p.curve != 0.0:
-					p.curve = 0.0
-					p.hit = {}
-				if p.pos.distance_to(p.from.pos) < 24.0:
-					continue
-		if p.curve != 0.0:
-			p.vel = p.vel.rotated(p.curve * delta)
+		if p.steer:
+			p.vel = p.vel.rotated(p.from.curve_in * CURVE_RATE * delta)
 		p.pos += p.vel * delta
 		var gone := false
 		for o in actors:
 			if not o.alive or o.team == p.team or p.hit.has(o) or p.pos.distance_to(o.pos) > p.r + o.radius:
 				continue
 			p.hit[o] = true
-			if o.mirror_t > 0.0:
-				p.team = o.team
-				p.from = o
-				p.vel = -p.vel
-				p.curve = 0.0
-				p.boomerang = false
-				p.life = 0.9
-				p.hit = {}
-				_ring(o.pos, o.radius + 16.0, Color(0.8, 0.95, 1.0))
-				break
-			var push: Vector2 = p.vel.normalized()
-			if p.pull and p.from.alive:
-				push = (p.from.pos - o.pos).normalized()
-			if p.id == "rime":
-				o.slow_t = 2.0
+			gone = true
+			_ring(p.pos, p.r * 2.2, p.color)
 			if p.blast > 0.0:
-				_blast(p.pos, p.blast, p.team, p.dmg, p.kb, p.from, p.color)
-				gone = true
-				break
-			if p.seed > 0.0:
-				_plant(p)
-				gone = true
-				break
-			hit(o, p.dmg, push * p.kb, p.from)
-			if p.id != "sickle":
-				gone = true
-				_ring(p.pos, p.r * 2.2, p.color)
-				break
+				_blast(p.pos, p.blast, p.team, p.lo, p.hi, p.kb, p.from, p.color, p.burn, p.heal_self)
+			else:
+				_strike(o, p.lo, p.hi, p.vel.normalized() * p.kb, p.from, p.burn, p.heal_self)
+				if p.seed > 0.0:
+					_plant(p)
+			break
 		if not gone and p.life > 0.0:
 			keep.append(p)
 		elif not gone and p.seed > 0.0:
@@ -529,10 +649,10 @@ func _update_shots(delta: float) -> void:
 	shots = keep
 
 
-## A thorn seed takes root where it stopped.
+## A seed takes root where it stopped: a thorn patch that heals this side and cuts the other.
 func _plant(p: Dictionary) -> void:
 	zones.append({"kind": "briar", "pos": p.pos, "r": p.seed, "delay": 3.0, "max": 3.0, "team": p.team,
-		"dmg": p.zdmg, "kb": 0.0, "from": p.from, "color": p.color, "tick": 0.0})
+		"power": p.from.power, "from": p.from, "color": p.color, "tick": 0.0})
 	_ring(p.pos, p.seed * 0.5, p.color)
 
 
@@ -542,24 +662,38 @@ func _update_zones(delta: float) -> void:
 		z.delay -= delta
 		if z.kind == "briar":
 			z.tick -= delta
+			var strike: bool = z.tick <= 0.0
 			for o in actors:
-				if o.alive and o.team != z.team and z.pos.distance_to(o.pos) <= z.r:
+				if not o.alive or z.pos.distance_to(o.pos) > z.r:
+					continue
+				if o.team == z.team:
+					if strike:
+						heal(o, 1.0)
+				else:
 					o.slow_t = maxf(o.slow_t, 0.25)
 					o.knock *= exp(-5.0 * delta)
-					if z.tick <= 0.0:
-						hit(o, z.dmg * 0.5, Vector2.ZERO, z.from)
-			if z.tick <= 0.0:
+					if strike:
+						dot(o, 1.5 * z.power, Color(0.55, 0.9, 0.4))
+			if strike:
 				z.tick = 0.5
+		elif z.kind == "fire":
+			for o in actors:
+				if o.alive and o.team != z.team and z.pos.distance_to(o.pos) <= z.r + o.radius:
+					ignite(o, 3.0 * z.power, 1.0, z.from)
 		elif z.delay <= 0.0:
 			# A monster's slam is cancelled if it dies while winding up.
 			if z.from.alive or z.from.kind == "wizard":
-				_blast(z.pos, z.r, z.team, z.dmg, z.kb, z.from, z.color)
+				_blast(z.pos, z.r, z.team, z.dmg, z.dmg, z.kb, z.from, z.color, [], 0.0)
 		if z.delay > 0.0:
 			keep.append(z)
 	zones = keep
 
 
 # ---------------------------------------------------------------- controls
+
+## Keyboard and mouse bindings, and the controller's, by slot.
+const PAD_BUTTONS := [JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_B, JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_DPAD_UP, JOY_BUTTON_Y, JOY_BUTTON_LEFT_SHOULDER]
+
 
 func _read_local() -> void:
 	var v := Vector2.ZERO
@@ -571,53 +705,106 @@ func _read_local() -> void:
 		v.y -= 1
 	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
 		v.y += 1
-	me.move = v.normalized() if v != Vector2.ZERO else stick_vec
+	var pad_move := Vector2(Input.get_joy_axis(0, JOY_AXIS_LEFT_X), Input.get_joy_axis(0, JOY_AXIS_LEFT_Y))
+	var pad_aim := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
+	if v != Vector2.ZERO:
+		me.move = v.normalized()
+	elif pad_move.length() > STICK_DEAD:
+		me.move = pad_move.limit_length(1.0)
+		pad_mode = true
+	else:
+		me.move = stick_vec
+	# Holding a trigger (or Z / C) bends your shots left or right while they fly.
+	var bend: float = Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT) - Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT)
+	if absf(bend) < 0.1:
+		bend = 0.0
+	if Input.is_physical_key_pressed(KEY_C):
+		bend = 1.0
+	elif Input.is_physical_key_pressed(KEY_Z):
+		bend = -1.0
+	me.curve_in = clampf(bend, -1.0, 1.0)
+	if pad_aim.length() > 0.3:
+		pad_mode = true
 	if touch_mode:
 		# Moving never turns you. Only the right stick does, and you keep the heading when you let go.
 		if aim_stick_vec.length() > 0.15:
 			me.facing = aim_stick_vec.normalized()
-		for slot in held_slots.values():
-			if me.cds[slot] <= 0.0:
-				me.casts.append([slot, facing_aim(slot)])
+		if pad_aim.length() > 0.3:
+			me.facing = pad_aim.normalized()
+		return
+	var aim_point: Vector2
+	if pad_mode:
+		if pad_aim.length() > 0.3:
+			me.facing = pad_aim.normalized()
+		aim_point = me.pos + me.facing * 100.0
 	else:
-		var m := get_global_mouse_position()
-		if m.distance_to(me.pos) > 8.0:
-			me.facing = (m - me.pos).normalized()
-		# Holding a button keeps casting whenever the spell is ready.
-		var held := [
-			Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_physical_key_pressed(KEY_Q),
-			Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_physical_key_pressed(KEY_E),
-			Input.is_physical_key_pressed(KEY_SPACE),
-			Input.is_physical_key_pressed(KEY_R) or Input.is_physical_key_pressed(KEY_F),
-		]
-		for slot in 4:
-			if held[slot] and me.cds[slot] <= 0.0:
-				me.casts.append([slot, m])
+		aim_point = get_global_mouse_position()
+		if aim_point.distance_to(me.pos) > 8.0:
+			me.facing = (aim_point - me.pos).normalized()
+	var held := [
+		Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT),
+		Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT),
+		Input.is_physical_key_pressed(KEY_E),
+		Input.is_physical_key_pressed(KEY_SPACE),
+		Input.is_physical_key_pressed(KEY_Q),
+		Input.is_physical_key_pressed(KEY_F),
+		Input.is_physical_key_pressed(KEY_SHIFT),
+	]
+	for slot in Data.SLOTS:
+		if Input.is_joy_button_pressed(0, PAD_BUTTONS[slot]):
+			held[slot] = true
+			pad_mode = true
+	for slot in Data.SLOTS:
+		# Attacks keep firing while held; movement, utility, ultimate and shield fire once per press.
+		var repeat: bool = slot <= Data.MELEE
+		if held[slot] and (repeat or not prev_held[slot]) and me.cds[slot] <= 0.0:
+			me.casts.append([slot, aim_point])
+		prev_held[slot] = held[slot]
 
 
-## Where a touch cast lands: straight ahead along the way you are facing.
+## Where a touch or controller cast is aimed: straight ahead along the way you are facing.
 func facing_aim(slot: int) -> Vector2:
 	var id: String = me.spells[slot]
-	# Steps taken from the lava edge go back toward the middle instead.
-	if (id == "blink" or id == "rush") and me.pos.length() > radius - 30.0:
-		return Vector2.ZERO
-	var reach: float = Data.SPELLS[id].range
-	if id == "blink":
-		reach *= aim_frac
+	var reach := 100.0
+	if id != "" and Data.ABILITIES[id].has("range"):
+		reach = Data.ABILITIES[id].range
+	if id != "" and Data.ABILITIES[id].has("dist"):
+		reach = Data.ABILITIES[id].dist
 	return me.pos + me.facing * reach
+
+
+## The slot a swipe picks: right secondary, down melee, left utility, up ultimate.
+static func radial_slot(vec: Vector2) -> int:
+	if vec.length() < 34.0:
+		return -1
+	if absf(vec.x) > absf(vec.y):
+		return Data.SECONDARY if vec.x > 0.0 else Data.UTILITY
+	return Data.MELEE if vec.y > 0.0 else Data.ULTIMATE
+
+
+func radial_open() -> bool:
+	return radial_id >= 0 and (radial_t > 0.18 or radial_sel >= 0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		touch_mode = false
+		pad_mode = false
 		if event.physical_keycode == KEY_ESCAPE:
+			toggle_pause()
+	elif event is InputEventJoypadButton and event.pressed:
+		touch_mode = false
+		pad_mode = true
+		if event.button_index == JOY_BUTTON_START:
 			toggle_pause()
 	elif event is InputEventMouseButton and event.pressed and event.device != InputEvent.DEVICE_ID_EMULATION:
 		touch_mode = false
+		pad_mode = false
 		if hud.pause_rect().has_point(event.position):
 			toggle_pause()
 	elif event is InputEventScreenTouch:
 		touch_mode = true
+		pad_mode = false
 		if event.pressed:
 			_touch_down(event.index, event.position)
 		else:
@@ -634,7 +821,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			if d.length() > 90.0:
 				aim_stick_origin = event.position - d.limit_length(90.0)
 			aim_stick_vec = (d / 60.0).limit_length(1.0)
-			aim_frac = clampf(aim_stick_vec.length(), 0.3, 1.0)
+		elif event.index == radial_id:
+			radial_vec = event.position - radial_origin
+			radial_sel = radial_slot(radial_vec)
 
 
 func _touch_down(index: int, p: Vector2) -> void:
@@ -643,9 +832,16 @@ func _touch_down(index: int, p: Vector2) -> void:
 	if hud.pause_rect().has_point(p):
 		toggle_pause()
 		return
-	for slot in 4:
-		if me.spells[slot] != "" and p.distance_to(hud.button_center(slot)) < hud.button_radius(slot) + 14.0:
-			held_slots[index] = slot
+	if radial_id == -1 and p.distance_to(hud.main_center()) < hud.MAIN_RADIUS + 16.0:
+		radial_id = index
+		radial_origin = p
+		radial_vec = Vector2.ZERO
+		radial_t = 0.0
+		radial_sel = -1
+		return
+	for slot in [Data.MOVEMENT, Data.SHIELD]:
+		if p.distance_to(hud.small_center(slot)) < hud.SMALL_RADIUS + 14.0:
+			me.casts.append([slot, facing_aim(slot)])
 			return
 	if p.x < get_viewport_rect().size.x * 0.45:
 		if stick_id == -1:
@@ -659,7 +855,13 @@ func _touch_down(index: int, p: Vector2) -> void:
 
 
 func _touch_up(index: int) -> void:
-	held_slots.erase(index)
+	if index == radial_id:
+		# A tap fires the primary attack; a swipe fires the one it points at.
+		var slot: int = radial_sel if radial_sel >= 0 else Data.PRIMARY
+		if me.alive and not paused:
+			me.casts.append([slot, facing_aim(slot)])
+		radial_id = -1
+		radial_sel = -1
 	if index == stick_id:
 		stick_id = -1
 		stick_vec = Vector2.ZERO
@@ -679,7 +881,8 @@ func toggle_pause() -> void:
 	stick_vec = Vector2.ZERO
 	aim_stick_id = -1
 	aim_stick_vec = Vector2.ZERO
-	held_slots.clear()
+	radial_id = -1
+	radial_sel = -1
 	if not paused:
 		if pause_layer:
 			pause_layer.queue_free()
@@ -688,7 +891,7 @@ func toggle_pause() -> void:
 	open_menu()
 
 
-## The pause menu. The practice range's version also lets you change spells.
+## The pause menu. The practice range's version also lets you change element.
 func open_menu() -> void:
 	if pause_layer:
 		pause_layer.queue_free()
@@ -733,13 +936,25 @@ func _draw() -> void:
 			draw_circle(f.pos, f.r * (1.0 - k * 0.5), Color(f.color, 0.22 * k))
 			draw_arc(f.pos, f.r * (1.0 - k * 0.5), 0, TAU, 48, Color(f.color, k), 4.0, true)
 		elif f.kind == "cone":
-			_draw_cone(f.pos, f.dir, f.r * (1.0 - k * 0.3), Color(f.color, 0.55 * k))
+			_draw_cone(f.pos, f.dir, f.r * (1.0 - k * 0.3), f.half, Color(f.color, 0.55 * k))
+		elif f.kind == "beam":
+			var side: Vector2 = f.dir.orthogonal() * f.w * (0.4 + 0.6 * k)
+			var tip: Vector2 = f.pos + f.dir * f.len
+			draw_colored_polygon(PackedVector2Array([f.pos - side, tip - side * 0.5, tip + side * 0.5, f.pos + side]), Color(f.color, 0.6 * k))
+			draw_line(f.pos, tip, Color(1, 1, 1, k), 4.0 * k + 1.0, true)
 		else:
 			draw_circle(f.pos, f.r * k, Color(f.color, k))
 	var font := ThemeDB.fallback_font
 	for n in nums:
 		draw_string_outline(font, n.pos - Vector2(30, 0), n.text, HORIZONTAL_ALIGNMENT_CENTER, 60, 19, 5, Color(0, 0, 0, 0.8))
 		draw_string(font, n.pos - Vector2(30, 0), n.text, HORIZONTAL_ALIGNMENT_CENTER, 60, 19, n.color)
+
+
+## The slot whose reach is previewed on the ground right now.
+func preview_slot() -> int:
+	if touch_mode and radial_id >= 0 and radial_sel >= 0:
+		return radial_sel
+	return Data.PRIMARY
 
 
 func _draw_aim() -> void:
@@ -750,44 +965,43 @@ func _draw_aim() -> void:
 	draw_line(me.pos + f * 36.0, tip, white, 3.0, true)
 	draw_line(tip, tip - f.rotated(0.55) * 13.0, white, 3.0, true)
 	draw_line(tip, tip - f.rotated(-0.55) * 13.0, white, 3.0, true)
-	var slot := 0
-	var target: Vector2
-	if touch_mode:
-		for held_slot in held_slots.values():
-			slot = held_slot
-		target = facing_aim(slot)
-		if target == Vector2.ZERO:
-			return
-	else:
-		target = get_global_mouse_position()
+	var slot := preview_slot()
 	var id: String = me.spells[slot]
 	if id == "":
 		return
-	var s: Dictionary = Data.SPELLS[id]
-	var col := Color(s.color, 0.45)
-	var dir: Vector2 = (target - me.pos).normalized()
-	if dir == Vector2.ZERO:
-		dir = f
-	var shot_like: bool = s.has("speed")
-	var end: Vector2 = me.pos + (dir * s.range if shot_like else (target - me.pos).limit_length(s.range))
-	if id == "quake":
-		_draw_cone(me.pos, dir, s.range, Color(s.color, 0.2))
-		return
-	draw_line(me.pos, end, col, 4.0, true)
-	if id == "mend":
-		draw_arc(me.pos, s.range, 0, TAU, 48, col, 3.0, true)
-	elif id == "star":
-		draw_arc(end, 90.0, 0, TAU, 48, Color(s.color, 0.2), 2.0, true)
-	elif id == "briar":
-		draw_arc(end, 78.0, 0, TAU, 48, Color(s.color, 0.3), 2.0, true)
-	else:
-		draw_circle(end, 7.0, col)
+	var ab: Dictionary = Data.ABILITIES[id]
+	var col := Color(Data.element_color(ab.el) if ab.el != "" else Color.WHITE, 0.45)
+	match ab.kind:
+		"shot":
+			var pts := PackedVector2Array([me.pos])
+			var vel: Vector2 = f
+			var p: Vector2 = me.pos
+			var life: float = ab.range / ab.speed
+			var step := life / 24.0
+			for i in 24:
+				vel = vel.rotated(me.curve_in * CURVE_RATE * step)
+				p += vel * ab.speed * step
+				pts.append(p)
+			draw_polyline(pts, col, 4.0, true)
+			if ab.has("blast"):
+				draw_arc(p, ab.blast, 0, TAU, 40, Color(col, 0.3), 2.0, true)
+			elif ab.has("seed"):
+				draw_arc(p, ab.seed, 0, TAU, 40, Color(col, 0.3), 2.0, true)
+		"beam":
+			draw_line(me.pos, me.pos + f * ab.range, Color(col, 0.35), ab.r * 2.0, true)
+		"melee":
+			_draw_cone(me.pos, f, ab.range, MELEE_HALF, Color(col, 0.2))
+		"dash", "teleport":
+			draw_line(me.pos, me.pos + f * ab.dist, col, 4.0, true)
+			draw_circle(me.pos + f * ab.dist, 8.0, col)
+		"pulse", "nova", "aura", "field":
+			draw_arc(me.pos, ab.range, 0, TAU, 48, col, 3.0, true)
 
 
-func _draw_cone(origin: Vector2, dir: Vector2, reach: float, color: Color) -> void:
+func _draw_cone(origin: Vector2, dir: Vector2, reach: float, half: float, color: Color) -> void:
 	var pts := PackedVector2Array([origin])
 	for i in 13:
-		pts.append(origin + dir.rotated(-0.8 + 1.6 * i / 12.0) * reach)
+		pts.append(origin + dir.rotated(-half + 2.0 * half * i / 12.0) * reach)
 	draw_colored_polygon(pts, color)
 	draw_line(origin, pts[1], Color(color, 0.9), 2.0, true)
 	draw_line(origin, pts[13], Color(color, 0.9), 2.0, true)
@@ -816,7 +1030,7 @@ func _spawn_dummies() -> void:
 func _practice_upkeep(delta: float) -> void:
 	me.hp = me.max_hp
 	if no_cooldowns:
-		for i in 4:
+		for i in Data.SLOTS:
 			me.cds[i] = 0.0
 	for a in actors:
 		if a.kind != "dummy":
@@ -844,10 +1058,24 @@ func practice_reset() -> void:
 			a.hp = a.max_hp
 			a.pos = a.home
 			a.knock = Vector2.ZERO
-		for i in 4:
+			a.burn_t = 0.0
+			a.slow_t = 0.0
+		for i in Data.SLOTS:
 			a.cds[i] = 0.0
+		a.shield_t = 0.0
+		a.shield_hp = 0.0
+		a.aura_t = 0.0
+		a.field_t = 0.0
 	me.pos = Vector2(-150, 0)
 	me.knock = Vector2.ZERO
+	me.rush_t = 0.0
+
+
+func practice_element(element: String) -> void:
+	set_element(me, element)
+	for i in Data.SLOTS:
+		me.cds[i] = 0.0
+	Game.sfx("pick")
 
 
 func practice_spawn(kind: String) -> void:
@@ -870,10 +1098,8 @@ func practice_spawn(kind: String) -> void:
 		var a := Actor.new()
 		a.title = "Rival"
 		a.color = Color(0.85, 0.25, 0.3)
-		for slot in 4:
-			var pool := Data.spells_in(slot)
-			a.spells[slot] = pool[rng.randi() % pool.size()]
-			a.levels[slot] = practice_level
+		set_element(a, Data.ELEMENT_ORDER[rng.randi() % 3])
+		a.spells[Data.ULTIMATE] = ""
 		a.hp = 70.0
 		a.skill = 0.5
 		a.pos = Vector2(250, 0)

@@ -1,6 +1,8 @@
 extends RefCounted
 ## All artwork, drawn in code.
 
+const Data = preload("res://data.gd")
+
 
 static func tint(a) -> Color:
 	match a.kind:
@@ -44,6 +46,10 @@ static func zone(c: CanvasItem, z: Dictionary) -> void:
 			var p: Vector2 = z.pos + d * z.r * fposmod(i * 0.37, 0.9)
 			c.draw_line(p, p + Vector2(0, -12).rotated(sin(i) * 0.8), Color(0.45, 0.8, 0.3), 3.0, true)
 		c.draw_arc(z.pos, z.r, 0, TAU, 48, Color(z.color, 0.8), 2.0, true)
+	elif z.kind == "fire":
+		var life: float = clampf(z.delay / z.max, 0.0, 1.0)
+		c.draw_circle(z.pos, z.r, Color(1.0, 0.4, 0.1, 0.3 * life))
+		c.draw_circle(z.pos + Vector2(sin(z.delay * 9.0 + z.pos.x) * 5.0, -6.0), z.r * 0.5, Color(1.0, 0.75, 0.2, 0.6 * life))
 	else:
 		var k: float = 1.0 - z.delay / z.max
 		c.draw_circle(z.pos, z.r, Color(z.color, 0.16))
@@ -53,10 +59,6 @@ static func zone(c: CanvasItem, z: Dictionary) -> void:
 
 static func shot(c: CanvasItem, p: Dictionary) -> void:
 	var back: Vector2 = -p.vel.normalized()
-	if p.id == "sickle":
-		var a: float = p.life * 18.0
-		c.draw_arc(p.pos, p.r, a, a + 4.0, 16, p.color, 6.0, true)
-		return
 	if p.blast > 0.0:
 		c.draw_circle(p.pos, p.r * 1.7, Color(p.color, 0.25))
 	for i in 3:
@@ -84,9 +86,13 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 	_oval(c, p + Vector2(0, r * 0.7), r * 1.05, r * 0.45, Color(0, 0, 0, 0.35))
 	if is_me:
 		c.draw_arc(p + Vector2(0, r * 0.4), r + 8.0, 0, TAU, 32, Color(1, 1, 1, 0.9), 3.0, true)
+	if a.aura_t > 0.0:
+		c.draw_circle(p, a.aura_r, Color(1.0, 0.45, 0.1, 0.16))
+		c.draw_arc(p, a.aura_r, 0, TAU, 40, Color(1.0, 0.6, 0.2, 0.8), 3.0, true)
+	if a.field_t > 0.0:
+		c.draw_circle(p, a.field_r, Color(0.4, 0.85, 0.35, 0.1))
+		c.draw_arc(p, a.field_r, 0, TAU, 56, Color(0.5, 0.95, 0.4, 0.6), 3.0, true)
 	var body: Color = Color.WHITE if a.hurt_t > 0.0 else tint(a)
-	if a.stone_t > 0.0:
-		body = body.lerp(Color(0.6, 0.6, 0.62), 0.75)
 	var o := p + Vector2(0, bob)
 	match a.kind:
 		"wizard":
@@ -101,7 +107,7 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 			c.draw_circle(tip, r * 0.14, Color(1.0, 0.9, 0.45))
 			var hand: Vector2 = o + a.facing.orthogonal() * r * 0.8 + a.facing * r * 0.5
 			c.draw_line(hand + Vector2(0, r * 0.7), hand + Vector2(0, -r * 0.8), Color(0.45, 0.3, 0.18), 3.5, true)
-			c.draw_circle(hand + Vector2(0, -r * 0.85), r * 0.2, Color(1.0, 0.7, 0.3))
+			c.draw_circle(hand + Vector2(0, -r * 0.85), r * 0.22, Data.element_color(a.element) if a.element != "" else Color(1.0, 0.7, 0.3))
 		"imp":
 			for s in [-1.0, 1.0]:
 				c.draw_colored_polygon(PackedVector2Array([o + Vector2(s * r * 0.9, -r * 0.2), o + Vector2(s * r * 0.9, -r * 1.3), o + Vector2(s * r * 0.2, -r * 0.8)]), body.darkened(0.3))
@@ -127,8 +133,14 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 			c.draw_polyline(PackedVector2Array([o + Vector2(-r * 0.5, -r * 0.1), o + Vector2(-r * 0.1, r * 0.2), o + Vector2(-r * 0.3, r * 0.6)]), glow, 3.0, true)
 			c.draw_polyline(PackedVector2Array([o + Vector2(r * 0.55, 0), o + Vector2(r * 0.2, r * 0.3), o + Vector2(r * 0.4, r * 0.65)]), glow, 3.0, true)
 			_eyes(c, o + Vector2(0, -r * 0.6), a.facing, r * 0.25, glow)
-	if a.mirror_t > 0.0:
-		c.draw_arc(p, r + 15.0, 0, TAU, 40, Color(0.8, 0.95, 1.0, 0.9), 4.0, true)
+	if a.shield_hp > 0.0:
+		c.draw_circle(p, r + 14.0, Color(0.7, 0.9, 1.0, 0.14))
+		c.draw_arc(p, r + 14.0, 0, TAU, 40, Color(0.8, 0.95, 1.0, 0.4 + 0.5 * clampf(a.shield_t / 3.0, 0.0, 1.0)), 4.0, true)
+	if a.burn_t > 0.0:
+		for i in 3:
+			var ph: float = a.anim * 6.0 + i * 2.1
+			var fl := o + Vector2((i - 1) * r * 0.5, -r * 0.3 - fposmod(ph, 1.0) * r * 1.2)
+			c.draw_circle(fl, r * 0.22 * (1.0 - fposmod(ph, 1.0) * 0.6), Color(1.0, 0.55 + 0.3 * fposmod(ph, 1.0), 0.15, 0.85))
 	if a.slow_t > 0.0:
 		c.draw_arc(p + Vector2(0, r * 0.6), r + 3.0, 0, TAU, 32, Color(0.55, 0.85, 1.0, 0.7), 2.0, true)
 	if in_lava:

@@ -1,5 +1,5 @@
 extends RefCounted
-## The practice range's menu: pick any spell for any slot, see what it does, spawn targets.
+## The practice range's menu: pick an element, read what each ability does, spawn targets.
 
 const Data = preload("res://data.gd")
 const UI = preload("res://ui.gd")
@@ -12,24 +12,26 @@ static func _small(text: String, callback: Callable, height: float = 48.0, color
 	return b
 
 
-static func _info(arena) -> String:
-	var id: String = arena.practice_focus
-	if id == "":
-		id = arena.me.spells[0]
-	if id == "":
-		return "Tap a spell to equip it, then close this menu and try it on the dummies."
-	var s: Dictionary = Data.SPELLS[id]
-	var lv: int = arena.practice_level
-	var text := "%s (%s). %s\n" % [s.name, Data.SLOT_NAMES[s.slot], s.desc]
+## One line of numbers for an ability.
+static func stats(id: String) -> String:
+	var ab: Dictionary = Data.ABILITIES[id]
 	var bits: Array = []
-	if s.dmg > 0.0:
-		bits.append("Damage %.0f" % arena._dmg(id, lv))
-	if s.kb > 0.0:
-		bits.append("Knockback %.0f" % arena._kb(id, lv))
-	bits.append("Recharge %.1fs" % arena.cooldown(id, lv))
-	if s.range > 1.0:
-		bits.append("Reach %.0f" % s.range)
-	return text + "Level %d:  " % lv + "   ".join(bits)
+	if ab.has("lo"):
+		bits.append("Damage %.0f" % ab.lo if ab.lo == ab.hi else "Damage %.0f to %.0f" % [ab.lo, ab.hi])
+	if ab.has("burn"):
+		bits.append("Burn %.0f/s for %.0fs" % [ab.burn[0], ab.burn[1]])
+	if ab.has("heal_self"):
+		bits.append("Heals you %.0f" % ab.heal_self)
+	if ab.has("heal"):
+		bits.append("Heals %.0f" % ab.heal)
+	if ab.has("blast"):
+		bits.append("Blast %.0f" % ab.blast)
+	if ab.has("range"):
+		bits.append("Reach %.0f" % ab.range)
+	elif ab.has("dist"):
+		bits.append("Distance %.0f" % ab.dist)
+	bits.append("Recharge %.0fs" % ab.cd if ab.cd >= 10.0 else "Recharge %.1fs" % ab.cd)
+	return "   ".join(bits)
 
 
 static func fill(arena, v: VBoxContainer) -> void:
@@ -37,37 +39,34 @@ static func fill(arena, v: VBoxContainer) -> void:
 	v.add_theme_constant_override("separation", 8)
 	v.add_child(UI.label("Practice Range", 40, Color(1.0, 0.62, 0.25), true))
 
-	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 12)
-	v.add_child(columns)
-	for slot in 4:
-		var col := VBoxContainer.new()
-		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_theme_constant_override("separation", 6)
-		columns.add_child(col)
-		col.add_child(UI.label(Data.SLOT_NAMES[slot], 24, Color(0.8, 0.72, 0.7), true))
-		for id in Data.spells_in(slot):
-			var spell: Dictionary = Data.SPELLS[id]
-			var equipped: bool = arena.me.spells[slot] == id
-			var b := _small(("> " if equipped else "") + spell.name, _equip.bind(arena, slot, id), 48.0, spell.color if equipped else Color(0.85, 0.8, 0.8))
-			col.add_child(b)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	v.add_child(row)
+	for el in Data.ELEMENT_ORDER:
+		var chosen: bool = arena.me.element == el
+		var b := _small(("> " if chosen else "") + Data.ELEMENTS[el].name, _pick.bind(arena, el), 52.0, Data.element_color(el) if chosen else Color(0.85, 0.8, 0.8))
+		b.custom_minimum_size.x = 220
+		row.add_child(b)
+	v.add_child(UI.label(Data.ELEMENTS[arena.me.element].tag, 21, Color(0.9, 0.85, 0.82), true))
 
-	var levels := HBoxContainer.new()
-	levels.alignment = BoxContainer.ALIGNMENT_CENTER
-	levels.add_theme_constant_override("separation", 10)
-	v.add_child(levels)
-	var level_label := UI.label("Spell level:", 24, Color(0.8, 0.72, 0.7))
-	level_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	levels.add_child(level_label)
-	for lv in range(1, Data.MAX_LEVEL + 1):
-		var chosen: bool = arena.practice_level == lv
-		var b := _small(("[%d]" if chosen else "%d") % lv, _set_level.bind(arena, lv), 44.0, Color(1.0, 0.85, 0.4) if chosen else Color(0.85, 0.8, 0.8))
-		b.custom_minimum_size.x = 80
-		levels.add_child(b)
-
-	var info := UI.label(_info(arena), 21, Color(0.95, 0.9, 0.88), true)
-	info.custom_minimum_size.y = 62
-	v.add_child(info)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 24)
+	grid.add_theme_constant_override("v_separation", 6)
+	v.add_child(grid)
+	for slot in Data.SLOTS:
+		var id: String = arena.me.spells[slot]
+		var ab: Dictionary = Data.ABILITIES[id]
+		var title := UI.label("%s: %s" % [Data.SLOT_NAMES[slot], ab.name], 22, Data.element_color(arena.me.element) if ab.el != "" else Color(0.8, 0.95, 1.0))
+		title.autowrap_mode = TextServer.AUTOWRAP_OFF
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		title.custom_minimum_size.x = 330
+		grid.add_child(title)
+		var body := UI.label("%s  %s" % [ab.desc, stats(id)], 17, Color(0.92, 0.88, 0.86))
+		body.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(body)
 
 	var tools := HBoxContainer.new()
 	tools.add_theme_constant_override("separation", 10)
@@ -100,18 +99,6 @@ static func fill(arena, v: VBoxContainer) -> void:
 	bottom.add_child(leave)
 
 
-static func _equip(arena, slot: int, id: String) -> void:
-	arena.me.spells[slot] = id
-	arena.me.levels[slot] = arena.practice_level
-	arena.me.cds[slot] = 0.0
-	arena.practice_focus = id
-	Game.sfx("pick")
-	arena.open_menu()
-
-
-static func _set_level(arena, lv: int) -> void:
-	arena.practice_level = lv
-	for slot in 4:
-		if arena.me.spells[slot] != "":
-			arena.me.levels[slot] = lv
+static func _pick(arena, element: String) -> void:
+	arena.practice_element(element)
 	arena.open_menu()

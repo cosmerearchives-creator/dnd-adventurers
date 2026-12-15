@@ -1,6 +1,6 @@
 # Cinder Circle
 
-A co-op wizard arena game for Android and Windows, built with Godot 4.3. You and two allies draft spells and knock monsters and rival wizards into the lava across nine rounds.
+A co-op wizard arena game for Android and Windows, built with Godot 4.3. You and two allies each wield an element (fire, plasma or grass) and knock monsters and rival wizards into the lava across nine rounds.
 
 - **Android:** install `dnd-adventurers.apk` from the latest release. It updates itself.
 - **Windows:** download `CinderCircle-Windows.zip` from the latest release, unzip it and run `CinderCircle.exe`.

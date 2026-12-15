@@ -1,5 +1,5 @@
 extends Node
-## Menus, the spell draft and the run: nine rounds, one pick before each.
+## Menus and the run: pick an element, then fight nine rounds.
 
 const Data = preload("res://data.gd")
 const UI = preload("res://ui.gd")
@@ -10,7 +10,7 @@ var screen: Control
 var arena: Node2D
 var rng := RandomNumberGenerator.new()
 var round_index := 0
-var loadouts: Array = []
+var elements: Array = []
 
 var autotest := false
 var autotest_runs := 0
@@ -78,7 +78,7 @@ func _narrow_box(parent: Control) -> VBoxContainer:
 func show_title() -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("CINDER CIRCLE", 92, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Draft your spells. Knock them into the fire.", 28, Color(0.9, 0.82, 0.8), true))
+	v.add_child(UI.label("Pick an element. Knock them into the fire.", 28, Color(0.9, 0.82, 0.8), true))
 	var box := _narrow_box(v)
 	box.add_child(UI.button("New Run", start_run, 104))
 	box.add_child(UI.button("Practice Range", start_practice, 72))
@@ -101,75 +101,78 @@ func show_title() -> void:
 func show_help() -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("How to Play", 52, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("You and two allies fight nine rounds against monsters and rival wizards. Spells shove. Lava burns. The more hurt you are, the further you fly, and the circle shrinks if a fight drags on.\n\nBefore each round you pick one spell: learn a new one, make one stronger, or swap it. Win a round and everyone is healed. Lose all three wizards and the run is over.\n\nPhone: the left thumb moves. The right thumb turns you and you keep facing that way when you let go. Tap a spell to fire it where you face; hold it to keep firing. Push the right stick further to throw ground spells further.\nPC: WASD or arrows move and the mouse turns you. Left click or Q, right click or E, Space, and R cast. Esc pauses.", 27))
+	v.add_child(UI.label("You and two allies fight nine rounds against monsters and rival wizards. Attacks shove. Lava burns. The more hurt you are, the further you fly, and the circle shrinks if a fight drags on. Pick Fire (burning damage), Plasma (wild damage rolls) or Grass (heals while it hurts); your allies take the other two. Your side hits a little harder every round.\n\nEvery attack starts at you and flies the way you face.\nPhone: left thumb moves, right thumb turns you. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD moves, mouse aims. Left click attack, right click slow attack, E melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots.\nController: left stick moves, right stick aims, A attack, X slow attack, B melee, RB movement, D-pad up utility, Y ultimate, LB shield. Hold the triggers to bend your shots left or right.", 24))
 	v.add_child(UI.button("Back", show_title, 80))
 
 
 func start_run() -> void:
 	round_index = 0
-	loadouts = [Data.empty_loadout(), Data.empty_loadout(), Data.empty_loadout()]
-	show_draft()
+	show_element_pick()
 
 
 func start_practice() -> void:
 	_clear_screen()
 	arena = Arena.new()
 	arena.practice = true
-	arena.loadouts = [{"spells": ["ember", "star", "blink", "mirror"], "levels": [1, 1, 1, 1]}]
+	arena.elements = ["fire"]
 	arena.finished.connect(_on_round_finished)
 	add_child(arena)
 
 
-func show_draft() -> void:
-	# Allies pick for themselves. A friend's device will do this in co-op.
-	for i in range(1, 3):
-		var theirs := Data.offers(loadouts[i], rng)
-		Data.take(loadouts[i], theirs[rng.randi() % theirs.size()])
-	var offers := Data.offers(loadouts[0], rng)
+func show_element_pick() -> void:
 	if autotest:
-		Data.take(loadouts[0], offers[rng.randi() % offers.size()])
-		start_round.call_deferred()
+		_choose(Data.ELEMENT_ORDER[rng.randi() % 3])
 		return
 	var v := _new_screen()
-	var def: Dictionary = Data.ROUNDS[round_index]
-	v.add_child(UI.label("Choose your first bolt" if round_index == 0 else "Choose a spell", 48, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Next: round %d of %d, %s" % [round_index + 1, Data.ROUNDS.size(), def.name], 26, Color(0.9, 0.82, 0.8), true))
+	v.add_child(UI.label("Choose your element", 52, Color(1.0, 0.62, 0.25), true))
+	v.add_child(UI.label("Your two allies take the other two.", 26, Color(0.9, 0.82, 0.8), true))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(row)
-	for offer in offers:
-		var spell: Dictionary = Data.SPELLS[offer.id]
-		var tag: String = "New %s" % Data.SLOT_NAMES[offer.slot]
-		if offer.kind == "up":
-			tag = "Stronger %s, level %d" % [Data.SLOT_NAMES[offer.slot], offer.level]
-		elif offer.kind == "swap":
-			tag = "Replaces %s" % Data.SPELLS[loadouts[0].spells[offer.slot]].name
-		var body: String = "%s\n\n%s\n\nRecharges in %.1fs" % [tag, spell.desc, spell.cd * (1.0 - 0.1 * (offer.level - 1))]
-		var card := UI.card(spell.name, body, spell.color, 330, _pick.bind(offer))
+	for el in Data.ELEMENT_ORDER:
+		var info: Dictionary = Data.ELEMENTS[el]
+		var lines: Array = [info.tag, ""]
+		for slot in Data.SLOTS - 1:
+			lines.append("%s: %s" % [Data.SLOT_NAMES[slot], Data.ABILITIES[info.kit[slot]].name])
+		var card := UI.card(info.name, "\n".join(lines), info.color, 470, _choose.bind(el))
 		card.custom_minimum_size.x = 350
 		row.add_child(card)
-	var owned: Array = []
-	for slot in 4:
-		var id: String = loadouts[0].spells[slot]
-		if id != "":
-			owned.append("%s %s" % [Data.SPELLS[id].name, "*".repeat(loadouts[0].levels[slot])])
-	v.add_child(UI.label("Your spells: " + (", ".join(owned) if not owned.is_empty() else "none yet"), 24, Color(0.75, 0.68, 0.7), true))
 
 
-func _pick(offer: Dictionary) -> void:
+func _choose(element: String) -> void:
 	# A second tap on the same frame must not start a second round.
 	if arena:
 		return
-	Data.take(loadouts[0], offer)
+	elements = [element]
+	for el in Data.ELEMENT_ORDER:
+		if el != element:
+			elements.append(el)
 	Game.sfx("pick")
-	start_round()
+	if autotest:
+		start_round.call_deferred()
+	else:
+		start_round()
+
+
+## Between rounds.
+func show_next() -> void:
+	if autotest:
+		start_round.call_deferred()
+		return
+	var def: Dictionary = Data.ROUNDS[round_index]
+	var v := _new_screen()
+	v.add_child(UI.label("Round %d cleared" % round_index, 56, Color(1.0, 0.62, 0.25), true))
+	v.add_child(UI.label("Next: round %d of %d, %s" % [round_index + 1, Data.ROUNDS.size(), def.name], 28, Color(0.9, 0.82, 0.8), true))
+	v.add_child(UI.label("Everyone is healed. Your side hits %d%% harder than in round 1." % int(round(100.0 * (Data.power_for_round(round_index) - 1.0))), 22, Color(0.75, 0.68, 0.7), true))
+	var box := _narrow_box(v)
+	box.add_child(UI.button("Fight", start_round, 100))
 
 
 func start_round() -> void:
 	_clear_screen()
 	arena = Arena.new()
 	arena.round_index = round_index
-	arena.loadouts = loadouts
+	arena.elements = elements
 	arena.autoplay = autotest or shots
 	arena.finished.connect(_on_round_finished)
 	add_child(arena)
@@ -188,7 +191,7 @@ func _on_round_finished(result: String) -> void:
 	if autotest:
 		if result == "won" and round_index + 1 < Data.ROUNDS.size():
 			round_index += 1
-			show_draft()
+			show_next()
 		else:
 			autotest_runs -= 1
 			if autotest_runs > 0:
@@ -204,7 +207,7 @@ func _on_round_finished(result: String) -> void:
 		_show_end("The Archmage Is Ash", "All nine rounds cleared. The circle is yours.")
 	else:
 		round_index += 1
-		show_draft()
+		show_next()
 
 
 func _show_end(title: String, body: String) -> void:
@@ -223,19 +226,25 @@ func _take_shots() -> void:
 	show_title()
 	await _shot("title")
 	start_run()
-	await _shot("draft")
+	await _shot("pick")
 	for r in [2, 4, 6]:
 		round_index = r
-		loadouts = [
-			{"spells": ["ember", "star", "blink", "mirror"], "levels": [2, 2, 1, 1]},
-			{"spells": ["rime", "gale", "rush", "mend"], "levels": [2, 1, 1, 1]},
-			{"spells": ["sickle", "quake", "tether", "stone"], "levels": [1, 2, 1, 1]},
-		]
+		elements = ["fire", "plasma", "grass"]
 		if arena:
 			arena.queue_free()
 		start_round()
 		await get_tree().create_timer(4.0).timeout
 		await _shot("round%d" % (r + 1))
+		if r == 4:
+			arena.touch_mode = true
+			arena.radial_id = 99
+			arena.radial_t = 1.0
+			arena.radial_sel = Data.SECONDARY
+			arena.radial_vec = Vector2(60, 0)
+			arena.me.facing = Vector2(1, -0.3).normalized()
+			await _shot("touch_radial")
+			arena.radial_id = -1
+			await _shot("touch_idle")
 	get_tree().quit()
 
 
@@ -247,27 +256,33 @@ func _shot(label: String) -> void:
 	print("SHOT ", ProjectSettings.globalize_path(path))
 
 
-## godot --path game -- --spelltest   checks that aimed spells only land where you face.
+## godot --path game -- --spelltest   fires every ability at the practice dummies and prints what happened.
 func _spell_test() -> void:
 	Game.persist = false
 	start_practice()
 	await get_tree().process_frame
 	await get_tree().process_frame
-	for t in [["star", Vector2.RIGHT], ["star", Vector2.UP], ["quake", Vector2.RIGHT], ["quake", Vector2.LEFT], ["briar", Vector2.RIGHT], ["briar", Vector2.UP]]:
-		arena.practice_reset()
-		await get_tree().process_frame
-		var me = arena.me
-		me.pos = Vector2.ZERO
-		me.spells[1] = t[0]
-		me.levels[1] = 1
-		me.cds[1] = 0.0
-		arena._cast(me, 1, t[1] * 100.0)
-		for i in 90:
-			arena._update_shots(1.0 / 60.0)
-			arena._update_zones(1.0 / 60.0)
-		var hp := []
-		for d in arena.actors:
-			if d.kind == "dummy":
-				hp.append(snappedf(d.hp, 0.1))
-		print("SPELLTEST ", t[0], " facing ", t[1], " dummy hp ", hp, " zones ", arena.zones.size(), " shots ", arena.shots.size())
+	for el in Data.ELEMENT_ORDER:
+		for slot in Data.SLOTS - 1:
+			for aim_dir in [Vector2.RIGHT, Vector2.UP]:
+				arena.practice_reset()
+				arena.practice_element(el)
+				await get_tree().process_frame
+				var me = arena.me
+				me.pos = Vector2.ZERO
+				me.hp = 40.0
+				me.facing = aim_dir
+				arena._cast(me, slot, aim_dir * 100.0)
+				for i in 120:
+					arena._update_actor(me, 1.0 / 60.0)
+					for d in arena.actors:
+						if d.kind == "dummy":
+							arena._update_actor(d, 1.0 / 60.0)
+					arena._update_shots(1.0 / 60.0)
+					arena._update_zones(1.0 / 60.0)
+				var hp := []
+				for d in arena.actors:
+					if d.kind == "dummy":
+						hp.append(snappedf(d.hp, 0.1))
+				print("SPELLTEST %s %s facing %s dummies %s me %.1f zones %d" % [el, Data.SLOT_NAMES[slot], aim_dir, hp, me.hp, arena.zones.size()])
 	get_tree().quit()

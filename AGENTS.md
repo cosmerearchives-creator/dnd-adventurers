@@ -9,14 +9,14 @@ It replaced Stickman Swordsman, Shooter & Sorcerer (history up to v0.3.1). It is
 
 ## The game
 - Top-down 2D, landscape. Three wizards (player plus two computer allies) against nine rounds of monsters, rival wizards and two bosses.
-- Spells knock targets around, lava burns, the platform shrinks. One spell pick before each round (slots: bolt, blast, step, ward; up to level 3).
-- Phone: twin stick. Left stick (left 45% of the screen) only moves; the right stick (floating, anywhere else) turns you and the heading stays when released; tapping or holding a spell button fires along the heading; every attack is a shot or cone along the heading, only Blink reach depends on stick deflection. PC: WASD moves, the mouse turns you and aims, LMB/Q, RMB/E, Space, R/F cast, Esc pauses.
-- Practice Range (title menu): `practice.gd`, no enemies fight back until spawned, player cannot die, any spell at any level, dummies heal and return home.
+- Three elements (fire: burn damage over time, plasma: wide damage rolls, grass: heals while it hurts), each a kit of seven slots: primary, secondary, melee, movement, utility, ultimate, plus a shared Ward. You pick an element per run, the allies take the others. No drafting; your side gets +3.5% damage per round. Every attack starts at the caster and goes along the facing direction. Holding a controller trigger (or Z/C) bends your shots in flight.
+- Phone: left stick (left 45% of the screen) only moves; the right stick (floating) turns you and the heading holds when released. Big attack button: tap = primary, hold and swipe = right secondary, down melee, left utility, up ultimate; small buttons for movement and shield. PC: WASD, mouse aim, LMB primary, RMB secondary, E melee, Space movement, Q utility, F ultimate, Shift shield, Z/C bend shots, Esc pauses. Controller: sticks, A/X/B/Y/RB/LB/D-pad up, triggers bend shots.
+- Practice Range (title menu): `practice.gd`, pick an element and read every ability; enemies do not fight back until spawned, player cannot die, dummies heal and return home.
 - Planned: online co-op so two friends can take over the ally wizards (Android and Windows together). Controllers only set `move` and `casts` on an actor; keep it that way so a network controller can slot in. Not built yet.
 
 ## Layout (`game/`)
 - `practice.gd` practice range menu, `layer.gd` slow-redraw scenery layers.
-- `data.gd` spells, monsters, rounds, draft offers (tune balance here).
+- `data.gd` elements, abilities, monsters, rounds (tune balance here).
 - `arena.gd` one round: simulation, spells, local controls. `brain.gd` computer control. `actor.gd` wizard/monster state.
 - `art.gd` all drawing, `hud.gd` in-round HUD, `main.gd` menus and run flow, `game.gd` autoload (save, theme, synthesised sounds).
 - No image or audio assets: everything is generated in code.

@@ -1,12 +1,13 @@
 extends RefCounted
 ## One wizard or monster. Whoever controls it (this device, the computer, and later a friend
-## over the network) only writes `move` and `casts`; the arena does the rest.
+## over the network) only writes `move`, `curve_in` and `casts`; the arena does the rest.
 
 var kind := "wizard"  # "wizard" or a key of Data.FOES
 var team := 0         # 0 players, 1 enemies
 var control := "ai"   # "local" or "ai"
 var title := ""
 var color := Color.WHITE
+var element := ""
 
 var pos := Vector2.ZERO
 var knock := Vector2.ZERO
@@ -16,23 +17,34 @@ var speed := 175.0
 var hp := 100.0
 var max_hp := 100.0
 var resist := 0.0
+var power := 1.0   # multiplies the damage this actor deals
 var alive := true
 
-var spells := ["", "", "", ""]
-var levels := [0, 0, 0, 0]
-var cds := [0.0, 0.0, 0.0, 0.0]
+var spells := ["", "", "", "", "", "", ""]  # ability ids by slot
+var cds := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 
 # Commands for this tick.
 var move := Vector2.ZERO
+var curve_in := 0.0    # -1..1: bends this wizard's shots while held (the controller triggers)
 var casts: Array = []  # of [slot, aim point]
 
 # Status timers.
 var slow_t := 0.0
-var mirror_t := 0.0
-var stone_t := 0.0
+var burn_t := 0.0
+var burn_dps := 0.0
+var burn_acc := 0.0
+var burn_from = null
+var shield_t := 0.0
+var shield_hp := 0.0
+var aura_t := 0.0
+var aura_r := 0.0
+var field_t := 0.0
+var field_r := 0.0
+var field_tick := 0.0
 var rush_t := 0.0
 var rush_dir := Vector2.ZERO
-var rush_hit := {}
+var trail_t := 0.0
+var trail := ""
 var hurt_t := 0.0
 var lava_t := 0.0
 
