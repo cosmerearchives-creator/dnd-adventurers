@@ -104,22 +104,22 @@ func _narrow_box(parent: Control) -> VBoxContainer:
 
 func show_title() -> void:
 	var v := _new_screen()
-	v.add_child(UI.label("CINDER CIRCLE", 92, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Race for your abilities. Knock them into the fire.", 28, Color(0.9, 0.82, 0.8), true))
+	v.add_child(UI.label("CINDER CIRCLE", 68, Color(1.0, 0.62, 0.25), true))
+	v.add_child(UI.label("Race for your abilities. Knock them into the fire.", 24, Color(0.9, 0.82, 0.8), true))
 	var box := _narrow_box(v)
-	box.add_child(UI.button("Arena", start_run, 100))
-	box.add_child(UI.button("Adventure", show_adventure_menu, 100))
-	box.add_child(UI.button("Practice Range", start_practice, 72))
-	box.add_child(UI.button("How to Play", show_help, 72))
+	box.add_child(UI.button("Arena", start_run, 72))
+	box.add_child(UI.button("Adventure", show_adventure_menu, 72))
+	box.add_child(UI.button("Practice Range", start_practice, 56))
+	box.add_child(UI.button("How to Play", show_help, 56))
 	box.add_child(UI.button("Sound: On" if Game.data.sound else "Sound: Off", func():
 		Game.data.sound = not Game.data.sound
 		Game.save()
-		show_title(), 72))
+		show_title(), 56))
 	if OS.has_feature("web"):
 		box.add_child(UI.button("Check for Updates", func():
-			JavaScriptBridge.eval("if(window.DnDAndroid) window.DnDAndroid.checkForUpdates();"), 72))
+			JavaScriptBridge.eval("if(window.DnDAndroid) window.DnDAndroid.checkForUpdates();"), 56))
 	else:
-		box.add_child(UI.button("Quit", func(): get_tree().quit(), 72))
+		box.add_child(UI.button("Quit", func(): get_tree().quit(), 56))
 	var note := "Version %s" % ProjectSettings.get_setting("application/config/version", "?")
 	if int(Game.data.best_round) > 0:
 		note += "   |   Best: round %d/%d   |   Victories: %d" % [int(Game.data.best_round), Data.ROUNDS.size(), int(Game.data.wins)]
@@ -128,9 +128,9 @@ func show_title() -> void:
 
 func show_help() -> void:
 	var v := _new_screen()
-	v.add_child(UI.label("How to Play", 52, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Arena: you and two allies fight nine rounds against monsters and rival wizards. Attacks shove, lava burns, and the more hurt you are the further you fly. Before each round you race your allies for an ability: Fire (burning damage), Plasma (wild damage rolls) or Grass (heals while it hurts). Picking an ability you already own levels it up.\nAdventure: explore an island with your allies, wake monster camps and beat the boss. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nEvery attack starts at you and flies the way you face.\nPhone: left thumb moves, right thumb turns you. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD moves, mouse aims. Left click attack, right click slow attack, E melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots.\nController: left stick moves, right stick aims, A attack, X slow attack, B melee, RB movement, D-pad up utility, Y ultimate, LB shield. Hold the triggers to bend your shots left or right.", 24))
-	v.add_child(UI.button("Back", show_title, 80))
+	v.add_child(UI.label("How to Play", 44, Color(1.0, 0.62, 0.25), true))
+	v.add_child(UI.label("Arena: you and two allies fight nine rounds against monsters and rival wizards. Attacks shove, lava burns, and the more hurt you are the further you fly. Before each round you race your allies for an ability: Fire (burning damage), Plasma (wild damage rolls) or Grass (heals while it hurts). Picking an ability you already own levels it up.\nAdventure: explore an island with your allies, wake monster camps and beat the boss. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nEvery attack starts at you and flies the way you face.\nPhone: left thumb moves, right thumb turns you. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD moves, mouse aims. Left click attack, right click slow attack, E melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots.\nController: left stick moves, right stick aims, A attack, X slow attack, B melee, RB movement, D-pad up utility, Y ultimate, LB shield. Hold the triggers to bend your shots left or right.", 21))
+	v.add_child(UI.button("Back", show_title, 56))
 
 
 func start_run() -> void:
@@ -449,6 +449,8 @@ func _take_shots() -> void:
 	Game.persist = false
 	show_title()
 	await _shot("title")
+	show_help()
+	await _shot("help")
 	start_run()
 	await _shot("pick")
 	for r in [2, 4, 6]:
@@ -573,7 +575,11 @@ func _adv_shots() -> void:
 	var up: Array = []
 	for m in 3:
 		up.append([1, 2, 1, 1, 3, 1, 1])
-	Game.data.adventure = {"kits": [Data.kit("fire"), Data.kit("plasma"), Data.kit("grass")], "levels": up, "level": 3, "xp": 25, "points": 2}
+	var mine: Array = Data.kit("fire")
+	mine[1] = Data.versions(1)[1]
+	mine[2] = Data.versions(2)[2]
+	mine[3] = Data.versions(3)[1]
+	Game.data.adventure = {"kits": [mine, Data.kit("plasma"), Data.kit("grass")], "levels": up, "level": 3, "xp": 25, "points": 2}
 	start_adventure()
 	await get_tree().create_timer(1.0).timeout
 	arena.me.pos = Vector2(330, 60)

@@ -1029,13 +1029,6 @@ func _draw() -> void:
 		draw_string(font, n.pos - Vector2(30, 0), n.text, HORIZONTAL_ALIGNMENT_CENTER, 60, 19, n.color)
 
 
-## The slot whose reach is previewed on the ground right now.
-func preview_slot() -> int:
-	if touch_mode and radial_id >= 0 and radial_sel >= 0:
-		return radial_sel
-	return Data.PRIMARY
-
-
 func _draw_aim() -> void:
 	var f: Vector2 = me.facing
 	# A small arrow always shows which way you are facing.
@@ -1044,37 +1037,6 @@ func _draw_aim() -> void:
 	draw_line(me.pos + f * 36.0, tip, white, 3.0, true)
 	draw_line(tip, tip - f.rotated(0.55) * 13.0, white, 3.0, true)
 	draw_line(tip, tip - f.rotated(-0.55) * 13.0, white, 3.0, true)
-	var slot := preview_slot()
-	var id: String = me.spells[slot]
-	if id == "":
-		return
-	var ab: Dictionary = Data.ABILITIES[id]
-	var col := Color(Data.element_color(ab.el) if ab.el != "" else Color.WHITE, 0.45)
-	match ab.kind:
-		"shot":
-			var pts := PackedVector2Array([me.pos])
-			var vel: Vector2 = f
-			var p: Vector2 = me.pos
-			var life: float = ab.range / ab.speed
-			var step := life / 24.0
-			for i in 24:
-				vel = vel.rotated(me.curve_in * CURVE_RATE * step)
-				p += vel * ab.speed * step
-				pts.append(p)
-			draw_polyline(pts, col, 4.0, true)
-			if ab.has("blast"):
-				draw_arc(p, ab.blast, 0, TAU, 40, Color(col, 0.3), 2.0, true)
-			elif ab.has("seed"):
-				draw_arc(p, ab.seed, 0, TAU, 40, Color(col, 0.3), 2.0, true)
-		"beam":
-			draw_line(me.pos, me.pos + f * ab.range, Color(col, 0.35), ab.r * 2.0, true)
-		"melee":
-			_draw_cone(me.pos, f, ab.range, MELEE_HALF, Color(col, 0.2))
-		"dash", "teleport":
-			draw_line(me.pos, me.pos + f * ab.dist, col, 4.0, true)
-			draw_circle(me.pos + f * ab.dist, 8.0, col)
-		"pulse", "nova", "aura", "field":
-			draw_arc(me.pos, ab.range, 0, TAU, 48, col, 3.0, true)
 
 
 func _draw_cone(origin: Vector2, dir: Vector2, reach: float, half: float, color: Color) -> void:

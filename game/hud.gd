@@ -46,7 +46,8 @@ func _draw_stick() -> void:
 
 
 func pause_rect() -> Rect2:
-	return Rect2(get_viewport_rect().size.x - 84, 14, 70, 70)
+	var side := 70.0 if arena != null and arena.touch_mode else 44.0
+	return Rect2(get_viewport_rect().size.x - side - 14, 14, side, side)
 
 
 const MAIN_RADIUS := 78.0
@@ -54,7 +55,9 @@ const SMALL_RADIUS := 52.0
 const PETAL_RADIUS := 38.0
 const PETAL_DIST := 118.0
 const KEYS := ["LMB", "RMB", "E", "Space", "Q", "F", "Shift"]
-const PAD_KEYS := ["A", "X", "B", "RB", "D-pad up", "Y", "LB"]
+const PAD_KEYS := ["A", "X", "B", "RB", "D-Up", "Y", "LB"]
+const BAR_RADIUS := 24.0
+const BAR_STEP := 56.0
 
 
 ## The big attack button on a touch screen.
@@ -80,9 +83,10 @@ func petal_center(slot: int) -> Vector2:
 	return main_center() + dir * PETAL_DIST
 
 
-## Desktop and controller: all seven abilities in a column down the right edge.
-func column_center(slot: int) -> Vector2:
-	return Vector2(get_viewport_rect().size.x - 82, 150 + slot * 78)
+## Desktop and controller: a small bar of all seven abilities along the bottom.
+func bar_center(slot: int) -> Vector2:
+	var s := get_viewport_rect().size
+	return Vector2(s.x / 2 + (slot - (Data.SLOTS - 1) * 0.5) * BAR_STEP, s.y - 46)
 
 
 func _text(p: Vector2, text: String, size_px: int, color: Color, width: float, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_CENTER) -> void:
@@ -113,8 +117,9 @@ func _draw() -> void:
 
 	var pr := pause_rect()
 	draw_rect(pr, Color(0, 0, 0, 0.45))
-	draw_rect(Rect2(pr.position + Vector2(22, 18), Vector2(9, 34)), Color.WHITE)
-	draw_rect(Rect2(pr.position + Vector2(40, 18), Vector2(9, 34)), Color.WHITE)
+	var unit: float = pr.size.x / 70.0
+	draw_rect(Rect2(pr.position + Vector2(22, 18) * unit, Vector2(9, 34) * unit), Color.WHITE)
+	draw_rect(Rect2(pr.position + Vector2(40, 18) * unit, Vector2(9, 34) * unit), Color.WHITE)
 
 	if a.adventure:
 		var need: int = Data.xp_to_next(int(a.adv.level))
@@ -155,7 +160,7 @@ func _draw() -> void:
 	else:
 		var keys: Array = PAD_KEYS if a.pad_mode else KEYS
 		for slot in Data.SLOTS:
-			_ability_button(self, column_center(slot), 36.0, slot, keys[slot])
+			_ability_button(self, bar_center(slot), BAR_RADIUS, slot, keys[slot])
 
 	var mid := s.y * 0.34
 	if a.intro_t > 0.0:
@@ -165,7 +170,7 @@ func _draw() -> void:
 	elif a.end_t >= 0.0:
 		_text(Vector2(0, mid), "Round Won!" if a.result == "won" else "Your Circle Fell", 64, Color(1.0, 0.9, 0.55), s.x)
 	elif not a.me.alive:
-		_text(Vector2(0, s.y - 30), "You're down. Your allies fight on.", 24, Color.WHITE, s.x)
+		_text(Vector2(0, s.y - 90), "You're down. Your allies fight on.", 24, Color.WHITE, s.x)
 	elif a.time > a.SHRINK_AFTER and a.time < a.SHRINK_AFTER + 2.5:
 		_text(Vector2(0, 90), "The circle is shrinking!", 30, Color(1.0, 0.6, 0.3), s.x)
 
@@ -198,15 +203,13 @@ func _ability_button(canvas: CanvasItem, c: Vector2, r: float, slot: int, hint: 
 		canvas.draw_arc(c, r - 6, -PI / 2, -PI / 2 + TAU * (1.0 - left), 48, Color(col, 0.8), 7.0, true)
 	var level: int = arena.me.levels[slot]
 	if level > 1:
-		_ctext(canvas, c + Vector2(-r, r - 10), "*".repeat(level), 15, Color(1.0, 0.85, 0.4), r * 2)
+		_ctext(canvas, c + Vector2(-r, r - 1 if r < 30.0 else r - 10), "*".repeat(level), 15, Color(1.0, 0.85, 0.4), r * 2)
 	var words: PackedStringArray = ab.name.split(" ")
-	var size_px := 17 if r > 45.0 else 13
+	var size_px := 17 if r > 45.0 else (13 if r > 30.0 else 11)
 	for i in words.size():
 		_ctext(canvas, c + Vector2(-r, 5 + (i - (words.size() - 1) * 0.5) * (size_px + 1)), words[i], size_px, Color(1, 1, 1, 1.0 if left <= 0.0 else 0.5), r * 2)
 	if hint != "":
-		var font := ThemeDB.fallback_font
-		canvas.draw_string_outline(font, c + Vector2(-r - 130, 6), hint, HORIZONTAL_ALIGNMENT_RIGHT, 120, 17, 6, Color(0, 0, 0, 0.7))
-		canvas.draw_string(font, c + Vector2(-r - 130, 6), hint, HORIZONTAL_ALIGNMENT_RIGHT, 120, 17, Color(1, 1, 1, 0.8))
+		_ctext(canvas, c + Vector2(-r - 4, r + 16), hint, 12, Color(1, 1, 1, 0.8), r * 2 + 8)
 
 
 ## The swipe menu that opens while the big button is held.
