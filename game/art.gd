@@ -33,9 +33,13 @@ static func lava(c: CanvasItem, t: float, k: float = 1.0, center: Vector2 = Vect
 static func platform(c: CanvasItem, r: float, full: float, t: float) -> void:
 	if r < full - 1.0:
 		c.draw_arc(Vector2.ZERO, full, 0, TAU, 96, Color(0, 0, 0, 0.25), 2.0, true)
-	# Rims are drawn as rings, so only the platform itself fills the screen.
-	c.draw_arc(Vector2(0, 14), r + 1.0, 0, TAU, 96, Color(0.13, 0.09, 0.1), 10.0, true)
-	c.draw_arc(Vector2.ZERO, r + 3.5, 0, TAU, 96, Color(1.0, 0.55 + 0.1 * sin(t * 4.0), 0.15, 0.8), 8.0, true)
+	if OS.has_feature("web"):
+		# Phone build only: rims as rings, so just the platform itself fills the screen.
+		c.draw_arc(Vector2(0, 14), r + 1.0, 0, TAU, 96, Color(0.13, 0.09, 0.1), 10.0, true)
+		c.draw_arc(Vector2.ZERO, r + 3.5, 0, TAU, 96, Color(1.0, 0.55 + 0.1 * sin(t * 4.0), 0.15, 0.8), 8.0, true)
+	else:
+		c.draw_circle(Vector2(0, 14), r + 4.0, Color(0.13, 0.09, 0.1))
+		c.draw_circle(Vector2.ZERO, r + 7.0, Color(1.0, 0.55 + 0.1 * sin(t * 4.0), 0.15, 0.8))
 	c.draw_circle(Vector2.ZERO, r, Color(0.31, 0.29, 0.33))
 	for ring in [0.72, 0.42]:
 		c.draw_arc(Vector2.ZERO, r * ring, 0, TAU, 72, Color(0.24, 0.22, 0.27), 3.0, true)
