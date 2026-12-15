@@ -39,7 +39,7 @@ Godot 4.5.1 is at `D:\The Amnesia Dimension\Local Toolchain\Godot451\` (newer th
 
 ## Bugs (player, allies and rivals)
 - Characters are top-down bugs built from parts: Beetle (fire), Spider (plasma), Mantis (grass). `game/bugs.gd` holds the shapes; each ability slot owns a part (primary right claw, secondary back gland, melee left claw, movement legs, utility abdomen, ultimate head). Parts without an ability come from the bug picked first (`Actor.base`). A new family (water, air) is one more `PARTS` entry with the same six parts.
-- Monsters are not bugs yet.
+- Wild bugs (monsters) are drawn in `bugs.gd` `draw_monster`; the code keys are unchanged: `imp` = Cinder Tick, `spitter` = Bile Bug, `brute` = Slag Stag, `warden` = Magma Scorpion. The dummy is still a dummy.
 
 ## Testing
 - Run tests so no window ever appears: `--headless` for logic tests (`--autotest`, `--adventuretest`, `--spelltest`), and `scripts/run_hidden.ps1 -Test shots|advshots|padtest` for anything that needs rendering.

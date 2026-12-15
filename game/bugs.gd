@@ -207,3 +207,145 @@ static func _body(c: CanvasItem, team: Color, flash: bool) -> void:
 	c.draw_polyline(pts, OUTLINE, 3.0, true)
 	# The stripe says whose side the bug is on.
 	c.draw_line(Vector2(-13, 16), Vector2(13, 16), team, 5.0, true)
+
+
+# ---------------------------------------------------------------- wild bugs (the monsters)
+# Drawn facing up for a body radius of 20 and scaled to the monster's own size. They have
+# no grey chassis or team stripe, so they never look like a player's bug.
+
+const MONSTER_SCALE := 1.15
+
+
+static func draw_monster(c: CanvasItem, kind: String, center: Vector2, angle: float, radius: float,
+		color: Color, walk: float, windup: bool, spitting: bool) -> void:
+	var size := radius / 20.0 * MONSTER_SCALE
+	var turn := angle + PI / 2.0
+	var dark := color.darkened(0.3)
+	# Legs swing on their own layer under the body.
+	c.draw_set_transform(center, turn + walk * 0.14, Vector2(size, size))
+	match kind:
+		"imp":
+			_legs(c, [[10, -4, 22, -12, 26, -22], [11, 3, 24, 4, 29, 12], [9, 10, 18, 18, 20, 29]], 3.0, dark)
+		"spitter":
+			_legs(c, [[12, -6, 23, -10, 26, -20], [13, 4, 26, 6, 29, 16], [10, 12, 18, 22, 18, 31]], 4.0, dark)
+		"brute":
+			_legs(c, [[14, -8, 27, -14, 31, -26], [15, 4, 30, 5, 34, 16], [13, 14, 25, 22, 27, 33]], 6.0, dark)
+		"warden":
+			_legs(c, [[13, -5, 27, -13, 33, -22], [14, 2, 30, 0, 37, 7], [14, 9, 29, 13, 34, 23], [11, 15, 22, 24, 23, 34]], 4.0, dark)
+	c.draw_set_transform(center, turn, Vector2(size, size))
+	c.set_meta("base", Transform2D(turn, Vector2(size, size), 0.0, center))
+	match kind:
+		"imp":
+			_tick(c, color)
+		"spitter":
+			_spitter(c, color, spitting)
+		"brute":
+			_stag(c, color, windup)
+		"warden":
+			_scorpion(c, color, windup)
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## A tick: small, round and biting.
+static func _tick(c: CanvasItem, color: Color) -> void:
+	_disc(c, Vector2(0, 4), 15.0, 17.0, color)
+	c.draw_line(Vector2(0, -6), Vector2(0, 19), OUTLINE, 2.0, true)
+	_both(c, [6, -2, 10, 6, 5, 9], color.darkened(0.3))
+	_both(c, [3, -18, 12, -28, 7, -16], color.darkened(0.2))
+	_disc(c, Vector2(0, -13), 8.0, 7.0, color.darkened(0.25))
+	for s in [-1.0, 1.0]:
+		c.draw_circle(Vector2(s * 4.0, -15), 2.8, Color(1.0, 0.9, 0.3))
+
+
+## A bile bug: a fat swollen sac behind, and a snout it spits from.
+static func _spitter(c: CanvasItem, color: Color, spitting: bool) -> void:
+	_disc(c, Vector2(0, 12), 18.0, 19.0, color.lightened(0.15))
+	for p in [Vector2(-8, 8), Vector2(7, 6), Vector2(1, 20), Vector2(-5, 23), Vector2(10, 17)]:
+		c.draw_circle(p, 3.2, Color(0.82, 0.95, 0.35))
+	_disc(c, Vector2(0, -8), 12.0, 10.0, color.darkened(0.15))
+	_both(c, [3, -15, 7, -15, 5, -27], color.darkened(0.35))
+	var glob := 7.5 if spitting else 4.5
+	_disc(c, Vector2(0, -23), glob, glob, Color(0.75, 1.0, 0.3))
+	for s in [-1.0, 1.0]:
+		_disc(c, Vector2(s * 8.0, -12), 4.0, 4.0, Color(0.9, 1.0, 0.6))
+
+
+## A stag beetle: heavy armour and huge jaws, thrown wide open before it slams.
+static func _stag(c: CanvasItem, color: Color, windup: bool) -> void:
+	for s in [-1.0, 1.0]:
+		c.draw_set_transform_matrix(c.get_meta("base") * Transform2D(s * (0.55 if windup else 0.0), Vector2(s * 7.0, -17)))
+		var jaw := PackedVector2Array([Vector2(-s * 3, 0), Vector2(s * 9, -9), Vector2(s * 8, -22), Vector2(-s * 4, -30),
+			Vector2(s * 1, -21), Vector2(-s * 3, -17), Vector2(s * 1, -13), Vector2(-s * 4, -6)])
+		_poly(c, jaw, color.lightened(0.25))
+	c.draw_set_transform_matrix(c.get_meta("base"))
+	_disc(c, Vector2(0, 11), 18.0, 19.0, color)
+	c.draw_line(Vector2(0, 0), Vector2(0, 29), OUTLINE, 2.0, true)
+	_both(c, [7, 6, 12, 13, 7, 20], Color(1.0, 0.55, 0.15))
+	_poly(c, _pts([-15, -10, -8, -16, 8, -16, 15, -10, 13, 1, -13, 1]), color.darkened(0.15))
+	_disc(c, Vector2(0, -16), 10.0, 8.0, color.lightened(0.1))
+	for s in [-1.0, 1.0]:
+		c.draw_circle(Vector2(s * 6.0, -18), 2.4, Color(1.0, 0.7, 0.2))
+
+
+## The magma scorpion: the island's keeper. Claws spread and tail lifts before it slams.
+static func _scorpion(c: CanvasItem, color: Color, windup: bool) -> void:
+	var glow := Color(1.0, 0.55, 0.12)
+	for s in [-1.0, 1.0]:
+		c.draw_set_transform_matrix(c.get_meta("base") * Transform2D(s * (0.5 if windup else 0.0), Vector2(s * 10.0, -10)))
+		_poly(c, PackedVector2Array([Vector2(0, -3), Vector2(s * 14, -12), Vector2(s * 16, -6), Vector2(s * 3, 5)]), color)
+		_poly(c, PackedVector2Array([Vector2(s * 9, -10), Vector2(s * 21, -17), Vector2(s * 21, -30), Vector2(s * 15, -38),
+			Vector2(s * 15, -26), Vector2(s * 9, -36), Vector2(s * 5, -23)]), color.lightened(0.15))
+		c.draw_line(Vector2(s * 13, -14), Vector2(s * 15, -24), glow, 2.0, true)
+	c.draw_set_transform_matrix(c.get_meta("base"))
+	_disc(c, Vector2(0, 3), 15.0, 17.0, color)
+	c.draw_polyline(_pts([-9, -3, -2, 4, -7, 12]), glow, 2.5, true)
+	c.draw_polyline(_pts([9, 1, 3, 9, 7, 15]), glow, 2.5, true)
+	_disc(c, Vector2(0, -12), 11.0, 9.0, color.lightened(0.08))
+	for s in [-1.0, 1.0]:
+		c.draw_circle(Vector2(s * 4.0, -16), 2.4, Color(1.0, 0.9, 0.35))
+	# The tail curls up over the back towards the front.
+	var tail := [Vector2(0, 19), Vector2(0, 28), Vector2(9, 32), Vector2(17, 27), Vector2(18, 17)]
+	if windup:
+		tail = [Vector2(0, 19), Vector2(8, 25), Vector2(17, 17), Vector2(17, 3), Vector2(9, -5)]
+	for i in tail.size():
+		_disc(c, tail[i], 7.0 - i * 0.6, 7.0 - i * 0.6, color.lightened(0.04 * i))
+	var tip: Vector2 = tail[tail.size() - 1]
+	var aim: Vector2 = (tip - tail[tail.size() - 2]).normalized()
+	_poly(c, PackedVector2Array([tip + aim.orthogonal() * 4.0, tip + aim * 12.0, tip - aim.orthogonal() * 4.0]), glow)
+
+
+static func _pts(xy: Array, mirror: float = 1.0) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in range(0, xy.size(), 2):
+		out.append(Vector2(xy[i] * mirror, xy[i + 1]))
+	return out
+
+
+static func _poly(c: CanvasItem, pts: PackedVector2Array, color: Color) -> void:
+	c.draw_colored_polygon(pts, color)
+	var edge := pts.duplicate()
+	edge.append(pts[0])
+	c.draw_polyline(edge, OUTLINE, 2.0, true)
+
+
+## A shape and its mirror image.
+static func _both(c: CanvasItem, xy: Array, color: Color) -> void:
+	_poly(c, _pts(xy), color)
+	_poly(c, _pts(xy, -1.0), color)
+
+
+static func _disc(c: CanvasItem, p: Vector2, rx: float, ry: float, color: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 24:
+		pts.append(p + Vector2(cos(TAU * i / 24.0) * rx, sin(TAU * i / 24.0) * ry))
+	_poly(c, pts, color)
+
+
+static func _legs(c: CanvasItem, legs: Array, width: float, color: Color) -> void:
+	for side in [1.0, -1.0]:
+		for leg in legs:
+			var line := _pts(leg, side)
+			c.draw_polyline(line, OUTLINE, width + 3.0, true)
+			c.draw_polyline(line, color, width, true)
+			for p in line:
+				c.draw_circle(p, width * 0.5, color)

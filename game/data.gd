@@ -87,20 +87,20 @@ const TEAM_COLORS := [Color(0.3, 0.6, 1.0), Color(0.35, 0.85, 0.45), Color(1.0, 
 const ULTIMATE_START := 15.0
 
 const FOES := {
-	"imp": {"name": "Cinder Imp", "hp": 20.0, "speed": 145.0, "r": 13.0, "resist": 0.0},
-	"spitter": {"name": "Ash Spitter", "hp": 32.0, "speed": 95.0, "r": 17.0, "resist": 0.1},
-	"brute": {"name": "Slag Brute", "hp": 80.0, "speed": 72.0, "r": 27.0, "resist": 0.5},
+	"imp": {"name": "Cinder Tick", "hp": 20.0, "speed": 145.0, "r": 13.0, "resist": 0.0},
+	"spitter": {"name": "Bile Bug", "hp": 32.0, "speed": 95.0, "r": 17.0, "resist": 0.1},
+	"brute": {"name": "Slag Stag", "hp": 80.0, "speed": 72.0, "r": 27.0, "resist": 0.5},
 	"dummy": {"name": "Training Dummy", "hp": 300.0, "speed": 0.0, "r": 22.0, "resist": 0.0},
-	"warden": {"name": "Magma Warden", "hp": 460.0, "speed": 58.0, "r": 46.0, "resist": 0.85},
+	"warden": {"name": "Magma Scorpion", "hp": 460.0, "speed": 58.0, "r": 46.0, "resist": 0.85},
 }
 
 # "rivals": computer wizards. "level": how hard they hit. "skill": 0..1 aim and reactions.
 const ROUNDS := [
-	{"name": "Imp Scramble", "foes": {"imp": 6}},
+	{"name": "Tick Scramble", "foes": {"imp": 6}},
 	{"name": "First Rivals", "rivals": 2, "level": 1, "skill": 0.25},
 	{"name": "Ash and Embers", "foes": {"imp": 6, "spitter": 3}},
 	{"name": "The Trio", "rivals": 3, "level": 1, "skill": 0.45},
-	{"name": "Magma Warden", "foes": {"warden": 1, "imp": 4}, "boss": true},
+	{"name": "Magma Scorpion", "foes": {"warden": 1, "imp": 4}, "boss": true},
 	{"name": "Heavy Footsteps", "foes": {"brute": 3, "spitter": 3}},
 	{"name": "Old Grudges", "rivals": 3, "level": 2, "skill": 0.65},
 	{"name": "The Swarm", "foes": {"imp": 10, "brute": 2, "spitter": 3}},

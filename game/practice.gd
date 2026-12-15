@@ -99,7 +99,7 @@ static func fill(arena, v: VBoxContainer) -> void:
 		arena.open_menu())
 	cd.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tools.add_child(cd)
-	for t in [["Spawn 3 imps", "imps"], ["Spawn a rival bug", "rival"]]:
+	for t in [["Spawn 3 ticks", "imps"], ["Spawn a rival bug", "rival"]]:
 		var b := _small(t[0], func():
 			arena.practice_spawn(t[1])
 			arena.toggle_pause())

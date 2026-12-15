@@ -9,10 +9,10 @@ const BUG_SIZE := 0.64  # drawing units to world units
 
 static func tint(a) -> Color:
 	match a.kind:
-		"imp": return Color(0.9, 0.3, 0.25)
-		"spitter": return Color(0.6, 0.35, 0.75)
-		"brute": return Color(0.45, 0.35, 0.32)
-		"warden": return Color(0.35, 0.22, 0.22)
+		"imp": return Color(0.8, 0.2, 0.2)
+		"spitter": return Color(0.68, 0.62, 0.18)
+		"brute": return Color(0.45, 0.28, 0.2)
+		"warden": return Color(0.42, 0.15, 0.14)
 		"dummy": return Color(0.75, 0.6, 0.38)
 	return a.color
 
@@ -87,12 +87,6 @@ static func _oval(c: CanvasItem, p: Vector2, rx: float, ry: float, color: Color)
 	c.draw_set_transform(Vector2.ZERO)
 
 
-static func _eyes(c: CanvasItem, p: Vector2, facing: Vector2, gap: float, color: Color) -> void:
-	var f := facing * gap * 0.7
-	c.draw_circle(p + f + Vector2(-gap * 0.6, 0), 2.6, color)
-	c.draw_circle(p + f + Vector2(gap * 0.6, 0), 2.6, color)
-
-
 static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 	var p: Vector2 = a.pos
 	var r: float = a.radius
@@ -106,38 +100,25 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 	if a.field_t > 0.0:
 		c.draw_circle(p, a.field_r, Color(0.4, 0.85, 0.35, 0.1))
 		c.draw_arc(p, a.field_r, 0, TAU, 56, Color(0.5, 0.95, 0.4, 0.6), 3.0, true)
-	var body: Color = Color.WHITE if a.hurt_t > 0.0 else tint(a)
+	var body: Color = tint(a)
+	if a.kind == "dummy" and a.hurt_t > 0.0:
+		body = Color.WHITE
 	var o := p + Vector2(0, bob)
 	match a.kind:
 		"wizard":
 			var parts: Dictionary = Bugs.build(a.spells, a.base if a.base != "" else a.element)
 			var walk: float = sin(a.anim * 16.0) if a.move != Vector2.ZERO else 0.0
 			Bugs.draw(c, parts, p, a.look.angle(), BUG_SIZE, a.color, walk, a.act_slot if a.act_t > 0.0 else -1, a.hurt_t > 0.0)
-		"imp":
-			for s in [-1.0, 1.0]:
-				c.draw_colored_polygon(PackedVector2Array([o + Vector2(s * r * 0.9, -r * 0.2), o + Vector2(s * r * 0.9, -r * 1.3), o + Vector2(s * r * 0.2, -r * 0.8)]), body.darkened(0.3))
-			c.draw_circle(o, r, body)
-			_eyes(c, o, a.look, r * 0.45, Color(1.0, 0.95, 0.4))
-		"spitter":
-			_oval(c, o + Vector2(0, 2), r * 1.1, r * 0.95, body)
-			_eyes(c, o + Vector2(0, -r * 0.35), a.look, r * 0.4, Color(0.9, 1.0, 0.5))
-			c.draw_circle(o + a.look * r * 0.55 + Vector2(0, r * 0.25), r * 0.32 * (1.4 if a.attack_t < 0.3 else 1.0), Color(0.15, 0.03, 0.2))
+		"imp", "spitter", "brute", "warden":
+			var walk: float = sin(a.anim * 15.0) if a.move != Vector2.ZERO else 0.0
+			Bugs.draw_monster(c, a.kind, p, a.look.angle(), r, body.lerp(Color.WHITE, 0.4) if a.hurt_t > 0.0 else body,
+				walk, a.windup > 0.0, a.attack_t < 0.3)
 		"dummy":
 			c.draw_rect(Rect2(o + Vector2(-4, -r * 0.2), Vector2(8, r * 1.2)), body.darkened(0.35))
 			c.draw_rect(Rect2(o + Vector2(-r, -r * 0.1), Vector2(r * 2.0, 7)), body.darkened(0.2))
 			c.draw_circle(o + Vector2(0, -r * 0.55), r * 0.62, body)
 			c.draw_arc(o + Vector2(0, -r * 0.55), r * 0.42, 0, TAU, 20, Color(0.8, 0.2, 0.2), 3.0, true)
 			c.draw_circle(o + Vector2(0, -r * 0.55), r * 0.12, Color(0.8, 0.2, 0.2))
-		"brute", "warden":
-			for s in [-1.0, 1.0]:
-				var lift: float = -r * 0.8 if a.windup > 0.0 else 0.0
-				c.draw_circle(o + Vector2(s * r * 0.95, r * 0.25 + lift), r * 0.42, body.lightened(0.08))
-			c.draw_circle(o, r * 0.95, body)
-			c.draw_circle(o + Vector2(0, -r * 0.6), r * 0.5, body.lightened(0.1))
-			var glow := Color(1.0, 0.5, 0.1)
-			c.draw_polyline(PackedVector2Array([o + Vector2(-r * 0.5, -r * 0.1), o + Vector2(-r * 0.1, r * 0.2), o + Vector2(-r * 0.3, r * 0.6)]), glow, 3.0, true)
-			c.draw_polyline(PackedVector2Array([o + Vector2(r * 0.55, 0), o + Vector2(r * 0.2, r * 0.3), o + Vector2(r * 0.4, r * 0.65)]), glow, 3.0, true)
-			_eyes(c, o + Vector2(0, -r * 0.6), a.look, r * 0.25, glow)
 	if a.shield_hp > 0.0:
 		c.draw_circle(p, r + 14.0, Color(0.7, 0.9, 1.0, 0.14))
 		c.draw_arc(p, r + 14.0, 0, TAU, 40, Color(0.8, 0.95, 1.0, 0.4 + 0.5 * clampf(a.shield_t / 3.0, 0.0, 1.0)), 4.0, true)
@@ -152,6 +133,6 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 		_oval(c, p + Vector2(0, r * 0.75), r * 1.1, r * 0.4, Color(1.0, 0.5, 0.1, 0.85))
 	# Health bar.
 	var w := maxf(34.0, r * 2.0)
-	var top := p + Vector2(-w / 2, -r * 2.4 - 8 if a.kind == "wizard" else -r - 18)
+	var top := p + Vector2(-w / 2, -r * 2.4 - 8 if a.kind == "wizard" else -r * 1.5 - 12)
 	c.draw_rect(Rect2(top - Vector2(1, 1), Vector2(w + 2, 7)), Color(0, 0, 0, 0.7))
 	c.draw_rect(Rect2(top, Vector2(w * clampf(a.hp / a.max_hp, 0.0, 1.0), 5)), Color(0.4, 0.9, 0.45) if a.team == 0 else Color(0.95, 0.3, 0.3))

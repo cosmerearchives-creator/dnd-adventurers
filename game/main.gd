@@ -64,6 +64,9 @@ func _ready() -> void:
 	if args.has("--padtest"):
 		_pad_test.call_deferred()
 		return
+	if args.has("--monstershots"):
+		_monster_shots.call_deferred()
+		return
 	if args.has("--advshots"):
 		_adv_shots.call_deferred()
 		return
@@ -141,7 +144,7 @@ func show_title(on_sound: bool = false) -> void:
 func show_help() -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("How to Play", 44, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Arena: you and two allies fight nine rounds against monsters and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. You pick a bug, then before each round you race your allies for an ability that rebuilds one part of it: Fire (burning damage), Plasma (wild damage rolls) or Grass (heals while it hurts). Picking an ability you already own levels it up.\nAdventure: explore an island with your allies, wake monster camps and beat the boss. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, right click slow attack, E melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots.\nController: left stick walks, A attack, X slow attack, B melee, RB movement, D-pad up utility, Y ultimate, LB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 21))
+	v.add_child(UI.label("Arena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. You pick a bug, then before each round you race your allies for an ability that rebuilds one part of it: Fire (burning damage), Plasma (wild damage rolls) or Grass (heals while it hurts). Picking an ability you already own levels it up.\nAdventure: explore an island with your allies, wake monster camps and beat the boss. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, right click slow attack, E melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots.\nController: left stick walks, A attack, X slow attack, B melee, RB movement, D-pad up utility, Y ultimate, LB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 21))
 	back_action = show_title
 	v.add_child(UI.button("Back", show_title, 56))
 
@@ -527,7 +530,7 @@ func _on_adventure_finished(result: String) -> void:
 	else:
 		adv.points = int(adv.points) + 2
 		Game.save()
-		_show_end("The Warden Falls", "Island cleared. You gained 2 ability points; spend them from the pause menu next time.", true)
+		_show_end("The Scorpion Falls", "Island cleared. You gained 2 ability points; spend them from the pause menu next time.", true)
 
 
 func _show_end(title: String, body: String, adventure_end: bool = false) -> void:
@@ -799,3 +802,23 @@ func _report(label: String) -> void:
 				if draft_cards[id] == f:
 					text = "card " + id
 	print("PADTEST %-34s focus: %s" % [label, text])
+
+
+## godot --path game -- --monstershots   a line-up of the wild bugs, calm and winding up.
+func _monster_shots() -> void:
+	shots = true
+	Game.persist = false
+	var sheet := Node2D.new()
+	add_child(sheet)
+	sheet.draw.connect(func():
+		sheet.draw_rect(Rect2(0, 0, 1280, 720), Color(0.31, 0.29, 0.33))
+		var x := 150.0
+		for kind in ["imp", "spitter", "brute", "warden"]:
+			var r: float = Data.FOES[kind].r * 1.25
+			var a := Arena.Actor.new()
+			a.kind = kind
+			for row in 2:
+				Bugs.draw_monster(sheet, kind, Vector2(x, 200 + row * 310), -PI / 2.0, r, Arena.Art.tint(a), 0.0, row == 1, row == 1)
+			x += 300.0 if kind != "brute" else 360.0)
+	await _shot("monsters")
+	get_tree().quit()
