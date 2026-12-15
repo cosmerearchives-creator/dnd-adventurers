@@ -10,6 +10,7 @@ const Brain = preload("res://brain.gd")
 const Art = preload("res://art.gd")
 const Hud = preload("res://hud.gd")
 const UI = preload("res://ui.gd")
+const Layer = preload("res://layer.gd")
 
 const START_RADIUS := 345.0
 const MIN_RADIUS := 140.0
@@ -36,6 +37,11 @@ var paused := false
 var shake := 0.0
 
 var cam: Camera2D
+var lava_layer: Node2D
+var platform_layer: Node2D
+var lava_age := 1.0
+var platform_age := 1.0
+var drawn_radius := 0.0
 var hud: Control
 var pause_layer: CanvasLayer
 var me = null  # the actor this device controls
@@ -55,6 +61,15 @@ func _ready() -> void:
 	touch_mode = DisplayServer.is_touchscreen_available()
 	_spawn_team()
 	_spawn_enemies()
+	# Slow-changing scenery sits behind the actors and is only repainted now and then.
+	lava_layer = Layer.new()
+	lava_layer.show_behind_parent = true
+	lava_layer.painter = func(c): Art.lava(c, time + INTRO - maxf(0.0, intro_t))
+	add_child(lava_layer)
+	platform_layer = Layer.new()
+	platform_layer.show_behind_parent = true
+	platform_layer.painter = func(c): Art.platform(c, radius, START_RADIUS, time + INTRO - maxf(0.0, intro_t))
+	add_child(platform_layer)
 	cam = Camera2D.new()
 	add_child(cam)
 	cam.make_current()
@@ -152,7 +167,19 @@ func boss_actor():
 
 # ---------------------------------------------------------------- simulation
 
-func _physics_process(delta: float) -> void:
+## Runs once per drawn frame, so motion stays smooth on 90 and 120 Hz screens.
+## A fixed 60 Hz step would show the same picture on some frames and jump on others.
+func _process(delta: float) -> void:
+	delta = minf(delta, 1.0 / 30.0)  # a long hitch must not teleport anyone
+	lava_age += delta
+	platform_age += delta
+	if lava_age > 0.12:
+		lava_age = 0.0
+		lava_layer.queue_redraw()
+	if platform_age > 0.12 or absf(radius - drawn_radius) > 0.6:
+		platform_age = 0.0
+		drawn_radius = radius
+		platform_layer.queue_redraw()
 	if paused:
 		return
 	if intro_t > 0.0:
@@ -190,7 +217,7 @@ func _check_end(delta: float) -> void:
 	if end_t >= 0.0:
 		end_t -= delta
 		if end_t < 0.0:
-			set_physics_process(false)
+			set_process(false)
 			finished.emit(result)
 		return
 	var mine := false
@@ -615,9 +642,6 @@ func toggle_pause() -> void:
 # ---------------------------------------------------------------- drawing
 
 func _draw() -> void:
-	var clock := time + INTRO - maxf(0.0, intro_t)
-	Art.lava(self, clock)
-	Art.platform(self, radius, START_RADIUS, clock)
 	for z in zones:
 		Art.zone(self, z)
 	if me.alive and me.control == "local":

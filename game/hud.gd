@@ -6,8 +6,34 @@ const Data = preload("res://data.gd")
 var arena
 
 
-func _process(_delta: float) -> void:
-	queue_redraw()
+var _stick: Control
+var _age := 1.0
+
+
+func _ready() -> void:
+	# The movement stick is cheap and must follow the thumb every frame; the rest of the
+	# HUD is text-heavy, so it only refreshes about 20 times a second.
+	_stick = Control.new()
+	_stick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stick.draw.connect(_draw_stick)
+	add_child(_stick)
+	_stick.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func _process(delta: float) -> void:
+	_age += delta
+	if _age > 0.05:
+		_age = 0.0
+		queue_redraw()
+	_stick.queue_redraw()
+
+
+func _draw_stick() -> void:
+	if arena == null or not arena.touch_mode or arena.stick_id < 0:
+		return
+	_stick.draw_circle(arena.stick_origin, 80, Color(1, 1, 1, 0.08))
+	_stick.draw_arc(arena.stick_origin, 80, 0, TAU, 40, Color(1, 1, 1, 0.3), 3.0, true)
+	_stick.draw_circle(arena.stick_origin + arena.stick_vec * 70.0, 34, Color(1, 1, 1, 0.4))
 
 
 func pause_rect() -> Rect2:
@@ -50,6 +76,8 @@ func _draw() -> void:
 		draw_rect(Rect2(80, y, 130 * clampf(w.hp / w.max_hp, 0.0, 1.0), 14), w.color)
 		y += 24.0
 
+	_text(Vector2(18, s.y - 14), "%d fps" % Engine.get_frames_per_second(), 16, Color(1, 1, 1, 0.5), 120, HORIZONTAL_ALIGNMENT_LEFT)
+
 	var pr := pause_rect()
 	draw_rect(pr, Color(0, 0, 0, 0.45))
 	draw_rect(Rect2(pr.position + Vector2(22, 18), Vector2(9, 34)), Color.WHITE)
@@ -85,11 +113,6 @@ func _draw() -> void:
 		_text(c + Vector2(-r, r - 8), "*".repeat(a.me.levels[slot]), 17, Color(1.0, 0.85, 0.4), r * 2)
 		if not a.touch_mode:
 			_text(c + Vector2(-r - 120, 6), keys[slot], 17, Color(1, 1, 1, 0.8), 110, HORIZONTAL_ALIGNMENT_RIGHT)
-
-	if a.touch_mode and a.stick_id >= 0:
-		draw_circle(a.stick_origin, 80, Color(1, 1, 1, 0.08))
-		draw_arc(a.stick_origin, 80, 0, TAU, 40, Color(1, 1, 1, 0.3), 3.0, true)
-		draw_circle(a.stick_origin + a.stick_vec * 70.0, 34, Color(1, 1, 1, 0.4))
 
 	var mid := s.y * 0.34
 	if a.intro_t > 0.0:
