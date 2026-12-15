@@ -11,9 +11,9 @@ const SPELLS := {
 	"sickle": {"slot": 0, "name": "Moon Sickle", "color": Color(0.85, 0.8, 1.0), "cd": 2.0, "dmg": 9.0, "kb": 360.0, "speed": 470.0, "range": 300.0, "r": 14.0, "desc": "Flies out in a curve, passes through foes and comes back."},
 	"spark": {"slot": 0, "name": "Storm Needle", "color": Color(1.0, 0.95, 0.4), "cd": 0.9, "dmg": 6.0, "kb": 300.0, "speed": 980.0, "range": 560.0, "r": 7.0, "desc": "Very fast and quick to recast."},
 
-	"quake": {"slot": 1, "name": "Quake Ring", "color": Color(0.85, 0.65, 0.35), "cd": 6.0, "dmg": 10.0, "kb": 700.0, "range": 130.0, "desc": "Blasts everything around you away."},
-	"star": {"slot": 1, "name": "Falling Star", "color": Color(1.0, 0.4, 0.3), "cd": 7.0, "dmg": 24.0, "kb": 760.0, "range": 420.0, "desc": "Calls a meteor onto a spot after a short delay."},
-	"briar": {"slot": 1, "name": "Briar Snare", "color": Color(0.45, 0.85, 0.4), "cd": 8.0, "dmg": 7.0, "kb": 0.0, "range": 380.0, "desc": "Thorns that hold foes nearly still and scratch them."},
+	"quake": {"slot": 1, "name": "Quake Ring", "color": Color(0.85, 0.65, 0.35), "cd": 6.0, "dmg": 10.0, "kb": 700.0, "range": 190.0, "desc": "A wide cone of force in front of you that blasts everything in it away."},
+	"star": {"slot": 1, "name": "Falling Star", "color": Color(1.0, 0.4, 0.3), "cd": 7.0, "dmg": 24.0, "kb": 760.0, "speed": 480.0, "range": 520.0, "r": 15.0, "desc": "A fireball that flies straight ahead and explodes on the first foe it hits."},
+	"briar": {"slot": 1, "name": "Briar Snare", "color": Color(0.45, 0.85, 0.4), "cd": 8.0, "dmg": 7.0, "kb": 0.0, "speed": 520.0, "range": 400.0, "r": 11.0, "desc": "A thorn seed. Where it hits, or runs out of range, a patch grows that holds foes nearly still and scratches them."},
 	"gale": {"slot": 1, "name": "Gale Fan", "color": Color(0.75, 1.0, 0.95), "cd": 5.0, "dmg": 4.0, "kb": 320.0, "speed": 560.0, "range": 300.0, "r": 11.0, "desc": "Five gusts in a wide fan. Great near the edge."},
 
 	"blink": {"slot": 2, "name": "Blink", "color": Color(0.8, 0.55, 1.0), "cd": 6.0, "dmg": 0.0, "kb": 0.0, "range": 230.0, "desc": "Teleport a short way, even out of the lava."},

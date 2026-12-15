@@ -57,6 +57,8 @@ static func shot(c: CanvasItem, p: Dictionary) -> void:
 		var a: float = p.life * 18.0
 		c.draw_arc(p.pos, p.r, a, a + 4.0, 16, p.color, 6.0, true)
 		return
+	if p.blast > 0.0:
+		c.draw_circle(p.pos, p.r * 1.7, Color(p.color, 0.25))
 	for i in 3:
 		c.draw_circle(p.pos + back * (i + 1) * p.r * 0.9, p.r * (0.8 - i * 0.2), Color(p.color, 0.45 - i * 0.12))
 	c.draw_circle(p.pos, p.r, p.color)

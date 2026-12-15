@@ -88,7 +88,7 @@ static func _wizard(a, arena, delta: float) -> void:
 		choices.append(0)
 	if _ready_spell(a, 1):
 		var id: String = a.spells[1]
-		if (id == "quake" and dist < 120.0) or (id != "quake" and dist < Data.SPELLS[id].range):
+		if (id == "quake" and dist < 160.0) or (id != "quake" and dist < Data.SPELLS[id].range * 0.85):
 			choices.append(1)
 			choices.append(1)
 	if _ready_spell(a, 2) and a.spells[2] == "tether" and t.pos.length() < a.pos.length() and dist > 150.0 and dist < 350.0:
@@ -100,8 +100,6 @@ static func _wizard(a, arena, delta: float) -> void:
 	var aim: Vector2 = t.pos + err
 	if spell.has("speed"):
 		aim += t.move * t.speed * (dist / spell.speed) * a.skill
-	elif a.spells[slot] == "star":
-		aim += t.move * t.speed * 0.7 * a.skill
 	a.casts.append([slot, aim])
 	a.attack_t = lerpf(1.3, 0.25, a.skill) * (0.6 + randf() * 0.8)
 

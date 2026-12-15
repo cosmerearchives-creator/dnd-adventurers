@@ -59,7 +59,7 @@ var stick_vec := Vector2.ZERO
 var aim_stick_id := -1
 var aim_stick_origin := Vector2.ZERO
 var aim_stick_vec := Vector2.ZERO
-var aim_frac := 0.75  # how far ground-targeted spells reach, set by how far the right stick is pushed
+var aim_frac := 0.75  # how far Blink reaches, set by how far the right stick is pushed
 var held_slots := {}  # touch index -> spell slot
 
 
@@ -377,15 +377,15 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 			var p := _shoot(a, id, lv, dir)
 			p.pull = true
 		"quake":
-			_blast(a.pos, s.range + 10.0 * (lv - 1), a.team, _dmg(id, lv), _kb(id, lv), a, s.color)
+			_cone(a, dir, s.range + 15.0 * (lv - 1), _dmg(id, lv), _kb(id, lv), s.color)
 		"star":
-			var spot: Vector2 = a.pos + (aim - a.pos).limit_length(s.range)
-			zones.append({"kind": "slam", "pos": spot, "r": 90.0 + 8.0 * (lv - 1), "delay": 0.85, "max": 0.85, "team": a.team,
-				"dmg": _dmg(id, lv), "kb": _kb(id, lv), "from": a, "color": s.color})
+			var p := _shoot(a, id, lv, dir)
+			p.blast = 90.0 + 8.0 * (lv - 1)
 		"briar":
-			var spot: Vector2 = a.pos + (aim - a.pos).limit_length(s.range)
-			zones.append({"kind": "briar", "pos": spot, "r": 78.0 + 8.0 * (lv - 1), "delay": 3.0, "max": 3.0, "team": a.team,
-				"dmg": _dmg(id, lv), "kb": 0.0, "from": a, "color": s.color, "tick": 0.0})
+			var p := _shoot(a, id, lv, dir)
+			p.seed = 78.0 + 8.0 * (lv - 1)
+			p.zdmg = _dmg(id, lv)
+			p.dmg = 0.0
 		"blink":
 			# No aim means "get me to safety".
 			var to: Vector2 = -a.pos if aim == Vector2.ZERO else aim - a.pos
@@ -420,7 +420,7 @@ func _shoot(a, id: String, lv: int, dir: Vector2) -> Dictionary:
 	var s: Dictionary = Data.SPELLS[id]
 	var p := {"pos": a.pos + dir * (a.radius + s.r), "vel": dir * s.speed, "team": a.team, "from": a, "id": id,
 		"dmg": _dmg(id, lv), "kb": _kb(id, lv), "r": s.r, "life": s.range / s.speed, "color": s.color,
-		"curve": 0.0, "boomerang": false, "pull": false, "hit": {}}
+		"curve": 0.0, "boomerang": false, "pull": false, "hit": {}, "blast": 0.0, "seed": 0.0, "zdmg": 0.0}
 	shots.append(p)
 	return p
 
@@ -429,7 +429,7 @@ func _shoot(a, id: String, lv: int, dir: Vector2) -> Dictionary:
 func spit(a, dir: Vector2, speed: float, dmg: float, kb: float) -> void:
 	shots.append({"pos": a.pos + dir * a.radius, "vel": dir * speed, "team": a.team, "from": a, "id": "spit",
 		"dmg": dmg, "kb": kb, "r": 10.0, "life": 2.2, "color": Color(0.75, 0.35, 0.95),
-		"curve": 0.0, "boomerang": false, "pull": false, "hit": {}})
+		"curve": 0.0, "boomerang": false, "pull": false, "hit": {}, "blast": 0.0, "seed": 0.0, "zdmg": 0.0})
 
 
 ## A warned area that strikes after a delay.
@@ -440,6 +440,23 @@ func slam(a, pos: Vector2, r: float, delay: float, dmg: float, kb: float) -> voi
 
 func _ring(pos: Vector2, r: float, color: Color) -> void:
 	fx.append({"kind": "ring", "pos": pos, "r": r, "t": 0.35, "max": 0.35, "color": color})
+
+
+## A wide wedge of force in front of the caster.
+func _cone(a, dir: Vector2, reach: float, dmg: float, kb: float, color: Color) -> void:
+	fx.append({"kind": "cone", "pos": a.pos, "dir": dir, "r": reach, "t": 0.3, "max": 0.3, "color": color})
+	shake = maxf(shake, 6.0)
+	Game.sfx("boom")
+	for o in actors:
+		if not o.alive or o.team == a.team:
+			continue
+		var to: Vector2 = o.pos - a.pos
+		if to.length() > reach + o.radius:
+			continue
+		# Wide enough that a foe's body still counts when its center is just outside the wedge.
+		var slack: float = asin(clampf(o.radius / maxf(to.length(), 1.0), 0.0, 1.0))
+		if absf(dir.angle_to(to)) <= 0.8 + slack:
+			hit(o, dmg, to.normalized() * kb, a)
 
 
 func _blast(pos: Vector2, r: float, team: int, dmg: float, kb: float, from, color: Color) -> void:
@@ -490,6 +507,14 @@ func _update_shots(delta: float) -> void:
 				push = (p.from.pos - o.pos).normalized()
 			if p.id == "rime":
 				o.slow_t = 2.0
+			if p.blast > 0.0:
+				_blast(p.pos, p.blast, p.team, p.dmg, p.kb, p.from, p.color)
+				gone = true
+				break
+			if p.seed > 0.0:
+				_plant(p)
+				gone = true
+				break
 			hit(o, p.dmg, push * p.kb, p.from)
 			if p.id != "sickle":
 				gone = true
@@ -497,7 +522,18 @@ func _update_shots(delta: float) -> void:
 				break
 		if not gone and p.life > 0.0:
 			keep.append(p)
+		elif not gone and p.seed > 0.0:
+			_plant(p)
+		elif not gone and p.blast > 0.0:
+			_ring(p.pos, 20.0, p.color)
 	shots = keep
+
+
+## A thorn seed takes root where it stopped.
+func _plant(p: Dictionary) -> void:
+	zones.append({"kind": "briar", "pos": p.pos, "r": p.seed, "delay": 3.0, "max": 3.0, "team": p.team,
+		"dmg": p.zdmg, "kb": 0.0, "from": p.from, "color": p.color, "tick": 0.0})
+	_ring(p.pos, p.seed * 0.5, p.color)
 
 
 func _update_zones(delta: float) -> void:
@@ -566,7 +602,7 @@ func facing_aim(slot: int) -> Vector2:
 	if (id == "blink" or id == "rush") and me.pos.length() > radius - 30.0:
 		return Vector2.ZERO
 	var reach: float = Data.SPELLS[id].range
-	if id == "star" or id == "briar" or id == "blink":
+	if id == "blink":
 		reach *= aim_frac
 	return me.pos + me.facing * reach
 
@@ -696,6 +732,8 @@ func _draw() -> void:
 		if f.kind == "ring":
 			draw_circle(f.pos, f.r * (1.0 - k * 0.5), Color(f.color, 0.22 * k))
 			draw_arc(f.pos, f.r * (1.0 - k * 0.5), 0, TAU, 48, Color(f.color, k), 4.0, true)
+		elif f.kind == "cone":
+			_draw_cone(f.pos, f.dir, f.r * (1.0 - k * 0.3), Color(f.color, 0.55 * k))
 		else:
 			draw_circle(f.pos, f.r * k, Color(f.color, k))
 	var font := ThemeDB.fallback_font
@@ -727,14 +765,32 @@ func _draw_aim() -> void:
 		return
 	var s: Dictionary = Data.SPELLS[id]
 	var col := Color(s.color, 0.45)
-	var end: Vector2 = me.pos + (target - me.pos).limit_length(s.range)
+	var dir: Vector2 = (target - me.pos).normalized()
+	if dir == Vector2.ZERO:
+		dir = f
+	var shot_like: bool = s.has("speed")
+	var end: Vector2 = me.pos + (dir * s.range if shot_like else (target - me.pos).limit_length(s.range))
+	if id == "quake":
+		_draw_cone(me.pos, dir, s.range, Color(s.color, 0.2))
+		return
 	draw_line(me.pos, end, col, 4.0, true)
-	if id == "star" or id == "briar":
-		draw_arc(end, 90.0 if id == "star" else 78.0, 0, TAU, 48, col, 3.0, true)
-	elif id == "quake" or id == "mend":
+	if id == "mend":
 		draw_arc(me.pos, s.range, 0, TAU, 48, col, 3.0, true)
+	elif id == "star":
+		draw_arc(end, 90.0, 0, TAU, 48, Color(s.color, 0.2), 2.0, true)
+	elif id == "briar":
+		draw_arc(end, 78.0, 0, TAU, 48, Color(s.color, 0.3), 2.0, true)
 	else:
 		draw_circle(end, 7.0, col)
+
+
+func _draw_cone(origin: Vector2, dir: Vector2, reach: float, color: Color) -> void:
+	var pts := PackedVector2Array([origin])
+	for i in 13:
+		pts.append(origin + dir.rotated(-0.8 + 1.6 * i / 12.0) * reach)
+	draw_colored_polygon(pts, color)
+	draw_line(origin, pts[1], Color(color, 0.9), 2.0, true)
+	draw_line(origin, pts[13], Color(color, 0.9), 2.0, true)
 
 
 # ---------------------------------------------------------------- practice range

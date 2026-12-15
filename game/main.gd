@@ -36,6 +36,9 @@ func _ready() -> void:
 	if args.has("--shots"):
 		_take_shots()
 		return
+	if args.has("--spelltest"):
+		_spell_test.call_deferred()
+		return
 	show_title()
 
 
@@ -242,3 +245,29 @@ func _shot(label: String) -> void:
 	var path := "user://shot_%s.png" % label
 	get_viewport().get_texture().get_image().save_png(path)
 	print("SHOT ", ProjectSettings.globalize_path(path))
+
+
+## godot --path game -- --spelltest   checks that aimed spells only land where you face.
+func _spell_test() -> void:
+	Game.persist = false
+	start_practice()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	for t in [["star", Vector2.RIGHT], ["star", Vector2.UP], ["quake", Vector2.RIGHT], ["quake", Vector2.LEFT], ["briar", Vector2.RIGHT], ["briar", Vector2.UP]]:
+		arena.practice_reset()
+		await get_tree().process_frame
+		var me = arena.me
+		me.pos = Vector2.ZERO
+		me.spells[1] = t[0]
+		me.levels[1] = 1
+		me.cds[1] = 0.0
+		arena._cast(me, 1, t[1] * 100.0)
+		for i in 90:
+			arena._update_shots(1.0 / 60.0)
+			arena._update_zones(1.0 / 60.0)
+		var hp := []
+		for d in arena.actors:
+			if d.kind == "dummy":
+				hp.append(snappedf(d.hp, 0.1))
+		print("SPELLTEST ", t[0], " facing ", t[1], " dummy hp ", hp, " zones ", arena.zones.size(), " shots ", arena.shots.size())
+	get_tree().quit()

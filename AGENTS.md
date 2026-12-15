@@ -10,7 +10,7 @@ It replaced Stickman Swordsman, Shooter & Sorcerer (history up to v0.3.1). It is
 ## The game
 - Top-down 2D, landscape. Three wizards (player plus two computer allies) against nine rounds of monsters, rival wizards and two bosses.
 - Spells knock targets around, lava burns, the platform shrinks. One spell pick before each round (slots: bolt, blast, step, ward; up to level 3).
-- Phone: twin stick. Left stick (left 45% of the screen) only moves; the right stick (floating, anywhere else) turns you and the heading stays when released; tapping or holding a spell button fires along the heading; stick deflection sets how far ground spells reach. PC: WASD moves, the mouse turns you and aims, LMB/Q, RMB/E, Space, R/F cast, Esc pauses.
+- Phone: twin stick. Left stick (left 45% of the screen) only moves; the right stick (floating, anywhere else) turns you and the heading stays when released; tapping or holding a spell button fires along the heading; every attack is a shot or cone along the heading, only Blink reach depends on stick deflection. PC: WASD moves, the mouse turns you and aims, LMB/Q, RMB/E, Space, R/F cast, Esc pauses.
 - Practice Range (title menu): `practice.gd`, no enemies fight back until spawned, player cannot die, any spell at any level, dummies heal and return home.
 - Planned: online co-op so two friends can take over the ally wizards (Android and Windows together). Controllers only set `move` and `casts` on an actor; keep it that way so a network controller can slot in. Not built yet.
 
