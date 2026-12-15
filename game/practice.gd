@@ -5,7 +5,7 @@ const Data = preload("res://data.gd")
 const UI = preload("res://ui.gd")
 
 
-static func _small(text: String, callback: Callable, height: float = 48.0, color: Color = Color(1, 0.95, 0.9)) -> Button:
+static func _small(text: String, callback: Callable, height: float = 44.0, color: Color = Color(1, 0.95, 0.9)) -> Button:
 	var b := UI.button(text, callback, height)
 	b.add_theme_font_size_override("font_size", 22)
 	b.add_theme_color_override("font_color", color)
@@ -36,37 +36,45 @@ static func stats(id: String) -> String:
 
 static func fill(arena, v: VBoxContainer) -> void:
 	v.custom_minimum_size.x = 1100
-	v.add_theme_constant_override("separation", 8)
-	v.add_child(UI.label("Practice Range", 40, Color(1.0, 0.62, 0.25), true))
+	v.add_theme_constant_override("separation", 5)
+	v.add_child(UI.label("Practice Range", 34, Color(1.0, 0.62, 0.25), true))
 
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 12)
 	v.add_child(row)
+	var kit_label := UI.label("Whole kit:", 22, Color(0.8, 0.72, 0.7))
+	kit_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	row.add_child(kit_label)
 	for el in Data.ELEMENT_ORDER:
-		var chosen: bool = arena.me.element == el
-		var b := _small(("> " if chosen else "") + Data.ELEMENTS[el].name, _pick.bind(arena, el), 52.0, Data.element_color(el) if chosen else Color(0.85, 0.8, 0.8))
-		b.custom_minimum_size.x = 220
+		var b := _small(Data.ELEMENTS[el].name, _pick.bind(arena, el), 40.0, Data.element_color(el))
+		b.custom_minimum_size.x = 200
 		row.add_child(b)
-	v.add_child(UI.label(Data.ELEMENTS[arena.me.element].tag, 21, Color(0.9, 0.85, 0.82), true))
 
 	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 24)
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 6)
 	v.add_child(grid)
-	for slot in Data.SLOTS:
-		var id: String = arena.me.spells[slot]
-		var ab: Dictionary = Data.ABILITIES[id]
-		var title := UI.label("%s: %s" % [Data.SLOT_NAMES[slot], ab.name], 22, Data.element_color(arena.me.element) if ab.el != "" else Color(0.8, 0.95, 1.0))
+	for slot in Data.SLOTS - 1:
+		var title := UI.label(Data.SLOT_NAMES[slot], 21, Color(0.8, 0.72, 0.7))
 		title.autowrap_mode = TextServer.AUTOWRAP_OFF
-		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		title.custom_minimum_size.x = 330
+		title.custom_minimum_size.x = 130
 		grid.add_child(title)
-		var body := UI.label("%s  %s" % [ab.desc, stats(id)], 17, Color(0.92, 0.88, 0.86))
-		body.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.add_child(body)
+		var options: Array = Data.versions(slot)
+		for id in options:
+			if id == "":
+				grid.add_child(Control.new())
+				continue
+			var ab: Dictionary = Data.ABILITIES[id]
+			var equipped: bool = arena.me.spells[slot] == id
+			var b := _small(("> " if equipped else "") + ab.name, _equip.bind(arena, slot, id), 38.0, Data.element_color(ab.el) if ab.el != "" else Color(0.8, 0.95, 1.0))
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			grid.add_child(b)
+
+	var info := UI.label(_info(arena), 20, Color(0.95, 0.9, 0.88), true)
+	info.custom_minimum_size.y = 52
+	v.add_child(info)
 
 	var tools := HBoxContainer.new()
 	tools.add_theme_constant_override("separation", 10)
@@ -91,12 +99,26 @@ static func fill(arena, v: VBoxContainer) -> void:
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", 10)
 	v.add_child(bottom)
-	var go := UI.button("Back to the Range", arena.toggle_pause, 60)
+	var go := UI.button("Back to the Range", arena.toggle_pause, 52)
 	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(go)
-	var leave := UI.button("Leave", func(): arena.finished.emit("quit"), 60)
+	var leave := UI.button("Leave", func(): arena.finished.emit("quit"), 52)
 	leave.custom_minimum_size.x = 220
 	bottom.add_child(leave)
+
+
+static func _info(arena) -> String:
+	var id: String = arena.practice_focus
+	if id == "" or not arena.me.spells.has(id):
+		return "Tap an ability to equip it, then try it on the dummies."
+	var ab: Dictionary = Data.ABILITIES[id]
+	return "%s: %s\n%s" % [ab.name, ab.desc, stats(id)]
+
+
+static func _equip(arena, slot: int, id: String) -> void:
+	arena.practice_equip(slot, id)
+	arena.practice_focus = id
+	arena.open_menu()
 
 
 static func _pick(arena, element: String) -> void:

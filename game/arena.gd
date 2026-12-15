@@ -25,10 +25,11 @@ const MELEE_HALF := 0.95     # half the swing arc, in radians
 const STICK_DEAD := 0.25
 
 var round_index := 0
-var elements: Array = []  # element of each team member, you first
+var kits: Array = []  # the seven ability ids of each team member, you first
 var autoplay := false
 var practice := false
 var no_cooldowns := false
+var practice_focus := ""
 
 var actors: Array = []
 var shots: Array = []
@@ -107,7 +108,7 @@ func _spawn_team() -> void:
 		a.team = 0
 		a.title = Data.TEAM_NAMES[i]
 		a.color = Data.TEAM_COLORS[i]
-		set_element(a, elements[i])
+		set_kit(a, kits[i])
 		a.power = Data.power_for_round(round_index)
 		a.hp = Data.WIZARD_HP
 		a.max_hp = Data.WIZARD_HP
@@ -121,8 +122,14 @@ func _spawn_team() -> void:
 
 ## Gives a wizard an element's whole kit.
 func set_element(a, element: String) -> void:
-	a.element = element
-	a.spells = Data.kit(element)
+	set_kit(a, Data.kit(element))
+
+
+## Gives a wizard any set of seven abilities.
+func set_kit(a, kit: Array) -> void:
+	a.spells = kit.duplicate()
+	# Their orb takes the colour of their primary attack.
+	a.element = Data.ABILITIES[kit[Data.PRIMARY]].el
 	for i in Data.SLOTS:
 		a.cds[i] = 0.0
 	a.cds[Data.ULTIMATE] = Data.ULTIMATE_START
@@ -152,8 +159,8 @@ func _spawn_enemies() -> void:
 		boss.title = "Ashen Archmage"
 		boss.color = Color(0.45, 0.4, 0.5)
 		set_element(boss, "fire")
-		boss.power = 1.35
-		boss.hp = 390.0
+		boss.power = 1.2
+		boss.hp = 340.0
 		boss.radius = 27.0
 		boss.resist = 0.55
 		boss.skill = 0.85
@@ -1075,6 +1082,15 @@ func practice_element(element: String) -> void:
 	set_element(me, element)
 	for i in Data.SLOTS:
 		me.cds[i] = 0.0
+	Game.sfx("pick")
+
+
+## Swap one slot to another element's version.
+func practice_equip(slot: int, id: String) -> void:
+	me.spells[slot] = id
+	me.cds[slot] = 0.0
+	if slot == Data.PRIMARY:
+		me.element = Data.ABILITIES[id].el
 	Game.sfx("pick")
 
 

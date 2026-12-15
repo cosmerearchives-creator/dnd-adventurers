@@ -109,3 +109,11 @@ static func element_color(element: String) -> Color:
 ## How much harder your side hits as the run goes on.
 static func power_for_round(round_index: int) -> float:
 	return 1.0 + 0.035 * round_index
+
+
+## The three versions of one slot, one per element: fire, plasma, grass.
+static func versions(slot: int) -> Array:
+	var out: Array = []
+	for el in ELEMENT_ORDER:
+		out.append(ELEMENTS[el].kit[slot])
+	return out

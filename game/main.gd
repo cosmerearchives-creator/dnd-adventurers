@@ -4,13 +4,27 @@ extends Node
 const Data = preload("res://data.gd")
 const UI = preload("res://ui.gd")
 const Arena = preload("res://arena.gd")
+const Practice = preload("res://practice.gd")
 
 var ui_layer: CanvasLayer
 var screen: Control
 var arena: Node2D
 var rng := RandomNumberGenerator.new()
 var round_index := 0
-var elements: Array = []
+var kits: Array = []  # seven ability ids per team member, you first
+
+# The ability draft: every slot is a race for one of its three versions.
+const DRAFT_LIMIT := 10.0
+const ALLY_LEAN := {1: "grass", 2: "plasma"}
+var drafting := false
+var draft_slot := 0
+var draft_claims := {}  # ability id -> team member
+var draft_picks: Array = []
+var draft_time := 0.0
+var draft_ai_t := [0.0, 0.0, 0.0]
+var draft_next_t := -1.0
+var draft_cards := {}
+var draft_log: Label
 
 var autotest := false
 var autotest_runs := 0
@@ -35,6 +49,9 @@ func _ready() -> void:
 		return
 	if args.has("--shots"):
 		_take_shots()
+		return
+	if args.has("--drafttest"):
+		_draft_test.call_deferred()
 		return
 	if args.has("--spelltest"):
 		_spell_test.call_deferred()
@@ -78,7 +95,7 @@ func _narrow_box(parent: Control) -> VBoxContainer:
 func show_title() -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("CINDER CIRCLE", 92, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Pick an element. Knock them into the fire.", 28, Color(0.9, 0.82, 0.8), true))
+	v.add_child(UI.label("Race for your abilities. Knock them into the fire.", 28, Color(0.9, 0.82, 0.8), true))
 	var box := _narrow_box(v)
 	box.add_child(UI.button("New Run", start_run, 104))
 	box.add_child(UI.button("Practice Range", start_practice, 72))
@@ -107,51 +124,147 @@ func show_help() -> void:
 
 func start_run() -> void:
 	round_index = 0
-	show_element_pick()
+	if autotest:
+		# The computer drafts at random.
+		kits = [[], [], []]
+		for slot in Data.SLOTS - 1:
+			var order := Data.versions(slot)
+			order.shuffle()
+			for m in 3:
+				kits[m].append(order[m])
+		for m in 3:
+			kits[m].append("ward")
+		start_round.call_deferred()
+		return
+	draft_picks = [[], [], []]
+	draft_slot = 0
+	drafting = true
+	_begin_slot()
 
 
 func start_practice() -> void:
 	_clear_screen()
 	arena = Arena.new()
 	arena.practice = true
-	arena.elements = ["fire"]
+	arena.kits = [Data.kit("fire")]
 	arena.finished.connect(_on_round_finished)
 	add_child(arena)
 
 
-func show_element_pick() -> void:
-	if autotest:
-		_choose(Data.ELEMENT_ORDER[rng.randi() % 3])
-		return
+func _begin_slot() -> void:
+	draft_claims.clear()
+	draft_cards.clear()
+	draft_time = 0.0
+	draft_next_t = -1.0
+	# The computer-controlled allies take a moment to decide, and each has a favourite element.
+	draft_ai_t = [0.0, rng.randf_range(0.9, 3.2), rng.randf_range(1.4, 4.0)]
 	var v := _new_screen()
-	v.add_child(UI.label("Choose your element", 52, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Your two allies take the other two.", 26, Color(0.9, 0.82, 0.8), true))
+	v.add_child(UI.label("Pick your %s" % Data.SLOT_NAMES[draft_slot], 52, Color(1.0, 0.62, 0.25), true))
+	v.add_child(UI.label("A race: the first to grab one keeps it. Ability %d of %d." % [draft_slot + 1, Data.SLOTS - 1], 26, Color(0.9, 0.82, 0.8), true))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(row)
-	for el in Data.ELEMENT_ORDER:
-		var info: Dictionary = Data.ELEMENTS[el]
-		var lines: Array = [info.tag, ""]
-		for slot in Data.SLOTS - 1:
-			lines.append("%s: %s" % [Data.SLOT_NAMES[slot], Data.ABILITIES[info.kit[slot]].name])
-		var card := UI.card(info.name, "\n".join(lines), info.color, 470, _choose.bind(el))
+	for id in Data.versions(draft_slot):
+		var ab: Dictionary = Data.ABILITIES[id]
+		var card := UI.card(ab.name, "%s\n\n%s" % [ab.desc, Practice.stats(id)], Data.element_color(ab.el), 330, _grab.bind(id))
 		card.custom_minimum_size.x = 350
 		row.add_child(card)
+		draft_cards[id] = card
+	draft_log = UI.label("", 24, Color(0.85, 0.8, 0.8), true)
+	v.add_child(draft_log)
+	var have: Array = []
+	for id in draft_picks[0]:
+		have.append(Data.ABILITIES[id].name)
+	v.add_child(UI.label("Your abilities: " + (", ".join(have) if not have.is_empty() else "none yet"), 22, Color(0.75, 0.68, 0.7), true))
 
 
-func _choose(element: String) -> void:
-	# A second tap on the same frame must not start a second round.
-	if arena:
-		return
-	elements = [element]
-	for el in Data.ELEMENT_ORDER:
-		if el != element:
-			elements.append(el)
+## The player taps a card.
+func _grab(id: String) -> void:
+	if drafting and not draft_claims.has(id) and not _has_pick(0):
+		_claim(0, id)
+
+
+func _has_pick(member: int) -> bool:
+	return draft_picks[member].size() > draft_slot
+
+
+func _claim(member: int, id: String) -> void:
+	draft_claims[id] = member
+	draft_picks[member].append(id)
+	var card: Button = draft_cards[id]
+	card.disabled = true
+	var column: VBoxContainer = card.get_meta("content").get_child(0)
+	column.add_child(UI.label("YOURS" if member == 0 else "Taken by %s" % Data.TEAM_NAMES[member], 26, Color(1.0, 0.85, 0.4) if member == 0 else Color(0.9, 0.5, 0.5)))
+	if member != 0:
+		card.modulate = Color(1, 1, 1, 0.45)
 	Game.sfx("pick")
-	if autotest:
-		start_round.call_deferred()
-	else:
-		start_round()
+	# The last one left goes to whoever has not picked.
+	if draft_claims.size() == 2:
+		for id2 in Data.versions(draft_slot):
+			if not draft_claims.has(id2):
+				for m in 3:
+					if not _has_pick(m):
+						_claim(m, id2)
+				return
+	if draft_claims.size() == 3:
+		draft_next_t = 1.2
+
+
+func _ai_pick(member: int) -> void:
+	var options: Array = []
+	for id in Data.versions(draft_slot):
+		if not draft_claims.has(id):
+			options.append(id)
+	if options.is_empty():
+		return
+	var pick: String = options[rng.randi() % options.size()]
+	for id in options:
+		if Data.ABILITIES[id].el == ALLY_LEAN[member] and rng.randf() < 0.65:
+			pick = id
+	_claim(member, pick)
+
+
+func _process(delta: float) -> void:
+	if not drafting:
+		return
+	if draft_next_t >= 0.0:
+		draft_next_t -= delta
+		if draft_next_t < 0.0:
+			draft_slot += 1
+			if draft_slot >= Data.SLOTS - 1:
+				_finish_draft()
+			else:
+				_begin_slot()
+		return
+	draft_time += delta
+	for m in [1, 2]:
+		if not _has_pick(m) and draft_time >= draft_ai_t[m]:
+			_ai_pick(m)
+			if draft_next_t >= 0.0:
+				return
+	# Someone who dithers gets whatever is left.
+	if draft_time > DRAFT_LIMIT and not _has_pick(0):
+		var left: Array = Data.versions(draft_slot).filter(func(id): return not draft_claims.has(id))
+		if not left.is_empty():
+			_claim(0, left[rng.randi() % left.size()])
+	if is_instance_valid(draft_log):
+		draft_log.text = _who_picked()
+
+
+func _who_picked() -> String:
+	var lines: Array = []
+	for id in draft_claims:
+		if draft_claims[id] != 0:
+			lines.append("%s took %s." % [Data.TEAM_NAMES[draft_claims[id]], Data.ABILITIES[id].name])
+	return "  ".join(lines)
+
+
+func _finish_draft() -> void:
+	drafting = false
+	kits = draft_picks
+	for m in 3:
+		kits[m].append("ward")
+	start_round()
 
 
 ## Between rounds.
@@ -169,10 +282,11 @@ func show_next() -> void:
 
 
 func start_round() -> void:
+	drafting = false
 	_clear_screen()
 	arena = Arena.new()
 	arena.round_index = round_index
-	arena.elements = elements
+	arena.kits = kits
 	arena.autoplay = autotest or shots
 	arena.finished.connect(_on_round_finished)
 	add_child(arena)
@@ -229,12 +343,21 @@ func _take_shots() -> void:
 	await _shot("pick")
 	for r in [2, 4, 6]:
 		round_index = r
-		elements = ["fire", "plasma", "grass"]
+		kits = [Data.kit("fire"), Data.kit("plasma"), Data.kit("grass")]
 		if arena:
 			arena.queue_free()
 		start_round()
 		await get_tree().create_timer(4.0).timeout
 		await _shot("round%d" % (r + 1))
+		if r == 6:
+			arena.queue_free()
+			start_practice()
+			await get_tree().create_timer(0.5).timeout
+			arena.practice_focus = "fireball"
+			arena.toggle_pause()
+			await _shot("practice_menu")
+			get_tree().quit()
+			return
 		if r == 4:
 			arena.touch_mode = true
 			arena.radial_id = 99
@@ -285,4 +408,22 @@ func _spell_test() -> void:
 					if d.kind == "dummy":
 						hp.append(snappedf(d.hp, 0.1))
 				print("SPELLTEST %s %s facing %s dummies %s me %.1f zones %d" % [el, Data.SLOT_NAMES[slot], aim_dir, hp, me.hp, arena.zones.size()])
+	get_tree().quit()
+
+
+## godot --path game -- --drafttest   plays through the ability race, picking the middle card every time.
+func _draft_test() -> void:
+	Game.persist = false
+	start_run()
+	while drafting:
+		await get_tree().create_timer(0.4 + rng.randf() * 3.0).timeout
+		if drafting and not _has_pick(0):
+			var opts := Data.versions(draft_slot)
+			_grab(opts[rng.randi() % 3])
+	await get_tree().process_frame
+	for m in 3:
+		var names := []
+		for id in kits[m]:
+			names.append(id)
+		print("DRAFTTEST ", Data.TEAM_NAMES[m], " ", names)
 	get_tree().quit()
