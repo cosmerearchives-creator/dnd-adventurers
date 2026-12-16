@@ -73,6 +73,8 @@ var wanted := false       # tried to walk since the last check
 var stuck_check := 0.0
 var stuck_from := Vector2.ZERO
 var unstick_until := 0.0
+var route_until := 0.0  # the route is only thought about a few times a second
+var route_way := Vector2.ZERO
 var spring_acc := 0.0
 
 # Computer control.
@@ -90,3 +92,4 @@ var since_hit := 0.0
 # Adventure monsters sleep until someone comes close.
 var awake := true
 var aggro := 320.0
+var camp := ""  # which camp it belongs to, so a cleared one stays cleared

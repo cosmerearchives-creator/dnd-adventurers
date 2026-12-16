@@ -9,6 +9,7 @@ const Actor = preload("res://actor.gd")
 const Brain = preload("res://brain.gd")
 const Art = preload("res://art.gd")
 const Bugs = preload("res://bugs.gd")
+const World = preload("res://world.gd")
 const Hud = preload("res://hud.gd")
 const UI = preload("res://ui.gd")
 const Layer = preload("res://layer.gd")
@@ -41,6 +42,11 @@ var bases: Array = []  # the bug each team member started as
 var kits: Array = []  # the seven ability ids of each team member, you first
 var levels: Array = []  # ability levels per team member (optional)
 var adventure := false
+var area := ""          # which part of the adventure's world you are in
+var travel_to := ""     # the edge you have just walked out of
+var fade := 0.0
+var banner := ""
+var banner_t := 0.0
 var adv: Dictionary = {}  # saved adventure progress: level, xp, points, levels
 var full_radius := START_RADIUS
 var boss_ref = null
@@ -94,31 +100,33 @@ var swallow := true  # buttons still held from a menu do nothing until let go
 
 func _ready() -> void:
 	diff = Data.DIFFICULTY[clampi(int(Game.data.difficulty), 0, 2)]
-	if OS.has_feature("web") or OS.get_cmdline_user_args().has("--baked"):
-		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	touch_mode = DisplayServer.is_touchscreen_available()
 	if adventure:
-		full_radius = Data.ADV_RADIUS
-		radius = full_radius
 		intro_t = 0.0
 	_spawn_team()
 	if practice:
 		intro_t = 0.0
 		_spawn_dummies()
-	elif adventure:
-		_spawn_adventure()
-	else:
+	elif not adventure:
 		_spawn_enemies()
 	_load_map(map_id)
 	# Slow-changing scenery sits behind the actors and is only repainted now and then.
 	lava_layer = Layer.new()
 	lava_layer.show_behind_parent = true
-	lava_layer.painter = func(c): Art.lava(c, time + INTRO - maxf(0.0, intro_t), 2.2 if adventure else 1.0, cam.position, get_viewport_rect().size / 2.0 + Vector2(220, 220))
+	lava_layer.painter = func(c):
+		if adventure:
+			if area != "":
+				World.draw_ground(c, area)
+		else:
+			Art.lava(c, time + INTRO - maxf(0.0, intro_t), 1.0, cam.position, get_viewport_rect().size / 2.0 + Vector2(220, 220))
 	add_child(lava_layer)
 	platform_layer = Layer.new()
 	platform_layer.show_behind_parent = true
 	platform_layer.painter = func(c):
 		var t: float = time + INTRO - maxf(0.0, intro_t)
+		if adventure:
+			return
 		if map.shapes.is_empty():
 			Art.platform(c, radius, full_radius, t, Color(0.31, 0.29, 0.33), Color(0.24, 0.22, 0.27))
 		else:
@@ -126,7 +134,9 @@ func _ready() -> void:
 	add_child(platform_layer)
 	# Leaves hang over everything else.
 	cover_layer = Layer.new()
-	cover_layer.painter = func(c): map.draw_cover(c, actors.filter(func(a): return a.team == 0))
+	cover_layer.painter = func(c):
+		var half: Vector2 = get_viewport_rect().size / 2.0 + Vector2(90, 90)
+		map.draw_cover(c, actors.filter(func(a): return a.team == 0), Rect2(cam.position - half, half * 2.0) if adventure else Rect2())
 	add_child(cover_layer)
 	cam = Camera2D.new()
 	add_child(cam)
@@ -139,6 +149,9 @@ func _ready() -> void:
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(hud)
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if adventure:
+		var w := world_state()
+		load_area(w.at, "")
 
 
 func _spawn_team() -> void:
@@ -325,7 +338,7 @@ func _process(delta: float) -> void:
 	_turn_looks(delta)
 	lava_age += delta
 	platform_age += delta
-	if lava_age > 0.12:
+	if lava_age > 0.12 and not adventure:
 		lava_age = 0.0
 		lava_layer.queue_redraw()
 	# The island never shrinks, so its picture only needs repainting once.
@@ -355,9 +368,16 @@ func _process(delta: float) -> void:
 				a.move = Vector2.ZERO
 				if a.stun_t <= 0.0:
 					Brain.think(a, self, delta)
-					a.move = map.steer(a, a.move, Brain.nearest_foe(a, self))
+					if a.awake:
+						a.move = map.steer(a, a.move, _goal_of(a))
 			_update_actor(a, delta)
 	_separate()
+	if adventure:
+		fade = maxf(0.0, fade - delta * 2.8)
+		banner_t = maxf(0.0, banner_t - delta)
+		if travel_to != "":
+			load_area(World.neighbour(area, travel_to), World.OPPOSITE[travel_to])
+		_open_chest()
 	_update_shots(delta)
 	_update_zones(delta)
 	map.radius = radius
@@ -383,7 +403,7 @@ func _process(delta: float) -> void:
 		_check_end(delta)
 	if adventure:
 		if me.alive:
-			cam.position = cam.position.lerp(me.pos, 1.0 - exp(-7.0 * delta))
+			cam.position = cam.position.lerp(_camera_spot(), 1.0 - exp(-9.0 * delta))
 		if level_pending and not paused and end_t < 0.0:
 			level_pending = false
 			if autoplay:
@@ -418,8 +438,8 @@ func _check_end(delta: float) -> void:
 			else:
 				theirs = true
 	if adventure:
-		# The island is cleared when its boss falls.
-		theirs = boss_ref != null and boss_ref.alive
+		# The adventure is won when the boss falls.
+		theirs = not world_state().boss
 	if not theirs or not mine:
 		result = "won" if mine else "lost"
 		end_t = 1.6
@@ -461,7 +481,9 @@ func _update_actor(a, delta: float) -> void:
 					"power": a.trail_pow, "from": a, "color": Data.element_color("fire")})
 	a.pos += (walk + a.knock) * delta
 	a.knock *= exp(-3.0 * delta)
-	if not map.on_floor(a.pos):
+	if adventure:
+		_keep_in_area(a)
+	elif not map.on_floor(a.pos):
 		var burn: float = LAVA_DPS
 		if a.kind == "warden":
 			burn *= 0.7
@@ -630,6 +652,12 @@ func _die(a) -> void:
 	a.burn_t = 0.0
 	if adventure and a.team == 1:
 		_add_xp(int(Data.XP.get(a.kind, 10)))
+		var w := world_state()
+		if a.kind == "warden":
+			w.boss = true
+		if a.camp != "" and not actors.any(func(o): return o.alive and o.camp == a.camp) and not w.cleared.has(a.camp):
+			w.cleared.append(a.camp)
+			Game.save()
 	for i in 14:
 		var off := Vector2.from_angle(TAU * i / 14.0) * randf_range(8, 40)
 		fx.append({"kind": "spark", "pos": a.pos + off, "t": 0.6, "max": 0.6, "color": Art.tint(a), "r": 6.0})
@@ -1173,7 +1201,10 @@ func _draw() -> void:
 	# Anything off screen is skipped: the island is much bigger than the view.
 	var half: Vector2 = get_viewport_rect().size / 2.0 + Vector2(130, 130)
 	var view := Rect2(cam.position - half, half * 2.0)
-	map.draw_floor(self)
+	map.draw_floor(self, view)
+	if adventure and area != "":
+		var w := world_state()
+		World.draw_things(self, area, w.chests.has(area), w.keys, time)
 	for z in zones:
 		if view.grow(z.r).has_point(z.pos):
 			Art.zone(self, z)
@@ -1268,28 +1299,144 @@ func _place_sleeper(m, pos: Vector2, aggro: float) -> void:
 	actors.append(m)
 
 
-## Camps of sleeping monsters around the island, and a boss on the far side.
-func _spawn_adventure() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	for camp in Data.ADV_CAMPS:
-		var center: Vector2 = Vector2.from_angle(camp.a) * camp.r
-		var members: Array = []
-		var foes: Dictionary = camp.get("foes", {})
-		for kind in foes:
-			for i in int(foes[kind]):
-				members.append(_make_foe(kind))
-		for i in int(camp.get("rivals", 0)):
-			members.append(_make_rival(rng))
-		for i in members.size():
-			var spot: Vector2 = center + Vector2.from_angle(TAU * i / members.size() + camp.a) * (24.0 + 14.0 * members.size())
-			_place_sleeper(members[i], spot, 240.0 if members[i].kind == "brute" else 300.0)
-	var boss_pos: Vector2 = Vector2.from_angle(Data.ADV_BOSS.a) * Data.ADV_BOSS.r
-	boss_ref = _make_foe("warden")
-	_place_sleeper(boss_ref, boss_pos, 320.0)
-	for i in 4:
-		_place_sleeper(_make_foe("imp"), boss_pos + Vector2.from_angle(TAU * i / 4.0) * 110.0, 320.0)
+## Where the adventure has got to, kept in the save file.
+func world_state() -> Dictionary:
+	if not adv.has("world") or adv.world.is_empty():
+		adv.world = {"at": World.START, "cleared": [], "chests": [], "seen": [], "keys": 0, "boss": false}
+	adv.world.keys = int(adv.world.keys)
+	return adv.world
+
+
+## Builds the area you have walked into and brings your team through its edge.
+func load_area(key: String, from_side: String) -> void:
+	var w := world_state()
+	area = key
+	travel_to = ""
+	w.at = key
+	if not w.seen.has(key):
+		w.seen.append(key)
+	actors = actors.filter(func(a): return a.team == 0)
+	shots.clear()
+	zones.clear()
+	fx.clear()
+	nums.clear()
+	boss_ref = null
+	map = World.make_map(key)
+	map.radius = radius
+	var entry := Vector2(0, 110) if from_side == "" else World.door(from_side) - World.door(from_side).normalized() * 110.0
+	var i := 0
+	for a in actors:
+		# Fallen friends get back up when you move on.
+		if not a.alive:
+			a.alive = true
+			a.hp = a.max_hp * 0.5
+		var beside := Vector2(0, (i - 1) * 60.0) if from_side in ["e", "w"] else Vector2((i - 1) * 60.0, 0)
+		a.pos = map.safe_spot(entry + (Vector2.ZERO if a == me else beside * 1.2))
+		a.last_pos = a.pos
+		a.knock = Vector2.ZERO
+		a.rush_t = 0.0
+		a.stun_t = 0.0
+		a.burn_t = 0.0
+		if from_side != "":
+			a.facing = -World.door(from_side).normalized()
+			a.look = a.facing
+		i += 1
+	_spawn_area(key)
 	_sync_levels()
+	cam.position = _camera_spot()
+	fade = 1.0
+	banner = World.AREAS[key].name
+	banner_t = 2.2
+	lava_layer.queue_redraw()
+	cover_layer.queue_redraw()
+	Game.save()
+
+
+func _spawn_area(key: String) -> void:
+	var def: Dictionary = World.AREAS[key]
+	var w := world_state()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(key)
+	for n in def.camps.size():
+		var camp: Array = def.camps[n]
+		var id := "%s#%d" % [key, n]
+		if w.cleared.has(id):
+			continue
+		var members: Array = []
+		for kind in camp[2]:
+			for k in int(camp[2][kind]):
+				members.append(_make_rival(rng) if kind == "rival" else _make_foe(kind))
+		for k in members.size():
+			var spot: Vector2 = Vector2(camp[0], camp[1]) + Vector2.from_angle(TAU * k / members.size()) * (20.0 + 12.0 * members.size())
+			members[k].camp = id
+			_place_sleeper(members[k], map.safe_spot(spot), 260.0 if members[k].kind == "brute" else 310.0)
+	if def.has("boss") and not w.boss:
+		boss_ref = _make_foe("warden")
+		var at := Vector2(def.boss[0], def.boss[1])
+		_place_sleeper(boss_ref, at, 360.0)
+		for k in 4:
+			_place_sleeper(_make_foe("imp"), at + Vector2.from_angle(TAU * k / 4.0 + 0.4) * 130.0, 360.0)
+
+
+func _keep_in_area(a) -> void:
+	var room: Vector2 = World.HALF - Vector2(a.radius, a.radius) * 0.8
+	if a == me:
+		var def: Dictionary = World.AREAS[area]
+		for side in def.exits:
+			var out := Vector2(World.SIDES[side])
+			var across: float = absf(a.pos.dot(out.orthogonal()))
+			if a.pos.dot(out) <= (World.door(side)).dot(out) - a.radius or across > World.DOOR:
+				continue
+			if def.get("seal", "") == side and world_state().keys < World.KEYS_NEEDED:
+				if banner_t <= 0.0:
+					banner = "Sealed. Find the two ember keys (%d of %d)." % [world_state().keys, World.KEYS_NEEDED]
+					banner_t = 2.0
+				continue
+			travel_to = side
+	a.pos = a.pos.clamp(-room, room)
+
+
+## Who a computer player is trying to reach: a waking foe near by, or else (for your allies) you.
+func _goal_of(a):
+	var foe = Brain.nearest_foe(a, self)
+	if not adventure:
+		return foe
+	if foe != null and foe.awake and a.pos.distance_to(foe.pos) < 520.0:
+		return foe
+	return me if a.team == 0 else null
+
+
+func _camera_spot() -> Vector2:
+	var half: Vector2 = get_viewport_rect().size / 2.0
+	var room: Vector2 = (World.HALF + Vector2(90, 90) - half).max(Vector2.ZERO)
+	return me.pos.clamp(-room, room)
+
+
+func _open_chest() -> void:
+	var def: Dictionary = World.AREAS[area]
+	var w := world_state()
+	if not def.has("chest") or w.chests.has(area) or not me.alive:
+		return
+	if me.pos.distance_to(Vector2(def.chest[0], def.chest[1])) > 46.0:
+		return
+	w.chests.append(area)
+	Game.sfx("win")
+	match def.chest[2]:
+		"key":
+			w.keys += 1
+			banner = "An ember key! (%d of %d)" % [w.keys, World.KEYS_NEEDED]
+		"point":
+			adv.points = int(adv.points) + 1
+			level_pending = true
+			banner = "An ability point!"
+		"xp":
+			banner = "A cache of experience!"
+			_add_xp(60)
+	banner_t = 2.5
+	for a in actors:
+		if a.team == 0 and a.alive:
+			heal(a, a.max_hp * 0.4)
+	Game.save()
 
 
 ## Wake a monster and its neighbours.
@@ -1364,7 +1511,7 @@ func _adventure_menu(v: VBoxContainer) -> void:
 	var resume := UI.button("Resume", toggle_pause, 70)
 	resume.set_meta("default_focus", true)
 	v.add_child(resume)
-	v.add_child(UI.button("Leave the island", func(): finished.emit("quit"), 70))
+	v.add_child(UI.button("Leave Adventure", func(): finished.emit("quit"), 70))
 
 
 # ---------------------------------------------------------------- practice range

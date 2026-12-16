@@ -7,6 +7,11 @@ const Bugs = preload("res://bugs.gd")
 const BUG_SIZE := 0.64  # drawing units to world units
 
 
+## A monster's colour, without needing a monster.
+static func tint_of(kind: String) -> Color:
+	return Bugs.MONSTER_COLORS[kind]
+
+
 static func tint(a) -> Color:
 	match a.kind:
 		"imp": return Bugs.MONSTER_COLORS["imp"]

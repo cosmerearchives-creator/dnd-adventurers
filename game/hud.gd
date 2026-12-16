@@ -2,6 +2,8 @@ extends Control
 ## Round info, spell buttons, the movement stick and banners.
 
 const Data = preload("res://data.gd")
+const World = preload("res://world.gd")
+const Maps = preload("res://maps.gd")
 
 var arena
 
@@ -95,10 +97,10 @@ func _draw() -> void:
 	if a == null:
 		return
 	var s := get_viewport_rect().size
-	var def: Dictionary = {"name": "Try every ability"} if a.practice else ({"name": "Level %d" % int(a.adv.level)} if a.adventure else ({"name": "You %d, Rival %d" % [a.duel_score[0], a.duel_score[1]]} if a.duel else Data.ROUNDS[a.round_index]))
+	var def: Dictionary = {"name": "Try every ability"} if a.practice else ({"name": "Level %d  ·  %s" % [int(a.adv.level), a.map.title]} if a.adventure else ({"name": "You %d, Rival %d" % [a.duel_score[0], a.duel_score[1]]} if a.duel else Data.ROUNDS[a.round_index]))
 	var heading := "Practice Range" if a.practice else ("Adventure" if a.adventure else ("Duel round %d" % (a.duel_round + 1) if a.duel else "Round %d/%d" % [a.round_index + 1, Data.ROUNDS.size()]))
 	_text(Vector2(18, 36), heading, 28, Color.WHITE, 260, HORIZONTAL_ALIGNMENT_LEFT)
-	_text(Vector2(18, 64), def.name if a.map.title == "" else "%s  ·  %s" % [def.name, a.map.title], 21, Color(1.0, 0.85, 0.5), 420, HORIZONTAL_ALIGNMENT_LEFT)
+	_text(Vector2(18, 64), def.name if a.map.title == "" or a.adventure else "%s  ·  %s" % [def.name, a.map.title], 21, Color(1.0, 0.85, 0.5), 420, HORIZONTAL_ALIGNMENT_LEFT)
 	var y := 90.0
 	for w in a.actors:
 		if w.team != 0:
@@ -122,14 +124,11 @@ func _draw() -> void:
 		draw_rect(Rect2(18, y + 4, 192 * clampf(float(a.adv.xp) / need, 0.0, 1.0), 8), Color(0.6, 0.85, 1.0))
 		if int(a.adv.points) > 0:
 			_text(Vector2(18, y + 34), "%d ability point(s): open the pause menu" % int(a.adv.points), 16, Color(1.0, 0.9, 0.55), 330, HORIZONTAL_ALIGNMENT_LEFT)
-		# An arrow points toward the boss, once you are far from it.
-		if a.boss_ref != null and a.boss_ref.alive and a.me.alive:
-			var to: Vector2 = a.boss_ref.pos - a.me.pos
-			if to.length() > 420.0:
-				var c := Vector2(s.x / 2, 96.0)
-				var d := to.normalized()
-				draw_colored_polygon(PackedVector2Array([c + d * 26.0, c + d.rotated(2.5) * 18.0, c + d.rotated(-2.5) * 18.0]), Color(1.0, 0.45, 0.3, 0.85))
-				_text(c + Vector2(-60, 50), "Boss  %dm" % int(to.length() / 10.0), 17, Color(1.0, 0.75, 0.6), 120)
+		_minimap(a, Vector2(s.x - 190, pr.end.y + 14))
+		if a.banner_t > 0.0:
+			_text(Vector2(0, 118), a.banner, 34, Color(1.0, 0.9, 0.55, minf(1.0, a.banner_t * 2.0)), s.x)
+		if a.fade > 0.0:
+			draw_rect(Rect2(Vector2.ZERO, s), Color(0.04, 0.02, 0.03, a.fade))
 	var boss = a.boss_actor()
 	if boss != null and (not a.adventure or boss.awake):
 		var bw := 420.0
@@ -162,7 +161,7 @@ func _draw() -> void:
 		_text(Vector2(0, mid), def.name, 60, Color(1.0, 0.9, 0.55), s.x)
 		var hint := "Left thumb walks. You attack the way you walk. Tap to attack, hold and swipe for more." if a.touch_mode else ("Left stick walks, and you attack the way you face. Hold a trigger to bend your shots." if a.pad_mode else "WASD walks, and you attack the way you face. Hold Z or C to bend your shots.")
 		_text(Vector2(0, mid + 46), hint, 24, Color.WHITE, s.x)
-		if a.map.title != "":
+		if a.map.title != "" and not a.adventure:
 			_text(Vector2(0, mid + 86), "%s: %s" % [a.map.title, a.map.hint], 26, Color(0.75, 1.0, 0.8), s.x)
 	elif a.end_t >= 0.0:
 		_text(Vector2(0, mid), "Round Won!" if a.result == "won" else ("The Rival Takes It" if a.duel else "Your Circle Fell"), 64, Color(1.0, 0.9, 0.55), s.x)
@@ -227,3 +226,28 @@ func _draw_radial() -> void:
 		var words: PackedStringArray = Data.ABILITIES[id].name.split(" ")
 		for i in words.size():
 			_ctext(_stick, c + Vector2(-PETAL_RADIUS, 4 + (i - (words.size() - 1) * 0.5) * 14), words[i], 12, Color(1, 1, 1, 1.0 if left <= 0.0 else 0.5), PETAL_RADIUS * 2)
+
+
+## The areas you have been to, with their neighbours dimly, and the keys you carry.
+func _minimap(a, at: Vector2) -> void:
+	var w: Dictionary = a.world_state()
+	var cell := Vector2(54, 34)
+	for key in World.AREAS:
+		var seen: bool = w.seen.has(key)
+		var near := false
+		for other in w.seen:
+			for side in World.AREAS[other].exits:
+				if World.neighbour(other, side) == key:
+					near = true
+		if not seen and not near:
+			continue
+		var c: Vector2i = World.coords(key)
+		var r := Rect2(at + Vector2(c.x + 1, c.y + 2) * (cell + Vector2(4, 4)), cell)
+		var floor_color: Color = Maps.THEMES[World.AREAS[key].theme].floor
+		draw_rect(r, floor_color.lightened(0.15) if seen else Color(0.15, 0.13, 0.15, 0.8))
+		if key == a.area:
+			draw_rect(r, Color.WHITE, false, 3.0)
+			draw_circle(r.get_center(), 5.0, Color(0.3, 0.6, 1.0))
+		elif World.AREAS[key].has("chest") and seen and not w.chests.has(key):
+			draw_rect(Rect2(r.get_center() - Vector2(6, 4), Vector2(12, 9)), Color(1.0, 0.8, 0.3))
+	_text(at + Vector2(0, 4 * 38 + 18), "Ember keys %d/%d" % [w.keys, World.KEYS_NEEDED], 17, Color(1.0, 0.75, 0.4), 170)

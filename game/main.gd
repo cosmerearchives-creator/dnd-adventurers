@@ -92,6 +92,9 @@ func _ready() -> void:
 	if args.has("--pathtest"):
 		_path_test.call_deferred()
 		return
+	if args.has("--worldmap"):
+		_world_map.call_deferred()
+		return
 	if args.has("--hazardtest"):
 		_hazard_test.call_deferred()
 		return
@@ -192,7 +195,7 @@ func show_title(on_sound: bool = false, on_difficulty: bool = false) -> void:
 func show_help() -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("How to Play", 44, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("The Beetle is all round, the Spider faster, the Mantis hits harder; each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. You pick a bug, then before each round you race your allies for an ability that rebuilds one part of it: Fire (burning damage), Plasma (wild damage rolls) or Grass (heals while it hurts). Picking an ability you already own levels it up.\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nAdventure: explore an island with your allies, wake monster camps and beat the boss. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, right click slow attack, E melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots.\nController: left stick walks, A attack, X slow attack, B melee, RB movement, D-pad up utility, Y ultimate, LB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 21))
+	v.add_child(UI.label("The Beetle is all round, the Spider faster, the Mantis hits harder; each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. You pick a bug, then before each round you race your allies for an ability that rebuilds one part of it: Fire (burning damage), Plasma (wild damage rolls) or Grass (heals while it hurts). Picking an ability you already own levels it up.\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nAdventure: explore a world of linked areas; walk out of an opening to reach the next. Open chests, find two ember keys, then beat the Magma Scorpion. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, right click slow attack, E melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots.\nController: left stick walks, A attack, X slow attack, B melee, RB movement, D-pad up utility, Y ultimate, LB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 21))
 	back_action = show_title
 	v.add_child(UI.button("Back", show_title, 56))
 
@@ -596,11 +599,16 @@ func _on_adventure_finished(result: String) -> void:
 	if result == "quit":
 		show_title()
 	elif result == "lost":
-		_show_end("You Fell", "Your levels are kept. Heal up and try the island again.", true)
+		# You wake up back at the Crossroads; what you opened and cleared stays that way.
+		if adv.has("world"):
+			adv.world.at = "0,0"
+		Game.save()
+		_show_end("You Fell", "Your levels and keys are kept. You wake at the Crossroads.", true)
 	else:
 		adv.points = int(adv.points) + 2
+		adv.world = {}  # the world fills up again
 		Game.save()
-		_show_end("The Scorpion Falls", "Island cleared. You gained 2 ability points; spend them from the pause menu next time.", true)
+		_show_end("The Scorpion Falls", "You gained 2 ability points; spend them from the pause menu next time.", true)
 
 
 func _show_end(title: String, body: String, adventure_end: bool = false) -> void:
@@ -609,7 +617,7 @@ func _show_end(title: String, body: String, adventure_end: bool = false) -> void
 	v.add_child(UI.label(body, 30, Color.WHITE, true))
 	var box := _narrow_box(v)
 	if adventure_end:
-		box.add_child(UI.button("Back to the Island", show_adventure_menu, 100))
+		box.add_child(UI.button("Back to the Adventure", show_adventure_menu, 100))
 	else:
 		box.add_child(UI.button("New Arena Run", start_run, 100))
 	box.add_child(UI.button("Main Menu", show_title, 72))
@@ -718,29 +726,87 @@ func _draft_test() -> void:
 
 ## godot --path game --fixed-fps 30 -- --adventuretest   the computer plays the island for up to ten minutes of game time.
 func _adventure_test() -> void:
+	# Checks the world: every exit and chest can be walked to, then keys, the seal and the boss.
 	Game.persist = false
-	autotest = true
-	var up: Array = []
-	for m in 3:
-		up.append([1, 1, 1, 1, 1, 1, 1])
-	Game.data.adventure = {"kits": [Data.kit("fire"), Data.kit("plasma"), Data.kit("grass")], "levels": up, "level": 1, "xp": 0, "points": 0}
+	Game.data.adventure = {"kits": [Data.kit("fire"), Data.kit("plasma"), Data.kit("grass")], "levels": [[1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1]], "level": 1, "xp": 0, "points": 0}
 	start_adventure()
-	while arena != null and is_instance_valid(arena) and arena.time < 600.0:
-		await get_tree().process_frame
-	if arena != null and is_instance_valid(arena):
-		var alive := 0
-		for a in arena.actors:
-			if a.alive and a.team == 1:
-				alive += 1
-		var mine := 0
-		for a in arena.actors:
-			if a.alive and a.team == 0:
-				mine += 1
-		var bh := -1.0
-		if arena.boss_ref != null:
-			bh = arena.boss_ref.hp
-		print("ADVENTURETEST timeout level %d xp %d foes left %d allies alive %d boss hp %.0f time %.0f" % [Game.data.adventure.level, Game.data.adventure.xp, alive, mine, bh, arena.time])
-		get_tree().quit()
+	await _wait(0.3)
+	var won := [false]
+	arena.finished.disconnect(_on_adventure_finished)
+	arena.finished.connect(func(r): won[0] = r == "won")
+	arena.set_process(false)
+	var bad := 0
+	var total := 0
+	var World = Arena.World
+	for key in World.AREAS:
+		var def: Dictionary = World.AREAS[key]
+		var goals: Array = []
+		for side in def.exits:
+			goals.append(World.door(side) - World.door(side).normalized() * 40.0)
+			if not World.AREAS.has(World.neighbour(key, side)) or not World.OPPOSITE[side] in World.AREAS[World.neighbour(key, side)].exits:
+				print("WORLD exit %s of %s leads nowhere or has no way back" % [side, key])
+				bad += 1
+		if def.has("chest"):
+			goals.append(Vector2(def.chest[0], def.chest[1]))
+		for from_side in def.exits:
+			for goal_pos in goals:
+				var map = World.make_map(key)
+				arena.map = map
+				var a = Arena.Actor.new()
+				a.radius = 20.0
+				a.pos = map.safe_spot(World.door(from_side) - World.door(from_side).normalized() * 110.0)
+				a.last_pos = a.pos
+				var goal = Arena.Actor.new()
+				goal.team = 1
+				goal.pos = goal_pos
+				var team: Array = arena.actors
+				arena.actors = [a]
+				var reached := false
+				for step in 900:
+					var move: Vector2 = map.steer(a, (goal.pos - a.pos).normalized(), goal)
+					a.pos += move * 175.0 / 30.0
+					a.hp = a.max_hp
+					a.stun_t = 0.0
+					map.update(1.0 / 30.0, arena)
+					if a.pos.distance_to(goal.pos) < 46.0:
+						reached = true
+						break
+				arena.actors = team
+				total += 1
+				if not reached:
+					print("WORLD stuck in %s from %s going to %s, stopped at %s" % [key, from_side, goal_pos, a.pos.round()])
+					bad += 1
+	print("WORLD walks: %d of %d arrive" % [total - bad, total])
+	arena.load_area("0,0", "")
+	arena.set_process(true)
+	# walk out of the east edge
+	arena.me.pos = Vector2(890, 0)
+	await _wait(0.2)
+	print("WORLD walking east leads to %s: %s" % [arena.area, "ok" if arena.area == "1,0" else "FAIL"])
+	arena.load_area("0,-1", "s")
+	arena.me.pos = Vector2(0, -595)
+	await _wait(0.2)
+	print("WORLD the seal holds without keys: %s" % ["ok" if arena.area == "0,-1" else "FAIL"])
+	for key in ["-1,-1", "1,-1"]:
+		arena.load_area(key, "s")
+		var chest: Array = World.AREAS[key].chest
+		arena.me.pos = Vector2(chest[0], chest[1])
+		await _wait(0.2)
+	print("WORLD two chests give %d keys: %s" % [arena.world_state().keys, "ok" if arena.world_state().keys == 2 else "FAIL"])
+	if arena.paused:
+		arena.toggle_pause()
+	arena.load_area("0,-1", "s")
+	arena.me.pos = Vector2(0, -595)
+	await _wait(0.2)
+	print("WORLD the den opens with keys: %s" % ["ok" if arena.area == "0,-2" else "FAIL"])
+	if arena.boss_ref != null:
+		arena.dot(arena.boss_ref, 100000.0, Color.WHITE)
+	for i in 8:
+		if arena.paused:
+			arena.toggle_pause()
+		await _wait(0.4)
+	print("WORLD killing the boss wins: %s" % ["ok" if won[0] else "FAIL"])
+	get_tree().quit()
 
 
 ## godot --path game -- --advshots   screenshots of the island and the level-up menu.
@@ -756,10 +822,16 @@ func _adv_shots() -> void:
 	mine[3] = Data.versions(3)[1]
 	Game.data.adventure = {"kits": [mine, Data.kit("plasma"), Data.kit("grass")], "levels": up, "level": 3, "xp": 25, "points": 2}
 	start_adventure()
-	await get_tree().create_timer(1.0).timeout
-	arena.me.pos = Vector2(330, 60)
-	arena.cam.position = arena.me.pos
-	await get_tree().create_timer(2.5).timeout
+	await get_tree().create_timer(1.5).timeout
+	await _shot("adv_start")
+	for key in ["-1,0", "1,-1", "0,-1", "0,-2"]:
+		arena.load_area(key, "s" if "s" in Arena.World.AREAS[key].exits else "e")
+		arena.me.pos = arena.map.safe_spot(Vector2(0, 250))
+		arena.cam.position = arena._camera_spot()
+		await get_tree().create_timer(1.2).timeout
+		await _shot("adv_%s" % key.replace(",", "_"))
+	arena.load_area("-1,-1", "s")
+	await get_tree().create_timer(1.5).timeout
 	await _shot("adv_island")
 	arena.toggle_pause()
 	await _shot("adv_menu")
@@ -1298,3 +1370,80 @@ func _path_test() -> void:
 		made += ok
 	print("PATH total %d of %d" % [made, total])
 	get_tree().quit()
+
+
+## godot --path game -- --worldmap   a top-down picture of the whole adventure world.
+func _world_map() -> void:
+	Game.persist = false
+	var World = Arena.World
+	var scale := 0.34
+	var tile := Vector2i(((World.HALF * 2.0 + Vector2(120, 120)) * scale).round())
+	var low := Vector2i(99, 99)
+	var high := Vector2i(-99, -99)
+	for key in World.AREAS:
+		low = low.min(World.coords(key))
+		high = high.max(World.coords(key))
+	var ports := {}
+	for key in World.AREAS:
+		var port := SubViewport.new()
+		port.size = tile
+		port.render_target_update_mode = SubViewport.UPDATE_ONCE
+		var sheet := Node2D.new()
+		sheet.position = Vector2(tile) / 2.0
+		sheet.scale = Vector2(scale, scale)
+		sheet.draw.connect(_draw_area_picture.bind(sheet, key))
+		port.add_child(sheet)
+		add_child(port)
+		ports[key] = port
+	for i in 4:
+		await RenderingServer.frame_post_draw
+	var span: Vector2i = high - low + Vector2i.ONE
+	var whole := Image.create(span.x * tile.x, span.y * tile.y, false, Image.FORMAT_RGBA8)
+	whole.fill(Color(0.04, 0.03, 0.04))
+	for key in ports:
+		var img: Image = ports[key].get_texture().get_image()
+		img.convert(Image.FORMAT_RGBA8)
+		whole.blit_rect(img, Rect2i(Vector2i.ZERO, tile), (World.coords(key) - low) * tile)
+	var path := ProjectSettings.globalize_path("user://world_map.png")
+	whole.save_png(path)
+	print("SHOT " + path)
+	get_tree().quit()
+
+
+func _draw_area_picture(c: Node2D, key: String) -> void:
+	var World = Arena.World
+	var def: Dictionary = World.AREAS[key]
+	World.draw_ground(c, key)
+	var map = World.make_map(key)
+	map.draw_floor(c)
+	World.draw_things(c, key, false, 0, 0.0)
+	for camp in def.camps:
+		var members: Array = []
+		for kind in camp[2]:
+			for k in int(camp[2][kind]):
+				members.append(kind)
+		for k in members.size():
+			var at: Vector2 = Vector2(camp[0], camp[1]) + Vector2.from_angle(TAU * k / members.size()) * (20.0 + 12.0 * members.size())
+			var kind: String = members[k]
+			if kind == "rival":
+				Bugs.draw(c, Bugs.build(["", "", "", "", "", "", ""], "plasma"), at, PI / 2.0, 0.9, Color(0.85, 0.25, 0.3))
+			else:
+				Bugs.draw_monster(c, kind, at, PI / 2.0, Data.FOES[kind].r * 1.3, Arena.Art.tint_of(kind), 0.0, false, false)
+	if def.has("boss"):
+		Bugs.draw_monster(c, "warden", Vector2(def.boss[0], def.boss[1]), PI / 2.0, 70.0, Arena.Art.tint_of("warden"), 0.0, false, false)
+	map.draw_cover(c, [])
+	var font := ThemeDB.fallback_font
+	var at := Vector2(-World.HALF.x + 40, -World.HALF.y + 90)
+	c.draw_string_outline(font, at, def.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 74, 18, Color(0, 0, 0, 0.9))
+	c.draw_string(font, at, def.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 74, Color.WHITE)
+	var note := ""
+	if def.has("chest"):
+		note = {"key": "Chest: ember key", "point": "Chest: ability point", "xp": "Chest: experience"}[def.chest[2]]
+	if def.has("seal"):
+		note += "   North way needs 2 keys"
+	if def.has("boss"):
+		note = "Boss: Magma Scorpion"
+	if key == World.START:
+		note = "Start"
+	c.draw_string_outline(font, at + Vector2(0, 66), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 52, 14, Color(0, 0, 0, 0.9))
+	c.draw_string(font, at + Vector2(0, 66), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 52, Color(1.0, 0.85, 0.4))

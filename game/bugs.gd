@@ -407,7 +407,7 @@ static func _legs(c: CanvasItem, legs: Array, width: float, color: Color) -> voi
 const MONSTER_COLORS := {"imp": Color(0.8, 0.2, 0.2), "spitter": Color(0.68, 0.62, 0.18),
 	"brute": Color(0.45, 0.28, 0.2), "warden": Color(0.42, 0.15, 0.14)}
 const FLASH_LIGHT := Color(1.8, 1.8, 1.8)
-const PART_RES := 2.0  # image pixels per drawing unit
+const PART_RES := 2.5  # image pixels per drawing unit
 const ATLAS_WIDTH := 2048
 const PAD := 6
 
@@ -439,6 +439,9 @@ static func _bounds(ops: Array) -> Rect2:
 static func bake(host: Node) -> void:
 	if atlas != null or DisplayServer.get_name() == "headless":
 		return
+	# A PC has room for twice the detail, so bugs stay sharp on a big monitor.
+	var sharp := 1.0 if OS.has_feature("web") else 1.8
+	var wide: int = ATLAS_WIDTH if OS.has_feature("web") else ATLAS_WIDTH * 2
 	var list: Array = []  # [key, area in drawing units, pixels per unit, painter]
 	for el in PARTS:
 		for part in PARTS[el]:
@@ -468,9 +471,9 @@ static func bake(host: Node) -> void:
 	var made := {}
 	for item in list:
 		var area: Rect2 = item[1]
-		var res: float = item[2]
+		var res: float = item[2] * sharp
 		var size := Vector2i((area.size * res).ceil())
-		if at.x + size.x + PAD > ATLAS_WIDTH:
+		if at.x + size.x + PAD > wide:
 			at = Vector2i(PAD, at.y + row + PAD)
 			row = 0
 		var src := Rect2(Vector2(at), Vector2(size))
@@ -480,7 +483,7 @@ static func bake(host: Node) -> void:
 		row = maxi(row, size.y)
 
 	var port := SubViewport.new()
-	port.size = Vector2i(ATLAS_WIDTH, at.y + row + PAD)
+	port.size = Vector2i(wide, at.y + row + PAD)
 	port.transparent_bg = true
 	port.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var sheet := Node2D.new()

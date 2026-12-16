@@ -45,7 +45,7 @@ Godot 4.5.1 is at `D:\The Amnesia Dimension\Local Toolchain\Godot451\` (newer th
 - Run tests so no window ever appears: `--headless` for logic tests (`--autotest`, `--adventuretest`, `--spelltest`), and `scripts/run_hidden.ps1 -Test shots|advshots|padtest` for anything that needs rendering.
 
 ## Phone drawing
-- Drawing a bug shape by shape costs ~100 draw calls. The phone (web) build paints every part once into an atlas (`Bugs.bake`) and stamps quads; PC draws the shapes. A new bug shape must work both ways; check with `scripts/run_hidden.ps1 -Test "perftest --baked"`.
+- Drawing a bug shape by shape costs ~100 draw calls. Both builds paint every part once into an atlas (`Bugs.bake`) and stamp quads; the shapes are only drawn directly if baking fails. A new bug shape must work both ways; check with `scripts/run_hidden.ps1 -Test "perftest --baked"`.
 
 ## Maps
 - `game/maps.gd` holds the 15 arena maps (five each: lava, trap, grove) as data in `LAYOUTS`, plus how each feature behaves and is drawn. Arena mode takes a new one each round (`Maps.run_order`); the Practice Range menu steps through them; Adventure has none yet.
@@ -57,3 +57,6 @@ Godot 4.5.1 is at `D:\The Amnesia Dimension\Local Toolchain\Godot451\` (newer th
 - `main.gd` `start_duel`: 1v1 best of 3 against one computer rival. Exclusive draft: bug + two slots before round 1, two more before rounds 2 and 3; the one behind (else last round's loser) picks first. `arena.duel` turns off allies, monsters and the rival cooldown handicap. Test with `--headless -- --dueltest N` and `run_hidden.ps1 -Test duelshots`.
 - Bug stats: `Data.STATS` (HP, speed, damage per bug), averaged over the six parts by `Bugs.stats`; `arena.apply_stats` must be called after a bug's abilities or base change.
 - Computer players route round obstacles with an `AStarGrid2D` in `maps.gd` (`path_dir`, `steer`); check with `--headless -- --pathtest`. Difficulty is `Data.DIFFICULTY`, chosen on the title screen.
+
+## Adventure world
+- `game/world.gd`: linked 1800x1200 areas as data (features as in `maps.gd`, camps, chests, exits, a sealed edge, boss). Progress is saved in `Game.data.adventure.world`. Check with `--headless -- --adventuretest`; screenshots with `run_hidden.ps1 -Test advshots`.

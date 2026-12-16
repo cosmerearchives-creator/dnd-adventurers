@@ -30,6 +30,7 @@ const THEMES := {
 	"lava": {"name": "Ember", "floor": Color(0.34, 0.26, 0.27), "lines": Color(0.26, 0.19, 0.21)},
 	"trap": {"name": "Static", "floor": Color(0.25, 0.27, 0.36), "lines": Color(0.19, 0.2, 0.29)},
 	"grove": {"name": "Grove", "floor": Color(0.27, 0.34, 0.22), "lines": Color(0.21, 0.27, 0.17)},
+	"meadow": {"name": "Meadow", "floor": Color(0.36, 0.42, 0.25), "lines": Color(0.29, 0.34, 0.19)},
 }
 const THEME_ORDER := ["lava", "trap", "grove"]
 
@@ -278,6 +279,9 @@ var time := 0.0
 var fruit_wait := 0.0
 var grid: AStarGrid2D = null  # for finding a way round things
 var grid_time := 0.0
+var grid_radius := 0.0
+var cell := 24.0
+var extent := Vector2i(27, 17)  # the route grid reaches this many cells each way
 
 
 ## An empty id is the plain platform.
@@ -469,26 +473,25 @@ func danger(p: Vector2, clever: bool) -> bool:
 
 # ---------------------------------------------------------------- finding a way
 
-const CELL := 24.0
-
 
 ## A coarse picture of where a bug can stand, rebuilt as walls rise and the floor crumbles.
 func _build_grid() -> void:
 	if grid == null:
 		grid = AStarGrid2D.new()
-		grid.region = Rect2i(-27, -17, 55, 35)
-		grid.cell_size = Vector2(CELL, CELL)
+		grid.region = Rect2i(-extent, extent * 2 + Vector2i.ONE)
+		grid.cell_size = Vector2(cell, cell)
 		grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 		grid.update()
 	grid_time = time
-	for x in range(-27, 28):
-		for y in range(-17, 18):
-			var p := Vector2(x, y) * CELL
+	grid_radius = radius
+	for x in range(-extent.x, extent.x + 1):
+		for y in range(-extent.y, extent.y + 1):
+			var p := Vector2(x, y) * cell
 			grid.set_point_solid(Vector2i(x, y), not on_floor(p) or burning(p) or solid_at(p, 16.0) != null)
 
 
 func _free_cell(p: Vector2) -> Vector2i:
-	var at := Vector2i((p / CELL).round()).clamp(Vector2i(-27, -17), Vector2i(27, 17))
+	var at := Vector2i((p / cell).round()).clamp(-extent, extent)
 	if not grid.is_point_solid(at):
 		return at
 	for reach in range(1, 6):
@@ -502,7 +505,7 @@ func _free_cell(p: Vector2) -> Vector2i:
 ## Is the straight line wide enough for a bug of radius `r`?
 func clear(from: Vector2, to: Vector2, r: float) -> bool:
 	var side: Vector2 = (to - from).orthogonal().normalized() * r * 0.7
-	var count := int(from.distance_to(to) / 16.0)
+	var count := int(from.distance_to(to) / 24.0)
 	for i in range(1, count + 1):
 		var p: Vector2 = from.lerp(to, float(i) / (count + 1))
 		for q in [p, p + side, p - side]:
@@ -513,15 +516,16 @@ func clear(from: Vector2, to: Vector2, r: float) -> bool:
 
 ## Which way to walk first to get from here round to `to`. Zero if there is no way.
 func path_dir(a, to: Vector2) -> Vector2:
-	if grid == null or time - grid_time > 0.3:
+	var moving: bool = features.any(func(f): return f.t == "arm" or f.t == "vent" or f.has("period") and f.t == "wall")
+	if grid == null or radius != grid_radius or (moving and time - grid_time > 0.3):
 		_build_grid()
 	var path := grid.get_id_path(_free_cell(a.pos), _free_cell(to))
 	if path.size() < 2:
 		return Vector2.ZERO
 	# Aim for the furthest point along the route that can be walked to directly.
-	var aim := Vector2(path[1]) * CELL
+	var aim := Vector2(path[1]) * cell
 	for i in range(2, mini(path.size(), 14)):
-		var p := Vector2(path[i]) * CELL
+		var p := Vector2(path[i]) * cell
 		if not clear(a.pos, p, a.radius):
 			break
 		aim = p
@@ -550,16 +554,24 @@ func steer(a, move: Vector2, goal) -> Vector2:
 		a.stuck_check = time + 0.5
 		a.stuck_from = a.pos
 		a.wanted = false
-	var shut: bool = goal != null and blocked(a.pos, goal.pos)
+	# Looking for a way round is the costly part, so each bug does it a few times a second.
+	if time >= a.route_until:
+		a.route_until = time + randf_range(0.14, 0.24)
+		a.route_way = Vector2.ZERO
+		if goal != null:
+			var hidden_behind: bool = blocked(a.pos, goal.pos)
+			if hidden_behind or (move.dot(goal.pos - a.pos) > 0.0 and not clear(a.pos, goal.pos, a.radius)):
+				a.route_way = path_dir(a, goal.pos)
+				if a.route_way == Vector2.ZERO and hidden_behind:
+					a.route_way = (goal.pos - a.pos).normalized()
+	var shut: bool = a.route_way != Vector2.ZERO and move == Vector2.ZERO
 	if move == Vector2.ZERO:
 		if not shut:
 			return move
-		move = (goal.pos - a.pos).normalized()
+		move = a.route_way
 	a.wanted = true
-	if goal != null and (shut or (move.dot(goal.pos - a.pos) > 0.0 and not clear(a.pos, goal.pos, a.radius))):
-		var way := path_dir(a, goal.pos)
-		if way != Vector2.ZERO:
-			move = way * clampf(move.length(), 0.7, 1.0)
+	if a.route_way != Vector2.ZERO:
+		move = a.route_way * clampf(move.length(), 0.7, 1.0)
 	if time < a.unstick_until:
 		move = move.rotated(a.side * 1.7)
 	var step: Vector2 = move.normalized() * 30.0
@@ -850,8 +862,20 @@ func draw_platform(c: CanvasItem, t: float) -> void:
 			c.draw_rect(Rect2(p, Vector2(6, 6) if i % 3 else Vector2(10, 4)), look.lines)
 
 
-func draw_floor(c: CanvasItem) -> void:
+## Is any of this feature inside `view`?
+static func _seen(f: Dictionary, view: Rect2) -> bool:
+	if not view.has_area() or f.t == "arm":
+		return true
+	if f.has("a"):
+		return view.intersects(Rect2(f.a, Vector2.ZERO).expand(f.b).grow(40.0))
+	var r: float = maxf(f.get("r", 40.0), f.get("canopy", 0.0)) + 40.0
+	return view.grow(r).has_point(f.p) or (f.has("q") and view.grow(r).has_point(f.q))
+
+
+func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 	for f in features:
+		if not _seen(f, view):
+			continue
 		match f.t:
 			"pool":
 				_lava_disc(c, f.p, f.r)
@@ -906,6 +930,8 @@ func draw_floor(c: CanvasItem) -> void:
 				for ring in [0.75, 0.5, 0.25]:
 					c.draw_arc(f.p, f.r * ring, 0, TAU, 32, Color(0.3, 0.2, 0.12), 3.0, true)
 	for f in features:
+		if not _seen(f, view):
+			continue
 		if f.t == "rock":
 			_draw_rock(c, f)
 		elif f.t == "wall":
@@ -1045,9 +1071,9 @@ func _bolt(c: CanvasItem, p: Vector2, size: float, color: Color) -> void:
 # ---------------------------------------------------------------- drawing the leaves
 
 ## Drawn over the bugs. A patch with one of your team in it turns see-through.
-func draw_cover(c: CanvasItem, team: Array) -> void:
+func draw_cover(c: CanvasItem, team: Array, view: Rect2 = Rect2()) -> void:
 	for f in features:
-		if f.t != "leaves" and f.t != "tree":
+		if (f.t != "leaves" and f.t != "tree") or not _seen(f, view):
 			continue
 		var r: float = f.r if f.t == "leaves" else f.canopy
 		var thin: bool = team.any(func(a): return a.alive and a.pos.distance_to(f.p) < r - 4.0)

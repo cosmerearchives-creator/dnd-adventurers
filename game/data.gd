@@ -96,7 +96,6 @@ const MAX_LEVEL_ARENA := 3
 const MAX_LEVEL_ADVENTURE := 5
 ## Which slot is raced for before each arena round. Round 1 starts with only a primary.
 const ARENA_PICKS := [0, 1, 2, 3, 4, 5, 0, 1, 2]
-const ADV_RADIUS := 1100.0
 ## Experience for a kill, by foe kind ("wizard" for rival wizards).
 const XP := {"imp": 4, "spitter": 7, "brute": 18, "warden": 120, "wizard": 25}
 const TEAM_NAMES := ["You", "Wren", "Bram"]
@@ -163,15 +162,3 @@ static func xp_to_next(level: int) -> int:
 	return 30 + 20 * level
 
 
-## Monster camps on the adventure island: polar position (radius, angle), foes and rival wizards.
-const ADV_CAMPS := [
-	{"r": 380.0, "a": 0.2, "foes": {"imp": 3}},
-	{"r": 430.0, "a": 2.4, "foes": {"imp": 4}},
-	{"r": 560.0, "a": 4.2, "foes": {"imp": 2, "spitter": 2}},
-	{"r": 650.0, "a": 1.3, "foes": {"brute": 1, "imp": 2}},
-	{"r": 700.0, "a": 3.4, "rivals": 1},
-	{"r": 820.0, "a": 5.4, "foes": {"spitter": 3, "brute": 1}},
-	{"r": 860.0, "a": 2.0, "rivals": 2},
-	{"r": 930.0, "a": 4.6, "foes": {"brute": 2, "spitter": 2}},
-]
-const ADV_BOSS := {"r": 960.0, "a": 0.55}
