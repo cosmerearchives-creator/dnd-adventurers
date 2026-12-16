@@ -111,8 +111,11 @@ func _ready() -> void:
 	platform_layer = Layer.new()
 	platform_layer.show_behind_parent = true
 	platform_layer.painter = func(c):
-		var look: Dictionary = Maps.THEMES.get(map.theme, {})
-		Art.platform(c, radius, full_radius, time + INTRO - maxf(0.0, intro_t), look.get("floor", Color(0.31, 0.29, 0.33)), look.get("lines", Color(0.24, 0.22, 0.27)))
+		var t: float = time + INTRO - maxf(0.0, intro_t)
+		if map.shapes.is_empty():
+			Art.platform(c, radius, full_radius, t, Color(0.31, 0.29, 0.33), Color(0.24, 0.22, 0.27))
+		else:
+			map.draw_platform(c, t)
 	add_child(platform_layer)
 	# Leaves hang over everything else.
 	cover_layer = Layer.new()
@@ -235,10 +238,28 @@ func _spawn_enemies() -> void:
 func _load_map(id: String) -> void:
 	map_id = id
 	map = Maps.make(id)
+	map.radius = radius
+	var mine := 0
+	var theirs := 0
+	var count := actors.filter(func(a): return a.team == 1).size()
 	for a in actors:
 		a.hidden = false
-		if a.kind != "dummy" and not adventure:
-			a.pos = map.safe_spot(a.pos)
+		if adventure:
+			continue
+		if a.kind == "dummy":
+			a.pos = map.safe_spot(a.home)
+			continue
+		if not map.spawns.is_empty() and not practice:
+			if a.team == 0:
+				a.pos = map.spawns[0] + Vector2(0, (mine - 1) * 90)
+				mine += 1
+			else:
+				var column: int = int(theirs / 6.0)
+				var in_column := mini(6, count - column * 6)
+				a.pos = map.spawns[1] + Vector2(-column * 80, (theirs % 6 - (in_column - 1) * 0.5) * 70)
+				theirs += 1
+		a.pos = map.safe_spot(a.pos)
+		a.last_pos = a.pos
 	if platform_layer != null:
 		platform_layer.queue_redraw()
 		cover_layer.queue_redraw()
@@ -293,11 +314,12 @@ func _process(delta: float) -> void:
 				a.move = Vector2.ZERO
 				if a.stun_t <= 0.0:
 					Brain.think(a, self, delta)
-					a.move = map.steer(a, a.move)
+					a.move = map.steer(a, a.move, Brain.nearest_foe(a, self))
 			_update_actor(a, delta)
 	_separate()
 	_update_shots(delta)
 	_update_zones(delta)
+	map.radius = radius
 	map.update(delta, self)
 	if map.has_cover():
 		cover_layer.queue_redraw()
@@ -309,6 +331,10 @@ func _process(delta: float) -> void:
 		n.pos.y -= 40.0 * delta
 	nums = nums.filter(func(n): return n.t > 0.0)
 	shake = maxf(0.0, shake - delta * 30.0)
+	# Narrow windows pull the camera back so a wide map still fits.
+	if not adventure:
+		var view := get_viewport_rect().size
+		cam.zoom = Vector2.ONE * (1.0 if map.shapes.is_empty() else minf(1.0, minf(view.x / 1180.0, view.y / 700.0)))
 	cam.offset = Vector2(randf_range(-shake, shake), randf_range(-shake, shake))
 	if practice:
 		_practice_upkeep(delta)
@@ -394,7 +420,7 @@ func _update_actor(a, delta: float) -> void:
 					"power": a.trail_pow, "from": a, "color": Data.element_color("fire")})
 	a.pos += (walk + a.knock) * delta
 	a.knock *= exp(-3.0 * delta)
-	if a.pos.length() > radius:
+	if not map.on_floor(a.pos):
 		var burn: float = LAVA_DPS
 		if a.kind == "warden":
 			burn *= 0.7
@@ -407,7 +433,10 @@ func _update_actor(a, delta: float) -> void:
 		if a.lava_t <= 0.0:
 			a.lava_t = 0.12
 			fx.append({"kind": "spark", "pos": a.pos + Vector2(randf_range(-12, 12), randf_range(-6, 10)), "t": 0.4, "max": 0.4, "color": Color(1.0, 0.75, 0.2), "r": 4.0})
-		a.pos = a.pos.limit_length(full_radius + 60.0)
+		if map.shapes.is_empty():
+			a.pos = a.pos.limit_length(full_radius + 60.0)
+		else:
+			a.pos = a.pos.clamp(Vector2(-630, -390), Vector2(630, 390))
 		if a.hp <= 0.0:
 			_die(a)
 
@@ -583,8 +612,10 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 	if dir == Vector2.ZERO:
 		dir = a.facing
 	# A step taken from the lava's rim never goes further into it.
-	if slot == Data.MOVEMENT and a.pos.length() > radius - 30.0 and dir.dot(a.pos) > 0.0:
-		dir = -a.pos.normalized()
+	# Jumping a gap is fine; leaping out over open lava is turned back.
+	if slot == Data.MOVEMENT and not map.on_floor(a.pos + dir * 60.0) and not map.on_floor(a.pos + dir * ab.get("dist", 150.0)):
+		var back: Vector2 = map.edge_push(a.pos, 60.0)
+		dir = back if back != Vector2.ZERO else (map.nearest_floor(a.pos) - a.pos).normalized()
 	a.facing = dir
 	match ab.kind:
 		"shot":
@@ -698,8 +729,11 @@ func _teleport(a, ab: Dictionary, dir: Vector2) -> void:
 	var color: Color = Data.element_color(ab.el)
 	_ring(a.pos, 30.0, color)
 	var to: Vector2 = a.pos + dir * ab.dist
-	if a.pos.length() <= radius:
-		to = to.limit_length(radius - 12.0)
+	# From solid ground you never blink into the lava: you come up short instead.
+	if map.on_floor(a.pos) and not map.on_floor(to):
+		while to.distance_to(a.pos) > 12.0 and not map.on_floor(to):
+			to = to.move_toward(a.pos, 12.0)
+		to = to.move_toward(a.pos, 12.0)
 	a.pos = to
 	a.knock = Vector2.ZERO
 	_ring(a.pos, ab.range, color)
@@ -1061,7 +1095,7 @@ func _draw() -> void:
 	# Anything off screen is skipped: the island is much bigger than the view.
 	var half: Vector2 = get_viewport_rect().size / 2.0 + Vector2(130, 130)
 	var view := Rect2(cam.position - half, half * 2.0)
-	map.draw_floor(self, radius)
+	map.draw_floor(self)
 	for z in zones:
 		if view.grow(z.r).has_point(z.pos):
 			Art.zone(self, z)
@@ -1070,7 +1104,7 @@ func _draw() -> void:
 	var order := actors.filter(func(a): return a.alive and view.has_point(a.pos))
 	order.sort_custom(func(a, b): return a.pos.y < b.pos.y)
 	for a in order:
-		Art.actor(self, a, a == me, a.pos.length() > radius)
+		Art.actor(self, a, a == me, not map.on_floor(a.pos))
 	for p in shots:
 		if view.has_point(p.pos):
 			Art.shot(self, p)
@@ -1314,7 +1348,7 @@ func practice_reset() -> void:
 		a.shield_hp = 0.0
 		a.aura_t = 0.0
 		a.field_t = 0.0
-	me.pos = map.safe_spot(Vector2(-150, 0))
+	me.pos = map.safe_spot(Vector2(-150, 0) if map.spawns.is_empty() else map.spawns[0])
 	me.knock = Vector2.ZERO
 	me.rush_t = 0.0
 	me.stun_t = 0.0
@@ -1327,7 +1361,7 @@ func practice_map(step: int) -> void:
 	var list: Array = [""] + Maps.ids()
 	practice_reset()
 	_load_map(list[posmod(list.find(map_id) + step, list.size())])
-	me.pos = map.safe_spot(Vector2(-150, 0))
+	me.pos = map.safe_spot(Vector2(-150, 0) if map.spawns.is_empty() else map.spawns[0])
 
 
 func practice_element(element: String) -> void:

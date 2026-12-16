@@ -455,7 +455,7 @@ func start_round() -> void:
 
 func _on_round_finished(result: String) -> void:
 	if autotest:
-		print("AUTOTEST round %d %s after %.0fs" % [round_index + 1, result, arena.time])
+		print("AUTOTEST round %d %s after %.0fs %s" % [round_index + 1, result, arena.time, arena.map_id])
 	arena.queue_free()
 	arena = null
 	if result == "won":
@@ -922,17 +922,17 @@ func _hazard_test() -> void:
 	fresh.call("static", Vector2(0, 0))
 	await _wait(0.2)
 	report.call("plate paralyzes", me.stun_t > 0.0)
-	fresh.call("gates", Vector2(-110, -220))
+	fresh.call("gates", Vector2(-240, -220))
 	await _wait(0.2)
-	report.call("gate carries you over", me.pos.distance_to(Vector2(110, 220)) < 30.0)
+	report.call("gate carries you over", me.pos.distance_to(Vector2(240, 220)) < 30.0)
 	fresh.call("blooms", Vector2(0, -40))
 	await _wait(0.1)
-	me.pos = Vector2(-130, 0)
+	me.pos = Vector2(-150, 0)
 	me.last_pos = me.pos
 	me.rush_dir = Vector2.RIGHT
 	me.rush_t = 0.2
 	await _wait(0.4)
-	report.call("log stops a dash (x %d)" % me.pos.x, me.pos.x < -80.0)
+	report.call("log stops a dash (x %d)" % me.pos.x, me.pos.x < -100.0)
 	fresh.call("litter", Vector2(0, 0))
 	await _wait(0.2)
 	report.call("leaves hide you", me.hidden)
@@ -949,12 +949,12 @@ func _hazard_test() -> void:
 		await _wait(0.2)
 		report.call("fruit heals (hp %d)" % me.hp, me.hp > 60.0 and me.hp < 80.0)
 		arena.practice = true
-	fresh.call("static", Vector2(-55, -185))
+	fresh.call("static", Vector2(-300, 0))
 	var up := 0
 	var down := 0
 	for i in 70:
 		await _wait(0.1)
-		if arena.map.solid_at(Vector2(0, -185), 1.0) != null:
+		if arena.map.solid_at(Vector2(0, -85), 1.0) != null:
 			up += 1
 		else:
 			down += 1

@@ -2,8 +2,13 @@ extends RefCounted
 ## The arena maps: five per theme. A layout is a list of features; this file also runs them
 ## (burning, traps, hiding, healing, the fruit tree) and draws them.
 ##
-## To change a map, edit its list in LAYOUTS. Positions are from the middle of the arena,
-## whose radius is 345. Your team starts on the left (x = -210), the enemy on the right.
+## To change a map, edit it in LAYOUTS. Positions are from the middle of the screen, which
+## shows about x -640..640 and y -360..360.
+##   shape   the floor: the union of these pieces. Everything outside is lava.
+##             ["oct", x, y, width, height, corner cut]   ["ell", x, y, rx, ry]
+##             ["poly", x1, y1, x2, y2, ...]
+##   spawns  [where your team starts, where the enemy starts]
+##   ways    points computer players walk through to get round gaps
 ##   pool   p, r                   lava you burn in
 ##   river  a, b, w                a lava channel, w is half its width
 ##   vent   p, r, period, phase    warns, then erupts
@@ -41,125 +46,221 @@ const HEAR := 95.0        # a hidden bug is still noticed this close
 
 static var LAYOUTS := [
 	# ------------------------------------------------ lava
-	{"id": "pools", "theme": "lava", "name": "Ember Pools", "hint": "Pools of lava burn whoever stands in them.", "f": [
-		{"t": "rock", "p": Vector2(-105, -55), "r": 26.0},
-		{"t": "rock", "p": Vector2(105, 55), "r": 26.0},
-		{"t": "pool", "p": Vector2(0, -190), "r": 70.0}, {"t": "pool", "p": Vector2(0, 190), "r": 70.0},
-		{"t": "pool", "p": Vector2(0, 0), "r": 48.0}, {"t": "pool", "p": Vector2(-150, -150), "r": 36.0},
-		{"t": "pool", "p": Vector2(150, 150), "r": 36.0}]},
-	{"id": "crucible", "theme": "lava", "name": "The Crucible", "hint": "A lake of fire in the middle. Knock them in.", "min_radius": 200.0, "f": [
-		{"t": "rock", "p": Vector2(-135, -135), "r": 30.0},
-		{"t": "rock", "p": Vector2(135, -135), "r": 30.0},
-		{"t": "rock", "p": Vector2(-135, 135), "r": 30.0},
-		{"t": "rock", "p": Vector2(135, 135), "r": 30.0},
-		{"t": "pool", "p": Vector2(0, 0), "r": 112.0}]},
-	{"id": "rivers", "theme": "lava", "name": "Rivers of Fire", "hint": "Cross at the gaps, or burn.", "f": [
-		{"t": "wall", "a": Vector2(-120, -110), "b": Vector2(-120, -30)},
-		{"t": "wall", "a": Vector2(120, 30), "b": Vector2(120, 110)},
-		{"t": "river", "a": Vector2(0, -345), "b": Vector2(0, -150), "w": 30.0},
-		{"t": "river", "a": Vector2(0, -60), "b": Vector2(0, 60), "w": 30.0},
-		{"t": "river", "a": Vector2(0, 150), "b": Vector2(0, 345), "w": 30.0},
-		{"t": "river", "a": Vector2(-345, 0), "b": Vector2(-280, 0), "w": 24.0},
-		{"t": "river", "a": Vector2(280, 0), "b": Vector2(345, 0), "w": 24.0}]},
-	{"id": "vents", "theme": "lava", "name": "Vent Field", "hint": "Glowing vents are about to erupt.", "f": [
-		{"t": "rock", "p": Vector2(-110, 0), "r": 24.0},
-		{"t": "rock", "p": Vector2(110, 0), "r": 24.0},
+	{"id": "pools", "theme": "lava", "name": "Ember Pools", "hint": "Pools of lava burn whoever stands in them.",
+		"shape": [["oct", 0, 0, 1040, 620, 190]],
+		"spawns": [Vector2(-370, 0), Vector2(350, 0)], "f": [
+		{"t": "pool", "p": Vector2(0, -190), "r": 75.0},
+		{"t": "pool", "p": Vector2(0, 190), "r": 75.0},
+		{"t": "pool", "p": Vector2(0, 0), "r": 55.0},
+		{"t": "pool", "p": Vector2(-200, -145), "r": 42.0},
+		{"t": "pool", "p": Vector2(200, 145), "r": 42.0},
+		{"t": "pool", "p": Vector2(265, -170), "r": 45.0},
+		{"t": "pool", "p": Vector2(-265, 170), "r": 45.0},
+		{"t": "rock", "p": Vector2(-135, -40), "r": 26.0},
+		{"t": "rock", "p": Vector2(135, 40), "r": 26.0},
+]},
+	{"id": "crucible", "theme": "lava", "name": "The Crucible", "hint": "A diamond round a lake of fire. The points are a long fall.", "min_radius": 230.0,
+		"shape": [["poly", -560, 0, 0, -325, 560, 0, 0, 325]],
+		"spawns": [Vector2(-370, 0), Vector2(360, 0)], "f": [
+		{"t": "pool", "p": Vector2(0, 0), "r": 112.0},
+		{"t": "rock", "p": Vector2(-200, -95), "r": 28.0},
+		{"t": "rock", "p": Vector2(200, -95), "r": 28.0},
+		{"t": "rock", "p": Vector2(-200, 95), "r": 28.0},
+		{"t": "rock", "p": Vector2(200, 95), "r": 28.0},
+]},
+	{"id": "rivers", "theme": "lava", "name": "Rivers of Fire", "hint": "Cross at the gaps, or burn.",
+		"shape": [["oct", 0, 0, 1100, 320, 0], ["oct", 0, 0, 500, 650, 0]],
+		"spawns": [Vector2(-390, 0), Vector2(390, 0)], "ways": [Vector2(-90, -138), Vector2(90, -138), Vector2(-90, 138), Vector2(90, 138)], "f": [
+		{"t": "river", "a": Vector2(0, -325), "b": Vector2(0, -215), "w": 28.0},
+		{"t": "river", "a": Vector2(0, -60), "b": Vector2(0, 60), "w": 28.0},
+		{"t": "river", "a": Vector2(0, 215), "b": Vector2(0, 325), "w": 28.0},
+		{"t": "river", "a": Vector2(-550, 0), "b": Vector2(-480, 0), "w": 24.0},
+		{"t": "river", "a": Vector2(480, 0), "b": Vector2(550, 0), "w": 24.0},
+		{"t": "wall", "a": Vector2(-130, -120), "b": Vector2(-130, -40)},
+		{"t": "wall", "a": Vector2(130, 40), "b": Vector2(130, 120)},
+]},
+	{"id": "vents", "theme": "lava", "name": "Vent Field", "hint": "Glowing vents are about to erupt.",
+		"shape": [["oct", 0, 0, 1100, 610, 70]],
+		"spawns": [Vector2(-430, 0), Vector2(420, 0)], "f": [
 		{"t": "vent", "p": Vector2(0, 0), "r": 80.0, "period": 4.0, "phase": 0.0},
-		{"t": "vent", "p": Vector2(-120, -170), "r": 66.0, "period": 4.0, "phase": 1.3},
-		{"t": "vent", "p": Vector2(120, 170), "r": 66.0, "period": 4.0, "phase": 1.3},
-		{"t": "vent", "p": Vector2(120, -170), "r": 66.0, "period": 4.0, "phase": 2.6},
-		{"t": "vent", "p": Vector2(-120, 170), "r": 66.0, "period": 4.0, "phase": 2.6},
-		{"t": "vent", "p": Vector2(-240, 0), "r": 54.0, "period": 5.0, "phase": 3.5},
-		{"t": "vent", "p": Vector2(240, 0), "r": 54.0, "period": 5.0, "phase": 3.5}]},
-	{"id": "furnace", "theme": "lava", "name": "The Turning Furnace", "hint": "Arms of fire sweep the floor. Keep moving.", "f": [
-		{"t": "rock", "p": Vector2(-200, -170), "r": 30.0},
-		{"t": "rock", "p": Vector2(200, 170), "r": 30.0},
-		{"t": "arm", "angle": PI / 2.0, "spin": 0.5}, {"t": "arm", "angle": -PI / 2.0, "spin": 0.5},
-		{"t": "pool", "p": Vector2(0, 0), "r": 46.0}]},
+		{"t": "vent", "p": Vector2(-160, -175), "r": 70.0, "period": 4.0, "phase": 1.3},
+		{"t": "vent", "p": Vector2(160, 175), "r": 70.0, "period": 4.0, "phase": 1.3},
+		{"t": "vent", "p": Vector2(160, -175), "r": 70.0, "period": 4.0, "phase": 2.6},
+		{"t": "vent", "p": Vector2(-160, 175), "r": 70.0, "period": 4.0, "phase": 2.6},
+		{"t": "vent", "p": Vector2(-290, 0), "r": 56.0, "period": 5.0, "phase": 3.5},
+		{"t": "vent", "p": Vector2(290, 0), "r": 56.0, "period": 5.0, "phase": 3.5},
+		{"t": "vent", "p": Vector2(-400, -190), "r": 60.0, "period": 5.0, "phase": 1.0},
+		{"t": "vent", "p": Vector2(400, 190), "r": 60.0, "period": 5.0, "phase": 1.0},
+		{"t": "rock", "p": Vector2(-125, 0), "r": 24.0},
+		{"t": "rock", "p": Vector2(125, 0), "r": 24.0},
+]},
+	{"id": "furnace", "theme": "lava", "name": "The Turning Furnace", "hint": "Arms of fire sweep the floor. The far corners are safe, for now.",
+		"shape": [["poly", -560, 0, -300, -325, 300, -325, 560, 0, 300, 325, -300, 325]],
+		"spawns": [Vector2(-420, 0), Vector2(420, 0)], "f": [
+		{"t": "arm", "angle": PI / 2.0, "spin": 0.5, "len": 335.0},
+		{"t": "arm", "angle": -PI / 2.0, "spin": 0.5, "len": 335.0},
+		{"t": "pool", "p": Vector2(0, 0), "r": 46.0},
+		{"t": "rock", "p": Vector2(-250, -180), "r": 30.0},
+		{"t": "rock", "p": Vector2(250, 180), "r": 30.0},
+]},
 	# ------------------------------------------------ traps
-	{"id": "static", "theme": "trap", "name": "Static Floor", "hint": "Yellow plates paralyze whatever steps on them.", "f": [
-		{"t": "wall", "a": Vector2(-55, -185), "b": Vector2(55, -185), "period": 6.0, "phase": 0.0, "up": 2.6},
-		{"t": "wall", "a": Vector2(-55, 185), "b": Vector2(55, 185), "period": 6.0, "phase": 0.0, "up": 2.6},
-		{"t": "wall", "a": Vector2(-60, -55), "b": Vector2(-60, 55), "period": 6.0, "phase": 3.0, "up": 2.6},
-		{"t": "wall", "a": Vector2(60, -55), "b": Vector2(60, 55), "period": 6.0, "phase": 3.0, "up": 2.6},
-		{"t": "stun", "p": Vector2(0, 0)}, {"t": "stun", "p": Vector2(0, -130)}, {"t": "stun", "p": Vector2(0, 130)},
-		{"t": "stun", "p": Vector2(0, -255)}, {"t": "stun", "p": Vector2(0, 255)},
-		{"t": "stun", "p": Vector2(-110, -65)}, {"t": "stun", "p": Vector2(110, 65)},
-		{"t": "stun", "p": Vector2(-110, 190)}, {"t": "stun", "p": Vector2(110, -190)}]},
-	{"id": "wild", "theme": "trap", "name": "Wild Circuit", "hint": "Each node does something different. Good luck.", "f": [
-		{"t": "wall", "a": Vector2(-90, -80), "b": Vector2(90, -80), "period": 6.0, "phase": 0.0, "up": 2.6},
-		{"t": "wall", "a": Vector2(-90, 80), "b": Vector2(90, 80), "period": 6.0, "phase": 3.0, "up": 2.6},
-		{"t": "wall", "a": Vector2(-95, -55), "b": Vector2(-95, 55), "period": 6.0, "phase": 1.5, "up": 2.6},
-		{"t": "wall", "a": Vector2(95, -55), "b": Vector2(95, 55), "period": 6.0, "phase": 4.5, "up": 2.6},
-		{"t": "node", "p": Vector2(0, 0)}, {"t": "node", "p": Vector2(0, -170)}, {"t": "node", "p": Vector2(0, 170)},
-		{"t": "node", "p": Vector2(-170, -110)}, {"t": "node", "p": Vector2(170, 110)},
-		{"t": "node", "p": Vector2(-170, 170)}, {"t": "node", "p": Vector2(170, -170)}]},
-	{"id": "gates", "theme": "trap", "name": "Blink Gates", "hint": "Step into a gate and come out of its twin.", "f": [
-		{"t": "wall", "a": Vector2(0, -300), "b": Vector2(0, -150), "period": 6.0, "phase": 0.0, "up": 3.0},
-		{"t": "wall", "a": Vector2(0, 150), "b": Vector2(0, 300), "period": 6.0, "phase": 0.0, "up": 3.0},
-		{"t": "wall", "a": Vector2(-150, -140), "b": Vector2(-60, -50), "period": 6.0, "phase": 3.0, "up": 2.6},
-		{"t": "wall", "a": Vector2(60, 50), "b": Vector2(150, 140), "period": 6.0, "phase": 3.0, "up": 2.6},
-		{"t": "gate", "p": Vector2(-110, -220), "q": Vector2(110, 220)},
-		{"t": "gate", "p": Vector2(110, -220), "q": Vector2(-110, 220)},
-		{"t": "stun", "p": Vector2(0, -90)}, {"t": "stun", "p": Vector2(0, 0)}, {"t": "stun", "p": Vector2(0, 90)}]},
-	{"id": "repulsor", "theme": "trap", "name": "The Repulsor", "hint": "The orbs fling anything that touches them.", "f": [
-		{"t": "wall", "a": Vector2(-145, -40), "b": Vector2(-145, 40), "period": 5.0, "phase": 0.0, "up": 2.2},
-		{"t": "wall", "a": Vector2(145, -40), "b": Vector2(145, 40), "period": 5.0, "phase": 2.5, "up": 2.2},
-		{"t": "bumper", "p": Vector2(0, 0), "r": 46.0}, {"t": "bumper", "p": Vector2(-20, -200), "r": 30.0},
-		{"t": "bumper", "p": Vector2(20, 200), "r": 30.0}, {"t": "bumper", "p": Vector2(-250, -200), "r": 26.0},
-		{"t": "bumper", "p": Vector2(250, 200), "r": 26.0}, {"t": "node", "p": Vector2(0, -105)}, {"t": "node", "p": Vector2(0, 105)}]},
-	{"id": "tesla", "theme": "trap", "name": "Tesla Ring", "hint": "The coils spark before they zap. Get out of the line.", "f": [
-		{"t": "wall", "a": Vector2(-130, -45), "b": Vector2(-130, 45), "period": 6.0, "phase": 1.0, "up": 2.6},
-		{"t": "wall", "a": Vector2(130, -45), "b": Vector2(130, 45), "period": 6.0, "phase": 4.0, "up": 2.6},
-		{"t": "arc", "a": Vector2(0, -260), "b": Vector2(-225, -130), "period": 4.5, "phase": 0.0},
-		{"t": "arc", "a": Vector2(225, -130), "b": Vector2(225, 130), "period": 4.5, "phase": 0.0},
-		{"t": "arc", "a": Vector2(0, 260), "b": Vector2(-225, 130), "period": 4.5, "phase": 0.0},
-		{"t": "arc", "a": Vector2(0, -260), "b": Vector2(0, 260), "period": 4.5, "phase": 1.5},
-		{"t": "arc", "a": Vector2(-225, -130), "b": Vector2(225, 130), "period": 4.5, "phase": 3.0},
-		{"t": "arc", "a": Vector2(-225, 130), "b": Vector2(225, -130), "period": 4.5, "phase": 3.0}]},
+	{"id": "static", "theme": "trap", "name": "Static Floor", "hint": "Yellow plates paralyze whatever steps on them.",
+		"shape": [["oct", 0, 0, 1120, 430, 70]],
+		"spawns": [Vector2(-430, 0), Vector2(420, 0)], "f": [
+		{"t": "stun", "p": Vector2(0, 0)},
+		{"t": "stun", "p": Vector2(0, -150)},
+		{"t": "stun", "p": Vector2(0, 150)},
+		{"t": "stun", "p": Vector2(-110, -65)},
+		{"t": "stun", "p": Vector2(110, 65)},
+		{"t": "stun", "p": Vector2(-260, 100)},
+		{"t": "stun", "p": Vector2(260, -100)},
+		{"t": "stun", "p": Vector2(-110, 150)},
+		{"t": "stun", "p": Vector2(110, -150)},
+		{"t": "wall", "a": Vector2(-55, -85), "b": Vector2(55, -85), "period": 6.0, "phase": 0.0, "up": 2.6},
+		{"t": "wall", "a": Vector2(-55, 85), "b": Vector2(55, 85), "period": 6.0, "phase": 0.0, "up": 2.6},
+		{"t": "wall", "a": Vector2(-185, -60), "b": Vector2(-185, 60), "period": 6.0, "phase": 3.0, "up": 2.6},
+		{"t": "wall", "a": Vector2(185, -60), "b": Vector2(185, 60), "period": 6.0, "phase": 3.0, "up": 2.6},
+]},
+	{"id": "wild", "theme": "trap", "name": "Wild Circuit", "hint": "Two yards and a crossing. Every node does something different.",
+		"shape": [["oct", -340, 0, 400, 640, 80], ["oct", 340, 0, 400, 640, 80], ["oct", 0, 0, 360, 270, 0]],
+		"spawns": [Vector2(-390, 0), Vector2(370, 0)], "ways": [Vector2(-150, 0), Vector2(0, 0), Vector2(150, 0)], "f": [
+		{"t": "node", "p": Vector2(0, 0)},
+		{"t": "node", "p": Vector2(-330, -200)},
+		{"t": "node", "p": Vector2(330, 200)},
+		{"t": "node", "p": Vector2(-330, 200)},
+		{"t": "node", "p": Vector2(330, -200)},
+		{"t": "node", "p": Vector2(-195, 0)},
+		{"t": "node", "p": Vector2(195, 0)},
+		{"t": "wall", "a": Vector2(-80, -135), "b": Vector2(-80, -30), "period": 6.0, "phase": 0.0, "up": 2.6},
+		{"t": "wall", "a": Vector2(80, 30), "b": Vector2(80, 135), "period": 6.0, "phase": 3.0, "up": 2.6},
+		{"t": "wall", "a": Vector2(-410, -90), "b": Vector2(-270, -90), "period": 6.0, "phase": 1.5, "up": 2.6},
+		{"t": "wall", "a": Vector2(270, 90), "b": Vector2(410, 90), "period": 6.0, "phase": 4.5, "up": 2.6},
+]},
+	{"id": "gates", "theme": "trap", "name": "Blink Gates", "hint": "Two islands. Take the bridge, or a gate.",
+		"shape": [["oct", -340, 0, 420, 630, 100], ["oct", 340, 0, 420, 630, 100], ["oct", 0, 0, 300, 130, 0]],
+		"spawns": [Vector2(-390, 0), Vector2(370, 0)], "ways": [Vector2(-170, 0), Vector2(0, 0), Vector2(170, 0)], "f": [
+		{"t": "gate", "p": Vector2(-240, -220), "q": Vector2(240, 220)},
+		{"t": "gate", "p": Vector2(240, -220), "q": Vector2(-240, 220)},
+		{"t": "stun", "p": Vector2(0, 0)},
+		{"t": "wall", "a": Vector2(-75, -55), "b": Vector2(-75, 55), "period": 6.0, "phase": 0.0, "up": 2.6},
+		{"t": "wall", "a": Vector2(75, -55), "b": Vector2(75, 55), "period": 6.0, "phase": 3.0, "up": 2.6},
+		{"t": "wall", "a": Vector2(-390, -110), "b": Vector2(-270, -110), "period": 6.0, "phase": 1.5, "up": 2.6},
+		{"t": "wall", "a": Vector2(270, 110), "b": Vector2(390, 110), "period": 6.0, "phase": 4.5, "up": 2.6},
+]},
+	{"id": "repulsor", "theme": "trap", "name": "The Repulsor", "hint": "A pinball table. The orbs fling anything that touches them.",
+		"shape": [["poly", -330, -320, 330, -320, 560, 320, -560, 320]],
+		"spawns": [Vector2(-360, 60), Vector2(350, 40)], "f": [
+		{"t": "bumper", "p": Vector2(0, 0), "r": 48.0},
+		{"t": "bumper", "p": Vector2(-20, -200), "r": 30.0},
+		{"t": "bumper", "p": Vector2(20, 200), "r": 30.0},
+		{"t": "bumper", "p": Vector2(-255, -215), "r": 26.0},
+		{"t": "bumper", "p": Vector2(255, -215), "r": 26.0},
+		{"t": "bumper", "p": Vector2(-340, 215), "r": 32.0},
+		{"t": "bumper", "p": Vector2(340, 215), "r": 32.0},
+		{"t": "node", "p": Vector2(0, -110)},
+		{"t": "node", "p": Vector2(0, 110)},
+		{"t": "wall", "a": Vector2(-160, -40), "b": Vector2(-160, 40), "period": 5.0, "phase": 0.0, "up": 2.2},
+		{"t": "wall", "a": Vector2(160, -40), "b": Vector2(160, 40), "period": 5.0, "phase": 2.5, "up": 2.2},
+]},
+	{"id": "tesla", "theme": "trap", "name": "Tesla Ring", "hint": "The coils spark before they zap. Get out of the line.",
+		"shape": [["poly", 0, -330, 500, -185, 500, 185, 0, 330, -500, 185, -500, -185]],
+		"spawns": [Vector2(-390, 0), Vector2(380, 0)], "f": [
+		{"t": "arc", "a": Vector2(0, -270), "b": Vector2(-270, -150), "period": 4.5, "phase": 0.0},
+		{"t": "arc", "a": Vector2(270, -150), "b": Vector2(270, 150), "period": 4.5, "phase": 0.0},
+		{"t": "arc", "a": Vector2(0, 270), "b": Vector2(-270, 150), "period": 4.5, "phase": 0.0},
+		{"t": "arc", "a": Vector2(0, -270), "b": Vector2(0, 270), "period": 4.5, "phase": 1.5},
+		{"t": "arc", "a": Vector2(-270, -150), "b": Vector2(270, 150), "period": 4.5, "phase": 3.0},
+		{"t": "arc", "a": Vector2(-270, 150), "b": Vector2(270, -150), "period": 4.5, "phase": 3.0},
+		{"t": "wall", "a": Vector2(-140, -45), "b": Vector2(-140, 45), "period": 6.0, "phase": 1.0, "up": 2.6},
+		{"t": "wall", "a": Vector2(140, -45), "b": Vector2(140, 45), "period": 6.0, "phase": 4.0, "up": 2.6},
+]},
 	# ------------------------------------------------ grove
-	{"id": "litter", "theme": "grove", "name": "Leaf Litter", "hint": "Under the leaves, nobody can see you.", "f": [
-		{"t": "wall", "a": Vector2(-140, -80), "b": Vector2(-70, -130)},
-		{"t": "wall", "a": Vector2(70, 130), "b": Vector2(140, 80)},
-		{"t": "leaves", "p": Vector2(0, 0), "r": 80.0}, {"t": "leaves", "p": Vector2(-80, -205), "r": 72.0},
-		{"t": "leaves", "p": Vector2(90, 205), "r": 72.0}, {"t": "leaves", "p": Vector2(190, -120), "r": 60.0},
-		{"t": "leaves", "p": Vector2(-190, 120), "r": 60.0}, {"t": "bloom", "p": Vector2(0, -130)}, {"t": "bloom", "p": Vector2(0, 130)}]},
-	{"id": "grass", "theme": "grove", "name": "Tall Grass", "hint": "Cross the open ground between the green bands.", "f": [
-		{"t": "rock", "p": Vector2(-175, -105), "r": 22.0},
-		{"t": "rock", "p": Vector2(175, 105), "r": 22.0},
-		{"t": "leaves", "p": Vector2(-60, -200), "r": 62.0}, {"t": "leaves", "p": Vector2(30, -200), "r": 62.0},
-		{"t": "leaves", "p": Vector2(120, -200), "r": 62.0},
-		{"t": "leaves", "p": Vector2(-90, 0), "r": 58.0}, {"t": "leaves", "p": Vector2(0, 0), "r": 58.0},
-		{"t": "leaves", "p": Vector2(90, 0), "r": 58.0},
-		{"t": "leaves", "p": Vector2(-120, 200), "r": 62.0}, {"t": "leaves", "p": Vector2(-30, 200), "r": 62.0},
-		{"t": "leaves", "p": Vector2(60, 200), "r": 62.0},
-		{"t": "bloom", "p": Vector2(0, -100)}, {"t": "bloom", "p": Vector2(0, 100)}]},
-	{"id": "blooms", "theme": "grove", "name": "Bloom Garden", "hint": "Flowers heal you, then need time to regrow.", "f": [
-		{"t": "wall", "a": Vector2(-75, -65), "b": Vector2(-75, 65)},
-		{"t": "wall", "a": Vector2(75, -65), "b": Vector2(75, 65)},
-		{"t": "bloom", "p": Vector2(0, 0)}, {"t": "bloom", "p": Vector2(0, -130)}, {"t": "bloom", "p": Vector2(0, 130)},
-		{"t": "bloom", "p": Vector2(-130, -190)}, {"t": "bloom", "p": Vector2(130, 190)},
-		{"t": "bloom", "p": Vector2(130, -190)}, {"t": "bloom", "p": Vector2(-130, 190)},
-		{"t": "leaves", "p": Vector2(0, -235), "r": 58.0}, {"t": "leaves", "p": Vector2(0, 235), "r": 58.0},
-		{"t": "leaves", "p": Vector2(0, -65), "r": 44.0}, {"t": "leaves", "p": Vector2(0, 65), "r": 44.0}]},
-	{"id": "oldtree", "theme": "grove", "name": "The Old Tree", "hint": "Hit the tree and it drops a healing fruit.", "f": [
-		{"t": "rock", "p": Vector2(-160, -150), "r": 24.0},
-		{"t": "rock", "p": Vector2(160, 150), "r": 24.0},
-		{"t": "wall", "a": Vector2(-40, -190), "b": Vector2(40, -190)},
-		{"t": "wall", "a": Vector2(-40, 190), "b": Vector2(40, 190)},
+	{"id": "litter", "theme": "grove", "name": "Leaf Litter", "hint": "Under the leaves, nobody can see you.",
+		"shape": [["poly", -510, -90, -410, -270, -150, -300, 60, -235, 300, -320, 510, -180, 540, 90, 390, 290, 130, 250, -120, 320, -430, 260, -550, 80]],
+		"spawns": [Vector2(-390, 0), Vector2(380, -30)], "f": [
+		{"t": "leaves", "p": Vector2(0, 0), "r": 80.0},
+		{"t": "leaves", "p": Vector2(-110, -205), "r": 72.0},
+		{"t": "leaves", "p": Vector2(120, 195), "r": 72.0},
+		{"t": "leaves", "p": Vector2(260, -150), "r": 66.0},
+		{"t": "leaves", "p": Vector2(-260, 140), "r": 66.0},
+		{"t": "leaves", "p": Vector2(-390, -150), "r": 56.0},
+		{"t": "leaves", "p": Vector2(400, 140), "r": 56.0},
+		{"t": "bloom", "p": Vector2(0, -135)},
+		{"t": "bloom", "p": Vector2(0, 135)},
+		{"t": "wall", "a": Vector2(-160, -80), "b": Vector2(-90, -130)},
+		{"t": "wall", "a": Vector2(90, 130), "b": Vector2(160, 80)},
+]},
+	{"id": "grass", "theme": "grove", "name": "Tall Grass", "hint": "Cross the open ground between the green bands.",
+		"shape": [["oct", 0, 0, 1120, 610, 150]],
+		"spawns": [Vector2(-440, 0), Vector2(430, 0)], "f": [
+		{"t": "leaves", "p": Vector2(-200, -200), "r": 62.0},
+		{"t": "leaves", "p": Vector2(-110, -200), "r": 62.0},
+		{"t": "leaves", "p": Vector2(-20, -200), "r": 62.0},
+		{"t": "leaves", "p": Vector2(70, -200), "r": 62.0},
+		{"t": "leaves", "p": Vector2(160, -200), "r": 62.0},
+		{"t": "leaves", "p": Vector2(-135, 0), "r": 58.0},
+		{"t": "leaves", "p": Vector2(-45, 0), "r": 58.0},
+		{"t": "leaves", "p": Vector2(45, 0), "r": 58.0},
+		{"t": "leaves", "p": Vector2(135, 0), "r": 58.0},
+		{"t": "leaves", "p": Vector2(-160, 200), "r": 62.0},
+		{"t": "leaves", "p": Vector2(-70, 200), "r": 62.0},
+		{"t": "leaves", "p": Vector2(20, 200), "r": 62.0},
+		{"t": "leaves", "p": Vector2(110, 200), "r": 62.0},
+		{"t": "leaves", "p": Vector2(200, 200), "r": 62.0},
+		{"t": "bloom", "p": Vector2(0, -100)},
+		{"t": "bloom", "p": Vector2(0, 100)},
+		{"t": "rock", "p": Vector2(-285, -105), "r": 24.0},
+		{"t": "rock", "p": Vector2(285, 105), "r": 24.0},
+]},
+	{"id": "blooms", "theme": "grove", "name": "Bloom Garden", "hint": "Four flower beds. Flowers heal you, then need time to regrow.",
+		"shape": [["ell", -270, -135, 240, 188], ["ell", 270, -135, 240, 188], ["ell", -270, 135, 240, 188], ["ell", 270, 135, 240, 188], ["oct", 0, 0, 460, 340, 0]],
+		"spawns": [Vector2(-380, 0), Vector2(370, 0)], "ways": [Vector2(-270, -135), Vector2(270, -135), Vector2(-270, 135), Vector2(270, 135), Vector2(0, 0)], "f": [
+		{"t": "bloom", "p": Vector2(0, 0)},
+		{"t": "bloom", "p": Vector2(0, -125)},
+		{"t": "bloom", "p": Vector2(0, 125)},
+		{"t": "bloom", "p": Vector2(-320, -180)},
+		{"t": "bloom", "p": Vector2(320, 180)},
+		{"t": "bloom", "p": Vector2(320, -180)},
+		{"t": "bloom", "p": Vector2(-320, 180)},
+		{"t": "leaves", "p": Vector2(-200, -170), "r": 58.0},
+		{"t": "leaves", "p": Vector2(200, 170), "r": 58.0},
+		{"t": "leaves", "p": Vector2(200, -170), "r": 58.0},
+		{"t": "leaves", "p": Vector2(-200, 170), "r": 58.0},
+		{"t": "wall", "a": Vector2(-95, -65), "b": Vector2(-95, 65)},
+		{"t": "wall", "a": Vector2(95, -65), "b": Vector2(95, 65)},
+]},
+	{"id": "oldtree", "theme": "grove", "name": "The Old Tree", "hint": "Hit the tree and it drops a healing fruit.",
+		"shape": [["oct", 0, 0, 580, 640, 180], ["oct", 0, 0, 1120, 260, 70]],
+		"spawns": [Vector2(-430, 0), Vector2(420, 0)], "f": [
 		{"t": "tree", "p": Vector2(0, 0), "r": 52.0, "canopy": 128.0},
-		{"t": "leaves", "p": Vector2(-70, -235), "r": 52.0}, {"t": "leaves", "p": Vector2(70, 235), "r": 52.0}]},
-	{"id": "thicket", "theme": "grove", "name": "Deep Thicket", "hint": "Nearly all cover. A spring heals in the clearing.", "f": [
-		{"t": "wall", "a": Vector2(-190, -20), "b": Vector2(-190, 60)},
-		{"t": "wall", "a": Vector2(190, -60), "b": Vector2(190, 20)},
-		{"t": "rock", "p": Vector2(60, -195), "r": 20.0},
-		{"t": "rock", "p": Vector2(-60, 195), "r": 20.0},
+		{"t": "leaves", "p": Vector2(-90, -240), "r": 52.0},
+		{"t": "leaves", "p": Vector2(90, 240), "r": 52.0},
+		{"t": "leaves", "p": Vector2(-340, -50), "r": 55.0},
+		{"t": "leaves", "p": Vector2(340, 50), "r": 55.0},
+		{"t": "rock", "p": Vector2(-170, -160), "r": 24.0},
+		{"t": "rock", "p": Vector2(170, 160), "r": 24.0},
+		{"t": "wall", "a": Vector2(20, -200), "b": Vector2(100, -200)},
+		{"t": "wall", "a": Vector2(-100, 200), "b": Vector2(-20, 200)},
+]},
+	{"id": "thicket", "theme": "grove", "name": "Deep Thicket", "hint": "A winding hollow, nearly all cover. A spring heals in the middle.",
+		"shape": [["oct", -340, -70, 440, 500, 90], ["oct", 0, 0, 320, 340, 0], ["oct", 340, 70, 440, 500, 90]],
+		"spawns": [Vector2(-400, -90), Vector2(390, 90)], "ways": [Vector2(-170, 0), Vector2(0, 0), Vector2(170, 0)], "f": [
 		{"t": "spring", "p": Vector2(0, 0), "r": 56.0},
-		{"t": "leaves", "p": Vector2(0, -130), "r": 72.0}, {"t": "leaves", "p": Vector2(0, 130), "r": 72.0},
-		{"t": "leaves", "p": Vector2(-125, -65), "r": 66.0}, {"t": "leaves", "p": Vector2(125, 65), "r": 66.0},
-		{"t": "leaves", "p": Vector2(125, -65), "r": 66.0}, {"t": "leaves", "p": Vector2(-125, 65), "r": 66.0},
-		{"t": "leaves", "p": Vector2(0, -260), "r": 62.0}, {"t": "leaves", "p": Vector2(0, 260), "r": 62.0},
-		{"t": "leaves", "p": Vector2(-235, -160), "r": 56.0}, {"t": "leaves", "p": Vector2(235, 160), "r": 56.0}]},
+		{"t": "leaves", "p": Vector2(0, -120), "r": 66.0},
+		{"t": "leaves", "p": Vector2(0, 120), "r": 66.0},
+		{"t": "leaves", "p": Vector2(-130, -55), "r": 62.0},
+		{"t": "leaves", "p": Vector2(130, 55), "r": 62.0},
+		{"t": "leaves", "p": Vector2(-300, -220), "r": 66.0},
+		{"t": "leaves", "p": Vector2(-380, 60), "r": 66.0},
+		{"t": "leaves", "p": Vector2(-250, -70), "r": 62.0},
+		{"t": "leaves", "p": Vector2(300, 220), "r": 66.0},
+		{"t": "leaves", "p": Vector2(380, -60), "r": 66.0},
+		{"t": "leaves", "p": Vector2(250, 70), "r": 62.0},
+		{"t": "wall", "a": Vector2(-200, 30), "b": Vector2(-200, 110)},
+		{"t": "wall", "a": Vector2(200, -110), "b": Vector2(200, -30)},
+		{"t": "rock", "p": Vector2(-440, -200), "r": 22.0},
+		{"t": "rock", "p": Vector2(440, 200), "r": 22.0},
+]},
 ]
 
 var id := ""
@@ -167,6 +268,10 @@ var title := ""
 var hint := ""
 var theme := ""
 var min_radius := 140.0
+var shapes: Array = []   # polygons making up the floor; empty means a plain circle
+var spawns: Array = []
+var ways: Array = []
+var radius := 345.0      # the arena's current size: 345 is full, less while it shrinks
 var features: Array = []
 var fruits: Array = []  # {"pos", "t"}
 var time := 0.0
@@ -183,7 +288,11 @@ static func make(map_id: String):
 		m.title = layout.name
 		m.hint = layout.hint
 		m.theme = layout.theme
-		m.min_radius = layout.get("min_radius", 140.0)
+		m.min_radius = layout.get("min_radius", 185.0)
+		m.spawns = layout.spawns
+		m.ways = layout.get("ways", [])
+		for piece in layout.shape:
+			m.shapes.append(_piece(piece))
 		for f in layout.f:
 			var copy: Dictionary = f.duplicate()
 			copy.wait = 0.0
@@ -210,6 +319,91 @@ static func run_order(count: int) -> Array:
 	return out
 
 
+# ---------------------------------------------------------------- the floor
+
+static func _piece(s: Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	match s[0]:
+		"poly":
+			for i in range(1, s.size(), 2):
+				out.append(Vector2(s[i], s[i + 1]))
+		"ell":
+			for i in 28:
+				out.append(Vector2(s[1], s[2]) + Vector2(cos(TAU * i / 28.0) * s[3], sin(TAU * i / 28.0) * s[4]))
+		"oct":
+			var c := Vector2(s[1], s[2])
+			var w: float = s[3] / 2.0
+			var h: float = s[4] / 2.0
+			var k: float = s[5]
+			var corners := [Vector2(-w + k, -h), Vector2(w - k, -h), Vector2(w, -h + k), Vector2(w, h - k),
+				Vector2(w - k, h), Vector2(-w + k, h), Vector2(-w, h - k), Vector2(-w, -h + k)]
+			if k <= 0.0:
+				corners = [Vector2(-w, -h), Vector2(w, -h), Vector2(w, h), Vector2(-w, h)]
+			for p in corners:
+				out.append(c + p)
+	return out
+
+
+## The floor shrinks towards the middle as a fight drags on.
+func on_floor(p: Vector2) -> bool:
+	if shapes.is_empty():
+		return p.length() <= radius
+	var q: Vector2 = p * (345.0 / radius)
+	for shape in shapes:
+		if Geometry2D.is_point_in_polygon(q, shape):
+			return true
+	return false
+
+
+## The closest footing to somewhere over the lava.
+func nearest_floor(p: Vector2) -> Vector2:
+	if on_floor(p):
+		return p
+	for i in range(1, 28):
+		for k in 16:
+			var d := Vector2.from_angle(TAU * k / 16.0)
+			if on_floor(p + d * i * 24.0):
+				return p + d * (i * 24.0 + 16.0)
+	return Vector2.ZERO
+
+
+## Which way to lean to get away from an edge within `margin`; zero when there is none.
+func edge_push(p: Vector2, margin: float) -> Vector2:
+	var push := Vector2.ZERO
+	for k in 8:
+		var d := Vector2.from_angle(TAU * k / 8.0)
+		if not on_floor(p + d * margin):
+			push -= d
+	return push.normalized()
+
+
+## Can you walk straight from one point to the other without burning?
+func walkable(from: Vector2, to: Vector2) -> bool:
+	var count := int(from.distance_to(to) / 28.0)
+	for i in range(1, count + 1):
+		var p: Vector2 = from.lerp(to, float(i) / (count + 1))
+		if not on_floor(p) or burning(p):
+			return false
+	return true
+
+
+## Where to head for `to`: straight there, or through one of the map's crossing points.
+func waypoint(from: Vector2, to: Vector2) -> Vector2:
+	if ways.is_empty() or walkable(from, to):
+		return to
+	var best := to
+	var cost := INF
+	for point in ways:
+		var w: Vector2 = point * (radius / 345.0)
+		if from.distance_to(w) < 34.0 or not walkable(from, w):
+			continue
+		var c: float = from.distance_to(w) + w.distance_to(to) + (0.0 if walkable(w, to) else 600.0)
+		if c < cost:
+			cost = c
+			best = w
+	return best
+
+
 # ---------------------------------------------------------------- where is what
 
 static func _near_line(p: Vector2, a: Vector2, b: Vector2) -> float:
@@ -222,7 +416,7 @@ func _cycle(f: Dictionary) -> float:
 
 
 func _arm_end(f: Dictionary) -> Vector2:
-	return Vector2.from_angle(f.angle + time * f.spin) * 345.0
+	return Vector2.from_angle(f.angle + time * f.spin) * f.get("len", 345.0)
 
 
 ## Lava at this spot? `soon` also counts what is about to burn.
@@ -271,36 +465,42 @@ func danger(p: Vector2, clever: bool) -> bool:
 	return false
 
 
-## Bends a computer player's walk away from danger.
-func steer(a, move: Vector2) -> Vector2:
-	if features.is_empty():
+## Bends a computer player's walk away from danger, and round gaps towards `goal`.
+func steer(a, move: Vector2, goal) -> Vector2:
+	if features.is_empty() and shapes.is_empty():
 		return move
 	var clever: bool = a.kind == "wizard"
+	if not on_floor(a.pos):
+		return (nearest_floor(a.pos) - a.pos).normalized()
 	if danger(a.pos, clever):
 		for reach in [45.0, 90.0]:
 			for i in 8:
 				var out := Vector2.from_angle(TAU * i / 8.0 + 0.2)
-				if not danger(a.pos + out * reach, clever):
+				if not danger(a.pos + out * reach, clever) and on_floor(a.pos + out * reach):
 					return out
 		return move
 	if move == Vector2.ZERO:
 		return move
+	if goal != null and move.dot(goal.pos - a.pos) > 0.0:
+		var via := waypoint(a.pos, goal.pos)
+		if via != goal.pos:
+			move = (via - a.pos).normalized() * move.length()
 	var step: Vector2 = move.normalized() * 42.0
 	for turn in [0.0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4]:
-		var at: Vector2 = a.pos + step.rotated(turn)
-		if not danger(at, clever) and solid_at(at, a.radius * 0.6) == null:
+		var next: Vector2 = a.pos + step.rotated(turn)
+		if on_floor(next) and not danger(next, clever) and solid_at(next, a.radius * 0.6) == null:
 			return move.rotated(turn)
 	return Vector2.ZERO
 
 
 ## The nearest spot to `p` that is safe to start on.
 func safe_spot(p: Vector2) -> Vector2:
-	for reach in [0.0, 50.0, 90.0, 130.0]:
+	for reach in [0.0, 50.0, 90.0, 130.0, 180.0, 240.0]:
 		for i in 12:
 			var at: Vector2 = p + Vector2.from_angle(TAU * i / 12.0) * reach
-			if at.length() < 320.0 and not _bad_start(at):
+			if on_floor(at) and edge_push(at, 26.0) == Vector2.ZERO and not _bad_start(at):
 				return at
-	return p
+	return nearest_floor(p)
 
 
 func _bad_start(p: Vector2) -> bool:
@@ -521,7 +721,7 @@ func _random_effect(a, f: Dictionary, arena) -> void:
 			arena.dot(a, 14.0, Color(1.0, 0.95, 0.5))
 		4:
 			arena.say(a.pos, "WARP", Color(0.8, 0.7, 1.0))
-			a.pos = safe_spot(Vector2.from_angle(randf() * TAU) * randf_range(60.0, minf(250.0, arena.radius - 40.0)))
+			a.pos = safe_spot(nearest_floor(Vector2(randf_range(-450.0, 450.0), randf_range(-260.0, 260.0)) * (radius / 345.0)))
 			a.knock = Vector2.ZERO
 			arena._ring(a.pos, 30.0, Color(0.75, 0.6, 1.0))
 		5:
@@ -531,7 +731,45 @@ func _random_effect(a, f: Dictionary, arena) -> void:
 
 # ---------------------------------------------------------------- drawing the floor
 
-func draw_floor(c: CanvasItem, radius: float) -> void:
+## The platform of a shaped map: a dark underside, a glowing rim and the floor itself.
+func draw_platform(c: CanvasItem, t: float) -> void:
+	var k := radius / 345.0
+	var look: Dictionary = THEMES[theme]
+	var pieces: Array = []
+	var outlines: Array = []
+	for shape in shapes:
+		var piece := PackedVector2Array()
+		for p in shape:
+			piece.append(p * k)
+		pieces.append(piece)
+		var closed := piece.duplicate()
+		closed.append(piece[0])
+		outlines.append(closed)
+		if k < 0.999:
+			var ghost: PackedVector2Array = shape.duplicate()
+			ghost.append(shape[0])
+			c.draw_polyline(ghost, Color(0, 0, 0, 0.25), 2.0, true)
+	var under := Color(0.13, 0.09, 0.1)
+	c.draw_set_transform(Vector2(0, 14))
+	for i in pieces.size():
+		c.draw_polyline(outlines[i], under, 14.0, true)
+		c.draw_colored_polygon(pieces[i], under)
+	c.draw_set_transform(Vector2.ZERO)
+	# All the rims first, then all the floors, so overlapping pieces join without seams.
+	var rim := Color(1.0, 0.55 + 0.1 * sin(t * 4.0), 0.15, 0.95)
+	for i in pieces.size():
+		c.draw_polyline(outlines[i], rim, 14.0, true)
+		for p in pieces[i]:
+			c.draw_circle(p, 7.0, rim)
+	for piece in pieces:
+		c.draw_colored_polygon(piece, look.floor)
+	for i in 110:
+		var p := Vector2(fposmod(i * 197.3, 1100.0) - 550.0, fposmod(i * 89.7 + i * i * 3.1, 640.0) - 320.0) * k
+		if on_floor(p) and on_floor(p + Vector2(10, 10)) and on_floor(p - Vector2(10, 10)):
+			c.draw_rect(Rect2(p, Vector2(6, 6) if i % 3 else Vector2(10, 4)), look.lines)
+
+
+func draw_floor(c: CanvasItem) -> void:
 	for f in features:
 		match f.t:
 			"pool":
@@ -541,9 +779,10 @@ func draw_floor(c: CanvasItem, radius: float) -> void:
 			"vent":
 				_draw_vent(c, f)
 			"arm":
-				var end := _arm_end(f).limit_length(radius)
+				var reach: float = f.get("len", 345.0) * radius / 345.0
+				var end := _arm_end(f).limit_length(reach)
 				_lava_line(c, Vector2.ZERO, end, 17.0)
-				c.draw_line(Vector2.ZERO, _arm_end(f).rotated(signf(f.spin) * 0.3).limit_length(radius), Color(1.0, 0.5, 0.15, 0.25), 6.0, true)
+				c.draw_line(Vector2.ZERO, _arm_end(f).rotated(signf(f.spin) * 0.3).limit_length(reach), Color(1.0, 0.5, 0.15, 0.25), 6.0, true)
 			"stun":
 				var live: bool = f.wait <= 0.0
 				c.draw_circle(f.p, 28.0, Color(0.12, 0.13, 0.19))

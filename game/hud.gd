@@ -169,7 +169,7 @@ func _draw() -> void:
 	elif not a.me.alive:
 		_text(Vector2(0, s.y - 90), "You're down. Your allies fight on.", 24, Color.WHITE, s.x)
 	elif a.time > a.SHRINK_AFTER and a.time < a.SHRINK_AFTER + 2.5:
-		_text(Vector2(0, 90), "The circle is shrinking!", 30, Color(1.0, 0.6, 0.3), s.x)
+		_text(Vector2(0, 90), ("The circle is shrinking!" if a.map.shapes.is_empty() else "The floor is crumbling!"), 30, Color(1.0, 0.6, 0.3), s.x)
 
 
 func _kit_color(id: String) -> Color:

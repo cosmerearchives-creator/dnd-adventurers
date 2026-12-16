@@ -29,7 +29,7 @@ static func nearest_foe(a, arena):
 	for o in arena.actors:
 		if o.alive and o.team != a.team and not (o.hidden and a.pos.distance_to(o.pos) > 95.0):
 			var d: float = a.pos.distance_squared_to(o.pos)
-			if o.pos.length() > arena.radius:
+			if not arena.map.on_floor(o.pos):
 				d *= 1.4
 			if d < bd:
 				bd = d
@@ -82,9 +82,12 @@ static func _wizard(a, arena, delta: float) -> void:
 	for z in arena.zones:
 		if z.team != a.team and a.pos.distance_to(z.pos) < z.r + 20.0:
 			mv += (a.pos - z.pos).normalized() * (1.0 + a.skill)
-	var edge: float = arena.radius - a.pos.length()
-	if edge < 80.0:
-		mv += -a.pos.normalized() * (2.5 if edge < 30.0 else 1.2)
+	var off: bool = not arena.map.on_floor(a.pos)
+	if off:
+		mv = (arena.map.nearest_floor(a.pos) - a.pos).normalized() * 3.0
+	else:
+		var close: Vector2 = arena.map.edge_push(a.pos, 30.0)
+		mv += close * 2.5 if close != Vector2.ZERO else arena.map.edge_push(a.pos, 80.0) * 1.2
 	a.move = mv.limit_length(1.0)
 
 	# Abilities. Weaker wizards hesitate and aim worse.
@@ -92,8 +95,8 @@ static func _wizard(a, arena, delta: float) -> void:
 	var sloppy: float = (1.0 - a.skill) * 70.0
 	var err := Vector2(randf_range(-sloppy, sloppy), randf_range(-sloppy, sloppy))
 	# Out of the circle: step toward the middle (a zero aim means "go to safety").
-	if edge < -5.0 and _ready_spell(a, Data.MOVEMENT):
-		a.casts.append([Data.MOVEMENT, Vector2.ZERO])
+	if off and _ready_spell(a, Data.MOVEMENT):
+		a.casts.append([Data.MOVEMENT, arena.map.nearest_floor(a.pos)])
 		return
 	if _ready_spell(a, Data.SHIELD):
 		if (threat != null and randf() < a.skill * 0.25) or (a.hp < a.max_hp * 0.35 and dist < 170.0 and randf() < 0.05):
