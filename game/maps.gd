@@ -46,6 +46,34 @@ const STUN_GUARD := 2.0   # after a stun nothing can stun you again this long
 const HEAR := 95.0        # a hidden bug is still noticed this close
 
 static var LAYOUTS := [
+	# ------------------------------------------------ height
+	{"id": "mesa", "theme": "lava", "name": "The Mesa", "hint": "Hold the high ground: attacks reach down, never up.",
+		"shape": [["oct", 0, 0, 1100, 640, 120]],
+		"spawns": [Vector2(-430, 0), Vector2(430, 0)], "f": [
+		{"t": "high", "box": Rect2(-180, -140, 360, 280), "h": 1},
+		{"t": "ramp", "box": Rect2(-320, -65, 140, 130), "up": Vector2(1, 0), "h": 1},
+		{"t": "ramp", "box": Rect2(180, -65, 140, 130), "up": Vector2(-1, 0), "h": 1},
+		{"t": "pool", "p": Vector2(-300, -220), "r": 55.0}, {"t": "pool", "p": Vector2(300, 220), "r": 55.0},
+		{"t": "pool", "p": Vector2(300, -220), "r": 55.0}, {"t": "pool", "p": Vector2(-300, 220), "r": 55.0},
+]},
+	{"id": "sinkholes", "theme": "trap", "name": "Sinkholes", "hint": "Knock them in. Do not follow.",
+		"shape": [["oct", 0, 0, 1100, 640, 150]],
+		"spawns": [Vector2(-430, 0), Vector2(430, 0)], "f": [
+		{"t": "pit", "box": Rect2(-240, -230, 160, 150)}, {"t": "pit", "box": Rect2(80, 80, 160, 150)},
+		{"t": "pit", "box": Rect2(80, -230, 160, 150)}, {"t": "pit", "box": Rect2(-240, 80, 160, 150)},
+		{"t": "bumper", "p": Vector2(0, -175), "r": 30.0}, {"t": "bumper", "p": Vector2(0, 175), "r": 30.0},
+		{"t": "stun", "p": Vector2(0, 0)},
+]},
+	{"id": "terraces", "theme": "grove", "name": "Terraces", "hint": "Climb the ramps, drop off the edge, mind the hole.",
+		"shape": [["oct", 0, 0, 1100, 640, 100]],
+		"spawns": [Vector2(-430, 80), Vector2(430, 80)], "f": [
+		{"t": "high", "box": Rect2(-330, -330, 660, 210), "h": 1},
+		{"t": "ramp", "box": Rect2(-300, -120, 140, 130), "up": Vector2(0, -1), "h": 1},
+		{"t": "ramp", "box": Rect2(160, -120, 140, 130), "up": Vector2(0, -1), "h": 1},
+		{"t": "pit", "box": Rect2(-100, 120, 200, 110)},
+		{"t": "leaves", "p": Vector2(0, -225), "r": 70.0}, {"t": "leaves", "p": Vector2(-420, 170), "r": 60.0},
+		{"t": "leaves", "p": Vector2(420, 170), "r": 60.0}, {"t": "bloom", "p": Vector2(-180, -230)}, {"t": "bloom", "p": Vector2(180, -230)},
+]},
 	# ------------------------------------------------ lava
 	{"id": "pools", "theme": "lava", "name": "Ember Pools", "hint": "Pools of lava burn whoever stands in them.",
 		"shape": [["oct", 0, 0, 1040, 620, 190]],
@@ -410,6 +438,54 @@ func waypoint(from: Vector2, to: Vector2) -> Vector2:
 	return best
 
 
+# ---------------------------------------------------------------- height
+
+const STEP := 0.35  # the most you can climb in one go; anything steeper is a cliff
+
+
+## How high the ground is at `p`: 0 the floor, 1 or more on a terrace, -1 over a pit.
+func height(p: Vector2) -> float:
+	var h := 0.0
+	for f in features:
+		match f.t:
+			"pit":
+				if f.box.has_point(p):
+					return -1.0
+			"ramp":
+				var box: Rect2 = f.box
+				if box.has_point(p):
+					var k: float
+					if f.up.x > 0.0:
+						k = (p.x - box.position.x) / box.size.x
+					elif f.up.x < 0.0:
+						k = (box.end.x - p.x) / box.size.x
+					elif f.up.y > 0.0:
+						k = (p.y - box.position.y) / box.size.y
+					else:
+						k = (box.end.y - p.y) / box.size.y
+					return f.h - 1.0 + k
+			"high":
+				if f.box.has_point(p):
+					h = maxf(h, f.h)
+	return h
+
+
+## Can a step from `from` land on `to`? Down is always fine; a cliff or a pit is not.
+func passable(from: Vector2, to: Vector2) -> bool:
+	var there := height(to)
+	return there >= 0.0 and there <= maxf(height(from), 0.0) + STEP
+
+
+## Does higher ground than `from` stand between the two? Attacks reach down, never up.
+func rises(from: Vector2, to: Vector2) -> bool:
+	var top: float = maxf(height(from), 0.0) + STEP
+	var count := int(from.distance_to(to) / 20.0) + 1
+	for i in range(1, count + 1):
+		if height(from.lerp(to, float(i) / count)) > top:
+			return true
+	return false
+
+
 # ---------------------------------------------------------------- where is what
 
 static func _near_line(p: Vector2, a: Vector2, b: Vector2) -> float:
@@ -459,7 +535,7 @@ func standing(f: Dictionary) -> bool:
 
 ## Somewhere a computer player should not walk. Monsters only know to avoid fire.
 func danger(p: Vector2, clever: bool) -> bool:
-	if burning(p, true):
+	if burning(p, true) or height(p) < 0.0:
 		return true
 	if not clever:
 		return false
@@ -487,7 +563,19 @@ func _build_grid() -> void:
 	for x in range(-extent.x, extent.x + 1):
 		for y in range(-extent.y, extent.y + 1):
 			var p := Vector2(x, y) * cell
-			grid.set_point_solid(Vector2i(x, y), not on_floor(p) or burning(p) or solid_at(p, 16.0) != null)
+			grid.set_point_solid(Vector2i(x, y), not on_floor(p) or burning(p) or solid_at(p, 16.0) != null or _edge_below(p))
+
+
+## A pit, or the foot of a cliff: routes go round these and up by the ramps.
+func _edge_below(p: Vector2) -> bool:
+	var h := height(p)
+	if h < 0.0:
+		return true
+	# Looking a whole cell out, so a route never steps from one square straight up a cliff.
+	for d in [Vector2(cell, 0), Vector2(-cell, 0), Vector2(0, cell), Vector2(0, -cell)]:
+		if height(p + d) > h + STEP:
+			return true
+	return false
 
 
 func _free_cell(p: Vector2) -> Vector2i:
@@ -506,8 +594,13 @@ func _free_cell(p: Vector2) -> Vector2i:
 func clear(from: Vector2, to: Vector2, r: float) -> bool:
 	var side: Vector2 = (to - from).orthogonal().normalized() * r * 0.7
 	var count := int(from.distance_to(to) / 24.0)
+	var under: float = maxf(height(from), 0.0)
 	for i in range(1, count + 1):
 		var p: Vector2 = from.lerp(to, float(i) / (count + 1))
+		var h := height(p)
+		if h < 0.0 or h > under + STEP:
+			return false
+		under = h
 		for q in [p, p + side, p - side]:
 			if not on_floor(q) or burning(q) or solid_at(q, 0.0) != null:
 				return false
@@ -578,7 +671,7 @@ func steer(a, move: Vector2, goal) -> Vector2:
 	for base in [0.0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.5, -2.5]:
 		var turn: float = base * a.side
 		var next: Vector2 = a.pos + step.rotated(turn)
-		if on_floor(next) and not danger(next, clever) and solid_at(next, a.radius * 0.8 - 3.0) == null:
+		if on_floor(next) and passable(a.pos, next) and not danger(next, clever) and solid_at(next, a.radius * 0.8 - 3.0) == null:
 			# Keep to the same side of an obstacle instead of dithering in front of it.
 			if turn != 0.0:
 				a.side = signf(turn)
@@ -591,9 +684,19 @@ func safe_spot(p: Vector2) -> Vector2:
 	for reach in [0.0, 50.0, 90.0, 130.0, 180.0, 240.0]:
 		for i in 12:
 			var at: Vector2 = p + Vector2.from_angle(TAU * i / 12.0) * reach
-			if on_floor(at) and edge_push(at, 26.0) == Vector2.ZERO and not _bad_start(at):
+			if on_floor(at) and edge_push(at, 26.0) == Vector2.ZERO and _level_ground(at) and not _bad_start(at):
 				return at
 	return nearest_floor(p)
+
+
+func _level_ground(p: Vector2) -> bool:
+	var h := height(p)
+	if h < 0.0:
+		return false
+	for i in 8:
+		if absf(height(p + Vector2.from_angle(TAU * i / 8.0) * 30.0) - h) > 0.1:
+			return false
+	return true
 
 
 func _bad_start(p: Vector2) -> bool:
@@ -642,8 +745,10 @@ func solid_at(p: Vector2, r: float):
 	return null
 
 
-## Is there something solid between these two points?
+## Is there something solid between these two points, or ground too high to reach over?
 func blocked(from: Vector2, to: Vector2) -> bool:
+	if rises(from, to):
+		return true
 	for f in features:
 		if (f.t == "tree" or f.t == "rock") and from.distance_to(f.p) > f.r + 2.0 and to.distance_to(f.p) > f.r + 2.0:
 			if _near_line(f.p, from, to) < f.r - 4.0:
@@ -746,6 +851,7 @@ func _touch(a, delta: float, arena) -> void:
 							a.port_t = 1.5
 							arena._ring(pair[0], 34.0, Color(0.6, 0.8, 1.0))
 							a.pos = pair[1]
+							a.placed = false
 							a.knock = Vector2.ZERO
 							a.rush_t = 0.0
 							arena._ring(pair[1], 34.0, Color(0.6, 0.8, 1.0))
@@ -815,6 +921,7 @@ func _random_effect(a, f: Dictionary, arena) -> void:
 		4:
 			arena.say(a.pos, "WARP", Color(0.8, 0.7, 1.0))
 			a.pos = safe_spot(nearest_floor(Vector2(randf_range(-450.0, 450.0), randf_range(-260.0, 260.0)) * (radius / 345.0)))
+			a.placed = false
 			a.knock = Vector2.ZERO
 			arena._ring(a.pos, 30.0, Color(0.75, 0.6, 1.0))
 		5:
@@ -866,14 +973,66 @@ func draw_platform(c: CanvasItem, t: float) -> void:
 static func _seen(f: Dictionary, view: Rect2) -> bool:
 	if not view.has_area() or f.t == "arm":
 		return true
+	if f.has("box"):
+		return view.grow(60.0).intersects(f.box)
 	if f.has("a"):
 		return view.intersects(Rect2(f.a, Vector2.ZERO).expand(f.b).grow(40.0))
 	var r: float = maxf(f.get("r", 40.0), f.get("canopy", 0.0)) + 40.0
 	return view.grow(r).has_point(f.p) or (f.has("q") and view.grow(r).has_point(f.q))
 
 
+## Terraces with their cliff faces, the ramps up to them, and the pits.
+func _draw_terrain(c: CanvasItem, view: Rect2) -> void:
+	if not features.any(func(f): return f.has("box")):
+		return
+	var ground: Color = THEMES[theme].floor
+	for kind in ["high", "ramp", "pit"]:
+		for f in features:
+			if f.t != kind or (view.has_area() and not view.grow(60.0).intersects(f.box)):
+				continue
+			var box: Rect2 = f.box
+			if kind == "high":
+				var top := ground.lightened(0.09 * f.h)
+				c.draw_rect(Rect2(box.position + Vector2(10, 14), box.size), Color(0, 0, 0, 0.35))
+				c.draw_rect(box, top)
+				# The face you see is the south side; the other edges get a lip.
+				var face: float = minf(26.0, box.size.y * 0.4)
+				var front := Rect2(box.position.x, box.end.y - face, box.size.x, face)
+				c.draw_rect(front, ground.darkened(0.45))
+				var x := front.position.x + 14.0
+				while x < front.end.x - 6.0:
+					c.draw_line(Vector2(x, front.position.y + 4.0), Vector2(x - 4.0, front.end.y - 3.0), ground.darkened(0.62), 3.0)
+					x += 34.0
+				c.draw_line(front.position, Vector2(front.end.x, front.position.y), top.lightened(0.35), 4.0)
+				c.draw_rect(box, ground.darkened(0.65), false, 4.0)
+			elif kind == "ramp":
+				var low := ground.lightened(0.09 * (f.h - 1.0))
+				var high := ground.lightened(0.09 * f.h)
+				var up: Vector2 = f.up
+				var long: float = absf(up.x) * box.size.x + absf(up.y) * box.size.y
+				var wide := Vector2(absf(up.y) * box.size.x, absf(up.x) * box.size.y)
+				var foot: Vector2 = box.get_center() - up * long / 2.0
+				for i in 8:
+					var at: Vector2 = foot + up * long * (i + 0.5) / 8.0
+					var size: Vector2 = wide + Vector2(absf(up.x), absf(up.y)) * (long / 8.0 + 1.0)
+					c.draw_rect(Rect2(at - size / 2.0, size), low.lerp(high, i / 7.0))
+					var edge: Vector2 = foot + up * long * i / 8.0
+					c.draw_line(edge - wide / 2.0, edge + wide / 2.0, ground.darkened(0.3), 3.0)
+				for side in [-0.5, 0.5]:
+					c.draw_line(foot + wide * side, foot + wide * side + up * long, ground.darkened(0.6), 5.0)
+			else:
+				c.draw_rect(box.grow(7.0), ground.darkened(0.55))
+				c.draw_rect(box, Color(0.035, 0.02, 0.045))
+				c.draw_rect(Rect2(box.position, Vector2(box.size.x, minf(22.0, box.size.y * 0.3))), ground.darkened(0.72))
+				c.draw_rect(box.grow(-18.0), Color(0, 0, 0, 0.5))
+				c.draw_rect(box.grow(7.0), Color(1.0, 0.75, 0.3, 0.7), false, 3.0)
+
+
 func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
+	_draw_terrain(c, view)
 	for f in features:
+		if f.t == "high" or f.t == "ramp" or f.t == "pit":
+			continue
 		if not _seen(f, view):
 			continue
 		match f.t:

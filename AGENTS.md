@@ -60,3 +60,4 @@ Godot 4.5.1 is at `D:\The Amnesia Dimension\Local Toolchain\Godot451\` (newer th
 
 ## Adventure world
 - `game/world.gd`: linked 1800x1200 areas as data (features as in `maps.gd`, camps, chests, exits, a sealed edge, boss). Progress is saved in `Game.data.adventure.world`. Check with `--headless -- --adventuretest`; screenshots with `run_hidden.ps1 -Test advshots`.
+- Height (`maps.gd`): features `high` (box, h), `ramp` (box, up, h) and `pit` (box). `height()`, `passable()`, `rises()`; `arena._settle` enforces it (up by ramps, drop anywhere, pits only by knockback or a dash ending there). Attacks never reach higher ground. Check with `--headless -- --heighttest`.

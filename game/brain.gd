@@ -199,7 +199,7 @@ static func _monster(a, arena, delta: float) -> void:
 	match a.kind:
 		"imp":
 			a.move = (dir + dir.orthogonal() * sin(a.anim * 3.0) * 0.5).limit_length(1.0)
-			if dist < a.radius + t.radius + 6.0 and a.attack_t <= 0.0:
+			if dist < a.radius + t.radius + 6.0 and a.attack_t <= 0.0 and t.level <= a.level + 0.35:
 				a.attack_t = 1.1
 				arena.hit(t, 5.0, dir * 340.0, a)
 		"spitter":
@@ -233,5 +233,5 @@ static func _monster(a, arena, delta: float) -> void:
 					for o in arena.actors:
 						if o.alive and o.team == 0:
 							arena.slam(a, o.pos, 72.0, 1.1, 14.0, 520.0)
-	if a.pos.length() > arena.radius - a.radius - 6.0 and a.move.dot(a.pos) > 0.0:
+	if not arena.adventure and arena.map.shapes.is_empty() and a.pos.length() > arena.radius - a.radius - 6.0 and a.move.dot(a.pos) > 0.0:
 		a.move = a.move.slide(a.pos.normalized())

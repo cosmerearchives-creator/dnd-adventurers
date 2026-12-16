@@ -93,10 +93,10 @@ static func _oval(c: CanvasItem, p: Vector2, rx: float, ry: float, color: Color)
 
 
 static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
-	var p: Vector2 = a.pos
+	var p: Vector2 = a.pos - Vector2(0, a.lift)
 	var r: float = a.radius
 	var bob: float = sin(a.anim * 9.0) * 2.0 if a.move != Vector2.ZERO else 0.0
-	_oval(c, p + Vector2(0, r * 0.7), r * 1.05, r * 0.45, Color(0, 0, 0, 0.35))
+	_oval(c, a.pos + Vector2(0, r * 0.7), r * 1.05, r * 0.45, Color(0, 0, 0, 0.35))
 	if is_me:
 		c.draw_arc(p, r + (21.0 if a.kind == "wizard" else 8.0), 0, TAU, 40, Color(1, 1, 1, 0.55), 2.5, true)
 	if a.aura_t > 0.0:

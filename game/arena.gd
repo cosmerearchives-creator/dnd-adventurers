@@ -42,6 +42,8 @@ var bases: Array = []  # the bug each team member started as
 var kits: Array = []  # the seven ability ids of each team member, you first
 var levels: Array = []  # ability levels per team member (optional)
 var adventure := false
+const PIT_SHOVE := 90.0  # moving this fast from a blow, you cannot stop at the edge
+const PIT_HURT := 0.3    # share of full health lost down a pit
 var area := ""          # which part of the adventure's world you are in
 var travel_to := ""     # the edge you have just walked out of
 var fade := 0.0
@@ -312,6 +314,7 @@ func _load_map(id: String) -> void:
 				theirs += 1
 		a.pos = map.safe_spot(a.pos)
 		a.last_pos = a.pos
+		a.placed = false
 	if platform_layer != null:
 		platform_layer.queue_redraw()
 		cover_layer.queue_redraw()
@@ -382,6 +385,9 @@ func _process(delta: float) -> void:
 	_update_zones(delta)
 	map.radius = radius
 	map.update(delta, self)
+	for a in actors:
+		if a.alive:
+			_settle(a)
 	if map.has_cover():
 		cover_layer.queue_redraw()
 	for f in fx:
@@ -459,6 +465,7 @@ func _update_actor(a, delta: float) -> void:
 	a.stun_guard = maxf(0.0, a.stun_guard - delta)
 	a.haste_t = maxf(0.0, a.haste_t - delta)
 	a.port_t = maxf(0.0, a.port_t - delta)
+	a.lift = maxf(0.0, a.lift - delta * 170.0)
 	a.reveal_t = maxf(0.0, a.reveal_t - delta)
 	if a.stun_t > 0.0:
 		a.casts.clear()
@@ -504,6 +511,75 @@ func _update_actor(a, delta: float) -> void:
 			_die(a)
 
 
+## Keeps a bug on ground it could have reached: up by ramps only, down anywhere, and into
+## a pit only if something threw it there or a dash ran out over one.
+func _settle(a) -> void:
+	var h: float = map.height(a.pos)
+	if not a.placed:
+		a.placed = true
+		if h < 0.0:
+			a.pos = map.safe_spot(a.pos)
+			h = map.height(a.pos)
+		a.level = maxf(h, 0.0)
+		a.safe = a.pos
+		return
+	if h < 0.0:
+		if a.rush_t > 0.0:
+			a.over_pit = true
+		elif a.over_pit or a.knock.length() > PIT_SHOVE:
+			_fall(a)
+		else:
+			_slide(a)
+		return
+	a.over_pit = false
+	if h > a.level + Maps.STEP:
+		_slide(a)
+		a.knock *= 0.3
+		a.rush_t = 0.0
+		return
+	if h < a.level - 0.5:
+		a.lift = (a.level - h) * 30.0
+		_ring(a.pos, a.radius + 10.0, Color(0.9, 0.85, 0.7))
+	a.level = h
+	a.safe = a.pos
+
+
+## Stopped by a cliff or the lip of a pit: keep whichever half of the step is allowed.
+func _slide(a) -> void:
+	for spot in [Vector2(a.pos.x, a.safe.y), Vector2(a.safe.x, a.pos.y)]:
+		var h: float = map.height(spot)
+		if h >= 0.0 and h <= a.level + Maps.STEP:
+			a.pos = spot
+			a.safe = spot
+			a.level = h
+			return
+	a.pos = a.safe
+
+
+## Down a pit: monsters are gone, everyone else climbs back out hurt.
+func _fall(a) -> void:
+	fx.append({"kind": "fall", "pos": a.pos, "t": 0.5, "max": 0.5, "color": Art.tint(a), "r": a.radius * 1.5})
+	Game.sfx("die")
+	var back: Vector2 = a.safe
+	var further: Vector2 = back + (back - a.pos).normalized() * 34.0
+	if absf(map.height(further) - a.level) < 0.1:
+		back = further
+	a.over_pit = false
+	a.knock = Vector2.ZERO
+	a.rush_t = 0.0
+	a.pos = back
+	a.safe = back
+	if a.kind == "wizard":
+		say(a.pos, "FELL", Color(0.8, 0.8, 1.0))
+		dot(a, a.max_hp * PIT_HURT, Color(0.8, 0.8, 1.0))
+	elif a.kind == "warden":
+		dot(a, a.max_hp * 0.15, Color(0.8, 0.8, 1.0))
+	elif adventure and a.team == 1:
+		dot(a, 100000.0, Color(0.8, 0.8, 1.0))
+	else:
+		dot(a, a.max_hp * PIT_HURT, Color(0.8, 0.8, 1.0))
+
+
 ## Burning, the flame ring and the overgrowth field.
 func _update_status(a, delta: float) -> void:
 	if a.burn_t > 0.0:
@@ -520,7 +596,7 @@ func _update_status(a, delta: float) -> void:
 		a.aura_t -= delta
 		var ab: Dictionary = Data.ABILITIES.smolder_aura
 		for o in actors:
-			if o.alive and o.team != a.team and a.pos.distance_to(o.pos) <= a.aura_r + o.radius:
+			if o.alive and o.team != a.team and o.level <= a.level + Maps.STEP and a.pos.distance_to(o.pos) <= a.aura_r + o.radius:
 				ignite(o, ab.burn[0] * a.aura_pow, ab.burn[1], a)
 	if a.field_t > 0.0:
 		a.field_t -= delta
@@ -533,7 +609,7 @@ func _update_status(a, delta: float) -> void:
 					continue
 				if o.team == a.team:
 					heal(o, ab.hps * 0.5 * a.field_heal)
-				else:
+				elif o.level <= a.level + Maps.STEP:
 					o.slow_t = maxf(o.slow_t, 0.7)
 					dot(o, ab.dps * 0.5 * a.field_pow, Color(0.55, 0.9, 0.4))
 
@@ -745,7 +821,7 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 func _shoot(a, id: String, ab: Dictionary, dir: Vector2) -> Dictionary:
 	var p := {"pos": a.pos + dir * (a.radius + ab.r), "vel": dir * ab.speed, "team": a.team, "from": a, "id": id,
 		"lo": ab.lo * cast_pow, "hi": ab.hi * cast_pow, "kb": ab.kb, "r": ab.r, "life": ab.range / ab.speed,
-		"color": Data.element_color(ab.el), "burn": _burn_of(ab, a), "heal_self": ab.get("heal_self", 0.0) * cast_heal,
+		"color": Data.element_color(ab.el), "burn": _burn_of(ab, a), "heal_self": ab.get("heal_self", 0.0) * cast_heal, "h": a.level,
 		"blast": ab.get("blast", 0.0), "seed": ab.get("seed", 0.0), "steer": a.control == "local", "hit": {},
 		"pow": cast_pow, "heal": cast_heal}
 	shots.append(p)
@@ -756,7 +832,7 @@ func _shoot(a, id: String, ab: Dictionary, dir: Vector2) -> Dictionary:
 func spit(a, dir: Vector2, speed: float, dmg: float, kb: float) -> void:
 	shots.append({"pos": a.pos + dir * a.radius, "vel": dir * speed, "team": a.team, "from": a, "id": "spit",
 		"lo": dmg, "hi": dmg, "kb": kb, "r": 10.0, "life": 2.2, "color": Color(0.75, 0.35, 0.95),
-		"burn": [], "heal_self": 0.0, "blast": 0.0, "seed": 0.0, "steer": false, "hit": {}, "pow": 1.0, "heal": 1.0})
+		"burn": [], "h": a.level, "heal_self": 0.0, "blast": 0.0, "seed": 0.0, "steer": false, "hit": {}, "pow": 1.0, "heal": 1.0})
 
 
 ## A warned area that strikes after a delay.
@@ -825,15 +901,16 @@ func _teleport(a, ab: Dictionary, dir: Vector2) -> void:
 	_ring(a.pos, 30.0, color)
 	var to: Vector2 = a.pos + dir * ab.dist
 	# From solid ground you never blink into the lava: you come up short instead.
-	if map.on_floor(a.pos) and not map.on_floor(to):
-		while to.distance_to(a.pos) > 12.0 and not map.on_floor(to):
+	if map.on_floor(a.pos) and (not map.on_floor(to) or map.height(to) < 0.0):
+		while to.distance_to(a.pos) > 12.0 and (not map.on_floor(to) or map.height(to) < 0.0):
 			to = to.move_toward(a.pos, 12.0)
 		to = to.move_toward(a.pos, 12.0)
 	a.pos = to
+	a.placed = false
 	a.knock = Vector2.ZERO
 	_ring(a.pos, ab.range, color)
 	for o in actors:
-		if o.alive and o.team != a.team and a.pos.distance_to(o.pos) <= ab.range + o.radius:
+		if o.alive and o.team != a.team and o.level <= maxf(map.height(a.pos), 0.0) + Maps.STEP and a.pos.distance_to(o.pos) <= ab.range + o.radius:
 			_strike(o, ab.lo * cast_pow, ab.hi * cast_pow, (o.pos - a.pos).normalized() * ab.kb, a, [], 0.0)
 		elif o.alive and teammate(o, a.team, a) and a.pos.distance_to(o.pos) <= ab.range + o.radius:
 			shove(o, (o.pos - a.pos).normalized() * ab.kb)
@@ -890,6 +967,8 @@ func _update_shots(delta: float) -> void:
 		p.pos += p.vel * delta
 		var gone := false
 		var wall = map.solid_at(p.pos, p.r)
+		if wall == null and map.height(p.pos) > p.h + Maps.STEP:
+			wall = {"t": "wall"}  # the face of a cliff
 		if wall != null:
 			if wall.t == "wall":
 				p.pos -= p.vel.normalized() * (p.r + 16.0)
@@ -902,7 +981,7 @@ func _update_shots(delta: float) -> void:
 				_plant(p)
 			continue
 		for o in actors:
-			if not o.alive or p.hit.has(o) or (o.team == p.team and not teammate(o, p.team, p.from)) or p.pos.distance_to(o.pos) > p.r + o.radius:
+			if not o.alive or p.hit.has(o) or o.level > p.h + Maps.STEP or (o.team == p.team and not teammate(o, p.team, p.from)) or p.pos.distance_to(o.pos) > p.r + o.radius:
 				continue
 			p.hit[o] = true
 			gone = true
@@ -942,7 +1021,7 @@ func _update_zones(delta: float) -> void:
 			z.tick -= delta
 			var strike: bool = z.tick <= 0.0
 			for o in actors:
-				if not o.alive or z.pos.distance_to(o.pos) > z.r:
+				if not o.alive or z.pos.distance_to(o.pos) > z.r or absf(o.level - map.height(z.pos)) > 0.6:
 					continue
 				if o.team == z.team:
 					if strike:
@@ -956,7 +1035,7 @@ func _update_zones(delta: float) -> void:
 				z.tick = 0.5
 		elif z.kind == "fire":
 			for o in actors:
-				if o.alive and o.team != z.team and z.pos.distance_to(o.pos) <= z.r + o.radius:
+				if o.alive and o.team != z.team and absf(o.level - map.height(z.pos)) <= 0.6 and z.pos.distance_to(o.pos) <= z.r + o.radius:
 					ignite(o, 3.0 * z.power, 1.0, z.from)
 		elif z.delay <= 0.0:
 			# A monster's slam is cancelled if it dies while winding up.
@@ -1224,6 +1303,8 @@ func _draw() -> void:
 		if f.kind == "ring":
 			draw_circle(f.pos, f.r * (1.0 - k * 0.5), Color(f.color, 0.22 * k))
 			draw_arc(f.pos, f.r * (1.0 - k * 0.5), 0, TAU, 48, Color(f.color, k), 4.0, true)
+		elif f.kind == "fall":
+			draw_circle(f.pos, f.r * k, f.color.darkened(1.0 - k))
 		elif f.kind == "cone":
 			_draw_cone(f.pos, f.dir, f.r * (1.0 - k * 0.3), f.half, Color(f.color, 0.55 * k))
 		elif f.kind == "beam":
@@ -1333,6 +1414,7 @@ func load_area(key: String, from_side: String) -> void:
 		var beside := Vector2(0, (i - 1) * 60.0) if from_side in ["e", "w"] else Vector2((i - 1) * 60.0, 0)
 		a.pos = map.safe_spot(entry + (Vector2.ZERO if a == me else beside * 1.2))
 		a.last_pos = a.pos
+		a.placed = false
 		a.knock = Vector2.ZERO
 		a.rush_t = 0.0
 		a.stun_t = 0.0
@@ -1417,7 +1499,8 @@ func _open_chest() -> void:
 	var w := world_state()
 	if not def.has("chest") or w.chests.has(area) or not me.alive:
 		return
-	if me.pos.distance_to(Vector2(def.chest[0], def.chest[1])) > 46.0:
+	var spot := Vector2(def.chest[0], def.chest[1])
+	if me.pos.distance_to(spot) > 46.0 or absf(me.level - map.height(spot)) > 0.5:
 		return
 	w.chests.append(area)
 	Game.sfx("win")

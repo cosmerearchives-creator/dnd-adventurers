@@ -76,6 +76,12 @@ var unstick_until := 0.0
 var route_until := 0.0  # the route is only thought about a few times a second
 var route_way := Vector2.ZERO
 var spring_acc := 0.0
+# Height.
+var level := 0.0       # the ground you last stood on
+var safe := Vector2.ZERO
+var placed := false    # false after a spawn or a jump across the map: take the new ground as it is
+var over_pit := false  # mid-dash over a hole
+var lift := 0.0        # how far above the ground you are drawn while dropping
 
 # Computer control.
 var skill := 0.5

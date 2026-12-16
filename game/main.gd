@@ -95,6 +95,9 @@ func _ready() -> void:
 	if args.has("--worldmap"):
 		_world_map.call_deferred()
 		return
+	if args.has("--heighttest"):
+		_height_test.call_deferred()
+		return
 	if args.has("--hazardtest"):
 		_hazard_test.call_deferred()
 		return
@@ -195,7 +198,7 @@ func show_title(on_sound: bool = false, on_difficulty: bool = false) -> void:
 func show_help() -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("How to Play", 44, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("The Beetle is all round, the Spider faster, the Mantis hits harder; each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. You pick a bug, then before each round you race your allies for an ability that rebuilds one part of it: Fire (burning damage), Plasma (wild damage rolls) or Grass (heals while it hurts). Picking an ability you already own levels it up.\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nAdventure: explore a world of linked areas; walk out of an opening to reach the next. Open chests, find two ember keys, then beat the Magma Scorpion. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, right click slow attack, E melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots.\nController: left stick walks, A attack, X slow attack, B melee, RB movement, D-pad up utility, Y ultimate, LB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 21))
+	v.add_child(UI.label("The Beetle is all round, the Spider faster, the Mantis hits harder; each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. You pick a bug, then before each round you race your allies for an ability that rebuilds one part of it: Fire (burning damage), Plasma (wild damage rolls) or Grass (heals while it hurts). Picking an ability you already own levels it up.\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nHeight: climb by the ramps, drop off any edge. Attacks reach down, never up. Knock foes into pits.\nAdventure: explore a world of linked areas; walk out of an opening to reach the next. Open chests, find two ember keys, then beat the Magma Scorpion. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, right click slow attack, E melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots.\nController: left stick walks, A attack, X slow attack, B melee, RB movement, D-pad up utility, Y ultimate, LB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 21))
 	back_action = show_title
 	v.add_child(UI.button("Back", show_title, 56))
 
@@ -1447,3 +1450,96 @@ func _draw_area_picture(c: Node2D, key: String) -> void:
 		note = "Start"
 	c.draw_string_outline(font, at + Vector2(0, 66), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 52, 14, Color(0, 0, 0, 0.9))
 	c.draw_string(font, at + Vector2(0, 66), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 52, Color(1.0, 0.85, 0.4))
+
+
+## godot --headless --path game -- --heighttest   ramps, cliffs, pits and shooting up and down.
+func _height_test() -> void:
+	Game.persist = false
+	start_practice()
+	await _wait(0.3)
+	var a = arena.me
+	arena.set_process(false)
+	var Maps = load("res://maps.gd")
+	arena.map = Maps.make("mesa")
+	arena.map.radius = arena.radius
+	var say := func(what: String, ok: bool): print("HEIGHT %s: %s" % [what, "ok" if ok else "FAIL"])
+	var put := func(at: Vector2):
+		a.pos = at
+		a.placed = false
+		a.rush_t = 0.0
+		a.over_pit = false
+		a.knock = Vector2.ZERO
+		a.hp = a.max_hp
+		arena._settle(a)
+	var walk := func(move: Vector2, steps: int):
+		for i in steps:
+			a.pos += move * 6.0
+			arena._settle(a)
+	put.call(Vector2(0, 220))
+	walk.call(Vector2.UP, 40)
+	say.call("a cliff stops you walking up", a.level == 0.0 and a.pos.y >= 139.0)
+	put.call(Vector2(-380, 0))
+	walk.call(Vector2.RIGHT, 50)
+	say.call("the ramp takes you up", a.level == 1.0)
+	walk.call(Vector2.DOWN, 40)
+	say.call("you can drop off the edge", a.level == 0.0 and a.pos.y > 140.0)
+	say.call("attacks do not reach up", arena.map.blocked(Vector2(0, 220), Vector2(0, 0)))
+	say.call("attacks reach down", not arena.map.blocked(Vector2(0, 0), Vector2(0, 220)))
+	arena.map = Maps.make("sinkholes")
+	arena.map.radius = arena.radius
+	put.call(Vector2(-310, -155))
+	walk.call(Vector2.RIGHT, 30)
+	say.call("you stop at the lip of a pit", a.pos.x <= -240.0 and a.hp == a.max_hp)
+	put.call(Vector2(-250, -155))
+	a.knock = Vector2(400, 0)
+	a.pos.x += 30.0
+	var before: float = a.hp
+	var keep: bool = arena.practice
+	arena.practice = false
+	arena._settle(a)
+	say.call("a knockback drops you in", a.hp < before and arena.map.height(a.pos) == 0.0)
+	put.call(Vector2(-250, -155))
+	before = a.hp
+	a.rush_t = 0.2
+	a.pos.x = -160.0
+	arena._settle(a)
+	say.call("a dash flies over", a.hp == before and a.pos.x == -160.0)
+	a.rush_t = 0.0
+	arena._settle(a)
+	say.call("a dash that ends over one falls", a.hp < before)
+	arena.practice = keep
+	# every new map: the computer finds its way from one side to the other and up top
+	for id in ["mesa", "sinkholes", "terraces"]:
+		var map = Maps.make(id)
+		map.radius = arena.radius
+		arena.map = map
+		var goals: Array = [map.spawns[1]]
+		if id == "mesa":
+			goals.append(Vector2(0, 0))
+		if id == "terraces":
+			goals.append(Vector2(0, -225))
+		for goal_pos in goals:
+			for from in [map.spawns[0], Vector2(0, 260), Vector2(0, -280) if id != "terraces" else Vector2(-430, -200)]:
+				var b = Arena.Actor.new()
+				b.radius = 20.0
+				b.pos = map.safe_spot(from)
+				arena._settle(b)
+				var goal = Arena.Actor.new()
+				goal.team = 1
+				goal.pos = goal_pos
+				var team: Array = arena.actors
+				arena.actors = [b]
+				var there := false
+				for step in 900:
+					var move: Vector2 = map.steer(b, (goal.pos - b.pos).normalized(), goal)
+					b.pos += move * 175.0 / 30.0
+					b.hp = b.max_hp
+					b.stun_t = 0.0
+					map.update(1.0 / 30.0, arena)
+					arena._settle(b)
+					if b.pos.distance_to(goal.pos) < 40.0 and absf(b.level - map.height(goal.pos)) < 0.5:
+						there = true
+						break
+				arena.actors = team
+				say.call("%s: from %s reaches %s (stopped %s)" % [id, from, goal_pos, b.pos.round()], there)
+	get_tree().quit()
