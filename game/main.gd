@@ -949,6 +949,24 @@ func _hazard_test() -> void:
 		await _wait(0.2)
 		report.call("fruit heals (hp %d)" % me.hp, me.hp > 60.0 and me.hp < 80.0)
 		arena.practice = true
+	# a fireball into a teammate, with a foe standing just beyond them
+	fresh.call("", Vector2(-100, 0))
+	var pal = Arena.Actor.new()
+	pal.team = 0
+	pal.pos = Vector2(60, 0)
+	pal.hp = 80.0
+	arena.set_kit(pal, Data.kit("grass"))
+	pal.control = "none"
+	arena.actors.append(pal)
+	var foe = arena.actors.filter(func(a): return a.kind == "dummy")[0]
+	foe.pos = Vector2(100, 40)
+	foe.hp = foe.max_hp
+	arena._shoot(me, "fireball", Data.ABILITIES.fireball, Vector2.RIGHT)
+	await _wait(0.5)
+	report.call("fireball shoves a teammate (moved %d)" % int(pal.pos.x - 60.0), pal.pos.x > 75.0)
+	report.call("and does them no harm (hp %d, burn %.1f)" % [pal.hp, pal.burn_t], pal.hp == 80.0 and pal.burn_t <= 0.0)
+	report.call("but the blast still hurts the foe (hp %d of %d)" % [foe.hp, foe.max_hp], foe.hp < foe.max_hp)
+	arena.actors.erase(pal)
 	fresh.call("static", Vector2(-300, 0))
 	var up := 0
 	var down := 0

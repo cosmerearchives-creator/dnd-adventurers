@@ -51,3 +51,4 @@ Godot 4.5.1 is at `D:\The Amnesia Dimension\Local Toolchain\Godot451\` (newer th
 - `game/maps.gd` holds the 15 arena maps (five each: lava, trap, grove) as data in `LAYOUTS`, plus how each feature behaves and is drawn. Arena mode takes a new one each round (`Maps.run_order`); the Practice Range menu steps through them; Adventure has none yet.
 - `--headless -- --hazardtest` checks each map mechanic; `scripts/run_hidden.ps1 -Test "maptest --baked"` screenshots all 15.
 - Maps are not circles: each has a `shape` (union of polygons; outside is lava), `spawns`, and `ways` for computer players to get round gaps. Use `map.on_floor(pos)`, never `pos.length() > radius`. The plain practice platform and Adventure are still circles (empty `shapes`).
+- Friendly hits: a bug's attacks land on teammate bugs with knockback only (`arena.teammate` / `arena.shove`), never damage, burn or self-heal. Monsters don't hit each other. Healing bursts and patches don't push teammates.

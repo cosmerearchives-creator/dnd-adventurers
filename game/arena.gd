@@ -527,6 +527,26 @@ func hit(a, dmg: float, kb: Vector2, _from) -> void:
 		_die(a)
 
 
+## A bug's own side: its attacks reach a teammate, but never do them any harm.
+func teammate(o, team: int, from) -> bool:
+	return o != from and o.team == team and o.kind == "wizard" and from != null and from.kind == "wizard"
+
+
+## A teammate's attack landing: the knockback and nothing that damages. A ward stops it.
+func shove(a, kb: Vector2) -> void:
+	if not a.alive or end_t >= 0.0:
+		return
+	if a.shield_hp > 0.0:
+		_ring(a.pos, a.radius + 14.0, Color(0.8, 0.95, 1.0))
+	else:
+		var hurt: float = 1.0 + (1.0 - clampf(a.hp / a.max_hp, 0.0, 1.0)) * 0.9
+		a.knock += kb * hurt * (1.0 - a.resist)
+		a.reveal_t = maxf(a.reveal_t, 0.8)
+		if a == me:
+			shake = maxf(shake, 5.0)
+	Game.sfx("hit")
+
+
 ## Damage over time: no flinch, no shove, no sound.
 func dot(a, amount: float, color: Color) -> void:
 	if not a.alive or end_t >= 0.0:
@@ -685,11 +705,14 @@ func _blast(pos: Vector2, r: float, team: int, lo: float, hi: float, kb: float, 
 	shake = maxf(shake, 7.0)
 	Game.sfx("boom")
 	for o in actors:
-		if o.alive and o.team != team and pos.distance_to(o.pos) <= r + o.radius and not map.blocked(pos, o.pos):
+		if o.alive and (o.team != team or teammate(o, team, from)) and pos.distance_to(o.pos) <= r + o.radius and not map.blocked(pos, o.pos):
 			var away: Vector2 = (o.pos - pos).normalized()
 			if away == Vector2.ZERO:
 				away = Vector2.RIGHT
-			_strike(o, lo, hi, away * kb, from, burn, heal_self)
+			if o.team == team:
+				shove(o, away * kb)
+			else:
+				_strike(o, lo, hi, away * kb, from, burn, heal_self)
 
 
 ## A swing in front of the caster.
@@ -699,7 +722,7 @@ func _melee(a, ab: Dictionary, dir: Vector2) -> void:
 	Game.sfx("boom")
 	map.strike_area(a.pos, ab.range, dir, MELEE_HALF, self)
 	for o in actors:
-		if not o.alive or o.team == a.team:
+		if not o.alive or (o.team == a.team and not teammate(o, a.team, a)):
 			continue
 		var to: Vector2 = o.pos - a.pos
 		var d := to.length()
@@ -708,6 +731,9 @@ func _melee(a, ab: Dictionary, dir: Vector2) -> void:
 		# A foe's body still counts when its centre is just outside the swing.
 		var slack: float = asin(clampf(o.radius / maxf(d, 1.0), 0.0, 1.0))
 		if absf(dir.angle_to(to)) <= MELEE_HALF + slack:
+			if o.team == a.team:
+				shove(o, to.normalized() * ab.kb)
+				continue
 			_strike(o, ab.lo * cast_pow, ab.hi * cast_pow, to.normalized() * ab.kb, a, _burn_of(ab, a), ab.get("heal_self", 0.0) * cast_heal)
 
 
@@ -740,6 +766,8 @@ func _teleport(a, ab: Dictionary, dir: Vector2) -> void:
 	for o in actors:
 		if o.alive and o.team != a.team and a.pos.distance_to(o.pos) <= ab.range + o.radius:
 			_strike(o, ab.lo * cast_pow, ab.hi * cast_pow, (o.pos - a.pos).normalized() * ab.kb, a, [], 0.0)
+		elif o.alive and teammate(o, a.team, a) and a.pos.distance_to(o.pos) <= ab.range + o.radius:
+			shove(o, (o.pos - a.pos).normalized() * ab.kb)
 
 
 ## A burst around the caster: hurts the other side, heals this one if the ability heals.
@@ -757,6 +785,8 @@ func _pulse(a, ab: Dictionary) -> void:
 		if o.team == a.team:
 			if ab.has("heal"):
 				heal(o, ab.heal * cast_heal)
+			elif teammate(o, a.team, a) and not map.blocked(a.pos, o.pos):
+				shove(o, (o.pos - a.pos).normalized() * ab.kb)
 		else:
 			var away: Vector2 = (o.pos - a.pos).normalized()
 			_strike(o, ab.lo * cast_pow, ab.hi * cast_pow, away * ab.kb, a, [], 0.0)
@@ -769,13 +799,16 @@ func _beam(a, ab: Dictionary, dir: Vector2) -> void:
 	Game.sfx("boom")
 	map.strike_area(a.pos, ab.range, dir, 0.08, self)
 	for o in actors:
-		if not o.alive or o.team == a.team:
+		if not o.alive or (o.team == a.team and not teammate(o, a.team, a)):
 			continue
 		var to: Vector2 = o.pos - a.pos
 		var along := to.dot(dir)
 		if along < 0.0 or along > ab.range + o.radius:
 			continue
 		if absf(to.cross(dir)) <= ab.r + o.radius and not map.blocked(a.pos, o.pos):
+			if o.team == a.team:
+				shove(o, dir * ab.kb)
+				continue
 			_strike(o, ab.lo * cast_pow, ab.hi * cast_pow, dir * ab.kb, a, [], 0.0)
 
 
@@ -800,13 +833,17 @@ func _update_shots(delta: float) -> void:
 				_plant(p)
 			continue
 		for o in actors:
-			if not o.alive or o.team == p.team or p.hit.has(o) or p.pos.distance_to(o.pos) > p.r + o.radius:
+			if not o.alive or p.hit.has(o) or (o.team == p.team and not teammate(o, p.team, p.from)) or p.pos.distance_to(o.pos) > p.r + o.radius:
 				continue
 			p.hit[o] = true
 			gone = true
 			_ring(p.pos, p.r * 2.2, p.color)
 			if p.blast > 0.0:
 				_blast(p.pos, p.blast, p.team, p.lo, p.hi, p.kb, p.from, p.color, p.burn, p.heal_self)
+			elif o.team == p.team:
+				shove(o, p.vel.normalized() * p.kb)
+				if p.seed > 0.0:
+					_plant(p)
 			else:
 				_strike(o, p.lo, p.hi, p.vel.normalized() * p.kb, p.from, p.burn, p.heal_self)
 				if p.seed > 0.0:

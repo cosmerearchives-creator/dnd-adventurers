@@ -140,8 +140,31 @@ static func _wizard(a, arena, delta: float) -> void:
 	var aim: Vector2 = t.pos + err
 	if spell.has("speed"):
 		aim += t.move * t.speed * (dist / spell.speed) * a.skill
+	# Your allies hold fire when one of you is in the way; rivals only as far as their skill goes.
+	if (a.team == 0 or randf() < a.skill) and _friend_in_way(a, arena, spell, aim):
+		a.attack_t = 0.15
+		return
 	a.casts.append([slot, aim])
 	a.attack_t = lerpf(1.3, 0.25, a.skill) * (0.6 + randf() * 0.8)
+
+
+## Would this attack catch a teammate, on the way there or in its blast?
+static func _friend_in_way(a, arena, spell: Dictionary, aim: Vector2) -> bool:
+	var dir: Vector2 = (aim - a.pos).normalized()
+	var far: float = a.pos.distance_to(aim)
+	for o in arena.actors:
+		if o == a or not o.alive or o.team != a.team or o.kind != "wizard":
+			continue
+		var to: Vector2 = o.pos - a.pos
+		var along := to.dot(dir)
+		if spell.has("speed"):
+			if along > 0.0 and along < far and absf(to.cross(dir)) < o.radius + spell.get("r", 8.0) + 6.0:
+				return true
+			if o.pos.distance_to(aim) < spell.get("blast", 0.0) + o.radius:
+				return true
+		elif along > 0.0 and to.length() < spell.get("range", 60.0) + o.radius and absf(dir.angle_to(to)) < 1.1:
+			return true
+	return false
 
 
 ## Is a teammate (or the caster) hurt and close enough to be worth a heal?
