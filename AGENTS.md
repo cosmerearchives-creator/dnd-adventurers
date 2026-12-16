@@ -52,3 +52,7 @@ Godot 4.5.1 is at `D:\The Amnesia Dimension\Local Toolchain\Godot451\` (newer th
 - `--headless -- --hazardtest` checks each map mechanic; `scripts/run_hidden.ps1 -Test "maptest --baked"` screenshots all 15.
 - Maps are not circles: each has a `shape` (union of polygons; outside is lava), `spawns`, and `ways` for computer players to get round gaps. Use `map.on_floor(pos)`, never `pos.length() > radius`. The plain practice platform and Adventure are still circles (empty `shapes`).
 - Friendly hits: a bug's attacks land on teammate bugs with knockback only (`arena.teammate` / `arena.shove`), never damage, burn or self-heal. Monsters don't hit each other. Healing bursts and patches don't push teammates.
+
+## Duel
+- `main.gd` `start_duel`: 1v1 best of 3 against one computer rival. Exclusive draft: bug + two slots before round 1, two more before rounds 2 and 3; the one behind (else last round's loser) picks first. `arena.duel` turns off allies, monsters and the rival cooldown handicap. Test with `--headless -- --dueltest N` and `run_hidden.ps1 -Test duelshots`.
+- Bug stats: `Data.STATS` (HP, speed, damage per bug), averaged over the six parts by `Bugs.stats`; `arena.apply_stats` must be called after a bug's abilities or base change.

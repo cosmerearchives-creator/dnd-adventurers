@@ -111,7 +111,7 @@ static func fill(arena, v: VBoxContainer) -> void:
 			here.focus_neighbor_left = here.get_path_to(row_buttons[maxi(i - 1, 0)])
 			here.focus_neighbor_right = here.get_path_to(row_buttons[mini(i + 1, row_buttons.size() - 1)])
 
-	var info := UI.label(_info(arena), 20, Color(0.95, 0.9, 0.88), true)
+	var info := UI.label("Your bug:  %s\n%s" % [arena.Bugs.stat_line(arena.me.spells, arena.me.base), _info(arena)], 20, Color(0.95, 0.9, 0.88), true)
 	info.custom_minimum_size.y = 52
 	v.add_child(info)
 

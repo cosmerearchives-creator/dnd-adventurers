@@ -73,6 +73,9 @@ static func _wizard(a, arena, delta: float) -> void:
 	a.facing = dir
 	var want: float = 210.0 + (60.0 if a.hp < a.max_hp * 0.4 else 0.0)
 	var mv: Vector2 = dir.orthogonal() * a.strafe * 0.8 + dir * clampf((dist - want) / 90.0, -1.0, 1.0)
+	# A wall or trunk in the way: the two sides go round it opposite ways, so they meet.
+	if arena.map.blocked(a.pos, t.pos):
+		mv = dir.rotated(1.2 if a.team == 0 else -1.2)
 	var threat = _threat(a, arena)
 	if threat != null:
 		var side: Vector2 = threat.vel.normalized().orthogonal()

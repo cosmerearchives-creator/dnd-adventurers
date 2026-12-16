@@ -36,6 +36,12 @@ var draft_next_t := -1.0
 var draft_cards := {}
 var draft_log: Label
 
+# The duel: you against one rival, best of three, drafting two slots before each round.
+const DUEL_SLOTS := [[0, 1], [2, 3], [4, 5]]
+const DUEL_WINS := 2
+var duel := {}  # empty unless a duel is on: score, round, first, kits, bases, maps, turns
+var duel_test := 0  # duels still to be played by the computer (testing)
+
 var autotest := false
 var autotest_runs := 0
 var shots := false
@@ -56,6 +62,17 @@ func _ready() -> void:
 			if a.is_valid_int():
 				autotest_runs = int(a)
 		start_run()
+		return
+	if args.has("--dueltest"):
+		Game.persist = false
+		duel_test = 1
+		for a in args:
+			if a.is_valid_int():
+				duel_test = int(a)
+		start_duel()
+		return
+	if args.has("--duelshots"):
+		_duel_shots.call_deferred()
 		return
 	if args.has("--shots"):
 		_take_shots()
@@ -126,26 +143,29 @@ func _narrow_box(parent: Control) -> VBoxContainer:
 
 
 func show_title(on_sound: bool = false) -> void:
+	duel = {}
 	var v := _new_screen()
-	v.add_child(UI.label("CINDER CIRCLE", 68, Color(1.0, 0.62, 0.25), true))
+	v.add_child(UI.label("CINDER CIRCLE", 60, Color(1.0, 0.62, 0.25), true))
 	v.add_child(UI.label("Build your bug. Knock the others into the fire.", 24, Color(0.9, 0.82, 0.8), true))
 	var box := _narrow_box(v)
-	box.add_child(UI.button("Arena", start_run, 72))
-	box.add_child(UI.button("Adventure", show_adventure_menu, 72))
-	box.add_child(UI.button("Practice Range", start_practice, 56))
-	box.add_child(UI.button("How to Play", show_help, 56))
+	box.add_theme_constant_override("separation", 6)
+	box.add_child(UI.button("Arena", start_run, 56))
+	box.add_child(UI.button("Duel (1 v 1)", start_duel, 56))
+	box.add_child(UI.button("Adventure", show_adventure_menu, 56))
+	box.add_child(UI.button("Practice Range", start_practice, 46))
+	box.add_child(UI.button("How to Play", show_help, 46))
 	var sound := UI.button("Sound: On" if Game.data.sound else "Sound: Off", func():
 		Game.data.sound = not Game.data.sound
 		Game.save()
-		show_title(true), 56)
+		show_title(true), 46)
 	if on_sound:
 		sound.set_meta("default_focus", true)
 	box.add_child(sound)
 	if OS.has_feature("web"):
 		box.add_child(UI.button("Check for Updates", func():
-			JavaScriptBridge.eval("if(window.DnDAndroid) window.DnDAndroid.checkForUpdates();"), 56))
+			JavaScriptBridge.eval("if(window.DnDAndroid) window.DnDAndroid.checkForUpdates();"), 46))
 	else:
-		box.add_child(UI.button("Quit", func(): get_tree().quit(), 56))
+		box.add_child(UI.button("Quit", func(): get_tree().quit(), 46))
 	var note := "Version %s" % ProjectSettings.get_setting("application/config/version", "?")
 	if int(Game.data.best_round) > 0:
 		note += "   |   Best: round %d/%d   |   Victories: %d" % [int(Game.data.best_round), Data.ROUNDS.size(), int(Game.data.wins)]
@@ -155,7 +175,7 @@ func show_title(on_sound: bool = false) -> void:
 func show_help() -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("How to Play", 44, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Arena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. You pick a bug, then before each round you race your allies for an ability that rebuilds one part of it: Fire (burning damage), Plasma (wild damage rolls) or Grass (heals while it hurts). Picking an ability you already own levels it up.\nAdventure: explore an island with your allies, wake monster camps and beat the boss. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, right click slow attack, E melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots.\nController: left stick walks, A attack, X slow attack, B melee, RB movement, D-pad up utility, Y ultimate, LB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 21))
+	v.add_child(UI.label("The Beetle is all round, the Spider faster, the Mantis hits harder; each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. You pick a bug, then before each round you race your allies for an ability that rebuilds one part of it: Fire (burning damage), Plasma (wild damage rolls) or Grass (heals while it hurts). Picking an ability you already own levels it up.\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nAdventure: explore an island with your allies, wake monster camps and beat the boss. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, right click slow attack, E melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots.\nController: left stick walks, A attack, X slow attack, B melee, RB movement, D-pad up utility, Y ultimate, LB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 21))
 	back_action = show_title
 	v.add_child(UI.button("Back", show_title, 56))
 
@@ -195,10 +215,10 @@ func _name_of(id: String) -> String:
 	return "the %s" % Data.BUGS[id] if draft_slot < 0 else Data.ABILITIES[id].name
 
 
-## The body the player would have after taking `id`.
-func _preview_parts(id: String) -> Dictionary:
+## The abilities the player would have after taking `id`.
+func _preview_spells(id: String) -> Array:
 	if draft_slot < 0:
-		return Bugs.build(["", "", "", "", "", "", ""], id)
+		return ["", "", "", "", "", "", ""]
 	var spells: Array = ["", "", "", "", "", "", ""]
 	if draft_mode == "arena":
 		spells = kits[0].duplicate()
@@ -206,7 +226,11 @@ func _preview_parts(id: String) -> Dictionary:
 		for i in draft_picks[0].size():
 			spells[draft_order[i]] = draft_picks[0][i]
 	spells[draft_slot] = id
-	return Bugs.build(spells, bases[0])
+	return spells
+
+
+func _preview_parts(id: String) -> Dictionary:
+	return Bugs.build(_preview_spells(id), id if draft_slot < 0 else bases[0])
 
 
 func _preview(parts: Dictionary) -> Control:
@@ -292,13 +316,17 @@ func _begin_slot() -> void:
 				note = "You have this: it becomes level %d.\n" % next_level if next_level > int(levels[0][draft_slot]) else "You have this at the top level.\n"
 			title = ab.name
 			body = "%s%s\n%s" % [note, ab.desc, Practice.stats(id)]
-		var card := UI.card(title, body, Data.element_color(_el_of(id)), 410, _grab.bind(id))
+		var card := UI.card(title, body, Data.element_color(_el_of(id)), 440, _grab.bind(id))
 		card.custom_minimum_size.x = 350
 		row.add_child(card)
 		var column: VBoxContainer = card.get_meta("content").get_child(0)
 		var pic := _preview(_preview_parts(id))
 		column.add_child(pic)
 		column.move_child(pic, 1)
+		var after: Array = _preview_spells(id)
+		var numbers := UI.label(Bugs.stat_line(after, id if draft_slot < 0 else bases[0]), 20, Color(1.0, 0.9, 0.55), true)
+		column.add_child(numbers)
+		column.move_child(numbers, 2)
 		draft_cards[id] = card
 	draft_log = UI.label("", 24, Color(0.85, 0.8, 0.8), true)
 	v.add_child(draft_log)
@@ -371,6 +399,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if not duel.is_empty():
+		_duel_process(delta)
+		return
 	if not drafting:
 		return
 	if draft_next_t >= 0.0:
@@ -454,6 +485,9 @@ func start_round() -> void:
 
 
 func _on_round_finished(result: String) -> void:
+	if not duel.is_empty():
+		_on_duel_round_finished(result)
+		return
 	if autotest:
 		print("AUTOTEST round %d %s after %.0fs %s" % [round_index + 1, result, arena.time, arena.map_id])
 	arena.queue_free()
@@ -726,6 +760,7 @@ func _pad_test() -> void:
 	await _pad(JOY_BUTTON_DPAD_DOWN)
 	await _pad(JOY_BUTTON_DPAD_DOWN)
 	_report("down x3")
+	await _pad(JOY_BUTTON_DPAD_DOWN)  # past Duel to How to Play
 	await _pad(JOY_BUTTON_A)
 	_report("A (How to Play)")
 	await _pad(JOY_BUTTON_B)
@@ -977,4 +1012,229 @@ func _hazard_test() -> void:
 		else:
 			down += 1
 	report.call("wall rises and sinks (%d up, %d down)" % [up, down], up > 10 and down > 10)
+	get_tree().quit()
+
+
+# ---------------------------------------------------------------- the duel
+
+func start_duel() -> void:
+	arena = null
+	duel = {"score": [0, 0], "round": 0, "first": rng.randi() % 2, "bases": ["", ""], "maps": Maps.run_order(3),
+		"kits": [["", "", "", "", "", "", "ward"], ["", "", "", "", "", "", "ward"]], "turns": [], "wait": 0.0, "slot": -9}
+	_start_duel_draft()
+
+
+## This round's picks, in order: each slot goes to whoever picks first, then to the other.
+func _start_duel_draft() -> void:
+	var slots: Array = DUEL_SLOTS[duel.round].duplicate()
+	if duel.round == 0:
+		slots.push_front(-1)  # the starting bug
+	duel.turns = []
+	for slot in slots:
+		duel.turns.append([slot, duel.first])
+		duel.turns.append([slot, 1 - duel.first])
+	duel.slot = -9
+	drafting = true
+	_next_duel_turn()
+
+
+func _next_duel_turn() -> void:
+	if duel.turns.is_empty():
+		_start_duel_round()
+		return
+	var turn: Array = duel.turns[0]
+	if turn[0] != duel.slot:
+		duel.slot = turn[0]
+		draft_slot = turn[0]
+		draft_claims.clear()
+		_duel_screen()
+	duel.wait = rng.randf_range(0.7, 1.4) if turn[1] == 1 else 0.0
+	_duel_status()
+
+
+func _duel_screen() -> void:
+	draft_cards.clear()
+	var v := _new_screen()
+	var heading: String = "Pick your bug" if draft_slot < 0 else "Pick your %s" % Data.SLOT_NAMES[draft_slot]
+	v.add_child(UI.label(heading, 46, Color(1.0, 0.62, 0.25), true))
+	var score: Array = duel.score
+	v.add_child(UI.label("Duel round %d on %s.   You %d, Rival %d." % [duel.round + 1, Maps.make(duel.maps[duel.round]).title, score[0], score[1]], 24, Color(0.9, 0.82, 0.8), true))
+	draft_log = UI.label("", 26, Color(1.0, 0.9, 0.55), true)
+	v.add_child(draft_log)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(row)
+	for id in _options():
+		var title: String = Data.BUGS[id] if draft_slot < 0 else Data.ABILITIES[id].name
+		var body: String = "%s. %s" % [Data.ELEMENTS[id].name, Data.ELEMENTS[id].tag] if draft_slot < 0 else "%s\n%s" % [Data.ABILITIES[id].desc, Practice.stats(id)]
+		var card := UI.card(title, body, Data.element_color(_el_of(id)), 430, _duel_grab.bind(id))
+		card.custom_minimum_size.x = 350
+		row.add_child(card)
+		var column: VBoxContainer = card.get_meta("content").get_child(0)
+		var spells: Array = duel.kits[0].duplicate()
+		if draft_slot >= 0:
+			spells[draft_slot] = id
+		var base: String = id if draft_slot < 0 else duel.bases[0]
+		var pic := _preview(Bugs.build(spells, base))
+		column.add_child(pic)
+		column.move_child(pic, 1)
+		var numbers := UI.label(Bugs.stat_line(spells, base), 20, Color(1.0, 0.9, 0.55), true)
+		column.add_child(numbers)
+		column.move_child(numbers, 2)
+		draft_cards[id] = card
+	for side in 2:
+		var have: Array = []
+		for slot in Data.SLOTS - 1:
+			if duel.kits[side][slot] != "":
+				have.append(Data.ABILITIES[duel.kits[side][slot]].name)
+		var who := "Your" if side == 0 else "Rival's"
+		var bug: String = "" if duel.bases[side] == "" else "%s: " % Data.BUGS[duel.bases[side]]
+		v.add_child(UI.label("%s %s%s" % [who, bug, ", ".join(have) if not have.is_empty() else "abilities: none yet"], 22, Color(0.75, 0.68, 0.7) if side == 0 else Color(0.85, 0.55, 0.55), true))
+	back_action = show_title
+
+
+func _duel_status() -> void:
+	if not is_instance_valid(draft_log) or duel.turns.is_empty():
+		return
+	var mine: bool = duel.turns[0][1] == 0
+	var why := ""
+	var score: Array = duel.score
+	if score[0] != score[1]:
+		why = " The one behind picks first."
+	draft_log.text = ("Your pick." if mine else "The rival is picking...") + (why if draft_claims.is_empty() else "")
+
+
+func _duel_grab(id: String) -> void:
+	if drafting and not duel.turns.is_empty() and duel.turns[0][1] == 0 and not draft_claims.has(id):
+		_duel_take(0, id)
+
+
+func _duel_take(side: int, id: String) -> void:
+	draft_claims[id] = side
+	if draft_slot < 0:
+		duel.bases[side] = id
+	else:
+		duel.kits[side][draft_slot] = id
+	var card: Button = draft_cards[id]
+	var had_focus := card.has_focus()
+	card.disabled = true
+	if had_focus:
+		UI.focus_first(screen)
+	var column: VBoxContainer = card.get_meta("content").get_child(0)
+	column.add_child(UI.label("YOURS" if side == 0 else "Taken by the rival", 26, Color(1.0, 0.85, 0.4) if side == 0 else Color(0.9, 0.5, 0.5)))
+	if side == 1:
+		card.modulate = Color(1, 1, 1, 0.45)
+	Game.sfx("pick")
+	duel.turns.pop_front()
+	if duel.turns.is_empty() or duel.turns[0][0] != draft_slot:
+		draft_log.text = ""
+		duel.wait = 1.1  # a moment to see what went where
+	else:
+		_next_duel_turn()
+
+
+## The rival favours its own bug's element a little, and otherwise takes what is there.
+func _duel_choice(side: int) -> String:
+	var options: Array = _options().filter(func(id): return not draft_claims.has(id))
+	for id in options:
+		if _el_of(id) == duel.bases[side] and rng.randf() < 0.4:
+			return id
+	return options[rng.randi() % options.size()]
+
+
+func _duel_process(delta: float) -> void:
+	if not drafting:
+		return
+	# Both picks of a slot are in: show them briefly, then move on.
+	if duel.turns.is_empty() or duel.turns[0][0] != draft_slot:
+		duel.wait -= delta
+		if duel.wait <= 0.0 or duel_test > 0:
+			_next_duel_turn()
+		return
+	var side: int = duel.turns[0][1]
+	if side == 1 or duel_test > 0:
+		duel.wait -= delta
+		if duel.wait <= 0.0 or duel_test > 0:
+			_duel_take(side, _duel_choice(side))
+
+
+func _start_duel_round() -> void:
+	drafting = false
+	_clear_screen()
+	arena = Arena.new()
+	arena.duel = true
+	arena.duel_round = duel.round
+	arena.duel_score = duel.score
+	arena.map_id = duel.maps[duel.round]
+	arena.kits = duel.kits
+	arena.bases = duel.bases
+	arena.autoplay = duel_test > 0 or shots
+	arena.finished.connect(_on_round_finished)
+	add_child(arena)
+
+
+func _on_duel_round_finished(result: String) -> void:
+	var seconds: float = arena.time
+	var map_id: String = arena.map_id
+	arena.queue_free()
+	arena = null
+	if result == "quit":
+		show_title()
+		return
+	var winner := 0 if result == "won" else 1
+	duel.score[winner] += 1
+	if duel_test > 0:
+		print("DUELTEST round %d on %s: %s after %.0fs, score %d-%d, kits %s / %s" % [duel.round + 1, map_id, result, seconds,
+			duel.score[0], duel.score[1], str(duel.kits[0].slice(0, 6)), str(duel.kits[1].slice(0, 6))])
+	if duel.score[winner] >= DUEL_WINS:
+		if duel_test > 0:
+			duel_test -= 1
+			if duel_test > 0:
+				start_duel()
+			else:
+				get_tree().quit()
+			return
+		_show_duel_end(winner == 0)
+		return
+	# Whoever is behind picks first; level scores go to whoever just lost.
+	var score: Array = duel.score
+	duel.first = 1 - winner if score[0] == score[1] else (0 if score[0] < score[1] else 1)
+	duel.round += 1
+	_start_duel_draft()
+
+
+func _show_duel_end(won: bool) -> void:
+	var score: Array = duel.score
+	duel = {}
+	var v := _new_screen()
+	v.add_child(UI.label("You Win the Duel" if won else "The Rival Wins", 60, Color(1.0, 0.85, 0.4) if won else Color(0.9, 0.45, 0.4), true))
+	v.add_child(UI.label("%d rounds to %d." % [maxi(score[0], score[1]), mini(score[0], score[1])], 28, Color(0.9, 0.82, 0.8), true))
+	var box := _narrow_box(v)
+	box.add_child(UI.button("Duel Again", start_duel, 80))
+	box.add_child(UI.button("Main Menu", show_title, 72))
+	back_action = show_title
+
+
+## godot --path game -- --duelshots   the draft and a duel round.
+func _duel_shots() -> void:
+	shots = true
+	Game.persist = false
+	await _wait(0.5)
+	show_title()
+	await _shot("duel_title")
+	start_duel()
+	duel.first = 1
+	_start_duel_draft()
+	await _wait(2.0)
+	await _shot("duel_draft_bug")
+	duel.bases = ["fire", "plasma"]
+	duel.score = [0, 1]
+	duel.round = 1
+	duel.first = 0
+	duel.kits = [["ember_dart", "plasma_orb", "", "", "", "", "ward"], ["arc_bolt", "fireball", "", "", "", "", "ward"]]
+	_start_duel_draft()
+	await _shot("duel_draft")
+	_start_duel_round()
+	await _wait(4.0)
+	await _shot("duel_round")
 	get_tree().quit()

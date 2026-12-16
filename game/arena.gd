@@ -8,6 +8,7 @@ const Data = preload("res://data.gd")
 const Actor = preload("res://actor.gd")
 const Brain = preload("res://brain.gd")
 const Art = preload("res://art.gd")
+const Bugs = preload("res://bugs.gd")
 const Hud = preload("res://hud.gd")
 const UI = preload("res://ui.gd")
 const Layer = preload("res://layer.gd")
@@ -19,6 +20,7 @@ const MIN_RADIUS := 140.0
 const SHRINK_AFTER := 18.0
 const SHRINK_SPEED := 4.0
 const LAVA_DPS := 24.0
+const SUDDEN_DEATH := 75.0
 const INTRO := 1.8
 const CURVE_RATE := 2.4      # radians a second a fully held trigger bends a shot
 const DASH_SPEED := 760.0
@@ -28,6 +30,9 @@ const TURN_RATE := 12.0  # radians a second: about a quarter second to turn righ
 const LOOK_RATE := 14.0
 
 var round_index := 0
+var duel := false  # one against one: no allies, no monsters
+var duel_round := 0
+var duel_score: Array = [0, 0]
 var map_id := ""  # "" is the plain platform
 var map = null
 var cover_layer: Node2D
@@ -135,7 +140,7 @@ func _ready() -> void:
 
 
 func _spawn_team() -> void:
-	for i in (1 if practice else 3):
+	for i in (1 if practice or duel else 3):
 		var a := Actor.new()
 		a.team = 0
 		a.title = Data.TEAM_NAMES[i]
@@ -156,7 +161,17 @@ func _spawn_team() -> void:
 		a.control = "local" if i == 0 and not autoplay else "ai"
 		if i == 0:
 			me = a
+		apply_stats(a)
 		actors.append(a)
+
+
+## Sets HP, speed and damage from the bug's parts. Call after its abilities or base change.
+func apply_stats(a, base_hp: float = Data.WIZARD_HP) -> void:
+	var s: Dictionary = Bugs.stats(a.spells, a.base)
+	a.speed = s.speed
+	a.might = s.damage
+	a.max_hp = base_hp * s.hp / 100.0
+	a.hp = a.max_hp
 
 
 ## Gives a wizard an element's whole kit.
@@ -175,7 +190,28 @@ func set_kit(a, kit: Array) -> void:
 	a.cds[Data.ULTIMATE] = Data.ULTIMATE_START
 
 
+## The duel's one opponent, with the abilities it drafted and no handicap either way.
+func _spawn_rival() -> void:
+	var a := Actor.new()
+	a.team = 1
+	a.title = "Rival"
+	a.color = Color(0.85, 0.25, 0.3)
+	set_kit(a, kits[1])
+	a.base = bases[1]
+	a.hp = Data.WIZARD_HP
+	a.max_hp = Data.WIZARD_HP
+	apply_stats(a)
+	a.skill = 0.7
+	a.pos = Vector2(210, 0)
+	a.facing = Vector2.LEFT
+	a.look = Vector2.LEFT
+	actors.append(a)
+
+
 func _spawn_enemies() -> void:
+	if duel:
+		_spawn_rival()
+		return
 	var def: Dictionary = Data.ROUNDS[round_index]
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
@@ -195,7 +231,8 @@ func _spawn_enemies() -> void:
 			a.spells[Data.MELEE] = ""
 			a.spells[Data.MOVEMENT] = ""
 		a.power = 1.0 + 0.3 * (int(def.level) - 1) + 0.04 * round_index
-		a.hp = 70.0 + 7.0 * round_index
+		a.base = a.element
+		apply_stats(a, 70.0 + 7.0 * round_index)
 		a.skill = def.skill
 		list.append(a)
 	if def.get("archmage", false):
@@ -239,7 +276,7 @@ func _load_map(id: String) -> void:
 	map_id = id
 	map = Maps.make(id)
 	map.radius = radius
-	var mine := 0
+	var mine := 1 if duel else 0  # a lone fighter stands on the middle of the spawn point
 	var theirs := 0
 	var count := actors.filter(func(a): return a.team == 1).size()
 	for a in actors:
@@ -272,7 +309,7 @@ func say(pos: Vector2, text: String, color: Color) -> void:
 
 func boss_actor():
 	for a in actors:
-		if a.alive and (a.kind == "warden" or a.title == "Ember Queen"):
+		if a.alive and ((duel and a.team == 1) or a.kind == "warden" or a.title == "Ember Queen"):
 			return a
 	return null
 
@@ -304,7 +341,9 @@ func _process(delta: float) -> void:
 		return
 	time += delta
 	if time > SHRINK_AFTER and end_t < 0.0 and not practice and not adventure:
-		radius = maxf(maxf(MIN_RADIUS, map.min_radius), radius - SHRINK_SPEED * delta)
+		# A fight that still will not end loses the whole floor.
+		var least: float = maxf(MIN_RADIUS, map.min_radius) if time < SUDDEN_DEATH else 50.0
+		radius = maxf(least, radius - SHRINK_SPEED * delta)
 	if me.control == "local":
 		_read_local()
 		_turn_me(delta)
@@ -622,9 +661,9 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 		return
 	var ab: Dictionary = Data.ABILITIES[id]
 	var lv: int = a.levels[slot]
-	cast_pow = a.power * Data.level_mult(lv)
+	cast_pow = a.power * a.might * Data.level_mult(lv)
 	cast_heal = Data.level_mult(lv)
-	a.cds[slot] = cooldown(id, lv) * (1.35 if a.team == 1 else 1.0)
+	a.cds[slot] = cooldown(id, lv) * (1.35 if a.team == 1 and not duel else 1.0)
 	a.reveal_t = 1.2
 	a.act_t = 0.16
 	a.act_slot = slot
@@ -1403,6 +1442,8 @@ func practice_map(step: int) -> void:
 
 func practice_element(element: String) -> void:
 	set_element(me, element)
+	me.base = element
+	apply_stats(me)
 	for i in Data.SLOTS:
 		me.cds[i] = 0.0
 	Game.sfx("pick")
@@ -1419,6 +1460,7 @@ func practice_set_level(level: int) -> void:
 func practice_equip(slot: int, id: String) -> void:
 	me.spells[slot] = id
 	me.cds[slot] = 0.0
+	apply_stats(me)
 	if slot == Data.PRIMARY:
 		me.element = Data.ABILITIES[id].el
 	Game.sfx("pick")

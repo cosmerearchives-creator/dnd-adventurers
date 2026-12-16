@@ -70,6 +70,15 @@ const ABILITIES := {
 }
 
 const WIZARD_HP := 100.0
+
+# What each kind of bug is good at. A bug's stats are the average over its six swappable
+# parts, so every part you take pulls you a little towards the bug it came from.
+const BASE_SPEED := 175.0
+const STATS := {
+	"fire": {"hp": 100.0, "speed": 175.0, "damage": 1.0},    # beetle: all round
+	"plasma": {"hp": 90.0, "speed": 210.0, "damage": 1.0},   # spider: quick
+	"grass": {"hp": 90.0, "speed": 175.0, "damage": 1.25},   # mantis: hits hard
+}
 const BUG_RADIUS := 20.0
 ## The bug that goes with each element, and the body part each ability slot owns.
 const BUGS := {"fire": "Beetle", "plasma": "Spider", "grass": "Mantis"}

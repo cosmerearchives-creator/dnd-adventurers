@@ -22,6 +22,7 @@ var hp := 100.0
 var max_hp := 100.0
 var resist := 0.0
 var power := 1.0   # multiplies the damage this actor deals
+var might := 1.0   # the same, from the bug's own parts
 var alive := true
 
 var spells := ["", "", "", "", "", "", ""]  # ability ids by slot

@@ -95,8 +95,8 @@ func _draw() -> void:
 	if a == null:
 		return
 	var s := get_viewport_rect().size
-	var def: Dictionary = {"name": "Try every ability"} if a.practice else ({"name": "Level %d" % int(a.adv.level)} if a.adventure else Data.ROUNDS[a.round_index])
-	var heading := "Practice Range" if a.practice else ("Adventure" if a.adventure else "Round %d/%d" % [a.round_index + 1, Data.ROUNDS.size()])
+	var def: Dictionary = {"name": "Try every ability"} if a.practice else ({"name": "Level %d" % int(a.adv.level)} if a.adventure else ({"name": "You %d, Rival %d" % [a.duel_score[0], a.duel_score[1]]} if a.duel else Data.ROUNDS[a.round_index]))
+	var heading := "Practice Range" if a.practice else ("Adventure" if a.adventure else ("Duel round %d" % (a.duel_round + 1) if a.duel else "Round %d/%d" % [a.round_index + 1, Data.ROUNDS.size()]))
 	_text(Vector2(18, 36), heading, 28, Color.WHITE, 260, HORIZONTAL_ALIGNMENT_LEFT)
 	_text(Vector2(18, 64), def.name if a.map.title == "" else "%s  ·  %s" % [def.name, a.map.title], 21, Color(1.0, 0.85, 0.5), 420, HORIZONTAL_ALIGNMENT_LEFT)
 	var y := 90.0
@@ -165,7 +165,7 @@ func _draw() -> void:
 		if a.map.title != "":
 			_text(Vector2(0, mid + 86), "%s: %s" % [a.map.title, a.map.hint], 26, Color(0.75, 1.0, 0.8), s.x)
 	elif a.end_t >= 0.0:
-		_text(Vector2(0, mid), "Round Won!" if a.result == "won" else "Your Circle Fell", 64, Color(1.0, 0.9, 0.55), s.x)
+		_text(Vector2(0, mid), "Round Won!" if a.result == "won" else ("The Rival Takes It" if a.duel else "Your Circle Fell"), 64, Color(1.0, 0.9, 0.55), s.x)
 	elif not a.me.alive:
 		_text(Vector2(0, s.y - 90), "You're down. Your allies fight on.", 24, Color.WHITE, s.x)
 	elif a.time > a.SHRINK_AFTER and a.time < a.SHRINK_AFTER + 2.5:
