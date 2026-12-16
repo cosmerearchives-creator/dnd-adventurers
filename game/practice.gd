@@ -37,7 +37,29 @@ static func stats(id: String) -> String:
 static func fill(arena, v: VBoxContainer) -> void:
 	v.custom_minimum_size.x = 1100
 	v.add_theme_constant_override("separation", 5)
-	v.add_child(UI.label("Practice Range", 34, Color(1.0, 0.62, 0.25), true))
+
+	var maps := HBoxContainer.new()
+	maps.alignment = BoxContainer.ALIGNMENT_CENTER
+	maps.add_theme_constant_override("separation", 12)
+	v.add_child(maps)
+	var heading := UI.label("Practice Range     ", 32, Color(1.0, 0.62, 0.25))
+	heading.autowrap_mode = TextServer.AUTOWRAP_OFF
+	maps.add_child(heading)
+	var back := _small("<  Map", _map.bind(arena, -1), 40.0)
+	back.custom_minimum_size.x = 130
+	maps.add_child(back)
+	var theme_name: String = "" if arena.map.title == "" else "%s: " % arena.Maps.THEMES[arena.map.theme].name
+	var map_label := UI.label("Plain platform" if arena.map.title == "" else theme_name + arena.map.title, 22, Color(0.95, 0.9, 0.7))
+	map_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	map_label.custom_minimum_size.x = 360
+	map_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	maps.add_child(map_label)
+	var forward := _small("Map  >", _map.bind(arena, 1), 40.0)
+	forward.custom_minimum_size.x = 130
+	maps.add_child(forward)
+
+	back.focus_neighbor_right = back.get_path_to(forward)
+	forward.focus_neighbor_left = forward.get_path_to(back)
 
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -50,6 +72,8 @@ static func fill(arena, v: VBoxContainer) -> void:
 		var b := _small(Data.ELEMENTS[el].name, _pick.bind(arena, el), 40.0, Data.element_color(el))
 		b.custom_minimum_size.x = 150
 		row.add_child(b)
+		if el == Data.ELEMENT_ORDER[0]:
+			b.set_meta("default_focus", true)
 	var lv_label := UI.label("   Ability level:", 22, Color(0.8, 0.72, 0.7))
 	lv_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	row.add_child(lv_label)
@@ -133,6 +157,11 @@ static func _info(arena) -> String:
 static func _equip(arena, slot: int, id: String) -> void:
 	arena.practice_equip(slot, id)
 	arena.practice_focus = id
+	arena.open_menu()
+
+
+static func _map(arena, step: int) -> void:
+	arena.practice_map(step)
 	arena.open_menu()
 
 

@@ -57,6 +57,17 @@ var trail_pow := 1.0
 var hurt_t := 0.0
 var lava_t := 0.0
 
+# Map effects.
+var stun_t := 0.0
+var stun_guard := 0.0  # no new stun while this lasts
+var haste_t := 0.0
+var port_t := 0.0      # just came through a gate
+var reveal_t := 0.0    # attacking or being hit shows you up under leaves
+var hidden := false
+var env_acc := 0.0
+var last_pos := Vector2.ZERO
+var spring_acc := 0.0
+
 # Computer control.
 var skill := 0.5
 var think_t := 0.0

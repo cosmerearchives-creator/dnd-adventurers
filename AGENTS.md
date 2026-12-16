@@ -46,3 +46,7 @@ Godot 4.5.1 is at `D:\The Amnesia Dimension\Local Toolchain\Godot451\` (newer th
 
 ## Phone drawing
 - Drawing a bug shape by shape costs ~100 draw calls. The phone (web) build paints every part once into an atlas (`Bugs.bake`) and stamps quads; PC draws the shapes. A new bug shape must work both ways; check with `scripts/run_hidden.ps1 -Test "perftest --baked"`.
+
+## Maps
+- `game/maps.gd` holds the 15 arena maps (five each: lava, trap, grove) as data in `LAYOUTS`, plus how each feature behaves and is drawn. Arena mode takes a new one each round (`Maps.run_order`); the Practice Range menu steps through them; Adventure has none yet.
+- `--headless -- --hazardtest` checks each map mechanic; `scripts/run_hidden.ps1 -Test "maptest --baked"` screenshots all 15.

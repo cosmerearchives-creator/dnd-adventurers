@@ -444,6 +444,9 @@ static func bake(host: Node) -> void:
 			list.append([kind + "/" + pose, area, res, func(c: CanvasItem, xf: Transform2D):
 				_monster_body(c, kind, xf, color, ready, ready)])
 
+	var maps = load("res://maps.gd")
+	list.append(["leaves", Rect2(-72, -72, 144, 144), PART_RES, func(c: CanvasItem, _xf: Transform2D): maps.paint_leaves(c, 1.0)])
+
 	# Pack the cells into rows.
 	var at := Vector2i(PAD, PAD)
 	var row := 0

@@ -98,7 +98,7 @@ func _draw() -> void:
 	var def: Dictionary = {"name": "Try every ability"} if a.practice else ({"name": "Level %d" % int(a.adv.level)} if a.adventure else Data.ROUNDS[a.round_index])
 	var heading := "Practice Range" if a.practice else ("Adventure" if a.adventure else "Round %d/%d" % [a.round_index + 1, Data.ROUNDS.size()])
 	_text(Vector2(18, 36), heading, 28, Color.WHITE, 260, HORIZONTAL_ALIGNMENT_LEFT)
-	_text(Vector2(18, 64), def.name, 21, Color(1.0, 0.85, 0.5), 260, HORIZONTAL_ALIGNMENT_LEFT)
+	_text(Vector2(18, 64), def.name if a.map.title == "" else "%s  ·  %s" % [def.name, a.map.title], 21, Color(1.0, 0.85, 0.5), 420, HORIZONTAL_ALIGNMENT_LEFT)
 	var y := 90.0
 	for w in a.actors:
 		if w.team != 0:
@@ -162,6 +162,8 @@ func _draw() -> void:
 		_text(Vector2(0, mid), def.name, 60, Color(1.0, 0.9, 0.55), s.x)
 		var hint := "Left thumb walks. You attack the way you walk. Tap to attack, hold and swipe for more." if a.touch_mode else ("Left stick walks, and you attack the way you face. Hold a trigger to bend your shots." if a.pad_mode else "WASD walks, and you attack the way you face. Hold Z or C to bend your shots.")
 		_text(Vector2(0, mid + 46), hint, 24, Color.WHITE, s.x)
+		if a.map.title != "":
+			_text(Vector2(0, mid + 86), "%s: %s" % [a.map.title, a.map.hint], 26, Color(0.75, 1.0, 0.8), s.x)
 	elif a.end_t >= 0.0:
 		_text(Vector2(0, mid), "Round Won!" if a.result == "won" else "Your Circle Fell", 64, Color(1.0, 0.9, 0.55), s.x)
 	elif not a.me.alive:

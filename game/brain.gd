@@ -27,7 +27,7 @@ static func nearest_foe(a, arena):
 	var best = null
 	var bd := INF
 	for o in arena.actors:
-		if o.alive and o.team != a.team:
+		if o.alive and o.team != a.team and not (o.hidden and a.pos.distance_to(o.pos) > 95.0):
 			var d: float = a.pos.distance_squared_to(o.pos)
 			if o.pos.length() > arena.radius:
 				d *= 1.4
@@ -116,6 +116,9 @@ static func _wizard(a, arena, delta: float) -> void:
 			a.casts.append([Data.ULTIMATE, t.pos + t.move * t.speed * 0.2])
 	if a.attack_t > 0.0:
 		return
+	# Nothing to shoot at through a wall: keep walking round it.
+	if arena.map.blocked(a.pos, t.pos):
+		return
 	var choices: Array = []
 	if _ready_spell(a, Data.PRIMARY) and dist < Data.ABILITIES[a.spells[Data.PRIMARY]].range + 30.0:
 		choices.append(Data.PRIMARY)
@@ -157,6 +160,8 @@ static func _monster(a, arena, delta: float) -> void:
 	a.attack_t -= delta
 	var t = nearest_foe(a, arena)
 	if t == null:
+		# Everyone is hiding: prowl about until something turns up.
+		a.move = Vector2.from_angle(a.anim * 0.7 + a.strafe * 2.0) * 0.5 - a.pos / 600.0
 		return
 	var to: Vector2 = t.pos - a.pos
 	var dist := to.length()

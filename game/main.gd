@@ -1,6 +1,7 @@
 extends Node
 ## Menus, the ability races, the arena run (nine rounds) and the adventure.
 
+const Maps = preload("res://maps.gd")
 const Data = preload("res://data.gd")
 const UI = preload("res://ui.gd")
 const Bugs = preload("res://bugs.gd")
@@ -13,6 +14,7 @@ var back_action := Callable()  # what B / Escape does on the current screen
 var arena: Node2D
 var rng := RandomNumberGenerator.new()
 var round_index := 0
+var run_maps: Array = []  # the arena map for each round of this run
 var kits: Array = []    # seven ability ids per team member, you first
 var bases: Array = ["", "", ""]  # the bug each team member started as
 var bug_next := "arena"  # which race follows the pick of a bug
@@ -66,6 +68,12 @@ func _ready() -> void:
 		return
 	if args.has("--monstershots"):
 		_monster_shots.call_deferred()
+		return
+	if args.has("--maptest"):
+		_map_test.call_deferred()
+		return
+	if args.has("--hazardtest"):
+		_hazard_test.call_deferred()
 		return
 	if args.has("--perftest"):
 		_perf_test.call_deferred()
@@ -154,6 +162,7 @@ func show_help() -> void:
 
 func start_run() -> void:
 	round_index = 0
+	run_maps = Maps.run_order(Data.ROUNDS.size())
 	kits = [["", "", "", "", "", "", "ward"], ["", "", "", "", "", "", "ward"], ["", "", "", "", "", "", "ward"]]
 	levels = [[1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1]]
 	_start_bug_race("arena")
@@ -262,7 +271,7 @@ func _begin_slot() -> void:
 	if draft_slot < 0:
 		v.add_child(UI.label("It is your whole body at first. Each ability you take swaps in its own part.", 24, Color(0.9, 0.82, 0.8), true))
 	elif draft_mode == "arena":
-		var round_name: String = Data.ROUNDS[round_index].name
+		var round_name: String = "%s on %s" % [Data.ROUNDS[round_index].name, Maps.make(_round_map()).title]
 		v.add_child(UI.label("Round %d of %d, %s. Changes your %s." % [round_index + 1, Data.ROUNDS.size(), round_name, Data.PART_NAMES[draft_slot]], 24, Color(0.9, 0.82, 0.8), true))
 	else:
 		v.add_child(UI.label("Ability %d of %d. Changes your %s." % [draft_i + 1, draft_order.size(), Data.PART_NAMES[draft_slot]], 24, Color(0.9, 0.82, 0.8), true))
@@ -424,11 +433,18 @@ func _finish_draft() -> void:
 	start_adventure()
 
 
+func _round_map() -> String:
+	if run_maps.size() < Data.ROUNDS.size():
+		run_maps = Maps.run_order(Data.ROUNDS.size())
+	return run_maps[round_index]
+
+
 func start_round() -> void:
 	drafting = false
 	_clear_screen()
 	arena = Arena.new()
 	arena.round_index = round_index
+	arena.map_id = _round_map()
 	arena.kits = kits
 	arena.bases = bases
 	arena.levels = levels
@@ -850,4 +866,97 @@ func _perf_test() -> void:
 		print("PERF round %d: %.0f draw calls, %.1f ms process, %d bugs" % [r + 1, calls / 90.0, process / 90.0 * 1000.0,
 			arena.actors.filter(func(a): return a.alive).size()])
 		await _shot("perf%d" % (r + 1))
+	get_tree().quit()
+
+
+## godot --path game -- --maptest [--baked]   every arena map: a picture, draw calls, who is left.
+func _map_test() -> void:
+	shots = true
+	Game.persist = false
+	levels = []
+	bases = ["fire", "plasma", "grass"]
+	await _wait(1.0)
+	run_maps = Maps.ids()
+	while run_maps.size() % Data.ROUNDS.size() != 0:
+		run_maps.append(run_maps[0])
+	var all: Array = Maps.ids()
+	for i in all.size():
+		round_index = [2, 3][i % 2]
+		run_maps[round_index] = all[i]
+		kits = [Data.kit("fire"), Data.kit("plasma"), Data.kit("grass")]
+		if arena:
+			arena.queue_free()
+		start_round()
+		await _wait(5.0)
+		print("PERF map %s: %.0f draw calls, %d bugs alive" % [all[i], Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+			arena.actors.filter(func(a): return a.alive).size()])
+		await _shot("map_%s" % all[i])
+	get_tree().quit()
+
+
+## godot --headless --path game -- --hazardtest   checks that each map feature does its job.
+func _hazard_test() -> void:
+	Game.persist = false
+	start_practice()
+	await _wait(0.3)
+	var me = arena.me
+	var fresh := func(id: String, at: Vector2):
+		arena.practice_reset()
+		arena._load_map(id)
+		me.pos = at
+		me.last_pos = at
+		me.hp = me.max_hp
+		me.stun_t = 0.0
+		me.stun_guard = 0.0
+		me.reveal_t = 0.0
+		me.haste_t = 0.0
+		me.slow_t = 0.0
+		me.port_t = 0.0
+	var report := func(what: String, ok: bool): print("HAZARD %s %s" % ["ok  " if ok else "FAIL", what])
+	# practice heals you, so watch the damage from the other side
+	fresh.call("crucible", Vector2.ZERO)
+	arena.practice = false  # the range would heal you every frame
+	await _wait(1.0)
+	report.call("lava burns (hp %d)" % me.hp, me.hp < me.max_hp - 10.0)
+	arena.practice = true
+	fresh.call("static", Vector2(0, 0))
+	await _wait(0.2)
+	report.call("plate paralyzes", me.stun_t > 0.0)
+	fresh.call("gates", Vector2(-110, -220))
+	await _wait(0.2)
+	report.call("gate carries you over", me.pos.distance_to(Vector2(110, 220)) < 30.0)
+	fresh.call("blooms", Vector2(0, -40))
+	await _wait(0.1)
+	me.pos = Vector2(-130, 0)
+	me.last_pos = me.pos
+	me.rush_dir = Vector2.RIGHT
+	me.rush_t = 0.2
+	await _wait(0.4)
+	report.call("log stops a dash (x %d)" % me.pos.x, me.pos.x < -80.0)
+	fresh.call("litter", Vector2(0, 0))
+	await _wait(0.2)
+	report.call("leaves hide you", me.hidden)
+	fresh.call("oldtree", Vector2(-120, 0))
+	arena._shoot(me, "fireball", Data.ABILITIES.fireball, Vector2.RIGHT)
+	arena.cast_pow = 1.0
+	await _wait(0.8)
+	report.call("hitting the tree drops fruit (%d)" % arena.map.fruits.size(), arena.map.fruits.size() == 1)
+	if arena.map.fruits.size() == 1:
+		arena.practice = false
+		me.hp = 50.0
+		me.pos = arena.map.fruits[0].pos
+		me.last_pos = me.pos
+		await _wait(0.2)
+		report.call("fruit heals (hp %d)" % me.hp, me.hp > 60.0 and me.hp < 80.0)
+		arena.practice = true
+	fresh.call("static", Vector2(-55, -185))
+	var up := 0
+	var down := 0
+	for i in 70:
+		await _wait(0.1)
+		if arena.map.solid_at(Vector2(0, -185), 1.0) != null:
+			up += 1
+		else:
+			down += 1
+	report.call("wall rises and sinks (%d up, %d down)" % [up, down], up > 10 and down > 10)
 	get_tree().quit()

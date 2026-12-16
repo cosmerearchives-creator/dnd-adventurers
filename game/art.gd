@@ -33,7 +33,7 @@ static func lava(c: CanvasItem, t: float, k: float = 1.0, center: Vector2 = Vect
 		c.draw_circle(p, r * (1.0 + 0.12 * sin(t * 1.5 + i)), Color(1.0, 0.55, 0.1, 0.35) if hot else Color(0.35, 0.05, 0.03, 0.4))
 
 
-static func platform(c: CanvasItem, r: float, full: float, t: float) -> void:
+static func platform(c: CanvasItem, r: float, full: float, t: float, floor_color: Color, line_color: Color) -> void:
 	if r < full - 1.0:
 		c.draw_arc(Vector2.ZERO, full, 0, TAU, 96, Color(0, 0, 0, 0.25), 2.0, true)
 	if OS.has_feature("web"):
@@ -43,12 +43,12 @@ static func platform(c: CanvasItem, r: float, full: float, t: float) -> void:
 	else:
 		c.draw_circle(Vector2(0, 14), r + 4.0, Color(0.13, 0.09, 0.1))
 		c.draw_circle(Vector2.ZERO, r + 7.0, Color(1.0, 0.55 + 0.1 * sin(t * 4.0), 0.15, 0.8))
-	c.draw_circle(Vector2.ZERO, r, Color(0.31, 0.29, 0.33))
+	c.draw_circle(Vector2.ZERO, r, floor_color)
 	for ring in [0.72, 0.42]:
-		c.draw_arc(Vector2.ZERO, r * ring, 0, TAU, 72, Color(0.24, 0.22, 0.27), 3.0, true)
+		c.draw_arc(Vector2.ZERO, r * ring, 0, TAU, 72, line_color, 3.0, true)
 	for i in 12:
 		var d := Vector2.from_angle(TAU * i / 12.0)
-		c.draw_line(d * r * 0.42, d * r, Color(0.24, 0.22, 0.27), 3.0, true)
+		c.draw_line(d * r * 0.42, d * r, line_color, 3.0, true)
 	c.draw_arc(Vector2.ZERO, r * 0.2, 0, TAU, 48, Color(0.9, 0.55, 0.25, 0.35), 5.0, true)
 
 
@@ -119,6 +119,12 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 			c.draw_circle(o + Vector2(0, -r * 0.55), r * 0.62, body)
 			c.draw_arc(o + Vector2(0, -r * 0.55), r * 0.42, 0, TAU, 20, Color(0.8, 0.2, 0.2), 3.0, true)
 			c.draw_circle(o + Vector2(0, -r * 0.55), r * 0.12, Color(0.8, 0.2, 0.2))
+	if a.stun_t > 0.0:
+		for i in 3:
+			var at: Vector2 = p + Vector2.from_angle(a.anim * 7.0 + TAU * i / 3.0) * (r + 7.0)
+			c.draw_polyline(PackedVector2Array([at + Vector2(3, -9), at + Vector2(-3, -1), at + Vector2(3, 1), at + Vector2(-3, 9)]), Color(1.0, 0.95, 0.35), 3.0, true)
+	if a.haste_t > 0.0:
+		c.draw_arc(p, r + 6.0, a.anim * 9.0, a.anim * 9.0 + 2.0, 12, Color(1.0, 0.85, 0.3, 0.9), 3.0, true)
 	if a.shield_hp > 0.0:
 		c.draw_circle(p, r + 14.0, Color(0.7, 0.9, 1.0, 0.14))
 		c.draw_arc(p, r + 14.0, 0, TAU, 40, Color(0.8, 0.95, 1.0, 0.4 + 0.5 * clampf(a.shield_t / 3.0, 0.0, 1.0)), 4.0, true)

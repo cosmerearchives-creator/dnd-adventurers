@@ -12,6 +12,7 @@ const Hud = preload("res://hud.gd")
 const UI = preload("res://ui.gd")
 const Layer = preload("res://layer.gd")
 const Practice = preload("res://practice.gd")
+const Maps = preload("res://maps.gd")
 
 const START_RADIUS := 345.0
 const MIN_RADIUS := 140.0
@@ -27,6 +28,9 @@ const TURN_RATE := 12.0  # radians a second: about a quarter second to turn righ
 const LOOK_RATE := 14.0
 
 var round_index := 0
+var map_id := ""  # "" is the plain platform
+var map = null
+var cover_layer: Node2D
 var bases: Array = []  # the bug each team member started as
 var kits: Array = []  # the seven ability ids of each team member, you first
 var levels: Array = []  # ability levels per team member (optional)
@@ -98,6 +102,7 @@ func _ready() -> void:
 		_spawn_adventure()
 	else:
 		_spawn_enemies()
+	_load_map(map_id)
 	# Slow-changing scenery sits behind the actors and is only repainted now and then.
 	lava_layer = Layer.new()
 	lava_layer.show_behind_parent = true
@@ -105,8 +110,14 @@ func _ready() -> void:
 	add_child(lava_layer)
 	platform_layer = Layer.new()
 	platform_layer.show_behind_parent = true
-	platform_layer.painter = func(c): Art.platform(c, radius, full_radius, time + INTRO - maxf(0.0, intro_t))
+	platform_layer.painter = func(c):
+		var look: Dictionary = Maps.THEMES.get(map.theme, {})
+		Art.platform(c, radius, full_radius, time + INTRO - maxf(0.0, intro_t), look.get("floor", Color(0.31, 0.29, 0.33)), look.get("lines", Color(0.24, 0.22, 0.27)))
 	add_child(platform_layer)
+	# Leaves hang over everything else.
+	cover_layer = Layer.new()
+	cover_layer.painter = func(c): map.draw_cover(c, actors.filter(func(a): return a.team == 0))
+	add_child(cover_layer)
 	cam = Camera2D.new()
 	add_child(cam)
 	cam.make_current()
@@ -220,6 +231,24 @@ func _spawn_enemies() -> void:
 		actors.append(a)
 
 
+## Lays out a map and moves anyone who would start on a hazard.
+func _load_map(id: String) -> void:
+	map_id = id
+	map = Maps.make(id)
+	for a in actors:
+		a.hidden = false
+		if a.kind != "dummy" and not adventure:
+			a.pos = map.safe_spot(a.pos)
+	if platform_layer != null:
+		platform_layer.queue_redraw()
+		cover_layer.queue_redraw()
+
+
+## A word that floats up from a bug.
+func say(pos: Vector2, text: String, color: Color) -> void:
+	nums.append({"pos": pos + Vector2(0, -44), "text": text, "t": 0.9, "color": color})
+
+
 func boss_actor():
 	for a in actors:
 		if a.alive and (a.kind == "warden" or a.title == "Ember Queen"):
@@ -254,7 +283,7 @@ func _process(delta: float) -> void:
 		return
 	time += delta
 	if time > SHRINK_AFTER and end_t < 0.0 and not practice and not adventure:
-		radius = maxf(MIN_RADIUS, radius - SHRINK_SPEED * delta)
+		radius = maxf(maxf(MIN_RADIUS, map.min_radius), radius - SHRINK_SPEED * delta)
 	if me.control == "local":
 		_read_local()
 		_turn_me(delta)
@@ -262,11 +291,16 @@ func _process(delta: float) -> void:
 		if a.alive:
 			if a.control == "ai":
 				a.move = Vector2.ZERO
-				Brain.think(a, self, delta)
+				if a.stun_t <= 0.0:
+					Brain.think(a, self, delta)
+					a.move = map.steer(a, a.move)
 			_update_actor(a, delta)
 	_separate()
 	_update_shots(delta)
 	_update_zones(delta)
+	map.update(delta, self)
+	if map.has_cover():
+		cover_layer.queue_redraw()
 	for f in fx:
 		f.t -= delta
 	fx = fx.filter(func(f): return f.t > 0.0)
@@ -334,13 +368,21 @@ func _update_actor(a, delta: float) -> void:
 		a.shield_hp = 0.0
 	for i in Data.SLOTS:
 		a.cds[i] = maxf(0.0, a.cds[i] - delta)
+	a.stun_t = maxf(0.0, a.stun_t - delta)
+	a.stun_guard = maxf(0.0, a.stun_guard - delta)
+	a.haste_t = maxf(0.0, a.haste_t - delta)
+	a.port_t = maxf(0.0, a.port_t - delta)
+	a.reveal_t = maxf(0.0, a.reveal_t - delta)
+	if a.stun_t > 0.0:
+		a.casts.clear()
+		a.move = Vector2.ZERO
 	for c in a.casts:
 		_cast(a, c[0], c[1])
 	a.casts.clear()
 	_update_status(a, delta)
 	if not a.alive:
 		return
-	var walk: Vector2 = a.move * a.speed * (0.45 if a.slow_t > 0.0 else 1.0)
+	var walk: Vector2 = a.move * a.speed * (0.45 if a.slow_t > 0.0 else 1.0) * (1.45 if a.haste_t > 0.0 else 1.0)
 	if a.rush_t > 0.0:
 		a.rush_t -= delta
 		walk = a.rush_dir * DASH_SPEED
@@ -439,6 +481,7 @@ func hit(a, dmg: float, kb: Vector2, _from) -> void:
 			return
 	a.hp -= dmg
 	a.since_hit = 0.0
+	a.reveal_t = maxf(a.reveal_t, 0.8)
 	if practice and a.team == 0:
 		a.hp = a.max_hp
 	# The more hurt you are, the further you fly.
@@ -533,6 +576,7 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 	cast_pow = a.power * Data.level_mult(lv)
 	cast_heal = Data.level_mult(lv)
 	a.cds[slot] = cooldown(id, lv) * (1.35 if a.team == 1 else 1.0)
+	a.reveal_t = 1.2
 	a.act_t = 0.16
 	a.act_slot = slot
 	var dir: Vector2 = (aim - a.pos).normalized()
@@ -610,7 +654,7 @@ func _blast(pos: Vector2, r: float, team: int, lo: float, hi: float, kb: float, 
 	shake = maxf(shake, 7.0)
 	Game.sfx("boom")
 	for o in actors:
-		if o.alive and o.team != team and pos.distance_to(o.pos) <= r + o.radius:
+		if o.alive and o.team != team and pos.distance_to(o.pos) <= r + o.radius and not map.blocked(pos, o.pos):
 			var away: Vector2 = (o.pos - pos).normalized()
 			if away == Vector2.ZERO:
 				away = Vector2.RIGHT
@@ -622,12 +666,13 @@ func _melee(a, ab: Dictionary, dir: Vector2) -> void:
 	var color: Color = Data.element_color(ab.el)
 	fx.append({"kind": "cone", "pos": a.pos, "dir": dir, "r": ab.range, "half": MELEE_HALF, "t": 0.22, "max": 0.22, "color": color})
 	Game.sfx("boom")
+	map.strike_area(a.pos, ab.range, dir, MELEE_HALF, self)
 	for o in actors:
 		if not o.alive or o.team == a.team:
 			continue
 		var to: Vector2 = o.pos - a.pos
 		var d := to.length()
-		if d > ab.range + o.radius:
+		if d > ab.range + o.radius or map.blocked(a.pos, o.pos):
 			continue
 		# A foe's body still counts when its centre is just outside the swing.
 		var slack: float = asin(clampf(o.radius / maxf(d, 1.0), 0.0, 1.0))
@@ -669,8 +714,11 @@ func _pulse(a, ab: Dictionary) -> void:
 	_ring(a.pos, ab.range, color)
 	shake = maxf(shake, 5.0)
 	Game.sfx("boom")
+	map.strike_area(a.pos, ab.range, Vector2.ZERO, PI, self)
 	for o in actors:
 		if not o.alive or a.pos.distance_to(o.pos) > ab.range + o.radius:
+			continue
+		if o.team != a.team and map.blocked(a.pos, o.pos):
 			continue
 		if o.team == a.team:
 			if ab.has("heal"):
@@ -685,6 +733,7 @@ func _beam(a, ab: Dictionary, dir: Vector2) -> void:
 	fx.append({"kind": "beam", "pos": a.pos, "dir": dir, "len": ab.range, "w": ab.r, "t": 0.35, "max": 0.35, "color": Data.element_color(ab.el)})
 	shake = maxf(shake, 9.0)
 	Game.sfx("boom")
+	map.strike_area(a.pos, ab.range, dir, 0.08, self)
 	for o in actors:
 		if not o.alive or o.team == a.team:
 			continue
@@ -692,7 +741,7 @@ func _beam(a, ab: Dictionary, dir: Vector2) -> void:
 		var along := to.dot(dir)
 		if along < 0.0 or along > ab.range + o.radius:
 			continue
-		if absf(to.cross(dir)) <= ab.r + o.radius:
+		if absf(to.cross(dir)) <= ab.r + o.radius and not map.blocked(a.pos, o.pos):
 			_strike(o, ab.lo * cast_pow, ab.hi * cast_pow, dir * ab.kb, a, [], 0.0)
 
 
@@ -704,6 +753,18 @@ func _update_shots(delta: float) -> void:
 			p.vel = p.vel.rotated(p.from.curve_in * CURVE_RATE * delta)
 		p.pos += p.vel * delta
 		var gone := false
+		var wall = map.solid_at(p.pos, p.r)
+		if wall != null:
+			if wall.t == "wall":
+				p.pos -= p.vel.normalized() * (p.r + 16.0)
+			_ring(p.pos, p.r * 2.2, p.color)
+			if wall.t == "tree" and p.from.kind == "wizard":
+				map.shake_tree(wall, p.pos, self)
+			if p.blast > 0.0:
+				_blast(p.pos, p.blast, p.team, p.lo, p.hi, p.kb, p.from, p.color, p.burn, p.heal_self)
+			elif p.seed > 0.0:
+				_plant(p)
+			continue
 		for o in actors:
 			if not o.alive or o.team == p.team or p.hit.has(o) or p.pos.distance_to(o.pos) > p.r + o.radius:
 				continue
@@ -843,6 +904,8 @@ func facing_aim(slot: int) -> Vector2:
 
 ## Walking turns you: the body swings round towards the way you are pushing.
 func _turn_me(delta: float) -> void:
+	if me.stun_t > 0.0:
+		return
 	if me.alive and me.move != Vector2.ZERO:
 		var turn: float = me.facing.angle_to(me.move)
 		me.facing = me.facing.rotated(clampf(turn, -TURN_RATE * delta, TURN_RATE * delta))
@@ -998,6 +1061,7 @@ func _draw() -> void:
 	# Anything off screen is skipped: the island is much bigger than the view.
 	var half: Vector2 = get_viewport_rect().size / 2.0 + Vector2(130, 130)
 	var view := Rect2(cam.position - half, half * 2.0)
+	map.draw_floor(self, radius)
 	for z in zones:
 		if view.grow(z.r).has_point(z.pos):
 			Art.zone(self, z)
@@ -1250,9 +1314,20 @@ func practice_reset() -> void:
 		a.shield_hp = 0.0
 		a.aura_t = 0.0
 		a.field_t = 0.0
-	me.pos = Vector2(-150, 0)
+	me.pos = map.safe_spot(Vector2(-150, 0))
 	me.knock = Vector2.ZERO
 	me.rush_t = 0.0
+	me.stun_t = 0.0
+	me.haste_t = 0.0
+	map.fruits.clear()
+
+
+## Steps through the maps, with the plain platform as one of them.
+func practice_map(step: int) -> void:
+	var list: Array = [""] + Maps.ids()
+	practice_reset()
+	_load_map(list[posmod(list.find(map_id) + step, list.size())])
+	me.pos = map.safe_spot(Vector2(-150, 0))
 
 
 func practice_element(element: String) -> void:
