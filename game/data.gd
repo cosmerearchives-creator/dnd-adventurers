@@ -71,6 +71,14 @@ const ABILITIES := {
 
 const WIZARD_HP := 100.0
 
+# How tough the computer's side is. `aim` is the rival's skill in a duel, `arena_aim` scales
+# the arena rivals' own, and the rest scale what enemies do to you.
+const DIFFICULTY := [
+	{"name": "Easy", "aim": 0.2, "arena_aim": 0.6, "damage": 0.65, "shove": 0.8, "recharge": 1.5},
+	{"name": "Normal", "aim": 0.42, "arena_aim": 0.8, "damage": 0.85, "shove": 0.9, "recharge": 1.2},
+	{"name": "Hard", "aim": 0.7, "arena_aim": 1.0, "damage": 1.0, "shove": 1.0, "recharge": 1.0},
+]
+
 # What each kind of bug is good at. A bug's stats are the average over its six swappable
 # parts, so every part you take pulls you a little towards the bug it came from.
 const BASE_SPEED := 175.0

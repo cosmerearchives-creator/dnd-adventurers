@@ -67,6 +67,12 @@ var reveal_t := 0.0    # attacking or being hit shows you up under leaves
 var hidden := false
 var env_acc := 0.0
 var last_pos := Vector2.ZERO
+# Getting round obstacles.
+var side := 1.0           # which way round to try first
+var wanted := false       # tried to walk since the last check
+var stuck_check := 0.0
+var stuck_from := Vector2.ZERO
+var unstick_until := 0.0
 var spring_acc := 0.0
 
 # Computer control.

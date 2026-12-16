@@ -56,3 +56,4 @@ Godot 4.5.1 is at `D:\The Amnesia Dimension\Local Toolchain\Godot451\` (newer th
 ## Duel
 - `main.gd` `start_duel`: 1v1 best of 3 against one computer rival. Exclusive draft: bug + two slots before round 1, two more before rounds 2 and 3; the one behind (else last round's loser) picks first. `arena.duel` turns off allies, monsters and the rival cooldown handicap. Test with `--headless -- --dueltest N` and `run_hidden.ps1 -Test duelshots`.
 - Bug stats: `Data.STATS` (HP, speed, damage per bug), averaged over the six parts by `Bugs.stats`; `arena.apply_stats` must be called after a bug's abilities or base change.
+- Computer players route round obstacles with an `AStarGrid2D` in `maps.gd` (`path_dir`, `steer`); check with `--headless -- --pathtest`. Difficulty is `Data.DIFFICULTY`, chosen on the title screen.

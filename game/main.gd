@@ -89,6 +89,9 @@ func _ready() -> void:
 	if args.has("--maptest"):
 		_map_test.call_deferred()
 		return
+	if args.has("--pathtest"):
+		_path_test.call_deferred()
+		return
 	if args.has("--hazardtest"):
 		_hazard_test.call_deferred()
 		return
@@ -142,7 +145,7 @@ func _narrow_box(parent: Control) -> VBoxContainer:
 	return box
 
 
-func show_title(on_sound: bool = false) -> void:
+func show_title(on_sound: bool = false, on_difficulty: bool = false) -> void:
 	duel = {}
 	var v := _new_screen()
 	v.add_child(UI.label("CINDER CIRCLE", 60, Color(1.0, 0.62, 0.25), true))
@@ -154,13 +157,27 @@ func show_title(on_sound: bool = false) -> void:
 	box.add_child(UI.button("Adventure", show_adventure_menu, 56))
 	box.add_child(UI.button("Practice Range", start_practice, 46))
 	box.add_child(UI.button("How to Play", show_help, 46))
+	var settings := HBoxContainer.new()
+	settings.add_theme_constant_override("separation", 6)
+	box.add_child(settings)
+	var level: int = clampi(int(Game.data.difficulty), 0, 2)
+	var tough := UI.button(Data.DIFFICULTY[level].name, func():
+		Game.data.difficulty = (level + 1) % Data.DIFFICULTY.size()
+		Game.save()
+		show_title(false, true), 46)
+	tough.text = "Foes: " + Data.DIFFICULTY[level].name
+	tough.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if on_difficulty:
+		tough.set_meta("default_focus", true)
+	settings.add_child(tough)
 	var sound := UI.button("Sound: On" if Game.data.sound else "Sound: Off", func():
 		Game.data.sound = not Game.data.sound
 		Game.save()
 		show_title(true), 46)
 	if on_sound:
 		sound.set_meta("default_focus", true)
-	box.add_child(sound)
+	sound.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	settings.add_child(sound)
 	if OS.has_feature("web"):
 		box.add_child(UI.button("Check for Updates", func():
 			JavaScriptBridge.eval("if(window.DnDAndroid) window.DnDAndroid.checkForUpdates();"), 46))
@@ -1058,7 +1075,7 @@ func _duel_screen() -> void:
 	var heading: String = "Pick your bug" if draft_slot < 0 else "Pick your %s" % Data.SLOT_NAMES[draft_slot]
 	v.add_child(UI.label(heading, 46, Color(1.0, 0.62, 0.25), true))
 	var score: Array = duel.score
-	v.add_child(UI.label("Duel round %d on %s.   You %d, Rival %d." % [duel.round + 1, Maps.make(duel.maps[duel.round]).title, score[0], score[1]], 24, Color(0.9, 0.82, 0.8), true))
+	v.add_child(UI.label("Duel round %d on %s.   You %d, Rival %d.   %s rival." % [duel.round + 1, Maps.make(duel.maps[duel.round]).title, score[0], score[1], Data.DIFFICULTY[clampi(int(Game.data.difficulty), 0, 2)].name], 24, Color(0.9, 0.82, 0.8), true))
 	draft_log = UI.label("", 26, Color(1.0, 0.9, 0.55), true)
 	v.add_child(draft_log)
 	var row := HBoxContainer.new()
@@ -1237,4 +1254,47 @@ func _duel_shots() -> void:
 	_start_duel_round()
 	await _wait(4.0)
 	await _shot("duel_round")
+	get_tree().quit()
+
+
+## godot --headless --path game -- --pathtest   can a computer player walk to a target on every map?
+func _path_test() -> void:
+	Game.persist = false
+	start_practice()
+	await _wait(0.2)
+	arena.set_process(false)
+	var total := 0
+	var made := 0
+	seed(7)
+	for id in Maps.ids():
+		var ok := 0
+		var tries := 30
+		for n in tries:
+			var map = Maps.make(id)
+			map.radius = 345.0
+			arena.map = map
+			var spot := func() -> Vector2:
+				return map.safe_spot(Vector2(randf_range(-480.0, 480.0), randf_range(-290.0, 290.0)))
+			var a = Arena.Actor.new()
+			var goal = Arena.Actor.new()
+			a.radius = 20.0
+			a.speed = 175.0
+			a.pos = spot.call()
+			goal.team = 1
+			goal.pos = spot.call()
+			a.last_pos = a.pos
+			arena.actors.assign([a])
+			for step in 360:  # twelve seconds
+				var move: Vector2 = map.steer(a, (goal.pos - a.pos).normalized(), goal)
+				a.pos += move * a.speed / 30.0
+				a.hp = a.max_hp
+				a.stun_t = 0.0
+				map.update(1.0 / 30.0, arena)
+				if a.pos.distance_to(goal.pos) < 90.0 and not map.blocked(a.pos, goal.pos):
+					ok += 1
+					break
+		print("PATH %-10s %d of %d" % [id, ok, tries])
+		total += tries
+		made += ok
+	print("PATH total %d of %d" % [made, total])
 	get_tree().quit()

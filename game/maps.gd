@@ -276,6 +276,8 @@ var features: Array = []
 var fruits: Array = []  # {"pos", "t"}
 var time := 0.0
 var fruit_wait := 0.0
+var grid: AStarGrid2D = null  # for finding a way round things
+var grid_time := 0.0
 
 
 ## An empty id is the plain platform.
@@ -465,7 +467,68 @@ func danger(p: Vector2, clever: bool) -> bool:
 	return false
 
 
-## Bends a computer player's walk away from danger, and round gaps towards `goal`.
+# ---------------------------------------------------------------- finding a way
+
+const CELL := 24.0
+
+
+## A coarse picture of where a bug can stand, rebuilt as walls rise and the floor crumbles.
+func _build_grid() -> void:
+	if grid == null:
+		grid = AStarGrid2D.new()
+		grid.region = Rect2i(-27, -17, 55, 35)
+		grid.cell_size = Vector2(CELL, CELL)
+		grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+		grid.update()
+	grid_time = time
+	for x in range(-27, 28):
+		for y in range(-17, 18):
+			var p := Vector2(x, y) * CELL
+			grid.set_point_solid(Vector2i(x, y), not on_floor(p) or burning(p) or solid_at(p, 16.0) != null)
+
+
+func _free_cell(p: Vector2) -> Vector2i:
+	var at := Vector2i((p / CELL).round()).clamp(Vector2i(-27, -17), Vector2i(27, 17))
+	if not grid.is_point_solid(at):
+		return at
+	for reach in range(1, 6):
+		for k in 8:
+			var next := at + Vector2i((Vector2.from_angle(TAU * k / 8.0) * reach).round())
+			if grid.region.has_point(next) and not grid.is_point_solid(next):
+				return next
+	return at
+
+
+## Is the straight line wide enough for a bug of radius `r`?
+func clear(from: Vector2, to: Vector2, r: float) -> bool:
+	var side: Vector2 = (to - from).orthogonal().normalized() * r * 0.7
+	var count := int(from.distance_to(to) / 16.0)
+	for i in range(1, count + 1):
+		var p: Vector2 = from.lerp(to, float(i) / (count + 1))
+		for q in [p, p + side, p - side]:
+			if not on_floor(q) or burning(q) or solid_at(q, 0.0) != null:
+				return false
+	return true
+
+
+## Which way to walk first to get from here round to `to`. Zero if there is no way.
+func path_dir(a, to: Vector2) -> Vector2:
+	if grid == null or time - grid_time > 0.3:
+		_build_grid()
+	var path := grid.get_id_path(_free_cell(a.pos), _free_cell(to))
+	if path.size() < 2:
+		return Vector2.ZERO
+	# Aim for the furthest point along the route that can be walked to directly.
+	var aim := Vector2(path[1]) * CELL
+	for i in range(2, mini(path.size(), 14)):
+		var p := Vector2(path[i]) * CELL
+		if not clear(a.pos, p, a.radius):
+			break
+		aim = p
+	return (aim - a.pos).normalized()
+
+
+## Bends a computer player's walk away from danger, and round whatever is between it and `goal`.
 func steer(a, move: Vector2, goal) -> Vector2:
 	if features.is_empty() and shapes.is_empty():
 		return move
@@ -479,16 +542,34 @@ func steer(a, move: Vector2, goal) -> Vector2:
 				if not danger(a.pos + out * reach, clever) and on_floor(a.pos + out * reach):
 					return out
 		return move
+	# Anyone who has been walking without getting anywhere tries another way for a moment.
+	if time >= a.stuck_check:
+		if a.wanted and a.pos.distance_to(a.stuck_from) < 14.0:
+			a.side = -a.side
+			a.unstick_until = time + 0.6
+		a.stuck_check = time + 0.5
+		a.stuck_from = a.pos
+		a.wanted = false
+	var shut: bool = goal != null and blocked(a.pos, goal.pos)
 	if move == Vector2.ZERO:
-		return move
-	if goal != null and move.dot(goal.pos - a.pos) > 0.0:
-		var via := waypoint(a.pos, goal.pos)
-		if via != goal.pos:
-			move = (via - a.pos).normalized() * move.length()
-	var step: Vector2 = move.normalized() * 42.0
-	for turn in [0.0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4]:
+		if not shut:
+			return move
+		move = (goal.pos - a.pos).normalized()
+	a.wanted = true
+	if goal != null and (shut or (move.dot(goal.pos - a.pos) > 0.0 and not clear(a.pos, goal.pos, a.radius))):
+		var way := path_dir(a, goal.pos)
+		if way != Vector2.ZERO:
+			move = way * clampf(move.length(), 0.7, 1.0)
+	if time < a.unstick_until:
+		move = move.rotated(a.side * 1.7)
+	var step: Vector2 = move.normalized() * 30.0
+	for base in [0.0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.5, -2.5]:
+		var turn: float = base * a.side
 		var next: Vector2 = a.pos + step.rotated(turn)
-		if on_floor(next) and not danger(next, clever) and solid_at(next, a.radius * 0.6) == null:
+		if on_floor(next) and not danger(next, clever) and solid_at(next, a.radius * 0.8 - 3.0) == null:
+			# Keep to the same side of an obstacle instead of dithering in front of it.
+			if turn != 0.0:
+				a.side = signf(turn)
 			return move.rotated(turn)
 	return Vector2.ZERO
 

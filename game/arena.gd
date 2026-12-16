@@ -31,6 +31,7 @@ const LOOK_RATE := 14.0
 
 var round_index := 0
 var duel := false  # one against one: no allies, no monsters
+var diff: Dictionary = Data.DIFFICULTY[1]
 var duel_round := 0
 var duel_score: Array = [0, 0]
 var map_id := ""  # "" is the plain platform
@@ -92,6 +93,7 @@ var swallow := true  # buttons still held from a menu do nothing until let go
 
 
 func _ready() -> void:
+	diff = Data.DIFFICULTY[clampi(int(Game.data.difficulty), 0, 2)]
 	if OS.has_feature("web") or OS.get_cmdline_user_args().has("--baked"):
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	touch_mode = DisplayServer.is_touchscreen_available()
@@ -201,7 +203,7 @@ func _spawn_rival() -> void:
 	a.hp = Data.WIZARD_HP
 	a.max_hp = Data.WIZARD_HP
 	apply_stats(a)
-	a.skill = 0.7
+	a.skill = diff.aim
 	a.pos = Vector2(210, 0)
 	a.facing = Vector2.LEFT
 	a.look = Vector2.LEFT
@@ -233,7 +235,7 @@ func _spawn_enemies() -> void:
 		a.power = 1.0 + 0.3 * (int(def.level) - 1) + 0.04 * round_index
 		a.base = a.element
 		apply_stats(a, 70.0 + 7.0 * round_index)
-		a.skill = def.skill
+		a.skill = def.skill * diff.arena_aim
 		list.append(a)
 	if def.get("archmage", false):
 		var boss := Actor.new()
@@ -534,6 +536,9 @@ func _separate() -> void:
 func hit(a, dmg: float, kb: Vector2, _from) -> void:
 	if not a.alive or end_t >= 0.0:
 		return
+	if _from != null and _from.team == 1 and a.team == 0:
+		dmg *= diff.damage
+		kb *= diff.shove
 	if adventure and a.team == 1 and not a.awake:
 		wake(a)
 	if a.shield_hp > 0.0:
@@ -616,6 +621,8 @@ func heal(a, amount: float) -> void:
 func ignite(o, dps: float, dur: float, from) -> void:
 	if not o.alive:
 		return
+	if from != null and from.team == 1 and o.team == 0:
+		dps *= diff.damage
 	if o.burn_t <= 0.0 or dps >= o.burn_dps:
 		o.burn_dps = dps
 	o.burn_t = maxf(o.burn_t, dur)
@@ -663,7 +670,7 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 	var lv: int = a.levels[slot]
 	cast_pow = a.power * a.might * Data.level_mult(lv)
 	cast_heal = Data.level_mult(lv)
-	a.cds[slot] = cooldown(id, lv) * (1.35 if a.team == 1 and not duel else 1.0)
+	a.cds[slot] = cooldown(id, lv) * ((1.0 if duel else 1.35) * diff.recharge if a.team == 1 else 1.0)
 	a.reveal_t = 1.2
 	a.act_t = 0.16
 	a.act_slot = slot
