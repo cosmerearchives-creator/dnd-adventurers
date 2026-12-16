@@ -83,6 +83,8 @@ var swallow := true  # buttons still held from a menu do nothing until let go
 
 
 func _ready() -> void:
+	if OS.has_feature("web") or OS.get_cmdline_user_args().has("--baked"):
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	touch_mode = DisplayServer.is_touchscreen_available()
 	if adventure:
 		full_radius = Data.ADV_RADIUS

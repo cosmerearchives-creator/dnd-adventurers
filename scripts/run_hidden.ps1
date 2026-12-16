@@ -44,4 +44,4 @@ if ([HiddenDesk]::CreateProcess([NullString]::Value, $cmd, [IntPtr]::Zero, [IntP
   [void][HiddenDesk]::CloseHandle($pi.hThread); [void][HiddenDesk]::CloseHandle($pi.hProcess)
 } else { "could not start the game" }
 [void][HiddenDesk]::CloseDesktop($desk)
-if (Test-Path $log) { Select-String -LiteralPath $log -Pattern "SHOT|PADTEST|SCRIPT ERROR|   at:" | ForEach-Object { $_.Line } }
+if (Test-Path $log) { Select-String -LiteralPath $log -Pattern "SHOT|PERF|PADTEST|SCRIPT ERROR|   at:" | ForEach-Object { $_.Line } }

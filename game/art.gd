@@ -9,10 +9,10 @@ const BUG_SIZE := 0.64  # drawing units to world units
 
 static func tint(a) -> Color:
 	match a.kind:
-		"imp": return Color(0.8, 0.2, 0.2)
-		"spitter": return Color(0.68, 0.62, 0.18)
-		"brute": return Color(0.45, 0.28, 0.2)
-		"warden": return Color(0.42, 0.15, 0.14)
+		"imp": return Bugs.MONSTER_COLORS["imp"]
+		"spitter": return Bugs.MONSTER_COLORS["spitter"]
+		"brute": return Bugs.MONSTER_COLORS["brute"]
+		"warden": return Bugs.MONSTER_COLORS["warden"]
 		"dummy": return Color(0.75, 0.6, 0.38)
 	return a.color
 
@@ -111,8 +111,8 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 			Bugs.draw(c, parts, p, a.look.angle(), BUG_SIZE, a.color, walk, a.act_slot if a.act_t > 0.0 else -1, a.hurt_t > 0.0)
 		"imp", "spitter", "brute", "warden":
 			var walk: float = sin(a.anim * 15.0) if a.move != Vector2.ZERO else 0.0
-			Bugs.draw_monster(c, a.kind, p, a.look.angle(), r, body.lerp(Color.WHITE, 0.4) if a.hurt_t > 0.0 else body,
-				walk, a.windup > 0.0, a.attack_t < 0.3)
+			Bugs.draw_monster(c, a.kind, p, a.look.angle(), r, body,
+				walk, a.windup > 0.0, a.attack_t < 0.3, a.hurt_t > 0.0)
 		"dummy":
 			c.draw_rect(Rect2(o + Vector2(-4, -r * 0.2), Vector2(8, r * 1.2)), body.darkened(0.35))
 			c.draw_rect(Rect2(o + Vector2(-r, -r * 0.1), Vector2(r * 2.0, 7)), body.darkened(0.2))

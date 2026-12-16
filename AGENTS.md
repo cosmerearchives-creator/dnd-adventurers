@@ -43,3 +43,6 @@ Godot 4.5.1 is at `D:\The Amnesia Dimension\Local Toolchain\Godot451\` (newer th
 
 ## Testing
 - Run tests so no window ever appears: `--headless` for logic tests (`--autotest`, `--adventuretest`, `--spelltest`), and `scripts/run_hidden.ps1 -Test shots|advshots|padtest` for anything that needs rendering.
+
+## Phone drawing
+- Drawing a bug shape by shape costs ~100 draw calls. The phone (web) build paints every part once into an atlas (`Bugs.bake`) and stamps quads; PC draws the shapes. A new bug shape must work both ways; check with `scripts/run_hidden.ps1 -Test "perftest --baked"`.

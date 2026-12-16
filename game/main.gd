@@ -67,6 +67,9 @@ func _ready() -> void:
 	if args.has("--monstershots"):
 		_monster_shots.call_deferred()
 		return
+	if args.has("--perftest"):
+		_perf_test.call_deferred()
+		return
 	if args.has("--advshots"):
 		_adv_shots.call_deferred()
 		return
@@ -821,4 +824,30 @@ func _monster_shots() -> void:
 				Bugs.draw_monster(sheet, kind, Vector2(x, 200 + row * 310), -PI / 2.0, r, Arena.Art.tint(a), 0.0, row == 1, row == 1)
 			x += 300.0 if kind != "brute" else 360.0)
 	await _shot("monsters")
+	get_tree().quit()
+
+
+## godot --path game -- --perftest [--baked]   draw calls in a round of rival bugs and in the swarm.
+func _perf_test() -> void:
+	shots = true
+	Game.persist = false
+	levels = []
+	bases = ["fire", "plasma", "grass"]
+	await _wait(1.0)
+	for r in [6, 7]:
+		round_index = r
+		kits = [Data.kit("fire"), Data.kit("plasma"), Data.kit("grass")]
+		if arena:
+			arena.queue_free()
+		start_round()
+		await _wait(2.5)
+		var calls := 0.0
+		var process := 0.0
+		for i in 90:
+			await get_tree().process_frame
+			calls += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+			process += Performance.get_monitor(Performance.TIME_PROCESS)
+		print("PERF round %d: %.0f draw calls, %.1f ms process, %d bugs" % [r + 1, calls / 90.0, process / 90.0 * 1000.0,
+			arena.actors.filter(func(a): return a.alive).size()])
+		await _shot("perf%d" % (r + 1))
 	get_tree().quit()

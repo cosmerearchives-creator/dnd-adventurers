@@ -163,13 +163,24 @@ static func draw(c: CanvasItem, parts: Dictionary, center: Vector2, angle: float
 			rot += walk * 0.13
 		elif part != "body" and SLOT[part] == acting:
 			at += forward * 9.0 * size
-		c.draw_set_transform(at, rot, Vector2(size, size))
+		var xform := Transform2D(rot, Vector2(size, size), 0.0, at)
+		if atlas != null:
+			# Phone build: the parts were painted once, so each one is a single quad.
+			var light := FLASH_LIGHT if flash else Color.WHITE
+			if part == "body":
+				_stamp(c, "body", xform, light)
+				_stamp(c, "stripe", xform, team)
+			else:
+				_stamp(c, parts[part] + "/" + part, xform, light)
+			continue
+		c.draw_set_transform_matrix(xform)
 		if part == "body":
-			_body(c, team, flash)
+			_body(c, flash)
+			_stripe(c, team)
 		else:
 			for op in PARTS[parts[part]][part]:
 				_shape(c, op, flash)
-	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	c.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 ## A hit brightens the bug without hiding which parts it has.
@@ -198,14 +209,17 @@ static func _shape(c: CanvasItem, op: Array, flash: bool) -> void:
 					c.draw_circle(p, op[2] * 0.5, col)
 
 
-static func _body(c: CanvasItem, team: Color, flash: bool) -> void:
+static func _body(c: CanvasItem, flash: bool) -> void:
 	var pts := PackedVector2Array()
 	for i in 28:
 		pts.append(Vector2(0, 4) + Vector2(cos(TAU * i / 28.0) * 19.0, sin(TAU * i / 28.0) * 26.0))
 	c.draw_colored_polygon(pts, _lit(CHASSIS, flash))
 	pts.append(pts[0])
 	c.draw_polyline(pts, OUTLINE, 3.0, true)
-	# The stripe says whose side the bug is on.
+
+
+## The stripe says whose side the bug is on.
+static func _stripe(c: CanvasItem, team: Color) -> void:
 	c.draw_line(Vector2(-13, 16), Vector2(13, 16), team, 5.0, true)
 
 
@@ -217,12 +231,28 @@ const MONSTER_SCALE := 1.15
 
 
 static func draw_monster(c: CanvasItem, kind: String, center: Vector2, angle: float, radius: float,
-		color: Color, walk: float, windup: bool, spitting: bool) -> void:
+		color: Color, walk: float, windup: bool, spitting: bool, flash: bool = false) -> void:
 	var size := radius / 20.0 * MONSTER_SCALE
 	var turn := angle + PI / 2.0
-	var dark := color.darkened(0.3)
 	# Legs swing on their own layer under the body.
-	c.draw_set_transform(center, turn + walk * 0.14, Vector2(size, size))
+	var legs := Transform2D(turn + walk * 0.14, Vector2(size, size), 0.0, center)
+	var body := Transform2D(turn, Vector2(size, size), 0.0, center)
+	if atlas != null:
+		var light := FLASH_LIGHT if flash else Color.WHITE
+		var pose := "ready" if (kind == "spitter" and spitting) or (kind != "spitter" and windup) else "calm"
+		_stamp(c, kind + "/legs", legs, light)
+		_stamp(c, kind + "/" + pose, body, light)
+	else:
+		var paint := color.lerp(Color.WHITE, 0.4) if flash else color
+		c.draw_set_transform_matrix(legs)
+		_monster_legs(c, kind, paint)
+		c.draw_set_transform_matrix(body)
+		_monster_body(c, kind, body, paint, windup, spitting)
+	c.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+static func _monster_legs(c: CanvasItem, kind: String, color: Color) -> void:
+	var dark := color.darkened(0.3)
 	match kind:
 		"imp":
 			_legs(c, [[10, -4, 22, -12, 26, -22], [11, 3, 24, 4, 29, 12], [9, 10, 18, 18, 20, 29]], 3.0, dark)
@@ -232,8 +262,12 @@ static func draw_monster(c: CanvasItem, kind: String, center: Vector2, angle: fl
 			_legs(c, [[14, -8, 27, -14, 31, -26], [15, 4, 30, 5, 34, 16], [13, 14, 25, 22, 27, 33]], 6.0, dark)
 		"warden":
 			_legs(c, [[13, -5, 27, -13, 33, -22], [14, 2, 30, 0, 37, 7], [14, 9, 29, 13, 34, 23], [11, 15, 22, 24, 23, 34]], 4.0, dark)
-	c.draw_set_transform(center, turn, Vector2(size, size))
-	c.set_meta("base", Transform2D(turn, Vector2(size, size), 0.0, center))
+
+
+## `base` is the transform in use, which the swinging jaws and claws build on.
+static func _monster_body(c: CanvasItem, kind: String, base: Transform2D, color: Color,
+		windup: bool, spitting: bool) -> void:
+	c.set_meta("base", base)
 	match kind:
 		"imp":
 			_tick(c, color)
@@ -243,7 +277,6 @@ static func draw_monster(c: CanvasItem, kind: String, center: Vector2, angle: fl
 			_stag(c, color, windup)
 		"warden":
 			_scorpion(c, color, windup)
-	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 ## A tick: small, round and biting.
@@ -349,3 +382,107 @@ static func _legs(c: CanvasItem, legs: Array, width: float, color: Color) -> voi
 			c.draw_polyline(line, color, width, true)
 			for p in line:
 				c.draw_circle(p, width * 0.5, color)
+
+
+# ---------------------------------------------------------------- the phone build's atlas
+# Drawing a bug shape by shape costs about a hundred draw calls, too many for a phone. There,
+# every part is painted once into one shared image at startup and then stamped from it, so
+# the renderer can batch a whole bug. The PC keeps drawing the shapes themselves.
+
+const MONSTER_COLORS := {"imp": Color(0.8, 0.2, 0.2), "spitter": Color(0.68, 0.62, 0.18),
+	"brute": Color(0.45, 0.28, 0.2), "warden": Color(0.42, 0.15, 0.14)}
+const FLASH_LIGHT := Color(1.8, 1.8, 1.8)
+const PART_RES := 2.0  # image pixels per drawing unit
+const ATLAS_WIDTH := 2048
+const PAD := 6
+
+static var atlas: Texture2D = null
+static var cells := {}  # key -> {"src": pixels in the atlas, "dst": the same area in drawing units}
+
+
+static func _stamp(c: CanvasItem, key: String, xform: Transform2D, light: Color) -> void:
+	var cell: Dictionary = cells[key]
+	c.draw_set_transform_matrix(xform)
+	c.draw_texture_rect_region(atlas, cell.dst, cell.src, light)
+
+
+## The area a player's part covers, in drawing units.
+static func _bounds(ops: Array) -> Rect2:
+	var box := Rect2()
+	var first := true
+	for op in ops:
+		var pts: Array = [op[1]] if op[0] == "circ" else Array(op[1])
+		var spread: float = op[2] if op[0] == "circ" else (op[2] * 0.5 if op[0] == "line" else 0.0)
+		for p in pts:
+			var around := Rect2(p, Vector2.ZERO).grow(spread + 3.0)
+			box = around if first else box.merge(around)
+			first = false
+	return box
+
+
+## Paints every part into one image. `host` only holds the temporary viewport.
+static func bake(host: Node) -> void:
+	if atlas != null or DisplayServer.get_name() == "headless":
+		return
+	var list: Array = []  # [key, area in drawing units, pixels per unit, painter]
+	for el in PARTS:
+		for part in PARTS[el]:
+			var ops: Array = PARTS[el][part]
+			list.append([el + "/" + part, _bounds(ops), PART_RES, func(c: CanvasItem, _xf: Transform2D):
+				for op in ops:
+					_shape(c, op, false)])
+	list.append(["body", Rect2(-23, -26, 46, 60), PART_RES, func(c: CanvasItem, _xf: Transform2D): _body(c, false)])
+	list.append(["stripe", Rect2(-17, 11, 34, 10), PART_RES, func(c: CanvasItem, _xf: Transform2D): _stripe(c, Color.WHITE)])
+	for kind in MONSTER_COLORS:
+		# The scorpion is drawn far bigger than the others.
+		var res := 3.5 if kind == "warden" else PART_RES
+		var area := Rect2(-50, -54, 100, 108)
+		var color: Color = MONSTER_COLORS[kind]
+		list.append([kind + "/legs", area, res, func(c: CanvasItem, _xf: Transform2D): _monster_legs(c, kind, color)])
+		for pose in ["calm", "ready"]:
+			var ready: bool = pose == "ready"
+			list.append([kind + "/" + pose, area, res, func(c: CanvasItem, xf: Transform2D):
+				_monster_body(c, kind, xf, color, ready, ready)])
+
+	# Pack the cells into rows.
+	var at := Vector2i(PAD, PAD)
+	var row := 0
+	var made := {}
+	for item in list:
+		var area: Rect2 = item[1]
+		var res: float = item[2]
+		var size := Vector2i((area.size * res).ceil())
+		if at.x + size.x + PAD > ATLAS_WIDTH:
+			at = Vector2i(PAD, at.y + row + PAD)
+			row = 0
+		var src := Rect2(Vector2(at), Vector2(size))
+		made[item[0]] = {"src": src, "dst": Rect2(area.position, Vector2(size) / res),
+			"xform": Transform2D(0.0, Vector2(res, res), 0.0, Vector2(at) - area.position * res), "paint": item[3]}
+		at.x += size.x + PAD
+		row = maxi(row, size.y)
+
+	var port := SubViewport.new()
+	port.size = Vector2i(ATLAS_WIDTH, at.y + row + PAD)
+	port.transparent_bg = true
+	port.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var sheet := Node2D.new()
+	sheet.draw.connect(func():
+		for key in made:
+			var cell: Dictionary = made[key]
+			sheet.draw_set_transform_matrix(cell.xform)
+			cell.paint.call(sheet, cell.xform))
+	port.add_child(sheet)
+	host.add_child.call_deferred(port)
+	for i in 3:
+		await RenderingServer.frame_post_draw
+	var img := port.get_texture().get_image()
+	port.queue_free()
+	# Should the picture come back missing or blank, keep drawing the shapes.
+	if img == null or img.is_empty() or img.get_pixelv(Vector2i(made["body"].src.get_center())).a < 0.5:
+		print("BUGATLAS failed, drawing shapes")
+		return
+	img.fix_alpha_edges()
+	img.generate_mipmaps()
+	cells = made
+	atlas = ImageTexture.create_from_image(img)
+	print("BUGATLAS ready %dx%d" % [img.get_width(), img.get_height()])

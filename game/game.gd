@@ -3,6 +3,8 @@ extends Node
 
 const SAVE_PATH := "user://cinder_save.json"
 
+const Bugs = preload("res://bugs.gd")
+
 var data := {"best_round": 0, "wins": 0, "sound": true, "adventure": {}}
 var theme: Theme
 var persist := true  # false during automated tests
@@ -15,6 +17,9 @@ var _next := 0
 func _ready() -> void:
 	load_save()
 	_add_pad_menu_buttons()
+	# Phone build only (or --baked, to try it on a PC): paint the bug parts once, see bugs.gd.
+	if OS.has_feature("web") or OS.get_cmdline_user_args().has("--baked"):
+		Bugs.bake(self)
 	theme = _make_theme()
 	_sounds = {
 		"cast": _tone(520.0, 880.0, 0.09, 0.0, 0.16),
