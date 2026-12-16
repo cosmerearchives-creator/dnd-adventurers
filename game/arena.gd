@@ -536,9 +536,6 @@ func _separate() -> void:
 func hit(a, dmg: float, kb: Vector2, _from) -> void:
 	if not a.alive or end_t >= 0.0:
 		return
-	if _from != null and _from.team == 1 and a.team == 0:
-		dmg *= diff.damage
-		kb *= diff.shove
 	if adventure and a.team == 1 and not a.awake:
 		wake(a)
 	if a.shield_hp > 0.0:
@@ -621,8 +618,6 @@ func heal(a, amount: float) -> void:
 func ignite(o, dps: float, dur: float, from) -> void:
 	if not o.alive:
 		return
-	if from != null and from.team == 1 and o.team == 0:
-		dps *= diff.damage
 	if o.burn_t <= 0.0 or dps >= o.burn_dps:
 		o.burn_dps = dps
 	o.burn_t = maxf(o.burn_t, dur)
@@ -670,7 +665,7 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 	var lv: int = a.levels[slot]
 	cast_pow = a.power * a.might * Data.level_mult(lv)
 	cast_heal = Data.level_mult(lv)
-	a.cds[slot] = cooldown(id, lv) * ((1.0 if duel else 1.35) * diff.recharge if a.team == 1 else 1.0)
+	a.cds[slot] = cooldown(id, lv) * (1.35 if a.team == 1 and not duel else 1.0)
 	a.reveal_t = 1.2
 	a.act_t = 0.16
 	a.act_slot = slot
