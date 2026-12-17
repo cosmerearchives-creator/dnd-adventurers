@@ -17,6 +17,7 @@ var round_index := 0
 var run_maps: Array = []  # the arena map for each round of this run
 var kits: Array = []    # seven ability ids per team member, you first
 var bases: Array = ["", "", ""]  # the bug each team member started as
+var pool: Array = Data.ELEMENT_ORDER.slice(0, Data.POOL_SIZE)  # this game's three elements
 var bug_next := "arena"  # which race follows the pick of a bug
 var levels: Array = []  # ability levels per team member (arena)
 
@@ -151,7 +152,7 @@ func _narrow_box(parent: Control) -> VBoxContainer:
 	return box
 
 
-func show_title(on_sound: bool = false, on_difficulty: bool = false) -> void:
+func show_title(on_sound: bool = false, on_difficulty: bool = false, on_race: bool = false) -> void:
 	duel = {}
 	var v := _new_screen()
 	v.add_child(UI.label("CINDER CIRCLE", 60, Color(1.0, 0.62, 0.25), true))
@@ -184,6 +185,16 @@ func show_title(on_sound: bool = false, on_difficulty: bool = false) -> void:
 		sound.set_meta("default_focus", true)
 	sound.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	settings.add_child(sound)
+	var race := UI.button("Ally race: On" if Game.data.race else "Ally race: Off", func():
+		Game.data.race = not Game.data.race
+		Game.save()
+		show_title(false, false, true), 46)
+	if on_race:
+		race.set_meta("default_focus", true)
+	race.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	settings.add_child(race)
+	for b in [tough, sound, race]:
+		b.add_theme_font_size_override("font_size", 21)
 	if OS.has_feature("web"):
 		box.add_child(UI.button("Check for Updates", func():
 			JavaScriptBridge.eval("if(window.DnDAndroid) window.DnDAndroid.checkForUpdates();"), 46))
@@ -198,7 +209,7 @@ func show_title(on_sound: bool = false, on_difficulty: bool = false) -> void:
 func show_help() -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("How to Play", 44, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("The Beetle is all round, the Spider faster, the Mantis hits harder; each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. You pick a bug, then before each round you race your allies for an ability that rebuilds one part of it: Fire (burning damage), Plasma (wild damage rolls) or Grass (heals while it hurts). Picking an ability you already own levels it up.\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nHeight: climb by the ramps, drop off any edge. Attacks reach down, never up. Knock foes into pits.\nAdventure: explore a world of linked areas; walk out of an opening to reach the next. Open chests, find two ember keys, then beat the Magma Scorpion. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, right click slow attack, E melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots.\nController: left stick walks, A attack, X slow attack, B melee, RB movement, D-pad up utility, Y ultimate, LB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
+	v.add_child(UI.label("Beetle: all round. Spider: faster. Mantis: hits harder. Dragonfly: fastest and frailest. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Fire (burning), Plasma (wild damage), Grass (heals) and Air (shoves). You pick a bug, then before each round an ability that rebuilds one part of it, racing your allies unless the race is off. Picking an ability you already own levels it up.\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Gales carry you and your shots, which then hurt anyone.\nAdventure: explore a world of linked areas; walk out of an opening to reach the next. Open chests, find two ember keys, then beat the Magma Scorpion. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, right click slow attack, E melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots.\nController: left stick walks, A attack, X slow attack, B melee, RB movement, D-pad up utility, Y ultimate, LB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
 	back_action = show_title
 	v.add_child(UI.button("Back", show_title, 56))
 
@@ -214,8 +225,9 @@ func start_run() -> void:
 ## First of all everyone races for a starting bug: the whole body, until abilities replace parts.
 func _start_bug_race(next: String) -> void:
 	bug_next = next
+	pool = Data.draw_pool(rng)
 	if autotest:
-		var order: Array = Data.ELEMENT_ORDER.duplicate()
+		var order: Array = pool.duplicate()
 		order.shuffle()
 		bases = order
 		_start_arena_race()
@@ -227,7 +239,8 @@ func _start_bug_race(next: String) -> void:
 
 ## What can be picked in the race on screen: bugs (slot -1) or one slot's abilities.
 func _options() -> Array:
-	return Data.ELEMENT_ORDER.duplicate() if draft_slot < 0 else Data.versions(draft_slot)
+	var playing: Array = pool if duel.is_empty() else duel.pool
+	return playing.duplicate() if draft_slot < 0 else Data.versions(draft_slot, playing)
 
 
 func _el_of(id: String) -> String:
@@ -268,7 +281,7 @@ func _preview(parts: Dictionary) -> Control:
 func _start_arena_race() -> void:
 	var slot: int = Data.ARENA_PICKS[round_index]
 	if autotest:
-		var order := Data.versions(slot)
+		var order := Data.versions(slot, pool)
 		order.shuffle()
 		_apply_picks([order[0], order[1], order[2]], slot)
 		start_round.call_deferred()
@@ -316,7 +329,7 @@ func _begin_slot() -> void:
 	var heading: String = "Pick your bug" if draft_slot < 0 else "Pick your %s" % Data.SLOT_NAMES[draft_slot]
 	v.add_child(UI.label(heading, 48, Color(1.0, 0.62, 0.25), true))
 	if draft_slot < 0:
-		v.add_child(UI.label("It is your whole body at first. Each ability you take swaps in its own part.", 24, Color(0.9, 0.82, 0.8), true))
+		v.add_child(UI.label("This game: %s. Each ability you take swaps in its own part." % Data.pool_names(pool), 24, Color(0.9, 0.82, 0.8), true))
 	elif draft_mode == "arena":
 		var round_name: String = "%s on %s" % [Data.ROUNDS[round_index].name, Maps.make(_round_map()).title]
 		v.add_child(UI.label("Round %d of %d, %s. Changes your %s." % [round_index + 1, Data.ROUNDS.size(), round_name, Data.PART_NAMES[draft_slot]], 24, Color(0.9, 0.82, 0.8), true))
@@ -390,6 +403,12 @@ func _claim(member: int, id: String) -> void:
 		card.modulate = Color(1, 1, 1, 0.45)
 	Game.sfx("pick")
 	# The last one left goes to whoever has not picked.
+	# With the race off there is no hurry: once you have chosen, your allies share the rest.
+	if member == 0 and not Game.data.race:
+		for m in [1, 2]:
+			if not _has_pick(m):
+				_ai_pick(m)
+		return
 	if draft_claims.size() == 2:
 		for id2 in _options():
 			if not draft_claims.has(id2):
@@ -437,6 +456,8 @@ func _process(delta: float) -> void:
 				draft_slot = draft_order[draft_i]
 				_begin_slot()
 		return
+	if not Game.data.race:
+		return
 	draft_time += delta
 	for m in [1, 2]:
 		if not _has_pick(m) and draft_time >= draft_ai_t[m]:
@@ -481,7 +502,7 @@ func _finish_draft() -> void:
 	var adv_kits: Array = draft_picks
 	for m in 3:
 		adv_kits[m].append("ward")
-	Game.data.adventure = {"kits": adv_kits, "bases": bases.duplicate(), "levels": [[1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1]],
+	Game.data.adventure = {"kits": adv_kits, "bases": bases.duplicate(), "pool": pool.duplicate(), "levels": [[1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1]],
 		"level": 1, "xp": 0, "points": 0}
 	Game.save()
 	start_adventure()
@@ -501,6 +522,7 @@ func start_round() -> void:
 	arena.map_id = _round_map()
 	arena.kits = kits
 	arena.bases = bases
+	arena.pool = pool
 	arena.levels = levels
 	arena.autoplay = autotest or shots
 	arena.finished.connect(_on_round_finished)
@@ -585,6 +607,8 @@ func start_adventure() -> void:
 	arena.adv = adv
 	arena.kits = adv.kits
 	arena.bases = adv.get("bases", [])
+	# Adventures begun before there were four elements were played with the first three.
+	arena.pool = adv.get("pool", Data.ELEMENT_ORDER.slice(0, Data.POOL_SIZE))
 	arena.levels = adv.levels
 	arena.autoplay = autotest
 	arena.finished.connect(_on_adventure_finished)
@@ -712,12 +736,14 @@ func _spell_test() -> void:
 ## godot --path game -- --drafttest   plays through the ability race, picking the middle card every time.
 func _draft_test() -> void:
 	Game.persist = false
+	Game.data.race = not OS.get_cmdline_user_args().has("--norace")
 	start_run()
+	print("DRAFTTEST race %s, elements %s" % [Game.data.race, pool])
 	while drafting:
 		await get_tree().create_timer(0.4 + rng.randf() * 3.0).timeout
 		if drafting and not _has_pick(0):
-			var opts := Data.versions(draft_slot)
-			_grab(opts[rng.randi() % 3])
+			var opts := _options()
+			_grab(opts[rng.randi() % opts.size()])
 	await get_tree().process_frame
 	for m in 3:
 		var names := []
@@ -1094,6 +1120,72 @@ func _hazard_test() -> void:
 	report.call("and does them no harm (hp %d, burn %.1f)" % [pal.hp, pal.burn_t], pal.hp == 80.0 and pal.burn_t <= 0.0)
 	report.call("but the blast still hurts the foe (hp %d of %d)" % [foe.hp, foe.max_hp], foe.hp < foe.max_hp)
 	arena.actors.erase(pal)
+	# wind: a gale carries you, and a shot it takes is stronger and nobody's friend
+	fresh.call("crosswinds", Vector2(-300, -182))
+	await _wait(0.4)
+	report.call("gale carries you along (x %d)" % me.pos.x, me.pos.x > -230.0)
+	me.pos = Vector2(-300, -182)
+	me.last_pos = me.pos
+	me.move = Vector2.LEFT
+	for i in 30:
+		me.move = Vector2.LEFT
+		me.pos += me.move * 220.0 / 60.0
+		arena.map._touch(me, 1.0 / 60.0, arena)
+	report.call("nobody walks against it (x %d)" % me.pos.x, me.pos.x > -300.0)
+	fresh.call("crosswinds", Vector2(0, -90))
+	var shot: Dictionary = arena._shoot(me, "ember_dart", Data.ABILITIES.ember_dart, Vector2.UP)
+	var base_lo: float = shot.lo
+	var base_kb: float = shot.kb
+	await _wait(0.2)
+	report.call("gale turns a shot and powers it up", shot.get("wild", false) and shot.vel.x > 500.0 and shot.lo > base_lo and shot.kb > base_kb)
+	# fired into the wind from inside it, it comes straight back
+	fresh.call("crosswinds", Vector2(100, -182))
+	arena.practice = false
+	me.hp = me.max_hp
+	arena._shoot(me, "ember_dart", Data.ABILITIES.ember_dart, Vector2.LEFT)
+	await _wait(0.3)
+	report.call("a wild shot can hit its own shooter (hp %d)" % me.hp, me.hp < me.max_hp)
+	arena.practice = true
+	# off the edge of a sky map
+	fresh.call("crosswinds", Vector2(-400, 0))
+	arena.practice = false
+	me.hp = me.max_hp
+	me.knock = Vector2.ZERO
+	me.blown = false
+	me.rush_t = 0.0
+	me.placed = false
+	arena._settle(me)
+	me.move = Vector2.LEFT
+	for i in 60:
+		me.move = Vector2.LEFT
+		me.pos.x -= 5.0
+		arena._settle(me)
+	report.call("you cannot walk off a sky map (x %d)" % me.pos.x, me.alive and arena.map.on_floor(me.pos))
+	me.knock = Vector2.LEFT * 600.0
+	me.pos = Vector2(-640, 0)
+	arena._settle(me)
+	report.call("knocked off a sky map you die", not me.alive)
+	me.alive = true
+	me.hp = me.max_hp
+	me.knock = Vector2.ZERO
+	arena.practice = true
+	# the dragonfly's own tricks
+	arena.set_kit(me, Data.kit("air"))
+	fresh.call("", Vector2(0, 0))
+	var back: Dictionary = {"pos": Vector2(90, 0), "vel": Vector2(-250, 0), "team": 1, "from": arena.actors.filter(func(a): return a.kind == "dummy")[0], "id": "spit",
+		"lo": 8.0, "hi": 8.0, "kb": 100.0, "r": 10.0, "life": 2.0, "color": Color.WHITE, "burn": [], "h": 0.0, "heal_self": 0.0, "blast": 0.0, "seed": 0.0, "steer": false, "hit": {}, "pow": 1.0, "heal": 1.0}
+	arena.shots.append(back)
+	arena._cast(me, Data.UTILITY, Vector2(90, 0))
+	report.call("wing storm throws a shot back", back.team == 0 and back.vel.x > 0.0)
+	fresh.call("", Vector2(-200, 0))
+	var prey = arena.actors.filter(func(a): return a.kind == "dummy")[0]
+	prey.pos = Vector2(10, 40)
+	prey.hp = prey.max_hp
+	var from: Vector2 = prey.pos
+	me.cds[Data.ULTIMATE] = 0.0
+	arena._cast(me, Data.ULTIMATE, Vector2(100, 0))
+	await _wait(4.2)
+	report.call("tornado hurts and throws (hp %d, moved %d)" % [prey.hp, prey.pos.distance_to(from)], prey.hp < prey.max_hp - 10.0 and prey.pos.distance_to(from) > 60.0)
 	fresh.call("static", Vector2(-300, 0))
 	var up := 0
 	var down := 0
@@ -1111,7 +1203,7 @@ func _hazard_test() -> void:
 
 func start_duel() -> void:
 	arena = null
-	duel = {"score": [0, 0], "round": 0, "first": rng.randi() % 2, "bases": ["", ""], "maps": Maps.run_order(3),
+	duel = {"score": [0, 0], "round": 0, "first": rng.randi() % 2, "bases": ["", ""], "maps": Maps.run_order(3), "pool": Data.draw_pool(rng),
 		"kits": [["", "", "", "", "", "", "ward"], ["", "", "", "", "", "", "ward"]], "turns": [], "wait": 0.0, "slot": -9}
 	_start_duel_draft()
 
@@ -1260,6 +1352,7 @@ func _start_duel_round() -> void:
 	arena.map_id = duel.maps[duel.round]
 	arena.kits = duel.kits
 	arena.bases = duel.bases
+	arena.pool = duel.pool
 	arena.autoplay = duel_test > 0 or shots
 	arena.finished.connect(_on_round_finished)
 	add_child(arena)

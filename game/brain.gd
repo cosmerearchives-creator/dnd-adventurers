@@ -39,7 +39,7 @@ static func nearest_foe(a, arena):
 
 static func _threat(a, arena):
 	for p in arena.shots:
-		if p.team == a.team:
+		if p.team == a.team and not p.get("wild", false):
 			continue
 		var to: Vector2 = a.pos - p.pos
 		if to.length() < 190.0 and p.vel.normalized().dot(to.normalized()) > 0.9:
@@ -103,7 +103,7 @@ static func _wizard(a, arena, delta: float) -> void:
 			a.casts.append([Data.SHIELD, a.pos])
 	if _ready_spell(a, Data.UTILITY) and randf() < 0.2:
 		var ub: Dictionary = Data.ABILITIES[a.spells[Data.UTILITY]]
-		if dist < ub.range + 20.0 or (ub.has("heal") and _ally_hurt(a, arena, ub.range, 0.65)):
+		if dist < ub.range + 20.0 or (ub.has("reflect") and threat != null and a.pos.distance_to(threat.pos) < ub.range) or (ub.has("heal") and _ally_hurt(a, arena, ub.range, 0.65)):
 			a.casts.append([Data.UTILITY, t.pos])
 	if _ready_spell(a, Data.ULTIMATE):
 		var ult: Dictionary = Data.ABILITIES[a.spells[Data.ULTIMATE]]
@@ -111,6 +111,8 @@ static func _wizard(a, arena, delta: float) -> void:
 		match ult.kind:
 			"beam":
 				go = dist < ult.range * 0.9
+			"twister":
+				go = dist < 330.0
 			"field":
 				go = dist < ult.range or _ally_hurt(a, arena, ult.range, 0.55)
 			_:

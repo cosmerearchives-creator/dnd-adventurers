@@ -4,7 +4,8 @@ extends RefCounted
 ##
 ## To change a map, edit it in LAYOUTS. Positions are from the middle of the screen, which
 ## shows about x -640..640 and y -360..360.
-##   shape   the floor: the union of these pieces. Everything outside is lava.
+##   shape   the floor: the union of these pieces. Outside is lava, or on a sky map open air:
+##           there, the edge and every hole are death pits.
 ##             ["oct", x, y, width, height, corner cut]   ["ell", x, y, rx, ry]
 ##             ["poly", x1, y1, x2, y2, ...]
 ##   spawns  [where your team starts, where the enemy starts]
@@ -21,6 +22,7 @@ extends RefCounted
 ##   leaves p, r                   hides whoever is under it
 ##   bloom  p                      a flower that heals once, then regrows
 ##   spring p, r                   heals while you stand in it
+##   gale   box, dir               a one-way wind: carries bugs along it, and takes over shots
 ##   tree   p, r, canopy           solid trunk; hit it and it drops healing fruit
 ##   rock   p, r                   a boulder: blocks walking and attacks
 ##   wall   a, b                   a wall (a log in the grove); with period, phase and up it
@@ -31,8 +33,10 @@ const THEMES := {
 	"trap": {"name": "Static", "floor": Color(0.25, 0.27, 0.36), "lines": Color(0.19, 0.2, 0.29)},
 	"grove": {"name": "Grove", "floor": Color(0.27, 0.34, 0.22), "lines": Color(0.21, 0.27, 0.17)},
 	"meadow": {"name": "Meadow", "floor": Color(0.36, 0.42, 0.25), "lines": Color(0.29, 0.34, 0.19)},
+	"sky": {"name": "Sky", "floor": Color(0.38, 0.43, 0.52), "lines": Color(0.31, 0.36, 0.45)},
 }
-const THEME_ORDER := ["lava", "trap", "grove"]
+const THEME_ORDER := ["lava", "trap", "grove", "sky"]
+const GALE_PUSH := 340.0  # faster than any bug walks, so a gale only goes one way
 
 const LAVA_DPS := 18.0
 const VENT_WARN := 1.1
@@ -73,6 +77,31 @@ static var LAYOUTS := [
 		{"t": "pit", "box": Rect2(-100, 120, 200, 110)},
 		{"t": "leaves", "p": Vector2(0, -225), "r": 70.0}, {"t": "leaves", "p": Vector2(-420, 170), "r": 60.0},
 		{"t": "leaves", "p": Vector2(420, 170), "r": 60.0}, {"t": "bloom", "p": Vector2(-180, -230)}, {"t": "bloom", "p": Vector2(180, -230)},
+]},
+	# ------------------------------------------------ wind
+	{"id": "crosswinds", "theme": "sky", "name": "Crosswinds", "hint": "Fall and you are gone. The wind takes you, and your shots.",
+		"shape": [["oct", 0, 0, 1100, 640, 120]],
+		"spawns": [Vector2(-430, 0), Vector2(430, 0)], "f": [
+		{"t": "gale", "box": Rect2(-420, -235, 840, 105), "dir": Vector2(1, 0)},
+		{"t": "gale", "box": Rect2(-420, 130, 840, 105), "dir": Vector2(-1, 0)},
+		{"t": "rock", "p": Vector2(0, 0), "r": 40.0},
+		{"t": "rock", "p": Vector2(-240, 0), "r": 24.0}, {"t": "rock", "p": Vector2(240, 0), "r": 24.0},
+]},
+	{"id": "carousel", "theme": "sky", "name": "The Carousel", "hint": "The wind goes round a death pit. Ride it, or dash across.",
+		"shape": [["oct", 0, 0, 1100, 640, 150]],
+		"spawns": [Vector2(-430, 0), Vector2(430, 0)], "f": [
+		{"t": "pit", "box": Rect2(-80, -55, 160, 110)},
+		{"t": "gale", "box": Rect2(-270, -235, 440, 105), "dir": Vector2(1, 0)},
+		{"t": "gale", "box": Rect2(170, -235, 105, 365), "dir": Vector2(0, 1)},
+		{"t": "gale", "box": Rect2(-165, 130, 440, 105), "dir": Vector2(-1, 0)},
+		{"t": "gale", "box": Rect2(-270, -130, 105, 365), "dir": Vector2(0, -1)},
+]},
+	{"id": "windway", "theme": "sky", "name": "One Way Over", "hint": "Each bridge only goes one way. The drop is death.",
+		"shape": [["oct", -340, 0, 420, 620, 100], ["oct", 340, 0, 420, 620, 100], ["oct", 0, -175, 300, 130, 0], ["oct", 0, 175, 300, 130, 0]],
+		"spawns": [Vector2(-390, 0), Vector2(380, 0)], "ways": [Vector2(-190, -175), Vector2(190, -175), Vector2(-190, 175), Vector2(190, 175)], "f": [
+		{"t": "gale", "box": Rect2(-160, -250, 320, 150), "dir": Vector2(1, 0)},
+		{"t": "gale", "box": Rect2(-160, 100, 320, 150), "dir": Vector2(-1, 0)},
+		{"t": "rock", "p": Vector2(-330, 0), "r": 30.0}, {"t": "rock", "p": Vector2(330, 0), "r": 30.0},
 ]},
 	# ------------------------------------------------ lava
 	{"id": "pools", "theme": "lava", "name": "Ember Pools", "hint": "Pools of lava burn whoever stands in them.",
@@ -310,6 +339,7 @@ var grid_time := 0.0
 var grid_radius := 0.0
 var cell := 24.0
 var extent := Vector2i(27, 17)  # the route grid reaches this many cells each way
+var windy: Array = []  # route cells in a gale: [cell, wind direction]
 
 
 ## An empty id is the plain platform.
@@ -445,6 +475,8 @@ const STEP := 0.35  # the most you can climb in one go; anything steeper is a cl
 
 ## How high the ground is at `p`: 0 the floor, 1 or more on a terrace, -1 over a pit.
 func height(p: Vector2) -> float:
+	if deadly() and not on_floor(p):
+		return -1.0  # off the edge of a sky map is a drop like any other
 	var h := 0.0
 	for f in features:
 		match f.t:
@@ -468,6 +500,11 @@ func height(p: Vector2) -> float:
 				if f.box.has_point(p):
 					h = maxf(h, f.h)
 	return h
+
+
+## Sky maps hang over nothing: whatever goes down there is gone.
+func deadly() -> bool:
+	return theme == "sky"
 
 
 ## Can a step from `from` land on `to`? Down is always fine; a cliff or a pit is not.
@@ -560,10 +597,16 @@ func _build_grid() -> void:
 		grid.update()
 	grid_time = time
 	grid_radius = radius
+	windy.clear()
 	for x in range(-extent.x, extent.x + 1):
 		for y in range(-extent.y, extent.y + 1):
 			var p := Vector2(x, y) * cell
-			grid.set_point_solid(Vector2i(x, y), not on_floor(p) or burning(p) or solid_at(p, 16.0) != null or _edge_below(p))
+			var shut: bool = not on_floor(p) or burning(p) or solid_at(p, 16.0) != null or _edge_below(p)
+			grid.set_point_solid(Vector2i(x, y), shut)
+			var wind: Vector2 = wind_at(p)
+			if wind != Vector2.ZERO:
+				windy.append([Vector2i(x, y), wind])
+				grid.set_point_weight_scale(Vector2i(x, y), 1.6)
 
 
 ## A pit, or the foot of a cliff: routes go round these and up by the ramps.
@@ -590,6 +633,14 @@ func _free_cell(p: Vector2) -> Vector2i:
 	return at
 
 
+## Which way the wind blows at `p`; zero where it is still.
+func wind_at(p: Vector2) -> Vector2:
+	for f in features:
+		if f.t == "gale" and f.box.has_point(p):
+			return f.dir
+	return Vector2.ZERO
+
+
 ## Is the straight line wide enough for a bug of radius `r`?
 func clear(from: Vector2, to: Vector2, r: float) -> bool:
 	var side: Vector2 = (to - from).orthogonal().normalized() * r * 0.7
@@ -601,6 +652,8 @@ func clear(from: Vector2, to: Vector2, r: float) -> bool:
 		if h < 0.0 or h > under + STEP:
 			return false
 		under = h
+		if wind_at(p).dot((to - from).normalized()) < -0.5:
+			return false
 		for q in [p, p + side, p - side]:
 			if not on_floor(q) or burning(q) or solid_at(q, 0.0) != null:
 				return false
@@ -612,6 +665,10 @@ func path_dir(a, to: Vector2) -> Vector2:
 	var moving: bool = features.any(func(f): return f.t == "arm" or f.t == "vent" or f.has("period") and f.t == "wall")
 	if grid == null or radius != grid_radius or (moving and time - grid_time > 0.3):
 		_build_grid()
+	# Routes lean away from going against the wind.
+	var want: Vector2 = (to - a.pos).normalized()
+	for w in windy:
+		grid.set_point_weight_scale(w[0], 6.0 if w[1].dot(want) < -0.5 else 1.6)
 	var path := grid.get_id_path(_free_cell(a.pos), _free_cell(to))
 	if path.size() < 2:
 		return Vector2.ZERO
@@ -702,6 +759,9 @@ func _level_ground(p: Vector2) -> bool:
 func _bad_start(p: Vector2) -> bool:
 	if solid_at(p, 24.0) != null:
 		return true
+	for d in [Vector2.ZERO, Vector2(30, 0), Vector2(-30, 0), Vector2(0, 30), Vector2(0, -30)]:
+		if wind_at(p + d) != Vector2.ZERO:
+			return true
 	for f in features:
 		match f.t:
 			"pool", "bumper", "tree":
@@ -822,6 +882,10 @@ func _touch(a, delta: float, arena) -> void:
 	a.last_pos = a.pos
 	if a.kind == "dummy":
 		return
+	var wind: Vector2 = wind_at(a.pos)
+	a.blown = wind != Vector2.ZERO
+	if a.blown:
+		a.pos += wind * GALE_PUSH * delta * (1.0 - a.resist * 0.7)
 	a.hidden = covered(a.pos) and a.reveal_t <= 0.0
 
 	if burning(a.pos):
@@ -956,7 +1020,7 @@ func draw_platform(c: CanvasItem, t: float) -> void:
 		c.draw_colored_polygon(pieces[i], under)
 	c.draw_set_transform(Vector2.ZERO)
 	# All the rims first, then all the floors, so overlapping pieces join without seams.
-	var rim := Color(1.0, 0.55 + 0.1 * sin(t * 4.0), 0.15, 0.95)
+	var rim := Color(0.8, 0.9 + 0.05 * sin(t * 2.0), 1.0, 0.95) if deadly() else Color(1.0, 0.55 + 0.1 * sin(t * 4.0), 0.15, 0.95)
 	for i in pieces.size():
 		c.draw_polyline(outlines[i], rim, 14.0, true)
 		for p in pieces[i]:
@@ -1031,6 +1095,9 @@ func _draw_terrain(c: CanvasItem, view: Rect2) -> void:
 func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 	_draw_terrain(c, view)
 	for f in features:
+		if f.t == "gale" and _seen(f, view):
+			_draw_gale(c, f)
+	for f in features:
 		if f.t == "high" or f.t == "ramp" or f.t == "pit":
 			continue
 		if not _seen(f, view):
@@ -1102,6 +1169,28 @@ func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 		c.draw_circle(at, 9.0, Color(0.93, 0.22, 0.33))
 		c.draw_circle(at + Vector2(-3, -3), 2.6, Color(1.0, 0.8, 0.8))
 		c.draw_line(at + Vector2(0, -8), at + Vector2(4, -13), Color(0.4, 0.75, 0.25), 3.0, true)
+
+
+## A pale band with arrows streaming the way it blows.
+func _draw_gale(c: CanvasItem, f: Dictionary) -> void:
+	var box: Rect2 = f.box
+	var dir: Vector2 = f.dir
+	var side := Vector2(-dir.y, dir.x)
+	var long: float = absf(dir.x) * box.size.x + absf(dir.y) * box.size.y
+	var wide: float = absf(dir.y) * box.size.x + absf(dir.x) * box.size.y
+	var start: Vector2 = box.get_center() - dir * long / 2.0
+	c.draw_rect(box, Color(0.75, 0.95, 1.0, 0.14))
+	for edge in [-0.5, 0.5]:
+		c.draw_line(start + side * wide * edge, start + side * wide * edge + dir * long, Color(0.85, 0.98, 1.0, 0.55), 3.0, true)
+	var lanes := maxi(1, int(wide / 45.0))
+	for lane in lanes:
+		var across: float = (lane + 0.5) / lanes - 0.5
+		var along: float = fposmod(time * 230.0 + lane * 47.0, 95.0)
+		while along < long - 6.0:
+			var tip: Vector2 = start + dir * along + side * wide * across
+			c.draw_polyline(PackedVector2Array([tip - dir * 13.0 + side * 9.0, tip, tip - dir * 13.0 - side * 9.0]), Color(0.9, 0.99, 1.0, 0.6), 4.0, true)
+			c.draw_line(tip - dir * 36.0, tip - dir * 10.0, Color(0.9, 0.99, 1.0, 0.22), 3.0, true)
+			along += 95.0
 
 
 func _draw_rock(c: CanvasItem, f: Dictionary) -> void:

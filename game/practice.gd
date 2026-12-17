@@ -70,7 +70,7 @@ static func fill(arena, v: VBoxContainer) -> void:
 	row.add_child(kit_label)
 	for el in Data.ELEMENT_ORDER:
 		var b := _small(Data.ELEMENTS[el].name, _pick.bind(arena, el), 40.0, Data.element_color(el))
-		b.custom_minimum_size.x = 150
+		b.custom_minimum_size.x = 118
 		row.add_child(b)
 		if el == Data.ELEMENT_ORDER[0]:
 			b.set_meta("default_focus", true)
@@ -84,7 +84,7 @@ static func fill(arena, v: VBoxContainer) -> void:
 		row.add_child(lb)
 
 	var grid := GridContainer.new()
-	grid.columns = 4
+	grid.columns = 1 + Data.ELEMENT_ORDER.size()
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 6)
 	v.add_child(grid)

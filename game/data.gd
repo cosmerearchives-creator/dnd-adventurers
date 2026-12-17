@@ -19,8 +19,10 @@ const ELEMENTS := {
 		"kit": ["thorn_shot", "seed_bomb", "vine_whip", "vine_vault", "bloom", "overgrowth", "ward"]},
 	"plasma": {"name": "Plasma", "color": Color(0.7, 0.55, 1.0), "tag": "Wild damage. A hit might tickle or might flatten.",
 		"kit": ["arc_bolt", "plasma_orb", "static_slash", "phase_step", "ion_burst", "plasma_lance", "ward"]},
+	"air": {"name": "Air", "color": Color(0.45, 0.9, 0.95), "tag": "Little damage, big shoves. Puts things where it wants them.",
+		"kit": ["needle_gust", "cyclone", "wing_buffet", "slipstream", "wing_storm", "tornado", "ward"]},
 }
-const ELEMENT_ORDER := ["fire", "plasma", "grass"]
+const ELEMENT_ORDER := ["fire", "plasma", "grass", "air"]
 
 # lo/hi: damage range (a roll between them). burn: [damage per second, seconds].
 # Distances are in game units; the arena is 345 from the middle to the lava.
@@ -64,6 +66,19 @@ const ABILITIES := {
 		"desc": "A ring of lightning around you. Damage is a roll from 1 to 15."},
 	"plasma_lance": {"slot": 5, "el": "plasma", "name": "Plasma Lance", "kind": "beam", "cd": 45.0, "lo": 10.0, "hi": 70.0, "kb": 800.0, "range": 700.0, "r": 22.0,
 		"desc": "A piercing beam. Damage is a roll from 10 to 70."},
+	# ---- Air
+	"needle_gust": {"slot": 0, "el": "air", "name": "Needle Gust", "kind": "shot", "cd": 0.8, "lo": 3.0, "hi": 3.0, "kb": 250.0, "speed": 700.0, "range": 470.0, "r": 9.0,
+		"desc": "A quick puff that barely hurts and shoves well."},
+	"cyclone": {"slot": 1, "el": "air", "name": "Cyclone", "kind": "shot", "cd": 5.5, "lo": 6.0, "hi": 6.0, "kb": 540.0, "speed": 360.0, "range": 500.0, "r": 15.0, "blast": 95.0,
+		"desc": "A slow ball of wind that bursts wide and throws everyone back."},
+	"wing_buffet": {"slot": 2, "el": "air", "name": "Wing Buffet", "kind": "melee", "cd": 1.4, "lo": 6.0, "hi": 6.0, "kb": 450.0, "range": 100.0,
+		"desc": "A slap of the wings. A very hard shove up close."},
+	"slipstream": {"slot": 3, "el": "air", "name": "Slipstream", "kind": "dash", "cd": 5.0, "dist": 250.0, "steady": true, "haste": 1.5,
+		"desc": "A long dart that nothing can knock off course, then a burst of speed."},
+	"wing_storm": {"slot": 4, "el": "air", "name": "Wing Storm", "kind": "pulse", "cd": 10.0, "lo": 4.0, "hi": 4.0, "kb": 520.0, "range": 150.0, "reflect": true,
+		"desc": "A blast of wind all round you. Throws back foes and their shots."},
+	"tornado": {"slot": 5, "el": "air", "name": "Tornado", "kind": "twister", "cd": 45.0, "time": 3.5, "speed": 120.0, "range": 115.0, "dps": 6.0, "lo": 12.0, "hi": 12.0, "kb": 760.0,
+		"desc": "A whirlwind that drifts ahead, drags foes in, then flings them out."},
 	# ---- Everyone
 	"ward": {"slot": 6, "el": "", "name": "Ward", "kind": "shield", "cd": 10.0, "time": 3.0, "absorb": 25.0,
 		"desc": "A shield that soaks 25 damage and cannot be shoved, for three seconds."},
@@ -87,10 +102,11 @@ const STATS := {
 	"fire": {"hp": 100.0, "speed": 175.0, "damage": 1.0},    # beetle: all round
 	"plasma": {"hp": 90.0, "speed": 210.0, "damage": 1.0},   # spider: quick
 	"grass": {"hp": 90.0, "speed": 175.0, "damage": 1.25},   # mantis: hits hard
+	"air": {"hp": 80.0, "speed": 220.0, "damage": 0.85},    # dragonfly: fastest, frailest
 }
 const BUG_RADIUS := 20.0
 ## The bug that goes with each element, and the body part each ability slot owns.
-const BUGS := {"fire": "Beetle", "plasma": "Spider", "grass": "Mantis"}
+const BUGS := {"fire": "Beetle", "plasma": "Spider", "grass": "Mantis", "air": "Dragonfly"}
 const PART_NAMES := ["right claw", "back gland", "left claw", "legs", "abdomen", "head"]
 const MAX_LEVEL_ARENA := 3
 const MAX_LEVEL_ADVENTURE := 5
@@ -125,6 +141,21 @@ const ROUNDS := [
 ]
 
 
+const POOL_SIZE := 3  # how many elements a run, duel or adventure is played with
+
+
+## The elements for a new game: drawn at random, listed in the usual order.
+static func draw_pool(rng: RandomNumberGenerator) -> Array:
+	var left: Array = ELEMENT_ORDER.duplicate()
+	while left.size() > POOL_SIZE:
+		left.remove_at(rng.randi() % left.size())
+	return left
+
+
+static func pool_names(pool: Array) -> String:
+	return ", ".join(pool.map(func(el): return ELEMENTS[el].name))
+
+
 ## The seven ability ids of an element, in slot order.
 static func kit(element: String) -> Array:
 	return ELEMENTS[element].kit.duplicate()
@@ -139,10 +170,10 @@ static func power_for_round(round_index: int) -> float:
 	return 1.0 + 0.035 * round_index
 
 
-## The three versions of one slot, one per element: fire, plasma, grass.
-static func versions(slot: int) -> Array:
+## The versions of one slot, one for each element given (all of them by default).
+static func versions(slot: int, pool: Array = ELEMENT_ORDER) -> Array:
 	var out: Array = []
-	for el in ELEMENT_ORDER:
+	for el in pool:
 		out.append(ELEMENTS[el].kit[slot])
 	return out
 

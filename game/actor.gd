@@ -82,6 +82,9 @@ var safe := Vector2.ZERO
 var placed := false    # false after a spawn or a jump across the map: take the new ground as it is
 var over_pit := false  # mid-dash over a hole
 var lift := 0.0        # how far above the ground you are drawn while dropping
+# Wind.
+var blown := false     # a gale is carrying you: it can sweep you into a pit
+var steady := false    # the dash in progress cannot be knocked off course
 
 # Computer control.
 var skill := 0.5

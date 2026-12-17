@@ -38,6 +38,16 @@ static func lava(c: CanvasItem, t: float, k: float = 1.0, center: Vector2 = Vect
 		c.draw_circle(p, r * (1.0 + 0.12 * sin(t * 1.5 + i)), Color(1.0, 0.55, 0.1, 0.35) if hot else Color(0.35, 0.05, 0.03, 0.4))
 
 
+## Open air under a sky map: dark depth with thin cloud drifting far below.
+static func sky(c: CanvasItem, t: float, _k: float = 1.0, center: Vector2 = Vector2.ZERO, half: Vector2 = Vector2(1400, 800)) -> void:
+	c.draw_rect(Rect2(center - half, half * 2.0), Color(0.06, 0.08, 0.15))
+	for i in 26:
+		var p := Vector2(fposmod(i * 397.0 + t * (7.0 + i % 4 * 4.0), 1800.0) - 900.0, fposmod(i * 241.0, 860.0) - 430.0)
+		var r := 22.0 + fposmod(i * 53.0, 44.0)
+		for k in 3:
+			c.draw_circle(p + Vector2((k - 1) * r * 0.9, absf(k - 1) * r * 0.22), r * (1.0 - absf(k - 1) * 0.3), Color(0.55, 0.65, 0.85, 0.07))
+
+
 static func platform(c: CanvasItem, r: float, full: float, t: float, floor_color: Color, line_color: Color) -> void:
 	if r < full - 1.0:
 		c.draw_arc(Vector2.ZERO, full, 0, TAU, 96, Color(0, 0, 0, 0.25), 2.0, true)
@@ -69,6 +79,15 @@ static func zone(c: CanvasItem, z: Dictionary) -> void:
 		var life: float = clampf(z.delay / z.max, 0.0, 1.0)
 		c.draw_circle(z.pos, z.r, Color(1.0, 0.4, 0.1, 0.3 * life))
 		c.draw_circle(z.pos + Vector2(sin(z.delay * 9.0 + z.pos.x) * 5.0, -6.0), z.r * 0.5, Color(1.0, 0.75, 0.2, 0.6 * life))
+	elif z.kind == "twister":
+		var spin: float = -z.delay * 9.0
+		c.draw_circle(z.pos, z.r, Color(z.color, 0.12))
+		for i in 4:
+			var reach: float = z.r * (1.0 - i * 0.22)
+			var at: Vector2 = z.pos + Vector2(sin(spin * 0.7 + i) * 6.0, -i * 9.0)
+			for half in 2:
+				var from: float = spin * (1.0 + i * 0.25) + PI * half
+				c.draw_arc(at, reach, from, from + 2.2, 24, Color(0.88, 0.99, 1.0, 0.85 - i * 0.13), 5.0, true)
 	else:
 		var k: float = 1.0 - z.delay / z.max
 		c.draw_circle(z.pos, z.r, Color(z.color, 0.16))

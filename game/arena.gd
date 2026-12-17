@@ -39,11 +39,14 @@ var map_id := ""  # "" is the plain platform
 var map = null
 var cover_layer: Node2D
 var bases: Array = []  # the bug each team member started as
+var pool: Array = Data.ELEMENT_ORDER  # the elements in this game: rivals use only these
 var kits: Array = []  # the seven ability ids of each team member, you first
 var levels: Array = []  # ability levels per team member (optional)
 var adventure := false
 const PIT_SHOVE := 90.0  # moving this fast from a blow, you cannot stop at the edge
 const PIT_HURT := 0.3    # share of full health lost down a pit
+const GALE_BOOST := 1.2       # damage and shove of a shot the wind has taken
+const GALE_BOOST_SPEED := 1.25
 var area := ""          # which part of the adventure's world you are in
 var travel_to := ""     # the edge you have just walked out of
 var fade := 0.0
@@ -121,7 +124,12 @@ func _ready() -> void:
 			if area != "":
 				World.draw_ground(c, area)
 		else:
-			Art.lava(c, time + INTRO - maxf(0.0, intro_t), 1.0, cam.position, get_viewport_rect().size / 2.0 + Vector2(220, 220))
+			var age: float = time + INTRO - maxf(0.0, intro_t)
+			var half: Vector2 = get_viewport_rect().size / 2.0 + Vector2(220, 220)
+			if map.deadly():
+				Art.sky(c, age, 1.0, cam.position, half)
+			else:
+				Art.lava(c, age, 1.0, cam.position, half)
 	add_child(lava_layer)
 	platform_layer = Layer.new()
 	platform_layer.show_behind_parent = true
@@ -237,7 +245,7 @@ func _spawn_enemies() -> void:
 		var a := Actor.new()
 		a.title = "Rival"
 		a.color = [Color(0.85, 0.25, 0.3), Color(0.75, 0.3, 0.75), Color(0.9, 0.45, 0.2)][i % 3]
-		set_element(a, Data.ELEMENT_ORDER[rng.randi() % 3])
+		set_element(a, pool[rng.randi() % pool.size()])
 		# Rivals never have an ultimate, and the first ones carry only the basics.
 		a.spells[Data.ULTIMATE] = ""
 		# Early rivals carry only a few abilities.
@@ -490,7 +498,7 @@ func _update_actor(a, delta: float) -> void:
 	a.knock *= exp(-3.0 * delta)
 	if adventure:
 		_keep_in_area(a)
-	elif not map.on_floor(a.pos):
+	elif not map.deadly() and not map.on_floor(a.pos):
 		var burn: float = LAVA_DPS
 		if a.kind == "warden":
 			burn *= 0.7
@@ -526,7 +534,7 @@ func _settle(a) -> void:
 	if h < 0.0:
 		if a.rush_t > 0.0:
 			a.over_pit = true
-		elif a.over_pit or a.knock.length() > PIT_SHOVE:
+		elif a.over_pit or a.blown or a.knock.length() > PIT_SHOVE:
 			_fall(a)
 		else:
 			_slide(a)
@@ -554,13 +562,17 @@ func _slide(a) -> void:
 			a.level = h
 			return
 	a.pos = a.safe
+	# A shrinking sky map can crumble away from under the last safe spot.
+	if map.height(a.pos) < 0.0:
+		a.pos = map.nearest_floor(a.pos)
+		a.safe = a.pos
 
 
 ## Down a pit: monsters are gone, everyone else climbs back out hurt.
 func _fall(a) -> void:
 	fx.append({"kind": "fall", "pos": a.pos, "t": 0.5, "max": 0.5, "color": Art.tint(a), "r": a.radius * 1.5})
 	Game.sfx("die")
-	var back: Vector2 = a.safe
+	var back: Vector2 = a.safe if map.height(a.safe) >= 0.0 else map.nearest_floor(a.safe)
 	var further: Vector2 = back + (back - a.pos).normalized() * 34.0
 	if absf(map.height(further) - a.level) < 0.1:
 		back = further
@@ -569,7 +581,10 @@ func _fall(a) -> void:
 	a.rush_t = 0.0
 	a.pos = back
 	a.safe = back
-	if a.kind == "wizard":
+	if map.deadly() and a.kind != "warden":
+		say(a.pos, "FELL", Color(0.8, 0.8, 1.0))
+		dot(a, 100000.0, Color(0.8, 0.8, 1.0))
+	elif a.kind == "wizard":
 		say(a.pos, "FELL", Color(0.8, 0.8, 1.0))
 		dot(a, a.max_hp * PIT_HURT, Color(0.8, 0.8, 1.0))
 	elif a.kind == "warden":
@@ -647,6 +662,8 @@ func hit(a, dmg: float, kb: Vector2, _from) -> void:
 		if dmg < 0.5:
 			Game.sfx("hit")
 			return
+	if a.steady and a.rush_t > 0.0:
+		kb = Vector2.ZERO
 	a.hp -= dmg
 	a.since_hit = 0.0
 	a.reveal_t = maxf(a.reveal_t, 0.8)
@@ -677,7 +694,7 @@ func shove(a, kb: Vector2) -> void:
 		return
 	if a.shield_hp > 0.0:
 		_ring(a.pos, a.radius + 14.0, Color(0.8, 0.95, 1.0))
-	else:
+	elif not (a.steady and a.rush_t > 0.0):
 		var hurt: float = 1.0 + (1.0 - clampf(a.hp / a.max_hp, 0.0, 1.0)) * 0.9
 		a.knock += kb * hurt * (1.0 - a.resist)
 		a.reveal_t = maxf(a.reveal_t, 0.8)
@@ -811,6 +828,9 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 			_ring(a.pos, ab.range, Data.element_color(ab.el))
 		"beam":
 			_beam(a, ab, dir)
+		"twister":
+			zones.append({"kind": "twister", "pos": a.pos + dir * 70.0, "vel": dir * ab.speed, "r": ab.range, "delay": ab.time, "max": ab.time,
+				"team": a.team, "from": a, "power": cast_pow, "level": a.level, "tick": 0.0, "color": Data.element_color(ab.el)})
 		"shield":
 			a.shield_t = ab.time
 			a.shield_hp = ab.absorb
@@ -845,19 +865,19 @@ func _ring(pos: Vector2, r: float, color: Color) -> void:
 	fx.append({"kind": "ring", "pos": pos, "r": r, "t": 0.35, "max": 0.35, "color": color})
 
 
-func _blast(pos: Vector2, r: float, team: int, lo: float, hi: float, kb: float, from, color: Color, burn: Array, heal_self: float) -> void:
+func _blast(pos: Vector2, r: float, team: int, lo: float, hi: float, kb: float, from, color: Color, burn: Array, heal_self: float, wild: bool = false) -> void:
 	_ring(pos, r, color)
 	shake = maxf(shake, 7.0)
 	Game.sfx("boom")
 	for o in actors:
-		if o.alive and (o.team != team or teammate(o, team, from)) and pos.distance_to(o.pos) <= r + o.radius and not map.blocked(pos, o.pos):
+		if o.alive and (wild or o.team != team or teammate(o, team, from)) and pos.distance_to(o.pos) <= r + o.radius and not map.blocked(pos, o.pos):
 			var away: Vector2 = (o.pos - pos).normalized()
 			if away == Vector2.ZERO:
 				away = Vector2.RIGHT
-			if o.team == team:
+			if o.team == team and not wild:
 				shove(o, away * kb)
 			else:
-				_strike(o, lo, hi, away * kb, from, burn, heal_self)
+				_strike(o, lo, hi, away * kb, from, burn, 0.0 if o.team == team else heal_self)
 
 
 ## A swing in front of the caster.
@@ -885,6 +905,9 @@ func _melee(a, ab: Dictionary, dir: Vector2) -> void:
 func _dash(a, ab: Dictionary, dir: Vector2) -> void:
 	a.rush_dir = dir
 	a.rush_t = ab.dist / DASH_SPEED
+	a.steady = ab.get("steady", false)
+	if ab.has("haste"):
+		a.haste_t = a.rush_t + ab.haste
 	a.trail = ab.get("trail", "")
 	a.trail_pow = cast_pow
 	a.trail_t = 0.0
@@ -923,6 +946,8 @@ func _pulse(a, ab: Dictionary) -> void:
 	shake = maxf(shake, 5.0)
 	Game.sfx("boom")
 	map.strike_area(a.pos, ab.range, Vector2.ZERO, PI, self)
+	if ab.has("reflect"):
+		_throw_back(a, ab.range)
 	for o in actors:
 		if not o.alive or a.pos.distance_to(o.pos) > ab.range + o.radius:
 			continue
@@ -936,6 +961,48 @@ func _pulse(a, ab: Dictionary) -> void:
 		else:
 			var away: Vector2 = (o.pos - a.pos).normalized()
 			_strike(o, ab.lo * cast_pow, ab.hi * cast_pow, away * ab.kb, a, [], 0.0)
+
+
+## Sends the other side's shots back the way they came; they are now yours.
+func _throw_back(a, reach: float) -> void:
+	for p in shots:
+		if (p.team == a.team and not p.get("wild", false)) or a.pos.distance_to(p.pos) > reach + p.r:
+			continue
+		var away: Vector2 = (p.pos - a.pos).normalized()
+		if away == Vector2.ZERO:
+			away = a.facing
+		p.vel = away * p.vel.length()
+		p.team = a.team
+		p.from = a
+		p.wild = false
+		p.steer = false
+		p.hit = {}
+		p.life = maxf(p.life, 0.6)
+
+
+## A shot that meets a gale is carried off along it: quicker, harder, and no longer
+## anybody's friend. It only gains once, however many gales it crosses.
+func _catch_gale(p: Dictionary) -> void:
+	for f in map.features:
+		if f.t != "gale" or not f.box.has_point(p.pos):
+			continue
+		var seen: Dictionary = p.get("gales", {})
+		if seen.has(f.box):
+			continue
+		seen[f.box] = true
+		p.gales = seen
+		var speed: float = p.vel.length()
+		if not p.get("wild", false):
+			p.wild = true
+			speed *= GALE_BOOST_SPEED
+			p.lo *= GALE_BOOST
+			p.hi *= GALE_BOOST
+			p.kb *= GALE_BOOST
+			p.life += 0.35
+		p.vel = f.dir * speed
+		p.steer = false
+		p.hit = {}
+		_ring(p.pos, p.r * 2.6, Color(0.85, 0.98, 1.0))
 
 
 ## A piercing beam: everything along its length is struck.
@@ -965,6 +1032,8 @@ func _update_shots(delta: float) -> void:
 		if p.steer:
 			p.vel = p.vel.rotated(p.from.curve_in * CURVE_RATE * delta)
 		p.pos += p.vel * delta
+		_catch_gale(p)
+		var wild: bool = p.get("wild", false)
 		var gone := false
 		var wall = map.solid_at(p.pos, p.r)
 		if wall == null and map.height(p.pos) > p.h + Maps.STEP:
@@ -976,24 +1045,24 @@ func _update_shots(delta: float) -> void:
 			if wall.t == "tree" and p.from.kind == "wizard":
 				map.shake_tree(wall, p.pos, self)
 			if p.blast > 0.0:
-				_blast(p.pos, p.blast, p.team, p.lo, p.hi, p.kb, p.from, p.color, p.burn, p.heal_self)
+				_blast(p.pos, p.blast, p.team, p.lo, p.hi, p.kb, p.from, p.color, p.burn, p.heal_self, wild)
 			elif p.seed > 0.0:
 				_plant(p)
 			continue
 		for o in actors:
-			if not o.alive or p.hit.has(o) or o.level > p.h + Maps.STEP or (o.team == p.team and not teammate(o, p.team, p.from)) or p.pos.distance_to(o.pos) > p.r + o.radius:
+			if not o.alive or p.hit.has(o) or o.level > p.h + Maps.STEP or (not wild and o.team == p.team and not teammate(o, p.team, p.from)) or p.pos.distance_to(o.pos) > p.r + o.radius:
 				continue
 			p.hit[o] = true
 			gone = true
 			_ring(p.pos, p.r * 2.2, p.color)
 			if p.blast > 0.0:
-				_blast(p.pos, p.blast, p.team, p.lo, p.hi, p.kb, p.from, p.color, p.burn, p.heal_self)
-			elif o.team == p.team:
+				_blast(p.pos, p.blast, p.team, p.lo, p.hi, p.kb, p.from, p.color, p.burn, p.heal_self, wild)
+			elif o.team == p.team and not wild:
 				shove(o, p.vel.normalized() * p.kb)
 				if p.seed > 0.0:
 					_plant(p)
 			else:
-				_strike(o, p.lo, p.hi, p.vel.normalized() * p.kb, p.from, p.burn, p.heal_self)
+				_strike(o, p.lo, p.hi, p.vel.normalized() * p.kb, p.from, p.burn, 0.0 if o.team == p.team else p.heal_self)
 				if p.seed > 0.0:
 					_plant(p)
 			break
@@ -1037,6 +1106,8 @@ func _update_zones(delta: float) -> void:
 			for o in actors:
 				if o.alive and o.team != z.team and absf(o.level - map.height(z.pos)) <= 0.6 and z.pos.distance_to(o.pos) <= z.r + o.radius:
 					ignite(o, 3.0 * z.power, 1.0, z.from)
+		elif z.kind == "twister":
+			_spin(z, delta)
 		elif z.delay <= 0.0:
 			# A monster's slam is cancelled if it dies while winding up.
 			if z.from.alive or z.from.kind == "wizard":
@@ -1044,6 +1115,31 @@ func _update_zones(delta: float) -> void:
 		if z.delay > 0.0:
 			keep.append(z)
 	zones = keep
+
+
+## The tornado: drifts on, drags whoever is near round and in, and throws them as it dies.
+func _spin(z: Dictionary, delta: float) -> void:
+	var next: Vector2 = z.pos + z.vel * delta
+	if map.on_floor(next) and map.height(next) <= z.level + Maps.STEP and map.solid_at(next, 20.0) == null:
+		z.pos = next
+	z.tick -= delta
+	var bite: bool = z.tick <= 0.0
+	if bite:
+		z.tick = 0.5
+	var ab: Dictionary = Data.ABILITIES.tornado
+	for o in actors:
+		if not o.alive or o.level > z.level + Maps.STEP or z.pos.distance_to(o.pos) > z.r + o.radius:
+			continue
+		var friend: bool = teammate(o, z.team, z.from)
+		if o.team == z.team and not friend:
+			continue
+		if o.shield_hp <= 0.0:
+			var to: Vector2 = z.pos - o.pos
+			o.pos += (to.limit_length(1.0) * 80.0 + to.orthogonal().normalized() * 110.0) * delta * (1.0 - o.resist * 0.8)
+		if bite and not friend:
+			dot(o, ab.dps * 0.5 * z.power, z.color)
+	if z.delay <= 0.0:
+		_blast(z.pos, z.r, z.team, ab.lo * z.power, ab.hi * z.power, ab.kb, z.from, z.color, [], 0.0)
 
 
 # ---------------------------------------------------------------- controls
@@ -1360,7 +1456,7 @@ func _make_rival(rng: RandomNumberGenerator):
 	var a := Actor.new()
 	a.title = "Rival"
 	a.color = [Color(0.85, 0.25, 0.3), Color(0.75, 0.3, 0.75), Color(0.9, 0.45, 0.2)][rng.randi() % 3]
-	set_element(a, Data.ELEMENT_ORDER[rng.randi() % 3])
+	set_element(a, pool[rng.randi() % pool.size()])
 	a.spells[Data.ULTIMATE] = ""
 	a.power = 1.1
 	a.hp = 80.0
@@ -1718,7 +1814,7 @@ func practice_spawn(kind: String) -> void:
 		var a := Actor.new()
 		a.title = "Rival"
 		a.color = Color(0.85, 0.25, 0.3)
-		set_element(a, Data.ELEMENT_ORDER[rng.randi() % 3])
+		set_element(a, pool[rng.randi() % pool.size()])
 		a.spells[Data.ULTIMATE] = ""
 		a.hp = 70.0
 		a.skill = 0.5
