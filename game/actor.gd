@@ -91,6 +91,11 @@ var skill := 0.5
 var think_t := 0.0
 var strafe := 1.0
 var attack_t := 1.0
+# The attack a computer bug is turning to line up, if any.
+var aim_slot := -1
+var aim_who = null
+var aim_error := Vector2.ZERO
+var aim_t := 0.0       # how long it keeps trying
 var windup := 0.0
 var anim := 0.0
 

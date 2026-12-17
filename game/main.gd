@@ -1146,6 +1146,30 @@ func _hazard_test() -> void:
 	await _wait(0.3)
 	report.call("a wild shot can hit its own shooter (hp %d)" % me.hp, me.hp < me.max_hp)
 	arena.practice = true
+	# a computer bug has to turn before it can shoot
+	fresh.call("", Vector2(-200, 0))
+	arena.set_kit(me, Data.kit("fire"))
+	var mark = arena.actors.filter(func(x): return x.kind == "dummy")[0]
+	mark.pos = Vector2(100, 0)
+	me.facing = Vector2.LEFT
+	me.move = Vector2.ZERO
+	me.casts.clear()
+	arena.shots.clear()
+	me.casts.append([Data.PRIMARY, mark.pos])
+	arena._update_actor(me, 1.0 / 60.0)
+	report.call("an attack goes the way the bug faces", arena.shots.size() == 1 and arena.shots[0].vel.x < 0.0)
+	me.cds[Data.PRIMARY] = 0.0
+	me.aim_slot = -1
+	Arena.Brain._start_aim(me, Data.PRIMARY, mark, Vector2.ZERO)
+	me.casts.clear()
+	Arena.Brain._line_up(me, arena, 1.0 / 60.0, null)
+	report.call("the computer walks to line up instead", me.casts.is_empty() and me.move.x > 0.9)
+	for i in 30:
+		if me.casts.is_empty():
+			arena._turn(me, 1.0 / 60.0)
+			Arena.Brain._line_up(me, arena, 1.0 / 60.0, null)
+	report.call("and shoots once it has turned", me.casts.size() == 1 and me.facing.x > 0.9)
+	me.casts.clear()
 	# off the edge of a sky map
 	fresh.call("crosswinds", Vector2(-400, 0))
 	arena.practice = false

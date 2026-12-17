@@ -63,14 +63,12 @@ static func _wizard(a, arena, delta: float) -> void:
 			if leader != null:
 				var gap: Vector2 = leader.pos - a.pos
 				a.move = gap.normalized() if gap.length() > 130.0 else Vector2.ZERO
-				a.facing = a.move.normalized() if a.move != Vector2.ZERO else leader.facing
 			return
 		a.move = -a.pos.limit_length(1.0)
 		return
 	var to: Vector2 = t.pos - a.pos
 	var dist := to.length()
 	var dir := to.normalized()
-	a.facing = dir
 	var want: float = 210.0 + (60.0 if a.hp < a.max_hp * 0.4 else 0.0)
 	var mv: Vector2 = dir.orthogonal() * a.strafe * 0.8 + dir * clampf((dist - want) / 90.0, -1.0, 1.0)
 	var threat = _threat(a, arena)
@@ -118,7 +116,13 @@ static func _wizard(a, arena, delta: float) -> void:
 			_:
 				go = dist < ult.range * 0.85
 		if go and randf() < 0.3:
-			a.casts.append([Data.ULTIMATE, t.pos + t.move * t.speed * 0.2])
+			if ult.kind in ["nova", "field"]:
+				a.casts.append([Data.ULTIMATE, t.pos])  # all round: nothing to line up
+			elif a.aim_slot != Data.ULTIMATE:
+				_start_aim(a, Data.ULTIMATE, t, Vector2.ZERO)
+	if a.aim_slot >= 0:
+		_line_up(a, arena, delta, threat)
+		return
 	if a.attack_t > 0.0:
 		return
 	# Nothing to shoot at through a wall: keep walking round it.
@@ -137,17 +141,48 @@ static func _wizard(a, arena, delta: float) -> void:
 		choices.append(Data.MELEE)
 	if choices.is_empty():
 		return
-	var slot: int = choices[randi() % choices.size()]
-	var spell: Dictionary = Data.ABILITIES[a.spells[slot]]
-	var aim: Vector2 = t.pos + err
+	_start_aim(a, choices[randi() % choices.size()], t, err)
+	_line_up(a, arena, delta, threat)
+
+
+static func _start_aim(a, slot: int, t, error: Vector2) -> void:
+	a.aim_slot = slot
+	a.aim_who = t
+	a.aim_error = error
+	a.aim_t = 0.9
+
+
+## A computer bug can only attack the way it faces, like anyone else: it walks towards where
+## it wants the attack to go until it has turned that way, then lets fly.
+static func _line_up(a, arena, delta: float, threat) -> void:
+	var t = a.aim_who
+	a.aim_t -= delta
+	if t == null or not t.alive or a.aim_t <= 0.0 or not _ready_spell(a, a.aim_slot):
+		a.aim_slot = -1
+		a.attack_t = maxf(a.attack_t, 0.2)
+		return
+	var spell: Dictionary = Data.ABILITIES[a.spells[a.aim_slot]]
+	var dist: float = a.pos.distance_to(t.pos)
+	var aim: Vector2 = t.pos + a.aim_error
 	if spell.has("speed"):
 		aim += t.move * t.speed * (dist / spell.speed) * a.skill
-	# Your allies hold fire when one of you is in the way; rivals only as far as their skill goes.
-	if (a.team == 0 or randf() < a.skill) and _friend_in_way(a, arena, spell, aim):
-		a.attack_t = 0.15
+	var want: Vector2 = (aim - a.pos).normalized()
+	var close_enough: float = 0.6 if spell.kind == "melee" else 0.12
+	if absf(a.facing.angle_to(want)) <= close_enough:
+		# Your allies hold fire when one of you is in the way; rivals only as far as their skill goes.
+		var line: Vector2 = a.pos + a.facing * a.pos.distance_to(aim)
+		if (a.team == 0 or randf() < a.skill) and _friend_in_way(a, arena, spell, line):
+			a.attack_t = 0.15
+		else:
+			a.casts.append([a.aim_slot, line])
+			a.attack_t = lerpf(1.3, 0.25, a.skill) * (0.6 + randf() * 0.8)
+		a.aim_slot = -1
 		return
-	a.casts.append([slot, aim])
-	a.attack_t = lerpf(1.3, 0.25, a.skill) * (0.6 + randf() * 0.8)
+	# Getting out of the way of a shot, or off bad ground, comes before turning to aim.
+	var busy: bool = threat != null and randf() < a.skill
+	var ahead: Vector2 = a.pos + want * 45.0
+	if not busy and arena.map.on_floor(ahead) and not arena.map.burning(ahead):
+		a.move = want
 
 
 ## Would this attack catch a teammate, on the way there or in its blast?

@@ -372,7 +372,7 @@ func _process(delta: float) -> void:
 		radius = maxf(least, radius - SHRINK_SPEED * delta)
 	if me.control == "local":
 		_read_local()
-		_turn_me(delta)
+		_turn(me, delta)
 	for a in actors:
 		if a.alive:
 			if a.control == "ai":
@@ -381,6 +381,8 @@ func _process(delta: float) -> void:
 					Brain.think(a, self, delta)
 					if a.awake:
 						a.move = map.steer(a, a.move, _goal_of(a))
+				if a.kind == "wizard":
+					_turn(a, delta)
 			_update_actor(a, delta)
 	_separate()
 	if adventure:
@@ -479,7 +481,8 @@ func _update_actor(a, delta: float) -> void:
 		a.casts.clear()
 		a.move = Vector2.ZERO
 	for c in a.casts:
-		_cast(a, c[0], c[1])
+		# A bug attacks the way it faces, whoever is driving it. Monsters aim as they like.
+		_cast(a, c[0], _aim_of(a, c[0]) if a.kind == "wizard" else c[1])
 	a.casts.clear()
 	_update_status(a, delta)
 	if not a.alive:
@@ -1206,24 +1209,30 @@ func _read_local() -> void:
 
 ## Where a touch or controller cast is aimed: straight ahead along the way you are facing.
 func facing_aim(slot: int) -> Vector2:
-	var id: String = me.spells[slot]
+	return _aim_of(me, slot)
+
+
+## Where an ability lands: straight ahead of the bug using it, at the ability's reach.
+func _aim_of(a, slot: int) -> Vector2:
+	var id: String = a.spells[slot]
 	var reach := 100.0
 	if id != "" and Data.ABILITIES[id].has("range"):
 		reach = Data.ABILITIES[id].range
 	if id != "" and Data.ABILITIES[id].has("dist"):
 		reach = Data.ABILITIES[id].dist
 	# A dash or blink goes the way you are pushing, even before the body has finished turning.
-	var heading: Vector2 = me.move.normalized() if slot == Data.MOVEMENT and me.move != Vector2.ZERO else me.facing
-	return me.pos + heading * reach
+	var heading: Vector2 = a.move.normalized() if slot == Data.MOVEMENT and a.move != Vector2.ZERO else a.facing
+	return a.pos + heading * reach
 
 
-## Walking turns you: the body swings round towards the way you are pushing.
-func _turn_me(delta: float) -> void:
-	if me.stun_t > 0.0:
+## Walking turns a bug: the body swings round towards the way it is pushing. There is no other
+## way to turn, for you or for the computer.
+func _turn(a, delta: float) -> void:
+	if a.stun_t > 0.0:
 		return
-	if me.alive and me.move != Vector2.ZERO:
-		var turn: float = me.facing.angle_to(me.move)
-		me.facing = me.facing.rotated(clampf(turn, -TURN_RATE * delta, TURN_RATE * delta))
+	if a.alive and a.move != Vector2.ZERO:
+		var turn: float = a.facing.angle_to(a.move)
+		a.facing = a.facing.rotated(clampf(turn, -TURN_RATE * delta, TURN_RATE * delta))
 
 
 ## The slot a swipe picks: right secondary, down melee, left utility, up ultimate.
