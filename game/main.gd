@@ -1281,6 +1281,28 @@ func _hazard_test() -> void:
 		else:
 			down += 1
 	report.call("wall rises and sinks (%d up, %d down)" % [up, down], up > 10 and down > 10)
+	# Shifting ground: it lifts whoever stands on it, shuts out whoever does not, and drops
+	# whoever is over a pit when it opens.
+	fresh.call("seesaw", Vector2(180, 0))
+	arena.map.time = 0.2
+	await _wait(1.5)
+	report.call("rising ground lifts you (level %.1f, moved %d)" % [me.level, me.pos.distance_to(Vector2(180, 0))], me.level > 0.9 and me.pos.distance_to(Vector2(180, 0)) < 40.0)
+	fresh.call("seesaw", Vector2(0, 0))
+	arena.map.time = 0.9
+	me.rush_dir = Vector2.RIGHT
+	me.rush_t = 0.4
+	await _wait(1.0)
+	report.call("rising ground is a cliff from outside (x %d)" % me.pos.x, me.pos.x < 70.0)
+	fresh.call("seesaw", Vector2(0, 0))
+	arena.map.time = 4.5
+	me.rush_dir = Vector2.RIGHT
+	me.rush_t = 0.4
+	await _wait(1.0)
+	report.call("resting ground can be walked on (x %d)" % me.pos.x, me.pos.x > 70.0)
+	fresh.call("breathing", Vector2(0, 0))
+	arena.map.time = 0.2
+	await _wait(1.4)
+	report.call("an opening pit drops you out (%d, %d)" % [me.pos.x, me.pos.y], not arena.map.opening_at(me.pos) and arena.map.height(me.pos) >= 0.0 and me.pos.length() > 90.0)
 	get_tree().quit()
 
 

@@ -540,12 +540,19 @@ func _settle(a) -> void:
 	if h < 0.0:
 		if a.rush_t > 0.0:
 			a.over_pit = true
-		elif a.over_pit or a.blown or a.knock.length() > PIT_SHOVE:
+		elif a.over_pit or a.blown or a.knock.length() > PIT_SHOVE or map.opening_at(a.pos):
 			_fall(a)
 		else:
 			_slide(a)
 		return
 	a.over_pit = false
+	if h > a.level + Maps.STEP and map.rising_at(a.safe) and map.rising_at(a.pos):
+		# The ground under you is heaving up: you go with it.
+		a.level = h
+		a.safe = a.pos
+		a.lift = 0.0
+		_ring(a.pos, a.radius + 14.0, Color(0.8, 0.7, 0.5))
+		return
 	if h > a.level + Maps.STEP:
 		_slide(a)
 		a.knock *= 0.3
@@ -579,6 +586,8 @@ func _fall(a) -> void:
 	fx.append({"kind": "fall", "pos": a.pos, "t": 0.5, "max": 0.5, "color": Art.tint(a), "r": a.radius * 1.5})
 	Game.sfx("die")
 	var back: Vector2 = a.safe if map.height(a.safe) >= 0.0 else map.nearest_floor(a.safe)
+	if map.height(back) < 0.0 or map.opening_at(back):
+		back = map.dry_spot(a.pos)
 	var further: Vector2 = back + (back - a.pos).normalized() * 34.0
 	if absf(map.height(further) - a.level) < 0.1:
 		back = further

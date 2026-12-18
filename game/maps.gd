@@ -25,6 +25,9 @@ extends RefCounted
 ##   gale   box, dir               a one-way wind: carries bugs along it, and takes over shots
 ##   tree   p, r, canopy           solid trunk; hit it and it drops healing fruit
 ##   rock   p, r                   a boulder: blocks walking and attacks
+##   shift  box, period, phase, up, d   ground that moves: for `up` seconds (after a warning) it
+##                                 rises a level (d 1, whoever stands on it is lifted) or opens
+##                                 into a pit (d -1, whoever stands on it falls)
 ##   wall   a, b                   a wall (a log in the grove); with period, phase and up it
 ##                                 rises out of the floor for `up` seconds, then sinks
 
@@ -33,9 +36,10 @@ const THEMES := {
 	"trap": {"name": "Static", "floor": Color(0.25, 0.27, 0.36), "lines": Color(0.19, 0.2, 0.29)},
 	"grove": {"name": "Grove", "floor": Color(0.27, 0.34, 0.22), "lines": Color(0.21, 0.27, 0.17)},
 	"meadow": {"name": "Meadow", "floor": Color(0.36, 0.42, 0.25), "lines": Color(0.29, 0.34, 0.19)},
+	"earth": {"name": "Burrow", "floor": Color(0.42, 0.33, 0.25), "lines": Color(0.33, 0.25, 0.18)},
 	"sky": {"name": "Sky", "floor": Color(0.38, 0.43, 0.52), "lines": Color(0.31, 0.36, 0.45)},
 }
-const THEME_ORDER := ["lava", "trap", "grove", "sky"]
+const THEME_ORDER := ["lava", "trap", "grove", "sky", "earth"]
 const GALE_PUSH := 340.0  # faster than any bug walks, so a gale only goes one way
 
 const LAVA_DPS := 18.0
@@ -45,6 +49,7 @@ const ARC_WARN := 0.8
 const ARC_LIVE := 0.6
 const WALL_HALF := 13.0
 const WALL_WARN := 0.9
+const SHIFT_WARN := 1.0   # ground shakes this long before it moves
 const STUN_TIME := 1.1
 const STUN_GUARD := 2.0   # after a stun nothing can stun you again this long
 const HEAR := 95.0        # a hidden bug is still noticed this close
@@ -77,6 +82,54 @@ static var LAYOUTS := [
 		{"t": "pit", "box": Rect2(-100, 120, 200, 110)},
 		{"t": "leaves", "p": Vector2(0, -225), "r": 70.0}, {"t": "leaves", "p": Vector2(-420, 170), "r": 60.0},
 		{"t": "leaves", "p": Vector2(420, 170), "r": 60.0}, {"t": "bloom", "p": Vector2(-180, -230)}, {"t": "bloom", "p": Vector2(180, -230)},
+]},
+	# ------------------------------------------------ shifting ground
+	{"id": "seesaw", "theme": "earth", "name": "Seesaw", "hint": "Each half of the floor rises in turn. Stand on it and you go up with it.",
+		"shape": [["oct", 0, 0, 1100, 640, 120]],
+		"spawns": [Vector2(-440, 0), Vector2(440, 0)], "f": [
+		{"t": "shift", "box": Rect2(-300, -210, 240, 420), "period": 8.0, "phase": 4.0, "up": 3.0, "d": 1},
+		{"t": "shift", "box": Rect2(60, -210, 240, 420), "period": 8.0, "phase": 0.0, "up": 3.0, "d": 1},
+		{"t": "rock", "p": Vector2(0, -150), "r": 30.0}, {"t": "rock", "p": Vector2(0, 150), "r": 30.0},
+		{"t": "rock", "p": Vector2(-420, -190), "r": 26.0}, {"t": "rock", "p": Vector2(420, 190), "r": 26.0},
+]},
+	{"id": "heave", "theme": "earth", "name": "Heaving Ground", "hint": "Blocks of floor heave up one after another. The gaps stay level.",
+		"shape": [["oct", 0, 0, 1100, 640, 120]],
+		"spawns": [Vector2(-440, 0), Vector2(440, 0)], "f": [
+		{"t": "shift", "box": Rect2(-330, -150, 120, 120), "period": 8.0, "phase": 0.0, "up": 2.6, "d": 1},
+		{"t": "shift", "box": Rect2(-150, -150, 120, 120), "period": 8.0, "phase": 2.0, "up": 2.6, "d": 1},
+		{"t": "shift", "box": Rect2(30, -150, 120, 120), "period": 8.0, "phase": 4.0, "up": 2.6, "d": 1},
+		{"t": "shift", "box": Rect2(210, -150, 120, 120), "period": 8.0, "phase": 6.0, "up": 2.6, "d": 1},
+		{"t": "shift", "box": Rect2(-330, 30, 120, 120), "period": 8.0, "phase": 6.0, "up": 2.6, "d": 1},
+		{"t": "shift", "box": Rect2(-150, 30, 120, 120), "period": 8.0, "phase": 4.0, "up": 2.6, "d": 1},
+		{"t": "shift", "box": Rect2(30, 30, 120, 120), "period": 8.0, "phase": 2.0, "up": 2.6, "d": 1},
+		{"t": "shift", "box": Rect2(210, 30, 120, 120), "period": 8.0, "phase": 0.0, "up": 2.6, "d": 1},
+]},
+	{"id": "breathing", "theme": "earth", "name": "The Breathing Pit", "hint": "The floor cracks, then opens. Stand clear, or shove someone in.",
+		"shape": [["oct", 0, 0, 1100, 640, 150]],
+		"spawns": [Vector2(-440, 0), Vector2(440, 0)], "f": [
+		{"t": "shift", "box": Rect2(-120, -90, 240, 180), "period": 7.0, "phase": 0.0, "up": 2.6, "d": -1},
+		{"t": "shift", "box": Rect2(-300, -180, 110, 110), "period": 7.0, "phase": 3.5, "up": 2.2, "d": -1},
+		{"t": "shift", "box": Rect2(190, 70, 110, 110), "period": 7.0, "phase": 3.5, "up": 2.2, "d": -1},
+		{"t": "shift", "box": Rect2(190, -180, 110, 110), "period": 7.0, "phase": 5.5, "up": 2.2, "d": -1},
+		{"t": "shift", "box": Rect2(-300, 70, 110, 110), "period": 7.0, "phase": 5.5, "up": 2.2, "d": -1},
+		{"t": "rock", "p": Vector2(0, -190), "r": 28.0}, {"t": "rock", "p": Vector2(0, 190), "r": 28.0},
+]},
+	{"id": "quakestrips", "theme": "earth", "name": "Quake Strips", "hint": "Ridges roll across the floor like a wave. Use the lanes between.",
+		"shape": [["oct", 0, 0, 1100, 640, 120]],
+		"spawns": [Vector2(-470, 0), Vector2(470, 0)], "f": [
+		{"t": "shift", "box": Rect2(-380, -205, 760, 80), "period": 8.0, "phase": 0.0, "up": 2.4, "d": 1},
+		{"t": "shift", "box": Rect2(-380, -40, 760, 80), "period": 8.0, "phase": 2.7, "up": 2.4, "d": 1},
+		{"t": "shift", "box": Rect2(-380, 125, 760, 80), "period": 8.0, "phase": 5.4, "up": 2.4, "d": 1},
+]},
+	{"id": "cavein", "theme": "earth", "name": "Cave-In", "hint": "A raised heart and four sinkholes, taking turns.",
+		"shape": [["oct", 0, 0, 1100, 640, 130]],
+		"spawns": [Vector2(-440, 0), Vector2(440, 0)], "f": [
+		{"t": "shift", "box": Rect2(-100, -100, 200, 200), "period": 9.0, "phase": 0.0, "up": 3.2, "d": 1},
+		{"t": "shift", "box": Rect2(-300, -190, 120, 100), "period": 9.0, "phase": 5.0, "up": 2.2, "d": -1},
+		{"t": "shift", "box": Rect2(180, 90, 120, 100), "period": 9.0, "phase": 5.0, "up": 2.2, "d": -1},
+		{"t": "shift", "box": Rect2(180, -190, 120, 100), "period": 9.0, "phase": 7.0, "up": 2.2, "d": -1},
+		{"t": "shift", "box": Rect2(-300, 90, 120, 100), "period": 9.0, "phase": 7.0, "up": 2.2, "d": -1},
+		{"t": "rock", "p": Vector2(-400, 0), "r": 24.0}, {"t": "rock", "p": Vector2(400, 0), "r": 24.0},
 ]},
 	# ------------------------------------------------ wind
 	{"id": "crosswinds", "theme": "sky", "name": "Crosswinds", "hint": "Fall and you are gone. The wind takes you, and your shots.",
@@ -341,6 +394,7 @@ var static_shut := PackedByteArray()  # per cell: blocked by something that neve
 var dyn_cells: Array = []  # cells that fire, vents and rising walls can reach
 var has_moving := false
 var _tall := -1
+var _fixed_only := false  # height without moving ground, for the route grid's fixed part
 var cell := 24.0
 var extent := Vector2i(27, 17)  # the route grid reaches this many cells each way
 var windy: Array = []  # route cells in a gale: [cell, wind direction]
@@ -481,7 +535,7 @@ const STEP := 0.35  # the most you can climb in one go; anything steeper is a cl
 ## Does this map have any raised ground or holes at all? Most do not, so height is just 0.
 func _has_height() -> bool:
 	if _tall < 0:
-		_tall = 1 if deadly() or features.any(func(f): return f.t == "high" or f.t == "ramp" or f.t == "pit") else 0
+		_tall = 1 if deadly() or features.any(func(f): return f.t == "high" or f.t == "ramp" or f.t == "pit" or f.t == "shift") else 0
 	return _tall == 1
 
 
@@ -512,7 +566,56 @@ func height(p: Vector2) -> float:
 			"high":
 				if f.box.has_point(p):
 					h = maxf(h, f.h)
+			"shift":
+				if not _fixed_only and f.box.has_point(p) and shift_live(f):
+					if f.d < 0:
+						return -1.0
+					h = maxf(h, 1.0)
 	return h
+
+
+## Is this moving ground up (or open) right now, or about to be?
+func shift_live(f: Dictionary) -> bool:
+	var c := _cycle(f)
+	return c >= SHIFT_WARN and c < SHIFT_WARN + f.up
+
+
+func shift_warn(f: Dictionary) -> bool:
+	return _cycle(f) < SHIFT_WARN
+
+
+## Is `p` over ground that is rising right now? Whoever was already standing there goes up with it.
+func rising_at(p: Vector2) -> bool:
+	for f in features:
+		if f.t == "shift" and f.d > 0 and f.box.has_point(p) and shift_live(f):
+			return true
+	return false
+
+
+## Is `p` over a pit that is open right now?
+func opening_at(p: Vector2) -> bool:
+	for f in features:
+		if f.t == "shift" and f.d < 0 and f.box.has_point(p) and shift_live(f):
+			return true
+	return false
+
+
+## Ground that is moving or about to: routes keep out of it, and so do bugs with any sense.
+func shifting_at(p: Vector2, margin: float = 0.0) -> bool:
+	for f in features:
+		if f.t == "shift" and (shift_live(f) or shift_warn(f)) and f.box.grow(margin).has_point(p):
+			return true
+	return false
+
+
+## The nearest ground that is not a pit, for a bug the floor just opened under.
+func dry_spot(p: Vector2) -> Vector2:
+	for reach in range(1, 14):
+		for k in 16:
+			var at: Vector2 = p + Vector2.from_angle(TAU * k / 16.0) * reach * 24.0
+			if on_floor(at) and height(at) >= 0.0 and not shifting_at(at, 20.0):
+				return at
+	return nearest_floor(p)
 
 
 ## Sky maps hang over nothing: whatever goes down there is gone.
@@ -589,6 +692,9 @@ func standing(f: Dictionary) -> bool:
 func danger(p: Vector2, clever: bool) -> bool:
 	if burning(p, true) or height(p) < 0.0:
 		return true
+	for f in features:
+		if f.t == "shift" and f.d < 0 and (shift_live(f) or shift_warn(f)) and f.box.grow(10.0).has_point(p):
+			return true
 	if not clever:
 		return false
 	for f in features:
@@ -617,7 +723,7 @@ func _build_grid() -> void:
 	grid_time = time
 	for c in dyn_cells:
 		var p: Vector2 = Vector2(c) * cell
-		grid.set_point_solid(c, static_shut[_cell_index(c)] == 1 or burning(p) or solid_at(p, 16.0) != null)
+		grid.set_point_solid(c, static_shut[_cell_index(c)] == 1 or burning(p) or solid_at(p, 16.0) != null or shifting_at(p, 14.0))
 
 
 func _build_static() -> void:
@@ -631,7 +737,8 @@ func _build_static() -> void:
 	static_shut.resize((extent.x * 2 + 1) * (extent.y * 2 + 1))
 	windy.clear()
 	dyn_cells.clear()
-	has_moving = features.any(func(f): return f.t == "arm" or f.t == "vent" or f.has("period") and f.t == "wall")
+	has_moving = features.any(func(f): return f.t == "arm" or f.t == "vent" or f.t == "shift" or f.has("period") and f.t == "wall")
+	_fixed_only = true
 	for x in range(-extent.x, extent.x + 1):
 		for y in range(-extent.y, extent.y + 1):
 			var p := Vector2(x, y) * cell
@@ -642,6 +749,7 @@ func _build_static() -> void:
 			if wind != Vector2.ZERO:
 				windy.append([Vector2i(x, y), wind])
 				grid.set_point_weight_scale(Vector2i(x, y), 1.6)
+	_fixed_only = false
 	if not has_moving:
 		return
 	var seen := {}
@@ -653,6 +761,8 @@ func _build_static() -> void:
 			box = Rect2(Vector2.ZERO, Vector2.ZERO).grow(f.get("len", 345.0) + cell)
 		elif f.t == "wall" and f.has("period"):
 			box = Rect2(f.a, Vector2.ZERO).expand(f.b).grow(WALL_HALF + 16.0 + cell)
+		elif f.t == "shift":
+			box = f.box.grow(cell * 2.0)
 		else:
 			continue
 		var lo := Vector2i((box.position / cell).floor()).clamp(-extent, extent)
@@ -1113,6 +1223,49 @@ static func _seen(f: Dictionary, view: Rect2) -> bool:
 	return view.grow(r).has_point(f.p) or (f.has("q") and view.grow(r).has_point(f.q))
 
 
+## Moving ground: a faint seam at rest, shaking and dust in the warning, then a slab standing up
+## out of the floor (d 1) or a hole (d -1).
+func _draw_shift(c: CanvasItem, f: Dictionary) -> void:
+	var box: Rect2 = f.box
+	var ground: Color = THEMES[theme].floor
+	var cyc := _cycle(f)
+	if cyc < SHIFT_WARN:
+		var k := cyc / SHIFT_WARN
+		var shake := Vector2(sin(time * 55.0), cos(time * 47.0)) * (1.0 + 2.5 * k)
+		var flash := 0.35 + 0.35 * sin(time * 18.0)
+		c.draw_rect(Rect2(box.position + shake, box.size), ground.darkened(0.12 + 0.2 * k))
+		c.draw_rect(box.grow(2.0), Color(1.0, 0.8, 0.35, flash * (0.4 + 0.6 * k)), false, 4.0)
+		for i in 9:
+			var at := box.position + Vector2(fposmod(i * 53.0 + time * 20.0, box.size.x), fposmod(i * 37.0 + 11.0 * i * i, box.size.y))
+			c.draw_circle(at + shake, 2.0 + 2.0 * fposmod(time * 3.0 + i * 0.37, 1.0), Color(0.75, 0.65, 0.5, 0.55))
+		return
+	if not shift_live(f):
+		c.draw_rect(box, ground.darkened(0.07))
+		c.draw_rect(box, ground.darkened(0.35), false, 2.0)
+		c.draw_line(box.position + Vector2(box.size.x * 0.3, 0), box.position + Vector2(box.size.x * 0.4, box.size.y), ground.darkened(0.22), 2.0)
+		return
+	var rise := clampf(minf(cyc - SHIFT_WARN, SHIFT_WARN + f.up - cyc) / 0.2, 0.1, 1.0)
+	if f.d < 0:
+		c.draw_rect(box.grow(7.0), ground.darkened(0.55))
+		c.draw_rect(box, Color(0.035, 0.02, 0.045))
+		c.draw_rect(Rect2(box.position, Vector2(box.size.x, minf(22.0, box.size.y * 0.3))), ground.darkened(0.72))
+		c.draw_rect(box.grow(-18.0), Color(0, 0, 0, 0.5))
+		c.draw_rect(box.grow(7.0), Color(1.0, 0.75, 0.3, 0.7), false, 3.0)
+		return
+	var top := ground.lightened(0.09)
+	c.draw_rect(Rect2(box.position + Vector2(10, 14) * rise, box.size), Color(0, 0, 0, 0.35))
+	c.draw_rect(box, top)
+	var face: float = minf(26.0, box.size.y * 0.4) * rise
+	var front := Rect2(box.position.x, box.end.y - face, box.size.x, face)
+	c.draw_rect(front, ground.darkened(0.45))
+	var x := front.position.x + 14.0
+	while x < front.end.x - 6.0:
+		c.draw_line(Vector2(x, front.position.y + 4.0), Vector2(x - 4.0, front.end.y - 3.0), ground.darkened(0.62), 3.0)
+		x += 34.0
+	c.draw_line(front.position, Vector2(front.end.x, front.position.y), top.lightened(0.35), 4.0)
+	c.draw_rect(box, ground.darkened(0.65), false, 4.0)
+
+
 ## Terraces with their cliff faces, the ramps up to them, and the pits.
 func _draw_terrain(c: CanvasItem, view: Rect2) -> void:
 	if not features.any(func(f): return f.has("box")):
@@ -1162,6 +1315,9 @@ func _draw_terrain(c: CanvasItem, view: Rect2) -> void:
 
 func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 	_draw_terrain(c, view)
+	for f in features:
+		if f.t == "shift" and _seen(f, view):
+			_draw_shift(c, f)
 	for f in features:
 		if f.t == "gale" and _seen(f, view):
 			_draw_gale(c, f)
