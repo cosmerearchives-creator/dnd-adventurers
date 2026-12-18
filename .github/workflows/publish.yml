@@ -1,4 +1,4 @@
-name: Publish Cinder Circle (Android and Windows)
+name: Publish Kickin' Chitin (Android and Windows)
 
 on:
   workflow_dispatch:
@@ -54,9 +54,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p win-build release-assets
-          godot --headless --path game --export-release "Windows Desktop" "$GITHUB_WORKSPACE/win-build/CinderCircle.exe"
-          test -s win-build/CinderCircle.exe
-          (cd win-build && zip -9 -r ../release-assets/CinderCircle-Windows.zip .)
+          godot --headless --path game --export-release "Windows Desktop" "$GITHUB_WORKSPACE/win-build/KickinChitin.exe"
+          test -s win-build/KickinChitin.exe
+          (cd win-build && zip -9 -r ../release-assets/KickinChitin-Windows.zip .)
       - name: Restore permanent signing identity
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -81,7 +81,7 @@ jobs:
           python3 - <<'PY'
           import hashlib,json,os,pathlib
           apk=pathlib.Path('release-assets/dnd-adventurers.apk')
-          zipf=pathlib.Path('release-assets/CinderCircle-Windows.zip')
+          zipf=pathlib.Path('release-assets/KickinChitin-Windows.zip')
           pathlib.Path('release-assets/update.json').write_text(json.dumps({'versionCode':int(os.environ['VERSION_CODE']),'sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'versionName':os.environ['VERSION_NAME'],'windows_sha256':hashlib.sha256(zipf.read_bytes()).hexdigest()}))
           PY
       - name: Publish GitHub Release
@@ -90,9 +90,9 @@ jobs:
         run: |
           set -euo pipefail
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json release-assets/CinderCircle-Windows.zip --clobber
+            gh release upload "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json release-assets/KickinChitin-Windows.zip --clobber
           else
-            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json release-assets/CinderCircle-Windows.zip --title "Cinder Circle $VERSION_NAME" --notes "Cinder Circle $VERSION_NAME"
+            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json release-assets/KickinChitin-Windows.zip --title "Kickin' Chitin $VERSION_NAME" --notes "Kickin' Chitin $VERSION_NAME"
           fi
       - name: Verify updater download URLs
         run: |

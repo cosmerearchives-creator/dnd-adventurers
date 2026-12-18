@@ -1,7 +1,7 @@
 extends Node
 ## Autoload "Game": saved records, the UI theme and the sound effects.
 
-const SAVE_PATH := "user://cinder_save.json"
+const SAVE_PATH := "user://kickin_save.json"
 
 const Bugs = preload("res://bugs.gd")
 

@@ -97,7 +97,7 @@ func install() -> void:
 	_http.download_file = _zip_path
 	add_child(_http)
 	_http.request_completed.connect(_downloaded)
-	if _http.request(BASE + "CinderCircle-Windows.zip") != OK:
+	if _http.request(BASE + "KickinChitin-Windows.zip") != OK:
 		_fail("Could not start the download.")
 
 

@@ -1,4 +1,4 @@
-# Kickin' Chitin — agent guide (formerly Cinder Circle; the folder, repo and file names keep the old names)
+# Kickin' Chitin — agent guide (formerly Cinder Circle; the local folder `D:\Cinder Circle` and the GitHub repo `dnd-adventurers` keep their old names)
 
 An original co-op wizard arena game (PvE), in the genre of MageQuit: do not copy that game's names, characters, art, spells, levels or music.
 
@@ -48,7 +48,7 @@ Godot 4.5.1 is at `D:\The Amnesia Dimension\Local Toolchain\Godot451\` (newer th
 - Drawing a bug shape by shape costs ~100 draw calls. Both builds paint every part once into an atlas (`Bugs.bake`) and stamp quads; the shapes are only drawn directly if baking fails. A new bug shape must work both ways; check with `scripts/run_hidden.ps1 -Test "perftest --baked"`.
 
 ## Windows updates
-- `game/updater.gd`: an exported Windows build reads `update.json` from the latest release at start (`versionName`, `windows_sha256`, written by the publish workflow), shows an Install button on the title screen when a newer version is out, downloads `CinderCircle-Windows.zip`, renames the running exe to `.old`, writes the new one and relaunches. Check with `--headless -- --updatetest` (needs the network). Keep `CinderCircle-Windows.zip` and the fields in `update.json` as they are.
+- `game/updater.gd`: an exported Windows build reads `update.json` from the latest release at start (`versionName`, `windows_sha256`, written by the publish workflow), shows an Install button on the title screen when a newer version is out, downloads `KickinChitin-Windows.zip`, renames the running exe to `.old`, writes the new one and relaunches. Check with `--headless -- --updatetest` (needs the network). Keep `KickinChitin-Windows.zip` and the fields in `update.json` as they are.
 
 ## Pace
 - `Data.PACE_COOLDOWN` (per slot), `PACE_DAMAGE` (primary, melee), `PACE_SPEED` and `PACE_MONSTER` set how fast the game plays; `data.gd` ability numbers are the base values they scale. Targets come from the MageQuit wiki's cooldown medians (primary 3.5 s, secondary 11, melee 5, movement 11, utility 17, ultimate 35, defensive 22). Arena shrink starts at 35 s. Retune these, not each ability.
