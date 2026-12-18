@@ -809,7 +809,8 @@ func _adventure_test() -> void:
 		var def: Dictionary = World.AREAS[key]
 		var goals: Array = []
 		for side in def.exits:
-			goals.append(World.door(side) - World.door(side).normalized() * 40.0)
+			if not def.has("start"):  # winds carry the test walker past a spot by the door
+				goals.append(World.door(side) - World.door(side).normalized() * 40.0)
 			if not World.AREAS.has(World.neighbour(key, side)) or not World.OPPOSITE[side] in World.AREAS[World.neighbour(key, side)].exits:
 				print("WORLD exit %s of %s leads nowhere or has no way back" % [side, key])
 				bad += 1
@@ -866,6 +867,18 @@ func _adventure_test() -> void:
 	arena.me.pos = Vector2(0, -595)
 	await _wait(0.2)
 	print("WORLD the den opens with keys: %s" % ["ok" if arena.area == "0,-2" else "FAIL"])
+	# A hole in the warren drops you underground, hurt; the stairs there lead back up.
+	arena.load_area("0,2", "n")
+	var hp_before: float = arena.me.hp
+	arena.me.pos = World.AREAS["0,2"].links[0].box.get_center()
+	await _wait(0.3)
+	print("WORLD a hole drops you under the warren (%s, hp %d to %d): %s" % [arena.area, hp_before, arena.me.hp, "ok" if arena.area == "0,2u" and arena.me.hp < hp_before else "FAIL"])
+	arena.me.pos = World.AREAS["0,2u"].links[0].box.get_center()
+	await _wait(0.3)
+	print("WORLD the stairs lead back up (%s): %s" % [arena.area, "ok" if arena.area == "0,2" and arena.me.pos.distance_to(World.AREAS["0,2"].start) < 80.0 else "FAIL"])
+	arena.load_area("0,-1", "s")
+	arena.me.pos = Vector2(0, -595)
+	await _wait(0.2)
 	if arena.boss_ref != null:
 		arena.dot(arena.boss_ref, 100000.0, Color.WHITE)
 	for i in 8:
@@ -891,7 +904,7 @@ func _adv_shots() -> void:
 	start_adventure()
 	await get_tree().create_timer(1.5).timeout
 	await _shot("adv_start")
-	for key in ["-1,0", "1,-1", "0,-1", "0,-2"]:
+	for key in ["-1,0", "1,-1", "0,-1", "0,-2", "0,2", "0,2u"]:
 		arena.load_area(key, "s" if "s" in Arena.World.AREAS[key].exits else "e")
 		arena.me.pos = arena.map.safe_spot(Vector2(0, 250))
 		arena.cam.position = arena._camera_spot()
@@ -1588,6 +1601,8 @@ func _world_map() -> void:
 		high = high.max(World.coords(key))
 	var ports := {}
 	for key in World.AREAS:
+		if World.AREAS[key].has("over"):
+			continue  # underground: it shares a cell with the area above
 		var port := SubViewport.new()
 		port.size = tile
 		port.render_target_update_mode = SubViewport.UPDATE_ONCE

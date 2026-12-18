@@ -26,7 +26,7 @@ static var AREAS := {
 		{"t": "rock", "p": Vector2(540, 300), "r": 60.0},
 		{"t": "leaves", "p": Vector2(520, -350), "r": 90.0}, {"t": "leaves", "p": Vector2(-540, 340), "r": 90.0},
 		{"t": "wall", "a": Vector2(420, 120), "b": Vector2(640, 120)}]},
-	"0,1": {"name": "Low Meadow", "theme": "meadow", "exits": "n", "chest": [0, 420, "point"],
+	"0,1": {"name": "Low Meadow", "theme": "meadow", "exits": "ns", "chest": [0, 420, "point"],
 		"camps": [[-430, -150, {"imp": 3}], [420, 0, {"imp": 4}], [-200, 330, {"imp": 2, "spitter": 1}]], "f": [
 		{"t": "high", "box": Rect2(-820, -90, 260, 260), "h": 1},
 		{"t": "ramp", "box": Rect2(-560, -20, 140, 120), "up": Vector2(-1, 0), "h": 1},
@@ -102,7 +102,46 @@ static var AREAS := {
 		{"t": "rock", "p": Vector2(-240, 80), "r": 55.0}, {"t": "rock", "p": Vector2(240, 80), "r": 55.0},
 		{"t": "vent", "p": Vector2(-300, -250), "r": 80.0, "period": 5.0, "phase": 0.0},
 		{"t": "vent", "p": Vector2(300, -250), "r": 80.0, "period": 5.0, "phase": 2.5}]},
+	"0,2": {"name": "The Burrow Warren", "theme": "earth", "exits": "n", "chest": [0, 0, "point"],
+		"start": Vector2(0, -480), "camps": [], "f": _maze(),
+		"links": [
+			{"kind": "hole", "box": Rect2(-340, -545, 110, 110), "to": "0,2u", "at": Vector2(-700, -300), "hurt": 0.18, "msg": "You fell! Find the stairs back up."},
+			{"kind": "hole", "box": Rect2(-650, 210, 120, 120), "to": "0,2u", "at": Vector2(-700, 300), "hurt": 0.18, "msg": "You fell! Find the stairs back up."},
+			{"kind": "stairs", "box": Rect2(300, -50, 100, 100), "to": "0,2", "at": Vector2(0, -480), "msg": "A short way back to the start."},
+		]},
+	"0,2u": {"name": "Under the Warren", "theme": "earth", "exits": "", "over": "0,2", "start": Vector2(600, -330),
+		"camps": [[0, 0, {"imp": 3}], [250, -230, {"spitter": 2}], [-200, 250, {"imp": 2}]], "f": [
+		{"t": "rock", "p": Vector2(-300, -100), "r": 55.0}, {"t": "rock", "p": Vector2(350, 150), "r": 60.0},
+		{"t": "rock", "p": Vector2(100, 350), "r": 50.0}, {"t": "rock", "p": Vector2(-450, 150), "r": 45.0},
+		{"t": "rock", "p": Vector2(450, -350), "r": 50.0}],
+		"links": [
+			{"kind": "stairs", "box": Rect2(690, -520, 120, 110), "to": "0,2", "at": Vector2(0, -480), "msg": "Back up to the start of the warren."},
+		]},
 }
+
+
+## The warren: a two-ring spiral of walls and one-way winds, with a calm bay where each ring is
+## entered. The ends of the rings are dead ends with holes in them.
+static func _maze() -> Array:
+	var out: Array = []
+	var segs := [
+		# the outer wall of the inner ring, open on the left (y -60..60)
+		[-680, -380, 680, -380], [680, -380, 680, 380], [680, 380, -680, 380], [-680, -380, -680, -60], [-680, 60, -680, 380],
+		# the centre room, open on the right (y -60..60)
+		[-460, -160, 460, -160], [-460, -160, -460, 160], [460, 160, -460, 160], [460, -160, 460, -60], [460, 60, 460, 160],
+		# blockers that make the ends of the rings
+		[-200, -600, -200, -380], [-680, 100, -460, 100]]
+	for s in segs:
+		out.append({"t": "wall", "a": Vector2(s[0], s[1]), "b": Vector2(s[2], s[3])})
+	var winds := [
+		[Rect2(-900, -600, 1580, 220), Vector2(1, 0)], [Rect2(680, -600, 220, 980), Vector2(0, 1)],
+		[Rect2(-680, 380, 1580, 220), Vector2(-1, 0)], [Rect2(-900, 60, 220, 540), Vector2(0, -1)], [Rect2(-900, -380, 220, 320), Vector2(0, -1)],
+		[Rect2(-680, -380, 1140, 220), Vector2(1, 0)], [Rect2(460, -380, 220, 320), Vector2(0, 1)],
+		[Rect2(-460, 160, 1140, 220), Vector2(-1, 0)], [Rect2(-680, -160, 220, 260), Vector2(0, -1)],
+		[Rect2(-680, 100, 220, 280), Vector2(-1, 0)]]
+	for w in winds:
+		out.append({"t": "gale", "box": w[0], "dir": w[1]})
+	return out
 
 
 static func coords(key: String) -> Vector2i:
@@ -138,7 +177,7 @@ static func make_map(key: String):
 
 # ---------------------------------------------------------------- drawing
 
-const EDGE := {"meadow": Color(0.11, 0.2, 0.11), "grove": Color(0.08, 0.16, 0.08), "trap": Color(0.09, 0.1, 0.16), "lava": Color(0.16, 0.09, 0.09)}
+const EDGE := {"earth": Color(0.2, 0.14, 0.1), "meadow": Color(0.11, 0.2, 0.11), "grove": Color(0.08, 0.16, 0.08), "trap": Color(0.09, 0.1, 0.16), "lava": Color(0.16, 0.09, 0.09)}
 
 
 static var disc: ImageTexture = null
@@ -213,6 +252,23 @@ static func draw_things(c: CanvasItem, key: String, opened: bool, keys: int, t: 
 			c.draw_rect(Rect2(p + Vector2(-24, -4), Vector2(48, 6)), glow)
 			c.draw_circle(p + Vector2(0, -1), 6.0, glow.lightened(0.3))
 			c.draw_arc(p, 34.0 + sin(t * 3.0) * 3.0, 0, TAU, 32, Color(glow, 0.5), 2.0, true)
+	for link in area.get("links", []):
+		var box: Rect2 = link.box
+		if link.kind == "hole":
+			# A dark drop with a warning rim, and a ragged lip of earth.
+			c.draw_rect(box.grow(9.0), Color(0.09, 0.06, 0.04))
+			c.draw_rect(box, Color(0.02, 0.012, 0.02))
+			c.draw_rect(box.grow(-16.0), Color(0, 0, 0, 0.6))
+			c.draw_rect(box.grow(9.0), Color(1.0, 0.75, 0.3, 0.55 + 0.25 * sin(t * 4.0)), false, 3.0)
+		else:
+			# Steps going up: lighter and lighter, with a glow so it reads as a way out.
+			var rungs := 6
+			for i in rungs:
+				var step := Rect2(box.position + Vector2(0, box.size.y * i / rungs), Vector2(box.size.x, box.size.y / rungs + 1.0))
+				c.draw_rect(step, Color(0.36, 0.3, 0.22).lightened(0.07 * i))
+				c.draw_line(step.position, step.position + Vector2(step.size.x, 0), Color(0.1, 0.07, 0.05), 3.0)
+			c.draw_rect(box, Color(0.1, 0.07, 0.05), false, 4.0)
+			c.draw_rect(box.grow(10.0), Color(1.0, 0.95, 0.6, 0.35 + 0.2 * sin(t * 3.0)), false, 3.0)
 	if area.has("seal") and keys < KEYS_NEEDED:
 		var mouth := door(area.seal)
 		var wide := Vector2(DOOR, 0) if area.seal in ["n", "s"] else Vector2(0, DOOR)

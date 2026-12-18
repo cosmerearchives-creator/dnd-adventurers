@@ -233,6 +233,8 @@ func _minimap(a, at: Vector2) -> void:
 	var w: Dictionary = a.world_state()
 	var cell := Vector2(54, 34)
 	for key in World.AREAS:
+		if World.AREAS[key].has("over"):
+			continue
 		var seen: bool = w.seen.has(key)
 		var near := false
 		for other in w.seen:
@@ -245,7 +247,7 @@ func _minimap(a, at: Vector2) -> void:
 		var r := Rect2(at + Vector2(c.x + 1, c.y + 2) * (cell + Vector2(4, 4)), cell)
 		var floor_color: Color = Maps.THEMES[World.AREAS[key].theme].floor
 		draw_rect(r, floor_color.lightened(0.15) if seen else Color(0.15, 0.13, 0.15, 0.8))
-		if key == a.area:
+		if key == a.area or World.AREAS[a.area].get("over", "") == key:
 			draw_rect(r, Color.WHITE, false, 3.0)
 			draw_circle(r.get_center(), 5.0, Color(0.3, 0.6, 1.0))
 		elif World.AREAS[key].has("chest") and seen and not w.chests.has(key):

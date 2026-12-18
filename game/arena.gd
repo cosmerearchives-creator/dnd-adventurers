@@ -49,6 +49,7 @@ const GALE_BOOST := 1.2       # damage and shove of a shot the wind has taken
 const GALE_BOOST_SPEED := 1.25
 var area := ""          # which part of the adventure's world you are in
 var travel_to := ""     # the edge you have just walked out of
+var link_to := {}       # the stairs or hole you have just stepped on
 var fade := 0.0
 var banner := ""
 var banner_t := 0.0
@@ -390,6 +391,12 @@ func _process(delta: float) -> void:
 		banner_t = maxf(0.0, banner_t - delta)
 		if travel_to != "":
 			load_area(World.neighbour(area, travel_to), World.OPPOSITE[travel_to])
+		elif not link_to.is_empty():
+			var link: Dictionary = link_to
+			link_to = {}
+			load_area(link.to, "", link.at, link.get("hurt", 0.0))
+			banner = link.get("msg", banner)
+			banner_t = 3.0
 		_open_chest()
 	_update_shots(delta)
 	_update_zones(delta)
@@ -1542,10 +1549,11 @@ func world_state() -> Dictionary:
 
 
 ## Builds the area you have walked into and brings your team through its edge.
-func load_area(key: String, from_side: String) -> void:
+func load_area(key: String, from_side: String, at: Vector2 = Vector2.INF, hurt: float = 0.0) -> void:
 	var w := world_state()
 	area = key
 	travel_to = ""
+	link_to = {}
 	w.at = key
 	if not w.seen.has(key):
 		w.seen.append(key)
@@ -1558,6 +1566,10 @@ func load_area(key: String, from_side: String) -> void:
 	map = World.make_map(key)
 	map.radius = radius
 	var entry := Vector2(0, 110) if from_side == "" else World.door(from_side) - World.door(from_side).normalized() * 110.0
+	if at != Vector2.INF:
+		entry = at
+	elif from_side == "" and World.AREAS[key].has("start"):
+		entry = World.AREAS[key].start
 	var i := 0
 	for a in actors:
 		# Fallen friends get back up when you move on.
@@ -1572,6 +1584,8 @@ func load_area(key: String, from_side: String) -> void:
 		a.rush_t = 0.0
 		a.stun_t = 0.0
 		a.burn_t = 0.0
+		if hurt > 0.0:
+			a.hp = maxf(1.0, a.hp - a.max_hp * hurt)
 		if from_side != "":
 			a.facing = -World.door(from_side).normalized()
 			a.look = a.facing
@@ -1628,6 +1642,9 @@ func _keep_in_area(a) -> void:
 					banner_t = 2.0
 				continue
 			travel_to = side
+		for link in def.get("links", []):
+			if link.box.has_point(a.pos) and me.alive:
+				link_to = link
 	a.pos = a.pos.clamp(-room, room)
 
 
