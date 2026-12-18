@@ -114,6 +114,9 @@ func _ready() -> void:
 	if args.has("--perftest"):
 		_perf_test.call_deferred()
 		return
+	if args.has("--logoshots"):
+		_logo_shots.call_deferred()
+		return
 	if args.has("--advshots"):
 		_adv_shots.call_deferred()
 		return
@@ -161,7 +164,7 @@ func _clear_screen() -> void:
 
 func _narrow_box(parent: Control) -> VBoxContainer:
 	var box := VBoxContainer.new()
-	box.custom_minimum_size.x = 440
+	box.custom_minimum_size.x = 460
 	box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	parent.add_child(box)
 	return box
@@ -170,15 +173,27 @@ func _narrow_box(parent: Control) -> VBoxContainer:
 func show_title(on_sound: bool = false, on_difficulty: bool = false, on_race: bool = false) -> void:
 	duel = {}
 	var v := _new_screen()
-	v.add_child(UI.label("KICKIN' CHITIN", 60, Color(1.0, 0.62, 0.25), true))
+	for live in [true, false]:
+		var scene: Control = preload("res://titlescene.gd").new(live)
+		screen.add_child(scene)
+		screen.move_child(scene, 1)
+	var logo := Control.new()
+	logo.set_script(preload("res://logo.gd"))
+	v.add_child(logo)
 	v.add_child(UI.label("Build your bug. Knock the others into the fire.", 24, Color(0.9, 0.82, 0.8), true))
 	var box := _narrow_box(v)
 	box.add_theme_constant_override("separation", 6)
-	box.add_child(UI.button("Arena", start_run, 56))
-	box.add_child(UI.button("Duel (1 v 1)", start_duel, 56))
-	box.add_child(UI.button("Adventure", show_adventure_menu, 56))
-	box.add_child(UI.button("Practice Range", start_practice, 46))
-	box.add_child(UI.button("How to Play", show_help, 46))
+	box.add_child(UI.button("Arena", start_run, 50))
+	box.add_child(UI.button("Duel (1 v 1)", start_duel, 50))
+	box.add_child(UI.button("Adventure", show_adventure_menu, 50))
+	var learn := HBoxContainer.new()
+	learn.add_theme_constant_override("separation", 6)
+	box.add_child(learn)
+	for entry in [["Practice Range", start_practice], ["How to Play", show_help]]:
+		var b := UI.button(entry[0], entry[1], 44)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 24)
+		learn.add_child(b)
 	var settings := HBoxContainer.new()
 	settings.add_theme_constant_override("separation", 6)
 	box.add_child(settings)
@@ -221,7 +236,9 @@ func show_title(on_sound: bool = false, on_difficulty: bool = false, on_race: bo
 		update_button.visible = false
 		box.add_child(update_button)
 		_update_changed()
-		box.add_child(UI.button("Quit", func(): get_tree().quit(), 46))
+		var quit := UI.button("Quit", func(): get_tree().quit(), 40)
+		quit.add_theme_font_size_override("font_size", 22)
+		box.add_child(quit)
 	var note := "Version %s" % ProjectSettings.get_setting("application/config/version", "?")
 	if int(Game.data.best_round) > 0:
 		note += "   |   Best: round %d/%d   |   Victories: %d" % [int(Game.data.best_round), Data.ROUNDS.size(), int(Game.data.wins)]
@@ -728,6 +745,24 @@ func _take_shots() -> void:
 			await _shot("touch_radial")
 			arena.radial_id = -1
 			await _shot("touch_idle")
+	get_tree().quit()
+
+
+## godot --path game -- --logoshots   the title logo in each millipede variant.
+func _logo_shots() -> void:
+	shots = true
+	Game.persist = false
+	for variant in 1:
+		var v := _new_screen()
+		for live in [true, false]:
+			var scene: Control = preload("res://titlescene.gd").new(live)
+			screen.add_child(scene)
+			screen.move_child(scene, 1)
+		var logo := Control.new()
+		logo.set_script(preload("res://logo.gd"))
+		v.add_child(logo)
+		await get_tree().create_timer(0.6).timeout
+		await _shot("logo_%d" % variant)
 	get_tree().quit()
 
 
