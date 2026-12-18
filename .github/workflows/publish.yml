@@ -81,7 +81,8 @@ jobs:
           python3 - <<'PY'
           import hashlib,json,os,pathlib
           apk=pathlib.Path('release-assets/dnd-adventurers.apk')
-          pathlib.Path('release-assets/update.json').write_text(json.dumps({'versionCode':int(os.environ['VERSION_CODE']),'sha256':hashlib.sha256(apk.read_bytes()).hexdigest()}))
+          zipf=pathlib.Path('release-assets/CinderCircle-Windows.zip')
+          pathlib.Path('release-assets/update.json').write_text(json.dumps({'versionCode':int(os.environ['VERSION_CODE']),'sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'versionName':os.environ['VERSION_NAME'],'windows_sha256':hashlib.sha256(zipf.read_bytes()).hexdigest()}))
           PY
       - name: Publish GitHub Release
         env:

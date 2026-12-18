@@ -7,9 +7,12 @@ const UI = preload("res://ui.gd")
 const Bugs = preload("res://bugs.gd")
 const Arena = preload("res://arena.gd")
 const Practice = preload("res://practice.gd")
+const Updater = preload("res://updater.gd")
 
 var ui_layer: CanvasLayer
 var screen: Control
+var updater: Node  # Windows self-update, once the game has started
+var update_button: Button
 var back_action := Callable()  # what B / Escape does on the current screen
 var arena: Node2D
 var rng := RandomNumberGenerator.new()
@@ -90,6 +93,9 @@ func _ready() -> void:
 	if args.has("--maptest"):
 		_map_test.call_deferred()
 		return
+	if args.has("--updatetest"):
+		_update_test.call_deferred()
+		return
 	if args.has("--costtest"):
 		_cost_test.call_deferred()
 		return
@@ -117,6 +123,12 @@ func _ready() -> void:
 	if args.has("--spelltest"):
 		_spell_test.call_deferred()
 		return
+	if Updater.supported():
+		Updater.tidy()
+		updater = Updater.new()
+		add_child(updater)
+		updater.changed.connect(_update_changed)
+		updater.check()
 	show_title()
 
 
@@ -202,11 +214,34 @@ func show_title(on_sound: bool = false, on_difficulty: bool = false, on_race: bo
 		box.add_child(UI.button("Check for Updates", func():
 			JavaScriptBridge.eval("if(window.DnDAndroid) window.DnDAndroid.checkForUpdates();"), 46))
 	else:
+		update_button = UI.button("", func():
+			if updater != null:
+				updater.install(), 46)
+		update_button.add_theme_color_override("font_color", Color(1.0, 0.9, 0.4))
+		update_button.visible = false
+		box.add_child(update_button)
+		_update_changed()
 		box.add_child(UI.button("Quit", func(): get_tree().quit(), 46))
 	var note := "Version %s" % ProjectSettings.get_setting("application/config/version", "?")
 	if int(Game.data.best_round) > 0:
 		note += "   |   Best: round %d/%d   |   Victories: %d" % [int(Game.data.best_round), Data.ROUNDS.size(), int(Game.data.wins)]
 	v.add_child(UI.label(note, 20, Color(0.6, 0.52, 0.55), true))
+
+
+func _update_changed() -> void:
+	if updater == null or not is_instance_valid(update_button):
+		return
+	var s: String = updater.state
+	update_button.visible = s in ["found", "downloading", "installing", "failed", "installed"]
+	update_button.disabled = s in ["downloading", "installing", "installed"]
+	update_button.text = updater.message if s != "found" else "Update to %s  (install now)" % updater.found_version
+	if s == "failed" and updater.found_version != "":
+		# The download went wrong: offer it again.
+		update_button.text += "  (try again)"
+		update_button.disabled = false
+		updater.state = "found"
+	elif s == "failed":
+		update_button.visible = false
 
 
 func show_help() -> void:
@@ -1593,6 +1628,39 @@ func _draw_area_picture(c: Node2D, key: String) -> void:
 		note = "Start"
 	c.draw_string_outline(font, at + Vector2(0, 66), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 52, 14, Color(0, 0, 0, 0.9))
 	c.draw_string(font, at + Vector2(0, 66), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 52, Color(1.0, 0.85, 0.4))
+
+
+## godot --headless --path game -- --updatetest   asks GitHub for the latest release as if this were
+## an old version, downloads it into a scratch folder and checks the swap.
+func _update_test() -> void:
+	Game.persist = false
+	var dir := ProjectSettings.globalize_path("user://updatetest")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var exe := dir + "/KickinChitin.exe"
+	var f := FileAccess.open(exe, FileAccess.WRITE)
+	f.store_string("old game")
+	f.close()
+	var u = Updater.new()
+	u.current_version = "0.0.1"
+	u.install_exe = exe
+	u.relaunch = false
+	add_child(u)
+	var results: Array = []
+	var say := func(what: String, ok: bool): print("UPDATE ", "ok   " if ok else "FAIL ", what)
+	say.call("1.10.0 is newer than 1.9.0", Updater.is_newer("1.10.0", "1.9.0") and not Updater.is_newer("1.7.0", "1.7.0") and not Updater.is_newer("1.6.9", "1.7.0"))
+	u.check()
+	await u.changed
+	say.call("finds the latest release (%s)" % u.found_version, u.state == "found" and u.found_version != "")
+	u.install()
+	while u.state == "downloading" or u.state == "installing":
+		await u.changed
+	say.call("installs it (%s)" % u.message, u.state == "installed")
+	var size := FileAccess.open(exe, FileAccess.READ).get_length() if FileAccess.file_exists(exe) else 0
+	say.call("the new game is in place (%d MB)" % (size / 1048576), size > 20 * 1048576)
+	say.call("the old game was kept aside", FileAccess.file_exists(exe + ".old"))
+	DirAccess.remove_absolute(exe)
+	DirAccess.remove_absolute(exe + ".old")
+	get_tree().quit()
 
 
 ## godot --headless --path game -- --costtest   how long the route grid takes to rebuild on each map.
