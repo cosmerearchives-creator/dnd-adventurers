@@ -336,7 +336,11 @@ var time := 0.0
 var fruit_wait := 0.0
 var grid: AStarGrid2D = null  # for finding a way round things
 var grid_time := 0.0
-var grid_radius := 0.0
+var static_radius := -1.0  # the floor size the fixed part of the grid was made for
+var static_shut := PackedByteArray()  # per cell: blocked by something that never moves
+var dyn_cells: Array = []  # cells that fire, vents and rising walls can reach
+var has_moving := false
+var _tall := -1
 var cell := 24.0
 var extent := Vector2i(27, 17)  # the route grid reaches this many cells each way
 var windy: Array = []  # route cells in a gale: [cell, wind direction]
@@ -474,7 +478,16 @@ const STEP := 0.35  # the most you can climb in one go; anything steeper is a cl
 
 
 ## How high the ground is at `p`: 0 the floor, 1 or more on a terrace, -1 over a pit.
+## Does this map have any raised ground or holes at all? Most do not, so height is just 0.
+func _has_height() -> bool:
+	if _tall < 0:
+		_tall = 1 if deadly() or features.any(func(f): return f.t == "high" or f.t == "ramp" or f.t == "pit") else 0
+	return _tall == 1
+
+
 func height(p: Vector2) -> float:
+	if not _has_height():
+		return 0.0
 	if deadly() and not on_floor(p):
 		return -1.0  # off the edge of a sky map is a drop like any other
 	var h := 0.0
@@ -539,8 +552,10 @@ func _arm_end(f: Dictionary) -> Vector2:
 
 
 ## Lava at this spot? `soon` also counts what is about to burn.
-func burning(p: Vector2, soon: bool = false) -> bool:
+func burning(p: Vector2, soon: bool = false, fixed_only: bool = false) -> bool:
 	for f in features:
+		if fixed_only and (f.t == "vent" or f.t == "arm"):
+			continue
 		match f.t:
 			"pool":
 				if p.distance_to(f.p) < f.r - 4.0:
@@ -588,29 +603,83 @@ func danger(p: Vector2, clever: bool) -> bool:
 
 
 ## A coarse picture of where a bug can stand, rebuilt as walls rise and the floor crumbles.
+func _cell_index(c: Vector2i) -> int:
+	return (c.x + extent.x) * (extent.y * 2 + 1) + c.y + extent.y
+
+
+## What never changes is worked out once per map; only the cells near moving hazards are
+## looked at again, so a phone is not rebuilding the whole grid several times a second.
 func _build_grid() -> void:
 	if grid == null:
-		grid = AStarGrid2D.new()
-		grid.region = Rect2i(-extent, extent * 2 + Vector2i.ONE)
-		grid.cell_size = Vector2(cell, cell)
-		grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
-		grid.update()
+		_build_static()
+	elif radius < static_radius - 8.0:
+		_shrink_static()
 	grid_time = time
-	grid_radius = radius
+	for c in dyn_cells:
+		var p: Vector2 = Vector2(c) * cell
+		grid.set_point_solid(c, static_shut[_cell_index(c)] == 1 or burning(p) or solid_at(p, 16.0) != null)
+
+
+func _build_static() -> void:
+	grid = AStarGrid2D.new()
+	grid.region = Rect2i(-extent, extent * 2 + Vector2i.ONE)
+	grid.cell_size = Vector2(cell, cell)
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	grid.update()
+	static_radius = radius
+	static_shut = PackedByteArray()
+	static_shut.resize((extent.x * 2 + 1) * (extent.y * 2 + 1))
 	windy.clear()
+	dyn_cells.clear()
+	has_moving = features.any(func(f): return f.t == "arm" or f.t == "vent" or f.has("period") and f.t == "wall")
 	for x in range(-extent.x, extent.x + 1):
 		for y in range(-extent.y, extent.y + 1):
 			var p := Vector2(x, y) * cell
-			var shut: bool = not on_floor(p) or burning(p) or solid_at(p, 16.0) != null or _edge_below(p)
+			var shut: bool = not on_floor(p) or burning(p, false, true) or solid_at(p, 16.0, true) != null or _edge_below(p)
 			grid.set_point_solid(Vector2i(x, y), shut)
+			static_shut[_cell_index(Vector2i(x, y))] = 1 if shut else 0
 			var wind: Vector2 = wind_at(p)
 			if wind != Vector2.ZERO:
 				windy.append([Vector2i(x, y), wind])
 				grid.set_point_weight_scale(Vector2i(x, y), 1.6)
+	if not has_moving:
+		return
+	var seen := {}
+	for f in features:
+		var box := Rect2()
+		if f.t == "vent":
+			box = Rect2(f.p, Vector2.ZERO).grow(f.r + cell)
+		elif f.t == "arm":
+			box = Rect2(Vector2.ZERO, Vector2.ZERO).grow(f.get("len", 345.0) + cell)
+		elif f.t == "wall" and f.has("period"):
+			box = Rect2(f.a, Vector2.ZERO).expand(f.b).grow(WALL_HALF + 16.0 + cell)
+		else:
+			continue
+		var lo := Vector2i((box.position / cell).floor()).clamp(-extent, extent)
+		var hi := Vector2i((box.end / cell).ceil()).clamp(-extent, extent)
+		for x in range(lo.x, hi.x + 1):
+			for y in range(lo.y, hi.y + 1):
+				if not seen.has(Vector2i(x, y)):
+					seen[Vector2i(x, y)] = true
+					dyn_cells.append(Vector2i(x, y))
+
+
+## The floor only ever shrinks: squares that have gone over the edge stay blocked.
+func _shrink_static() -> void:
+	static_radius = radius
+	for x in range(-extent.x, extent.x + 1):
+		for y in range(-extent.y, extent.y + 1):
+			var c := Vector2i(x, y)
+			var i := _cell_index(c)
+			if static_shut[i] == 0 and not on_floor(Vector2(c) * cell):
+				static_shut[i] = 1
+				grid.set_point_solid(c, true)
 
 
 ## A pit, or the foot of a cliff: routes go round these and up by the ramps.
 func _edge_below(p: Vector2) -> bool:
+	if not _has_height():
+		return false
 	var h := height(p)
 	if h < 0.0:
 		return true
@@ -662,8 +731,7 @@ func clear(from: Vector2, to: Vector2, r: float) -> bool:
 
 ## Which way to walk first to get from here round to `to`. Zero if there is no way.
 func path_dir(a, to: Vector2) -> Vector2:
-	var moving: bool = features.any(func(f): return f.t == "arm" or f.t == "vent" or f.has("period") and f.t == "wall")
-	if grid == null or radius != grid_radius or (moving and time - grid_time > 0.3):
+	if grid == null or radius < static_radius - 8.0 or (has_moving and time - grid_time > 0.3):
 		_build_grid()
 	# Routes lean away from going against the wind.
 	var want: Vector2 = (to - a.pos).normalized()
@@ -796,11 +864,11 @@ func has_cover() -> bool:
 
 
 ## The solid thing a shot at `p` runs into, or null.
-func solid_at(p: Vector2, r: float):
+func solid_at(p: Vector2, r: float, fixed_only: bool = false):
 	for f in features:
 		if (f.t == "tree" or f.t == "bumper" or f.t == "rock") and p.distance_to(f.p) < f.r + r:
 			return f
-		if f.t == "wall" and standing(f) and _near_line(p, f.a, f.b) < WALL_HALF + r:
+		if f.t == "wall" and not (fixed_only and f.has("period")) and standing(f) and _near_line(p, f.a, f.b) < WALL_HALF + r:
 			return f
 	return null
 

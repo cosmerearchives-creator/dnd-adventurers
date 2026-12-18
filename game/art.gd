@@ -149,6 +149,9 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 			c.draw_polyline(PackedVector2Array([at + Vector2(3, -9), at + Vector2(-3, -1), at + Vector2(3, 1), at + Vector2(-3, 9)]), Color(1.0, 0.95, 0.35), 3.0, true)
 	if a.haste_t > 0.0:
 		c.draw_arc(p, r + 6.0, a.anim * 9.0, a.anim * 9.0 + 2.0, 12, Color(1.0, 0.85, 0.3, 0.9), 3.0, true)
+	if a.guard_t > 0.0:
+		c.draw_arc(p, r + 9.0, 0, TAU, 28, Color(0.82, 0.68, 0.48, 0.95), 6.0, true)
+		c.draw_arc(p, r + 9.0, a.anim * 2.0, a.anim * 2.0 + 1.0, 8, Color(0.95, 0.9, 0.78), 3.0, true)
 	if a.shield_hp > 0.0:
 		c.draw_circle(p, r + 14.0, Color(0.7, 0.9, 1.0, 0.14))
 		c.draw_arc(p, r + 14.0, 0, TAU, 40, Color(0.8, 0.95, 1.0, 0.4 + 0.5 * clampf(a.shield_t / 3.0, 0.0, 1.0)), 4.0, true)

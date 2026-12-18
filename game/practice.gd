@@ -70,7 +70,7 @@ static func fill(arena, v: VBoxContainer) -> void:
 	row.add_child(kit_label)
 	for el in Data.ELEMENT_ORDER:
 		var b := _small(Data.ELEMENTS[el].name, _pick.bind(arena, el), 40.0, Data.element_color(el))
-		b.custom_minimum_size.x = 118
+		b.custom_minimum_size.x = 96
 		row.add_child(b)
 		if el == Data.ELEMENT_ORDER[0]:
 			b.set_meta("default_focus", true)

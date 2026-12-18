@@ -90,6 +90,9 @@ func _ready() -> void:
 	if args.has("--maptest"):
 		_map_test.call_deferred()
 		return
+	if args.has("--costtest"):
+		_cost_test.call_deferred()
+		return
 	if args.has("--pathtest"):
 		_path_test.call_deferred()
 		return
@@ -209,7 +212,7 @@ func show_title(on_sound: bool = false, on_difficulty: bool = false, on_race: bo
 func show_help() -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("How to Play", 44, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Beetle: all round. Spider: faster. Mantis: hits harder. Dragonfly: fastest and frailest. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Fire (burning), Plasma (wild damage), Grass (heals) and Air (shoves). You pick a bug, then before each round an ability that rebuilds one part of it, racing your allies unless the race is off. Picking an ability you already own levels it up.\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Gales carry you and your shots, which then hurt anyone.\nAdventure: explore a world of linked areas; walk out of an opening to reach the next. Open chests, find two ember keys, then beat the Magma Scorpion. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, right click slow attack, E melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots.\nController: left stick walks, A attack, X slow attack, B melee, RB movement, D-pad up utility, Y ultimate, LB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
+	v.add_child(UI.label("Beetle: all round. Spider: faster. Mantis: hits harder. Dragonfly: fastest, frailest. Pill Bug: slow, tough. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Fire (burning), Plasma (wild damage), Grass (heals), Air (shoves) and Earth (tough). You pick a bug, then before each round an ability that rebuilds one part of it, racing your allies unless the race is off. Picking an ability you already own levels it up.\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Gales carry you and your shots, which then hurt anyone.\nAdventure: explore a world of linked areas; walk out of an opening to reach the next. Open chests, find two ember keys, then beat the Magma Scorpion. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, right click slow attack, E melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots.\nController: left stick walks, A attack, X slow attack, B melee, RB movement, D-pad up utility, Y ultimate, LB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
 	back_action = show_title
 	v.add_child(UI.button("Back", show_title, 56))
 
@@ -1170,6 +1173,29 @@ func _hazard_test() -> void:
 			Arena.Brain._line_up(me, arena, 1.0 / 60.0, null)
 	report.call("and shoots once it has turned", me.casts.size() == 1 and me.facing.x > 0.9)
 	me.casts.clear()
+	# the pill bug: a roll knocks foes aside, a hard shell takes half
+	fresh.call("", Vector2(-200, 0))
+	arena.set_kit(me, Data.kit("earth"))
+	var rolled = arena.actors.filter(func(x): return x.kind == "dummy")[0]
+	rolled.pos = Vector2(-90, 0)
+	rolled.hp = rolled.max_hp
+	me.facing = Vector2.RIGHT
+	arena._cast(me, Data.MOVEMENT, me.pos + Vector2.RIGHT * 200.0)
+	for i in 30:
+		arena._update_actor(me, 1.0 / 60.0)
+	report.call("a roll strikes and sweeps a foe aside (hp %d, y %d)" % [rolled.hp, rolled.pos.y], rolled.hp < rolled.max_hp and absf(rolled.knock.y) + absf(rolled.pos.y) > 10.0)
+	arena.practice = false
+	me.hp = me.max_hp
+	me.shield_hp = 0.0
+	me.guard_t = 0.0
+	arena.hit(me, 10.0, Vector2.ZERO, null)
+	var plain: float = me.max_hp - me.hp
+	me.hp = me.max_hp
+	me.cds[Data.UTILITY] = 0.0
+	arena._cast(me, Data.UTILITY, me.pos)
+	arena.hit(me, 10.0, Vector2.ZERO, null)
+	report.call("harden halves damage (%.0f then %.0f)" % [plain, me.max_hp - me.hp], me.max_hp - me.hp < plain * 0.6)
+	arena.practice = true
 	# off the edge of a sky map
 	fresh.call("crosswinds", Vector2(-400, 0))
 	arena.practice = false
@@ -1567,6 +1593,43 @@ func _draw_area_picture(c: Node2D, key: String) -> void:
 		note = "Start"
 	c.draw_string_outline(font, at + Vector2(0, 66), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 52, 14, Color(0, 0, 0, 0.9))
 	c.draw_string(font, at + Vector2(0, 66), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 52, Color(1.0, 0.85, 0.4))
+
+
+## godot --headless --path game -- --costtest   how long the route grid takes to rebuild on each map.
+func _cost_test() -> void:
+	Game.persist = false
+	start_practice()
+	await _wait(0.2)
+	arena.set_process(false)
+	var World = Arena.World
+	var maps: Array = []
+	for id in Maps.ids():
+		maps.append([id, Maps.make(id)])
+	for key in World.AREAS:
+		maps.append(["area " + key, World.make_map(key)])
+	for pair in maps:
+		var m = pair[1]
+		m.radius = 345.0
+		var t0 := Time.get_ticks_usec()
+		for i in 5:
+			m.grid = null
+			m._build_grid()
+		var build: float = (Time.get_ticks_usec() - t0) / 5000.0
+		t0 = Time.get_ticks_usec()
+		for i in 20:
+			m.time += 0.4
+			m._build_grid()
+		var again: float = (Time.get_ticks_usec() - t0) / 20000.0
+		var a = Arena.Actor.new()
+		a.pos = m.safe_spot(Vector2(-300, 0))
+		var goal = Arena.Actor.new()
+		goal.pos = m.safe_spot(Vector2(300, 0))
+		t0 = Time.get_ticks_usec()
+		for i in 20:
+			m.path_dir(a, goal.pos)
+		var path: float = (Time.get_ticks_usec() - t0) / 20000.0
+		print("COST %-18s grid %.2f ms   refresh %.2f ms   route %.2f ms" % [pair[0], build, again, path])
+	get_tree().quit()
 
 
 ## godot --headless --path game -- --heighttest   ramps, cliffs, pits and shooting up and down.

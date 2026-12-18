@@ -21,8 +21,10 @@ const ELEMENTS := {
 		"kit": ["arc_bolt", "plasma_orb", "static_slash", "phase_step", "ion_burst", "plasma_lance", "ward"]},
 	"air": {"name": "Air", "color": Color(0.45, 0.9, 0.95), "tag": "Little damage, big shoves. Puts things where it wants them.",
 		"kit": ["needle_gust", "cyclone", "wing_buffet", "slipstream", "wing_storm", "tornado", "ward"]},
+	"earth": {"name": "Earth", "color": Color(0.78, 0.62, 0.4), "tag": "Slow and tough. Hits like a landslide and will not be shoved around.",
+		"kit": ["pebble_flick", "boulder_toss", "shell_bash", "roll", "harden", "quake", "ward"]},
 }
-const ELEMENT_ORDER := ["fire", "plasma", "grass", "air"]
+const ELEMENT_ORDER := ["fire", "plasma", "grass", "air", "earth"]
 
 # lo/hi: damage range (a roll between them). burn: [damage per second, seconds].
 # Distances are in game units; the arena is 345 from the middle to the lava.
@@ -79,6 +81,19 @@ const ABILITIES := {
 		"desc": "A blast of wind all round you. Throws back foes and their shots."},
 	"tornado": {"slot": 5, "el": "air", "name": "Tornado", "kind": "twister", "cd": 45.0, "time": 3.5, "speed": 120.0, "range": 115.0, "dps": 6.0, "lo": 12.0, "hi": 12.0, "kb": 760.0,
 		"desc": "A whirlwind that drifts ahead, drags foes in, then flings them out."},
+	# ---- Earth
+	"pebble_flick": {"slot": 0, "el": "earth", "name": "Pebble Flick", "kind": "shot", "cd": 1.0, "lo": 5.0, "hi": 5.0, "kb": 170.0, "speed": 560.0, "range": 440.0, "r": 10.0,
+		"desc": "A flicked stone. Steady damage."},
+	"boulder_toss": {"slot": 1, "el": "earth", "name": "Boulder Toss", "kind": "shot", "cd": 5.5, "lo": 14.0, "hi": 14.0, "kb": 420.0, "speed": 320.0, "range": 460.0, "r": 17.0, "blast": 70.0,
+		"desc": "A slow boulder that breaks on the first foe and hurts all around it."},
+	"shell_bash": {"slot": 2, "el": "earth", "name": "Shell Bash", "kind": "melee", "cd": 1.5, "lo": 11.0, "hi": 11.0, "kb": 380.0, "range": 85.0,
+		"desc": "A heavy close blow. The hardest melee there is."},
+	"roll": {"slot": 3, "el": "earth", "name": "Roll", "kind": "dash", "cd": 6.0, "dist": 240.0, "steady": true, "ram": {"lo": 6.0, "hi": 6.0, "kb": 460.0},
+		"desc": "Curl up and roll. Nothing can stop you, and whoever you hit is knocked aside."},
+	"harden": {"slot": 4, "el": "earth", "name": "Harden", "kind": "plate", "cd": 10.0, "time": 3.0, "range": 150.0, "taken": 0.5, "shove": 0.35,
+		"desc": "Harden your shell for three seconds: half damage, and hardly any shoving."},
+	"quake": {"slot": 5, "el": "earth", "name": "Quake", "kind": "quake", "cd": 45.0, "lo": 14.0, "hi": 14.0, "kb": 620.0, "range": 330.0, "r": 80.0,
+		"desc": "The ground bursts in three rolling blows ahead of you, each one nearer the end of its warning."},
 	# ---- Everyone
 	"ward": {"slot": 6, "el": "", "name": "Ward", "kind": "shield", "cd": 10.0, "time": 3.0, "absorb": 25.0,
 		"desc": "A shield that soaks 25 damage and cannot be shoved, for three seconds."},
@@ -103,10 +118,11 @@ const STATS := {
 	"plasma": {"hp": 90.0, "speed": 210.0, "damage": 1.0},   # spider: quick
 	"grass": {"hp": 90.0, "speed": 175.0, "damage": 1.25},   # mantis: hits hard
 	"air": {"hp": 80.0, "speed": 220.0, "damage": 0.85},    # dragonfly: fastest, frailest
+	"earth": {"hp": 130.0, "speed": 150.0, "damage": 1.0},    # pill bug: tough and slow
 }
 const BUG_RADIUS := 20.0
 ## The bug that goes with each element, and the body part each ability slot owns.
-const BUGS := {"fire": "Beetle", "plasma": "Spider", "grass": "Mantis", "air": "Dragonfly"}
+const BUGS := {"fire": "Beetle", "plasma": "Spider", "grass": "Mantis", "air": "Dragonfly", "earth": "Pill Bug"}
 const PART_NAMES := ["right claw", "back gland", "left claw", "legs", "abdomen", "head"]
 const MAX_LEVEL_ARENA := 3
 const MAX_LEVEL_ADVENTURE := 5

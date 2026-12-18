@@ -471,6 +471,7 @@ func _update_actor(a, delta: float) -> void:
 		a.shield_hp = 0.0
 	for i in Data.SLOTS:
 		a.cds[i] = maxf(0.0, a.cds[i] - delta)
+	a.guard_t = maxf(0.0, a.guard_t - delta)
 	a.stun_t = maxf(0.0, a.stun_t - delta)
 	a.stun_guard = maxf(0.0, a.stun_guard - delta)
 	a.haste_t = maxf(0.0, a.haste_t - delta)
@@ -497,6 +498,8 @@ func _update_actor(a, delta: float) -> void:
 				a.trail_t = 0.05
 				zones.append({"kind": "fire", "pos": a.pos, "r": 30.0, "delay": 2.0, "max": 2.0, "team": a.team,
 					"power": a.trail_pow, "from": a, "color": Data.element_color("fire")})
+	if a.rush_t > 0.0 and not a.ram.is_empty():
+		_plough(a)
 	a.pos += (walk + a.knock) * delta
 	a.knock *= exp(-3.0 * delta)
 	if adventure:
@@ -667,6 +670,9 @@ func hit(a, dmg: float, kb: Vector2, _from) -> void:
 			return
 	if a.steady and a.rush_t > 0.0:
 		kb = Vector2.ZERO
+	if a.guard_t > 0.0:
+		dmg *= a.guard_taken
+		kb *= a.guard_shove
 	a.hp -= dmg
 	a.since_hit = 0.0
 	a.reveal_t = maxf(a.reveal_t, 0.8)
@@ -699,7 +705,7 @@ func shove(a, kb: Vector2) -> void:
 		_ring(a.pos, a.radius + 14.0, Color(0.8, 0.95, 1.0))
 	elif not (a.steady and a.rush_t > 0.0):
 		var hurt: float = 1.0 + (1.0 - clampf(a.hp / a.max_hp, 0.0, 1.0)) * 0.9
-		a.knock += kb * hurt * (1.0 - a.resist)
+		a.knock += kb * hurt * (1.0 - a.resist) * (a.guard_shove if a.guard_t > 0.0 else 1.0)
 		a.reveal_t = maxf(a.reveal_t, 0.8)
 		if a == me:
 			shake = maxf(shake, 5.0)
@@ -831,6 +837,16 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 			_ring(a.pos, ab.range, Data.element_color(ab.el))
 		"beam":
 			_beam(a, ab, dir)
+		"plate":
+			a.guard_t = ab.time
+			a.guard_taken = ab.taken
+			a.guard_shove = ab.shove
+			_ring(a.pos, a.radius + 16.0, Data.element_color(ab.el))
+		"quake":
+			for i in 3:
+				zones.append({"kind": "slam", "pos": a.pos + dir * (ab.range * (0.3 + 0.35 * i)), "r": ab.r, "delay": 0.55 + 0.3 * i, "max": 0.55 + 0.3 * i,
+					"team": a.team, "dmg": ab.lo * cast_pow, "kb": ab.kb, "from": a, "color": Data.element_color(ab.el)})
+			shake = maxf(shake, 5.0)
 		"twister":
 			zones.append({"kind": "twister", "pos": a.pos + dir * 70.0, "vel": dir * ab.speed, "r": ab.range, "delay": ab.time, "max": ab.time,
 				"team": a.team, "from": a, "power": cast_pow, "level": a.level, "tick": 0.0, "color": Data.element_color(ab.el)})
@@ -909,6 +925,8 @@ func _dash(a, ab: Dictionary, dir: Vector2) -> void:
 	a.rush_dir = dir
 	a.rush_t = ab.dist / DASH_SPEED
 	a.steady = ab.get("steady", false)
+	a.ram = ab.get("ram", {})
+	a.rammed = []
 	if ab.has("haste"):
 		a.haste_t = a.rush_t + ab.haste
 	a.trail = ab.get("trail", "")
@@ -964,6 +982,23 @@ func _pulse(a, ab: Dictionary) -> void:
 		else:
 			var away: Vector2 = (o.pos - a.pos).normalized()
 			_strike(o, ab.lo * cast_pow, ab.hi * cast_pow, away * ab.kb, a, [], 0.0)
+
+
+## A rolling bug strikes each foe it runs into, once, and throws it clear to the side.
+func _plough(a) -> void:
+	for o in actors:
+		if not o.alive or o == a or o.team == a.team and not teammate(o, a.team, a) or a.rammed.has(o):
+			continue
+		if o.level > a.level + Maps.STEP or a.pos.distance_to(o.pos) > a.radius + o.radius + 6.0:
+			continue
+		a.rammed.append(o)
+		var side: Vector2 = a.rush_dir.orthogonal() * (1.0 if (o.pos - a.pos).dot(a.rush_dir.orthogonal()) >= 0.0 else -1.0)
+		var push: Vector2 = (side + a.rush_dir * 0.4).normalized() * a.ram.kb
+		if o.team == a.team:
+			shove(o, push)
+		else:
+			_strike(o, a.ram.lo * cast_pow, a.ram.hi * cast_pow, push, a, [], 0.0)
+		_ring(o.pos, o.radius + 10.0, Data.element_color("earth"))
 
 
 ## Sends the other side's shots back the way they came; they are now yours.

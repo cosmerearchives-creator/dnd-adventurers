@@ -85,6 +85,11 @@ var lift := 0.0        # how far above the ground you are drawn while dropping
 # Wind.
 var blown := false     # a gale is carrying you: it can sweep you into a pit
 var steady := false    # the dash in progress cannot be knocked off course
+var rammed: Array = []  # who this roll has already struck
+var ram: Dictionary = {}
+var guard_t := 0.0     # a hardened shell: less damage, less shove
+var guard_taken := 1.0
+var guard_shove := 1.0
 
 # Computer control.
 var skill := 0.5

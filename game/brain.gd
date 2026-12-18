@@ -101,7 +101,7 @@ static func _wizard(a, arena, delta: float) -> void:
 			a.casts.append([Data.SHIELD, a.pos])
 	if _ready_spell(a, Data.UTILITY) and randf() < 0.2:
 		var ub: Dictionary = Data.ABILITIES[a.spells[Data.UTILITY]]
-		if dist < ub.range + 20.0 or (ub.has("reflect") and threat != null and a.pos.distance_to(threat.pos) < ub.range) or (ub.has("heal") and _ally_hurt(a, arena, ub.range, 0.65)):
+		if dist < ub.range + 20.0 or ((ub.has("reflect") or ub.has("taken")) and threat != null and a.pos.distance_to(threat.pos) < ub.range) or (ub.has("heal") and _ally_hurt(a, arena, ub.range, 0.65)):
 			a.casts.append([Data.UTILITY, t.pos])
 	if _ready_spell(a, Data.ULTIMATE):
 		var ult: Dictionary = Data.ABILITIES[a.spells[Data.ULTIMATE]]
