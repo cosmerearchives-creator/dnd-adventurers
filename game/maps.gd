@@ -131,6 +131,14 @@ static var LAYOUTS := [
 		{"t": "shift", "box": Rect2(-300, 90, 120, 100), "period": 9.0, "phase": 7.0, "up": 2.2, "d": -1},
 		{"t": "rock", "p": Vector2(-400, 0), "r": 24.0}, {"t": "rock", "p": Vector2(400, 0), "r": 24.0},
 ]},
+	{"id": "fourrooms", "theme": "earth", "name": "Four Rooms", "hint": "Walls rise and split the floor in four. You may be shut in with a foe, or all alone.",
+		"shape": [["oct", 0, 0, 1100, 640, 120]],
+		"spawns": [Vector2(-440, -120), Vector2(440, 120)], "f": [
+		{"t": "wall", "a": Vector2(-545, 0), "b": Vector2(545, 0), "period": 14.0, "phase": 6.0, "up": 5.0},
+		{"t": "wall", "a": Vector2(0, -315), "b": Vector2(0, 315), "period": 14.0, "phase": 6.0, "up": 5.0},
+		{"t": "rock", "p": Vector2(-270, -150), "r": 28.0}, {"t": "rock", "p": Vector2(270, 150), "r": 28.0},
+		{"t": "rock", "p": Vector2(270, -150), "r": 28.0}, {"t": "rock", "p": Vector2(-270, 150), "r": 28.0},
+]},
 	# ------------------------------------------------ wind
 	{"id": "crosswinds", "theme": "sky", "name": "Crosswinds", "hint": "Fall and you are gone. The wind takes you, and your shots.",
 		"shape": [["oct", 0, 0, 1100, 640, 120]],
@@ -477,6 +485,14 @@ func on_floor(p: Vector2) -> bool:
 	return false
 
 
+## Where a bug ends up when a wall stops it: along the wall if it can, else where it was.
+func wall_stop(before: Vector2, to: Vector2) -> Vector2:
+	for spot in [Vector2(to.x, before.y), Vector2(before.x, to.y), before]:
+		if on_floor(spot):
+			return spot
+	return nearest_floor(to)  # the walls closed in on it
+
+
 ## The closest footing to somewhere over the lava.
 func nearest_floor(p: Vector2) -> Vector2:
 	if on_floor(p):
@@ -616,6 +632,11 @@ func dry_spot(p: Vector2) -> Vector2:
 			if on_floor(at) and height(at) >= 0.0 and not shifting_at(at, 20.0):
 				return at
 	return nearest_floor(p)
+
+
+## Burrow maps are walled in: the edge is a straight wall, not a drop or lava.
+func walled() -> bool:
+	return theme == "earth"
 
 
 ## Sky maps hang over nothing: whatever goes down there is gone.
@@ -1198,6 +1219,20 @@ func draw_platform(c: CanvasItem, t: float) -> void:
 		c.draw_colored_polygon(pieces[i], under)
 	c.draw_set_transform(Vector2.ZERO)
 	# All the rims first, then all the floors, so overlapping pieces join without seams.
+	if walled():
+		# A wall all the way round: a pale top, a dark face on the inside.
+		for i in pieces.size():
+			c.draw_polyline(outlines[i], Color(0.1, 0.07, 0.05), 112.0, true)
+			c.draw_polyline(outlines[i], Color(0.5, 0.39, 0.27), 104.0, true)
+			c.draw_polyline(outlines[i], Color(0.36, 0.27, 0.19), 52.0, true)
+			c.draw_polyline(outlines[i], Color(0.22, 0.16, 0.11), 30.0, true)
+		for piece in pieces:
+			c.draw_colored_polygon(piece, look.floor)
+		for i in 110:
+			var q := Vector2(fposmod(i * 197.3, 1100.0) - 550.0, fposmod(i * 89.7 + i * i * 3.1, 640.0) - 320.0) * k
+			if on_floor(q) and on_floor(q + Vector2(10, 10)) and on_floor(q - Vector2(10, 10)):
+				c.draw_rect(Rect2(q, Vector2(6, 6) if i % 3 else Vector2(10, 4)), look.lines)
+		return
 	var rim := Color(0.8, 0.9 + 0.05 * sin(t * 2.0), 1.0, 0.95) if deadly() else Color(1.0, 0.55 + 0.1 * sin(t * 4.0), 0.15, 0.95)
 	for i in pieces.size():
 		c.draw_polyline(outlines[i], rim, 14.0, true)

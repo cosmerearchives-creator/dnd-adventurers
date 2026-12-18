@@ -500,7 +500,11 @@ func _update_actor(a, delta: float) -> void:
 					"power": a.trail_pow, "from": a, "color": Data.element_color("fire")})
 	if a.rush_t > 0.0 and not a.ram.is_empty():
 		_plough(a)
+	var before: Vector2 = a.pos
 	a.pos += (walk + a.knock) * delta
+	if map.walled() and not map.on_floor(a.pos):
+		a.pos = map.wall_stop(before, a.pos)
+		a.knock *= 0.4
 	a.knock *= exp(-3.0 * delta)
 	if adventure:
 		_keep_in_area(a)
