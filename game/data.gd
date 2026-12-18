@@ -13,15 +13,15 @@ const SHIELD := 6
 const SLOTS := 7
 
 const ELEMENTS := {
-	"fire": {"name": "Fire", "color": Color(1.0, 0.5, 0.2), "tag": "Damage over time. Everything it touches keeps burning.",
+	"fire": {"name": "Ember", "color": Color(1.0, 0.5, 0.2), "tag": "Damage over time. Everything it touches keeps burning.",
 		"kit": ["ember_dart", "fireball", "cinder_lash", "flame_dash", "smolder_aura", "pyre_nova", "ward"]},
-	"grass": {"name": "Grass", "color": Color(0.45, 0.85, 0.4), "tag": "Heals you and your allies while it hurts the other side.",
+	"grass": {"name": "Bloom", "color": Color(0.45, 0.85, 0.4), "tag": "Heals you and your allies while it hurts the other side.",
 		"kit": ["thorn_shot", "seed_bomb", "vine_whip", "vine_vault", "bloom", "overgrowth", "ward"]},
-	"plasma": {"name": "Plasma", "color": Color(0.7, 0.55, 1.0), "tag": "Wild damage. A hit might tickle or might flatten.",
+	"plasma": {"name": "Static", "color": Color(0.7, 0.55, 1.0), "tag": "Wild damage. A hit might tickle or might flatten.",
 		"kit": ["arc_bolt", "plasma_orb", "static_slash", "phase_step", "ion_burst", "plasma_lance", "ward"]},
-	"air": {"name": "Air", "color": Color(0.45, 0.9, 0.95), "tag": "Little damage, big shoves. Puts things where it wants them.",
+	"air": {"name": "Gale", "color": Color(0.45, 0.9, 0.95), "tag": "Little damage, big shoves. Puts things where it wants them.",
 		"kit": ["needle_gust", "cyclone", "wing_buffet", "slipstream", "wing_storm", "tornado", "ward"]},
-	"earth": {"name": "Earth", "color": Color(0.78, 0.62, 0.4), "tag": "Slow and tough. Hits like a landslide and will not be shoved around.",
+	"earth": {"name": "Burrow", "color": Color(0.78, 0.62, 0.4), "tag": "Slow and tough. Hits like a landslide and will not be shoved around.",
 		"kit": ["pebble_flick", "boulder_toss", "shell_bash", "roll", "harden", "quake", "ward"]},
 }
 const ELEMENT_ORDER := ["fire", "plasma", "grass", "air", "earth"]
@@ -36,7 +36,7 @@ const ABILITIES := {
 		"desc": "Slow. Explodes on the first foe and ignites everyone in the blast."},
 	"cinder_lash": {"slot": 2, "el": "fire", "name": "Cinder Lash", "kind": "melee", "cd": 1.4, "lo": 8.0, "hi": 8.0, "kb": 260.0, "range": 90.0, "burn": [3.0, 3.0],
 		"desc": "A close sweep in front of you. Ignites."},
-	"flame_dash": {"slot": 3, "el": "fire", "name": "Flame Dash", "kind": "dash", "cd": 6.0, "dist": 220.0, "trail": "fire",
+	"flame_dash": {"slot": 3, "el": "fire", "name": "Cinder Skitter", "kind": "dash", "cd": 6.0, "dist": 220.0, "trail": "fire",
 		"desc": "Dash forward, leaving a trail of fire that burns anyone crossing it."},
 	"smolder_aura": {"slot": 4, "el": "fire", "name": "Smolder Aura", "kind": "aura", "cd": 10.0, "time": 4.0, "range": 90.0, "burn": [5.0, 2.0],
 		"desc": "A ring of flame follows you for four seconds and ignites anyone it touches."},
@@ -45,9 +45,9 @@ const ABILITIES := {
 	# ---- Grass
 	"thorn_shot": {"slot": 0, "el": "grass", "name": "Thorn Shot", "kind": "shot", "cd": 1.0, "lo": 6.0, "hi": 6.0, "kb": 160.0, "speed": 520.0, "range": 460.0, "r": 9.0, "heal_self": 2.0,
 		"desc": "A fast thorn. Heals you a little when it lands."},
-	"seed_bomb": {"slot": 1, "el": "grass", "name": "Seed Bomb", "kind": "shot", "cd": 6.0, "lo": 12.0, "hi": 12.0, "kb": 200.0, "speed": 380.0, "range": 480.0, "r": 13.0, "seed": 70.0,
+	"seed_bomb": {"slot": 1, "el": "grass", "name": "Spore Bomb", "kind": "shot", "cd": 6.0, "lo": 12.0, "hi": 12.0, "kb": 200.0, "speed": 380.0, "range": 480.0, "r": 13.0, "seed": 70.0,
 		"desc": "Slow seed that grows a thorn patch: foes slow and scratch, allies heal."},
-	"vine_whip": {"slot": 2, "el": "grass", "name": "Vine Whip", "kind": "melee", "cd": 1.4, "lo": 9.0, "hi": 9.0, "kb": 200.0, "range": 110.0, "heal_self": 4.0,
+	"vine_whip": {"slot": 2, "el": "grass", "name": "Tendril Lash", "kind": "melee", "cd": 1.4, "lo": 9.0, "hi": 9.0, "kb": 200.0, "range": 110.0, "heal_self": 4.0,
 		"desc": "A close lash. Heals you for each foe it hits."},
 	"vine_vault": {"slot": 3, "el": "grass", "name": "Vine Vault", "kind": "dash", "cd": 6.0, "dist": 200.0, "heal_start": 5.0, "heal_range": 120.0,
 		"desc": "Leap forward. A burst of growth heals allies where you started."},
@@ -92,7 +92,7 @@ const ABILITIES := {
 		"desc": "Curl up and roll. Nothing can stop you, and whoever you hit is knocked aside."},
 	"harden": {"slot": 4, "el": "earth", "name": "Harden", "kind": "plate", "cd": 10.0, "time": 3.0, "range": 150.0, "taken": 0.5, "shove": 0.35,
 		"desc": "Harden your shell for three seconds: half damage, and hardly any shoving."},
-	"quake": {"slot": 5, "el": "earth", "name": "Quake", "kind": "quake", "cd": 45.0, "lo": 14.0, "hi": 14.0, "kb": 620.0, "range": 330.0, "r": 80.0,
+	"quake": {"slot": 5, "el": "earth", "name": "Burrow Burst", "kind": "quake", "cd": 45.0, "lo": 14.0, "hi": 14.0, "kb": 620.0, "range": 330.0, "r": 80.0,
 		"desc": "The ground bursts in three rolling blows ahead of you, each one nearer the end of its warning."},
 	# ---- Everyone
 	"ward": {"slot": 6, "el": "", "name": "Ward", "kind": "shield", "cd": 10.0, "time": 3.0, "absorb": 25.0,
