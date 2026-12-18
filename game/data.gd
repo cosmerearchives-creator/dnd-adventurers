@@ -136,8 +136,12 @@ const TEAM_COLORS := [Color(0.3, 0.6, 1.0), Color(0.35, 0.85, 0.45), Color(1.0, 
 const ULTIMATE_START := 15.0
 ## How fast the game plays. Every cooldown below is multiplied by its slot's number here, and
 ## every bug's walking speed by PACE_SPEED. Raise them for a slower, more deliberate fight.
-const PACE_COOLDOWN := {0: 1.7, 1: 1.5, 2: 1.7, 3: 1.5, 4: 1.4, 5: 1.0}
+## Set against the MageQuit wiki's medians: primary 3.5 s, secondary 11, melee 5, movement 11, utility 17, ultimate 35, defensive 22.
+const PACE_COOLDOWN := {0: 3.9, 1: 2.0, 2: 3.5, 3: 1.8, 4: 1.7, 5: 0.8, 6: 2.2}
 const PACE_SPEED := 0.9
+## Slower attacks hit harder, and wild bugs strike less often, so a round still ends.
+const PACE_DAMAGE := {0: 2.6, 2: 2.2}
+const PACE_MONSTER := 1.7
 
 
 static func paced_cd(ab: Dictionary) -> float:

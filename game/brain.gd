@@ -237,7 +237,7 @@ static func _monster(a, arena, delta: float) -> void:
 		"imp":
 			a.move = (dir + dir.orthogonal() * sin(a.anim * 3.0) * 0.5).limit_length(1.0)
 			if dist < a.radius + t.radius + 6.0 and a.attack_t <= 0.0 and t.level <= a.level + 0.35:
-				a.attack_t = 1.1
+				a.attack_t = 1.1 * Data.PACE_MONSTER
 				arena.hit(t, 5.0, dir * 340.0, a)
 		"spitter":
 			if dist > 270.0:
@@ -247,18 +247,18 @@ static func _monster(a, arena, delta: float) -> void:
 			else:
 				a.move = dir.orthogonal() * a.strafe * 0.5
 			if a.attack_t <= 0.0 and dist < 380.0:
-				a.attack_t = 2.4 + randf()
+				a.attack_t = (2.4 + randf()) * Data.PACE_MONSTER
 				arena.spit(a, dir, 250.0, 8.0, 320.0)
 		"brute":
 			a.move = dir if dist > 55.0 else Vector2.ZERO
 			if a.attack_t <= 0.0 and dist < 90.0:
-				a.attack_t = 2.6
+				a.attack_t = 2.6 * Data.PACE_MONSTER
 				a.windup = 0.8
 				arena.slam(a, a.pos + dir * 45.0, 80.0, 0.8, 15.0, 620.0)
 		"warden":
 			a.move = dir if dist > 90.0 else Vector2.ZERO
 			if a.attack_t <= 0.0:
-				a.attack_t = 3.2
+				a.attack_t = 3.2 * Data.PACE_MONSTER
 				if dist < 150.0:
 					a.windup = 1.0
 					arena.slam(a, a.pos, 150.0, 1.0, 18.0, 700.0)

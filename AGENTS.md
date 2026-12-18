@@ -47,6 +47,9 @@ Godot 4.5.1 is at `D:\The Amnesia Dimension\Local Toolchain\Godot451\` (newer th
 ## Phone drawing
 - Drawing a bug shape by shape costs ~100 draw calls. Both builds paint every part once into an atlas (`Bugs.bake`) and stamp quads; the shapes are only drawn directly if baking fails. A new bug shape must work both ways; check with `scripts/run_hidden.ps1 -Test "perftest --baked"`.
 
+## Pace
+- `Data.PACE_COOLDOWN` (per slot), `PACE_DAMAGE` (primary, melee), `PACE_SPEED` and `PACE_MONSTER` set how fast the game plays; `data.gd` ability numbers are the base values they scale. Targets come from the MageQuit wiki's cooldown medians (primary 3.5 s, secondary 11, melee 5, movement 11, utility 17, ultimate 35, defensive 22). Arena shrink starts at 35 s. Retune these, not each ability.
+
 ## Maps
 - `game/maps.gd` holds the arena maps (themes: lava, trap, grove, sky) as data in `LAYOUTS`, plus how each feature behaves and is drawn. Arena mode takes a new one each round (`Maps.run_order`); the Practice Range menu steps through them; Adventure has none yet.
 - `--headless -- --hazardtest` checks each map mechanic; `scripts/run_hidden.ps1 -Test "maptest --baked"` screenshots them all.

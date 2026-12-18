@@ -18,10 +18,10 @@ const Maps = preload("res://maps.gd")
 
 const START_RADIUS := 345.0
 const MIN_RADIUS := 140.0
-const SHRINK_AFTER := 18.0
+const SHRINK_AFTER := 35.0
 const SHRINK_SPEED := 4.0
 const LAVA_DPS := 24.0
-const SUDDEN_DEATH := 75.0
+const SUDDEN_DEATH := 120.0
 const INTRO := 1.8
 const CURVE_RATE := 2.4      # radians a second a fully held trigger bends a shot
 const DASH_SPEED := 760.0
@@ -793,7 +793,7 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 		return
 	var ab: Dictionary = Data.ABILITIES[id]
 	var lv: int = a.levels[slot]
-	cast_pow = a.power * a.might * Data.level_mult(lv)
+	cast_pow = a.power * a.might * Data.level_mult(lv) * Data.PACE_DAMAGE.get(slot, 1.0)
 	cast_heal = Data.level_mult(lv)
 	a.cds[slot] = cooldown(id, lv) * (1.35 if a.team == 1 and not duel else 1.0)
 	a.reveal_t = 1.2

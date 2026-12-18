@@ -17,7 +17,8 @@ static func stats(id: String) -> String:
 	var ab: Dictionary = Data.ABILITIES[id]
 	var bits: Array = []
 	if ab.has("lo"):
-		bits.append("Damage %.0f" % ab.lo if ab.lo == ab.hi else "Damage %.0f to %.0f" % [ab.lo, ab.hi])
+		var up: float = Data.PACE_DAMAGE.get(ab.slot, 1.0)
+		bits.append("Damage %.0f" % (ab.lo * up) if ab.lo == ab.hi else "Damage %.0f to %.0f" % [ab.lo * up, ab.hi * up])
 	if ab.has("burn"):
 		bits.append("Burn %.0f/s for %.0fs" % [ab.burn[0], ab.burn[1]])
 	if ab.has("heal_self"):
