@@ -23,7 +23,7 @@ It replaced Stickman Swordsman, Shooter & Sorcerer (history up to v0.3.1). It is
 - `app/` Android WebView wrapper with the GitHub auto-updater (`GitHubUpdates.java`). Keep the updater working.
 
 ## Hard constraints
-- Don't change the application ID `com.silverlight.dndadventurers`, the signing setup, or the release asset names (`dnd-adventurers.apk`, `update.json`): installed copies would stop updating.
+- Don't change the application ID `com.silverlight.kickinchitin`, the signing setup, or the release asset names (`kickin-chitin.apk`, `update.json`, `KickinChitin-Windows.zip`): installed copies would stop updating. (They were renamed once, at 1.7.1, from `com.silverlight.dndadventurers` and `dnd-adventurers.apk`; that release needed a fresh install.)
 - CI exports with **Godot 4.3**. Don't use newer features. Avoid `:=` where the value comes from an untyped Dictionary.
 - Never commit credentials or keystores.
 

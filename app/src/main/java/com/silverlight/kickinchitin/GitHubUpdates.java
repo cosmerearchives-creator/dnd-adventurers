@@ -1,4 +1,4 @@
-package com.silverlight.dndadventurers;
+package com.silverlight.kickinchitin;
 
 import android.content.Context;
 import android.content.pm.PackageInfo;
@@ -59,7 +59,7 @@ final class GitHubUpdates {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             try (DigestOutputStream output = new DigestOutputStream(new FileOutputStream(partial), digest)) {
-                download(RELEASE + "dnd-adventurers.apk", output, MAX_APK_BYTES, false);
+                download(RELEASE + "kickin-chitin.apk", output, MAX_APK_BYTES, false);
             }
             if (!checksum.equals(toHex(digest.digest()))) {
                 throw new IOException("APK checksum did not match the release");

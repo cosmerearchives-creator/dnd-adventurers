@@ -1,4 +1,4 @@
-package com.silverlight.dndadventurers;
+package com.silverlight.kickinchitin;
 
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -107,7 +107,7 @@ public final class MainActivity extends Activity {
                     }
                 });
             } catch (Exception error) {
-                android.util.Log.w("DnDAdventurers", "GitHub update check failed", error);
+                android.util.Log.w("KickinChitin", "GitHub update check failed", error);
                 runOnUiThread(() -> {
                     checking = false;
                     if (!isDestroyed() && !isFinishing() && updateDialog != null) {
@@ -138,7 +138,7 @@ public final class MainActivity extends Activity {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
-        game.addJavascriptInterface(new GameNavigationBridge(), "DnDAndroid");
+        game.addJavascriptInterface(new GameNavigationBridge(), "KickinAndroid");
         game.setWebChromeClient(new WebChromeClient());
         WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))

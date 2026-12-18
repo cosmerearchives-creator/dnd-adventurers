@@ -3,11 +3,11 @@ plugins {
 }
 
 android {
-    namespace 'com.silverlight.dndadventurers'
+    namespace 'com.silverlight.kickinchitin'
     compileSdk 36
 
     defaultConfig {
-        applicationId 'com.silverlight.dndadventurers'
+        applicationId 'com.silverlight.kickinchitin'
         minSdk 23
         targetSdk 36
         versionCode 171

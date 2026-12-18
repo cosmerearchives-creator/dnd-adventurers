@@ -74,13 +74,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-assets
-          cp app/build/outputs/apk/release/app-release.apk release-assets/dnd-adventurers.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose release-assets/dnd-adventurers.apk
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging release-assets/dnd-adventurers.apk | grep "versionCode='$VERSION_CODE'"
-          sha256sum release-assets/dnd-adventurers.apk
+          cp app/build/outputs/apk/release/app-release.apk release-assets/kickin-chitin.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose release-assets/kickin-chitin.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging release-assets/kickin-chitin.apk | grep "versionCode='$VERSION_CODE'"
+          sha256sum release-assets/kickin-chitin.apk
           python3 - <<'PY'
           import hashlib,json,os,pathlib
-          apk=pathlib.Path('release-assets/dnd-adventurers.apk')
+          apk=pathlib.Path('release-assets/kickin-chitin.apk')
           zipf=pathlib.Path('release-assets/KickinChitin-Windows.zip')
           pathlib.Path('release-assets/update.json').write_text(json.dumps({'versionCode':int(os.environ['VERSION_CODE']),'sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'versionName':os.environ['VERSION_NAME'],'windows_sha256':hashlib.sha256(zipf.read_bytes()).hexdigest()}))
           PY
@@ -90,14 +90,14 @@ jobs:
         run: |
           set -euo pipefail
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json release-assets/KickinChitin-Windows.zip --clobber
+            gh release upload "$RELEASE_TAG" release-assets/kickin-chitin.apk release-assets/update.json release-assets/KickinChitin-Windows.zip --clobber
           else
-            gh release create "$RELEASE_TAG" release-assets/dnd-adventurers.apk release-assets/update.json release-assets/KickinChitin-Windows.zip --title "Kickin' Chitin $VERSION_NAME" --notes "Kickin' Chitin $VERSION_NAME"
+            gh release create "$RELEASE_TAG" release-assets/kickin-chitin.apk release-assets/update.json release-assets/KickinChitin-Windows.zip --title "Kickin' Chitin $VERSION_NAME" --notes "Kickin' Chitin $VERSION_NAME"
           fi
       - name: Verify updater download URLs
         run: |
           set -euo pipefail
-          for name in update.json dnd-adventurers.apk; do
+          for name in update.json kickin-chitin.apk; do
             curl -fLsS --retry 5 --retry-delay 3 -o "/tmp/$name" "https://github.com/${{ github.repository }}/releases/latest/download/$name"
             test -s "/tmp/$name"
           done
@@ -105,5 +105,5 @@ jobs:
           import hashlib,json,os,pathlib
           meta=json.loads(pathlib.Path('/tmp/update.json').read_text())
           assert meta['versionCode']==int(os.environ['VERSION_CODE'])
-          assert hashlib.sha256(pathlib.Path('/tmp/dnd-adventurers.apk').read_bytes()).hexdigest()==meta['sha256']
+          assert hashlib.sha256(pathlib.Path('/tmp/kickin-chitin.apk').read_bytes()).hexdigest()==meta['sha256']
           PY
