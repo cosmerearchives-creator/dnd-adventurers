@@ -193,7 +193,7 @@ func _spawn_team() -> void:
 ## Sets HP, speed and damage from the bug's parts. Call after its abilities or base change.
 func apply_stats(a, base_hp: float = Data.WIZARD_HP) -> void:
 	var s: Dictionary = Bugs.stats(a.spells, a.base)
-	a.speed = s.speed
+	a.speed = s.speed * Data.PACE_SPEED
 	a.might = s.damage
 	a.max_hp = base_hp * s.hp / 100.0
 	a.hp = a.max_hp
@@ -769,7 +769,7 @@ func _die(a) -> void:
 # ---------------------------------------------------------------- abilities
 
 func cooldown(id: String, level: int = 1) -> float:
-	return Data.ABILITIES[id].cd * Data.cd_mult(level)
+	return Data.paced_cd(Data.ABILITIES[id]) * Data.cd_mult(level)
 
 
 ## Hit one target with a roll between lo and hi; burn it and heal the caster if the ability says so.

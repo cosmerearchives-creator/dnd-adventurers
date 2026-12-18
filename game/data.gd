@@ -134,6 +134,14 @@ const TEAM_NAMES := ["You", "Wren", "Bram"]
 const TEAM_COLORS := [Color(0.3, 0.6, 1.0), Color(0.35, 0.85, 0.45), Color(1.0, 0.75, 0.25)]
 ## The ultimate starts this many seconds from ready, so it is not available on the first frame.
 const ULTIMATE_START := 15.0
+## How fast the game plays. Every cooldown below is multiplied by its slot's number here, and
+## every bug's walking speed by PACE_SPEED. Raise them for a slower, more deliberate fight.
+const PACE_COOLDOWN := {0: 1.7, 1: 1.5, 2: 1.7, 3: 1.5, 4: 1.4, 5: 1.0}
+const PACE_SPEED := 0.9
+
+
+static func paced_cd(ab: Dictionary) -> float:
+	return ab.cd * PACE_COOLDOWN.get(ab.slot, 1.0)
 
 const FOES := {
 	"imp": {"name": "Cinder Tick", "hp": 20.0, "speed": 145.0, "r": 13.0, "resist": 0.0},
