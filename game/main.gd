@@ -114,6 +114,9 @@ func _ready() -> void:
 	if args.has("--perftest"):
 		_perf_test.call_deferred()
 		return
+	if args.has("--makeart"):
+		_make_art.call_deferred()
+		return
 	if args.has("--logoshots"):
 		_logo_shots.call_deferred()
 		return
@@ -180,7 +183,6 @@ func show_title(on_sound: bool = false, on_difficulty: bool = false, on_race: bo
 	var logo := Control.new()
 	logo.set_script(preload("res://logo.gd"))
 	v.add_child(logo)
-	v.add_child(UI.label("Build your bug. Knock the others into the fire.", 24, Color(0.9, 0.82, 0.8), true))
 	var box := _narrow_box(v)
 	box.add_theme_constant_override("separation", 6)
 	box.add_child(UI.button("Arena", start_run, 50))
@@ -264,7 +266,7 @@ func _update_changed() -> void:
 func show_help() -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("How to Play", 44, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Beetle: all round. Spider: faster. Mantis: hits harder. Dragonfly: fastest, frailest. Pill Bug: slow, tough. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Ember (burning), Static (wild damage), Bloom (heals), Gale (shoves) and Burrow (tough). You pick a bug, then before each round an ability that rebuilds one part of it, racing your allies unless the race is off. Picking an ability you already own levels it up.\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Gales carry you and your shots, which then hurt anyone.\nAdventure: explore a world of linked areas; walk out of an opening to reach the next. Open chests, find two ember keys, then beat the Magma Scorpion. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, E slow attack, right click melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots.\nController: left stick walks, A attack, X slow attack, B melee, LB movement, D-pad up utility, Y ultimate, RB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
+	v.add_child(UI.label("Beetle: all round. Spider: faster. Mantis: hits harder. Dragonfly: fastest, frailest. Pill Bug: slow, tough. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Ember (burning), Static (wild damage), Bloom (heals), Gale (shoves) and Burrow (tough). You pick a bug, then before each round an ability that rebuilds one part of it, racing your allies unless the race is off. Picking an ability you already own levels it up.\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Gales carry you and your shots, which then hurt anyone.\nAdventure: explore a world of linked areas; walk out of an opening to reach the next. Open chests, find two ember keys, then beat the Magma Scorpion. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, E slow attack, right click melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots. Hold Ctrl with the movement keys to turn slowly without walking, for fine aim.\nController: left stick walks, A attack, X slow attack, B melee, LB movement, D-pad up utility, Y ultimate, RB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
 	back_action = show_title
 	v.add_child(UI.button("Back", show_title, 56))
 
@@ -745,6 +747,46 @@ func _take_shots() -> void:
 			await _shot("touch_radial")
 			arena.radial_id = -1
 			await _shot("touch_idle")
+	get_tree().quit()
+
+
+## godot --path game -- --makeart   paints the app icon and the boot splash into the user folder.
+func _make_art() -> void:
+	shots = true
+	Game.persist = false
+	# the splash: the title scene and logo, without the menu
+	var v := _new_screen()
+	for live in [true, false]:
+		var scene: Control = preload("res://titlescene.gd").new(live)
+		if live:
+			scene.time = 7.0
+		screen.add_child(scene)
+		screen.move_child(scene, 1)
+	var logo := Control.new()
+	logo.set_script(preload("res://logo.gd"))
+	logo.time = 1.0
+	v.add_child(logo)
+	v.add_theme_constant_override("separation", 330)
+	await get_tree().create_timer(0.5).timeout
+	await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("user://splash.png")
+	# the icon
+	_clear_screen()
+	screen = Control.new()
+	ui_layer.add_child(screen)
+	var icon := Control.new()
+	icon.set_script(preload("res://logo.gd"))
+	icon.icon_mode = true
+	icon.time = 1.0
+	icon.custom_minimum_size = Vector2(720, 720)
+	icon.size = Vector2(720, 720)
+	screen.add_child(icon)
+	await get_tree().create_timer(0.3).timeout
+	await get_tree().process_frame
+	var img: Image = get_viewport().get_texture().get_image().get_region(Rect2i(0, 0, 720, 720))
+	img.resize(512, 512, Image.INTERPOLATE_LANCZOS)
+	img.save_png("user://icon.png")
+	print("ART ", ProjectSettings.globalize_path("user://"))
 	get_tree().quit()
 
 

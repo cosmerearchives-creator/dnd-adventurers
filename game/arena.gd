@@ -27,7 +27,8 @@ const CURVE_RATE := 2.4      # radians a second a fully held trigger bends a sho
 const DASH_SPEED := 760.0
 const MELEE_HALF := 0.95     # half the swing arc, in radians
 const STICK_DEAD := 0.25
-const TURN_RATE := 12.0  # radians a second: about a quarter second to turn right around
+const TURN_RATE := 5.0  # radians a second: about two thirds of a second to turn right round
+const FINE_TURN := 0.45  # fine aim turns at this fraction of that
 const LOOK_RATE := 14.0
 
 var round_index := 0
@@ -1217,8 +1218,14 @@ func _read_local() -> void:
 	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
 		v.y += 1
 	var pad_move := Vector2(Input.get_joy_axis(0, JOY_AXIS_LEFT_X), Input.get_joy_axis(0, JOY_AXIS_LEFT_Y))
+	me.turn_only = Vector2.ZERO
 	if v != Vector2.ZERO:
-		me.move = v.normalized()
+		if Input.is_physical_key_pressed(KEY_CTRL):
+			# Fine aim: swing round slowly without walking, to face between the eight keys' directions.
+			me.turn_only = v.normalized()
+			me.move = Vector2.ZERO
+		else:
+			me.move = v.normalized()
 	elif pad_move.length() > STICK_DEAD:
 		me.move = pad_move.limit_length(1.0)
 		pad_mode = true
@@ -1288,6 +1295,9 @@ func _turn(a, delta: float) -> void:
 	if a.alive and a.move != Vector2.ZERO:
 		var turn: float = a.facing.angle_to(a.move)
 		a.facing = a.facing.rotated(clampf(turn, -TURN_RATE * delta, TURN_RATE * delta))
+	elif a.alive and a.turn_only != Vector2.ZERO:
+		var fine: float = a.facing.angle_to(a.turn_only)
+		a.facing = a.facing.rotated(clampf(fine, -TURN_RATE * FINE_TURN * delta, TURN_RATE * FINE_TURN * delta))
 
 
 ## The slot a swipe picks: right secondary, down melee, left utility, up ultimate.

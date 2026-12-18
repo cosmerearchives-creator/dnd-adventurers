@@ -31,6 +31,7 @@ var levels := [1, 1, 1, 1, 1, 1, 1]  # ability levels by slot
 
 # Commands for this tick.
 var move := Vector2.ZERO
+var turn_only := Vector2.ZERO   # fine aim (keyboard Ctrl): turn this way without walking
 var curve_in := 0.0    # -1..1: bends this wizard's shots while held (the controller triggers)
 var casts: Array = []  # of [slot, aim point]
 

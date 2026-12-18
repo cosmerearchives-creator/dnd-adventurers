@@ -10,6 +10,7 @@ const GOLD_LIGHT := Color(1.0, 0.9, 0.55)
 const INK := Color(0.1, 0.05, 0.04)
 
 var time := 0.0
+var icon_mode := false   # draw just the C and the millipede, for the app icon
 var font: Font = null
 var kits := {}
 
@@ -39,6 +40,9 @@ func _text(at: Vector2, text: String, size: int, fill: Color) -> void:
 
 
 func _draw() -> void:
+	if icon_mode:
+		_draw_icon()
+		return
 	var middle := size.x / 2.0
 	var big := 80
 	var first := "KICKIN'"
@@ -56,10 +60,7 @@ func _draw() -> void:
 	var base2 := base1 + cap + 6.0
 	var centre := Vector2(left + c_w / 2.0, base2 - cap / 2.0)
 	var radius: float = cap / 2.0 - ring / 2.0 + 2.0
-	var open := 0.62
-	for pass_ in [[ring + 14.0, INK], [ring, GOLD], [ring * 0.4, GOLD_LIGHT]]:
-		var shift := Vector2(0, -3) if pass_[0] == ring * 0.4 else Vector2.ZERO
-		draw_arc(centre + shift, radius, open, TAU - open, 40, pass_[1], pass_[0], true)
+	_draw_c(centre, radius, ring)
 	_text(Vector2(left + c_w + 100.0, base2), rest, big, GOLD)
 	_millipede(centre, radius, base2)
 
@@ -118,3 +119,24 @@ func _millipede(centre: Vector2, radius: float, baseline: float) -> void:
 		draw_circle(eye + dir * 1.5, 2.5, INK)
 		var feeler: Vector2 = h + dir * 14.0 + across * sign_ * 5.0
 		draw_line(feeler, feeler + dir * 18.0 + across * sign_ * (10.0 + sin(time * 6.0) * 4.0), INK, 3.0, true)
+
+
+## The hand-drawn C: an outlined gold ring open on the right.
+func _draw_c(centre: Vector2, radius: float, ring: float) -> void:
+	var open := 0.62
+	for pass_ in [[ring + 14.0, INK], [ring, GOLD], [ring * 0.4, GOLD_LIGHT]]:
+		var shift := Vector2(0, -3) if pass_[0] == ring * 0.4 else Vector2.ZERO
+		draw_arc(centre + shift, radius, open, TAU - open, 40, pass_[1], pass_[0], true)
+
+
+## The app icon: the C with the millipede coming out of it, on a furnace-glow square.
+func _draw_icon() -> void:
+	var s: float = minf(size.x, size.y)
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.09, 0.04, 0.07))
+	for i in 9:
+		draw_circle(Vector2(s * 0.5, s * 1.02), s * (0.95 - i * 0.09), Color(1.0, 0.3 + i * 0.05, 0.07, 0.06 + 0.02 * i))
+	var k: float = s * 0.8 / 144.0
+	draw_set_transform(Vector2(s, s) / 2.0 - Vector2(33.0, 18.0) * k, 0.0, Vector2(k, k))
+	_draw_c(Vector2.ZERO, 30.0, 18.0)
+	_millipede(Vector2.ZERO, 30.0, 0.0)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
