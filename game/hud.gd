@@ -51,8 +51,8 @@ const MAIN_RADIUS := 78.0
 const SMALL_RADIUS := 52.0
 const PETAL_RADIUS := 38.0
 const PETAL_DIST := 118.0
-const KEYS := ["LMB", "RMB", "E", "Space", "Q", "F", "Shift"]
-const PAD_KEYS := ["A", "X", "B", "RB", "D-Up", "Y", "LB"]
+const KEYS := ["LMB", "E", "RMB", "Space", "Q", "F", "Shift"]
+const PAD_KEYS := ["A", "X", "B", "LB", "D-Up", "Y", "RB"]
 const BAR_RADIUS := 24.0
 const BAR_STEP := 56.0
 

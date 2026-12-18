@@ -2,7 +2,7 @@ extends RefCounted
 ## Elements, abilities, foes and rounds. Tune balance here.
 ## Every wizard has the same seven slots; an element fills six of them and everyone shares the shield.
 
-const SLOT_NAMES := ["Primary", "Secondary", "Melee", "Movement", "Utility", "Ultimate", "Shield"]
+const SLOT_NAMES := ["Primary", "Secondary", "Melee", "Movement", "Utility", "Ultimate", "Defensive"]
 const PRIMARY := 0
 const SECONDARY := 1
 const MELEE := 2

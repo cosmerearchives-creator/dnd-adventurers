@@ -1183,7 +1183,7 @@ func _spin(z: Dictionary, delta: float) -> void:
 # ---------------------------------------------------------------- controls
 
 ## Keyboard and mouse bindings, and the controller's, by slot.
-const PAD_BUTTONS := [JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_B, JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_DPAD_UP, JOY_BUTTON_Y, JOY_BUTTON_LEFT_SHOULDER]
+const PAD_BUTTONS := [JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_B, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_DPAD_UP, JOY_BUTTON_Y, JOY_BUTTON_RIGHT_SHOULDER]
 
 
 func _read_local() -> void:
@@ -1218,8 +1218,8 @@ func _read_local() -> void:
 	var aim_point: Vector2 = me.pos + me.facing * 100.0
 	var held := [
 		Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT),
-		Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT),
 		Input.is_physical_key_pressed(KEY_E),
+		Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT),
 		Input.is_physical_key_pressed(KEY_SPACE),
 		Input.is_physical_key_pressed(KEY_Q),
 		Input.is_physical_key_pressed(KEY_F),
