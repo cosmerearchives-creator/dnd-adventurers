@@ -114,6 +114,9 @@ func _ready() -> void:
 	if args.has("--perftest"):
 		_perf_test.call_deferred()
 		return
+	if args.has("--demoshots"):
+		_demo_shots.call_deferred()
+		return
 	if args.has("--makeart"):
 		_make_art.call_deferred()
 		return
@@ -326,6 +329,14 @@ func _preview_parts(id: String) -> Dictionary:
 	return Bugs.build(_preview_spells(id), id if draft_slot < 0 else bases[0])
 
 
+## A looping demonstration of an ability on a training dummy.
+func _demo(id: String, parts: Dictionary) -> Control:
+	var demo := Control.new()
+	demo.set_script(preload("res://abilitydemo.gd"))
+	demo.setup(id, parts)
+	return demo
+
+
 func _preview(parts: Dictionary) -> Control:
 	var pic := Control.new()
 	pic.custom_minimum_size = Vector2(0, 124)
@@ -408,18 +419,18 @@ func _begin_slot() -> void:
 				var next_level: int = mini(int(levels[0][draft_slot]) + 1, Data.MAX_LEVEL_ARENA)
 				note = "You have this: it becomes level %d.\n" % next_level if next_level > int(levels[0][draft_slot]) else "You have this at the top level.\n"
 			title = ab.name
-			body = "%s%s\n%s" % [note, ab.desc, Practice.stats(id)]
-		var card := UI.card(title, body, Data.element_color(_el_of(id)), 440, _grab.bind(id))
+			body = "%s%s" % [note, ab.desc]
+		var card := UI.card(title, body, Data.element_color(_el_of(id)), 440 if draft_slot < 0 else 340, _grab.bind(id))
 		card.custom_minimum_size.x = 350
 		row.add_child(card)
 		var column: VBoxContainer = card.get_meta("content").get_child(0)
-		var pic := _preview(_preview_parts(id))
+		var pic: Control = _preview(_preview_parts(id)) if draft_slot < 0 else _demo(id, _preview_parts(id))
 		column.add_child(pic)
 		column.move_child(pic, 1)
-		var after: Array = _preview_spells(id)
-		var numbers := UI.label(Bugs.stat_line(after, id if draft_slot < 0 else bases[0]), 20, Color(1.0, 0.9, 0.55), true)
-		column.add_child(numbers)
-		column.move_child(numbers, 2)
+		if draft_slot < 0:
+			var numbers := UI.label(Bugs.stat_line(_preview_spells(id), id), 20, Color(1.0, 0.9, 0.55), true)
+			column.add_child(numbers)
+			column.move_child(numbers, 2)
 		draft_cards[id] = card
 	draft_log = UI.label("", 24, Color(0.85, 0.8, 0.8), true)
 	v.add_child(draft_log)
@@ -747,6 +758,38 @@ func _take_shots() -> void:
 			await _shot("touch_radial")
 			arena.radial_id = -1
 			await _shot("touch_idle")
+	get_tree().quit()
+
+
+## godot --path game -- --demoshots   every ability's demonstration, frozen at two moments.
+func _demo_shots() -> void:
+	shots = true
+	Game.persist = false
+	var sheets := [["ember_dart", "fireball", "cinder_lash", "flame_dash", "smolder_aura", "pyre_nova"],
+		["overgrowth", "phase_step", "plasma_lance", "tornado", "roll", "harden"],
+		["quake", "bloom", "wing_storm", "boulder_toss", "static_slash", "slipstream"]]
+	var moments := [0.55, 0.75, 0.95, 1.15, 1.4, 1.8]
+	for n in sheets.size():
+		var v := _new_screen()
+		v.custom_minimum_size.x = 1500
+		var grid := GridContainer.new()
+		grid.columns = moments.size()
+		grid.add_theme_constant_override("h_separation", 4)
+		grid.add_theme_constant_override("v_separation", 0)
+		grid.scale = Vector2(0.84, 0.84)
+		grid.pivot_offset = Vector2(750, 0)
+		v.add_child(grid)
+		for id in sheets[n]:
+			var ab: Dictionary = Data.ABILITIES[id]
+			var el: String = ab.el if ab.el != "" else "fire"
+			for moment in moments:
+				var demo := _demo(id, Bugs.build(Data.kit(el), el))
+				demo.custom_minimum_size = Vector2(245, 130)
+				demo.frozen = true
+				demo.time = moment
+				grid.add_child(demo)
+		await get_tree().create_timer(0.4).timeout
+		await _shot("demos_%d" % n)
 	get_tree().quit()
 
 
@@ -1447,8 +1490,8 @@ func _duel_screen() -> void:
 	v.add_child(row)
 	for id in _options():
 		var title: String = Data.BUGS[id] if draft_slot < 0 else Data.ABILITIES[id].name
-		var body: String = "%s. %s" % [Data.ELEMENTS[id].name, Data.ELEMENTS[id].tag] if draft_slot < 0 else "%s\n%s" % [Data.ABILITIES[id].desc, Practice.stats(id)]
-		var card := UI.card(title, body, Data.element_color(_el_of(id)), 430, _duel_grab.bind(id))
+		var body: String = "%s. %s" % [Data.ELEMENTS[id].name, Data.ELEMENTS[id].tag] if draft_slot < 0 else Data.ABILITIES[id].desc
+		var card := UI.card(title, body, Data.element_color(_el_of(id)), 430 if draft_slot < 0 else 340, _duel_grab.bind(id))
 		card.custom_minimum_size.x = 350
 		row.add_child(card)
 		var column: VBoxContainer = card.get_meta("content").get_child(0)
@@ -1456,12 +1499,13 @@ func _duel_screen() -> void:
 		if draft_slot >= 0:
 			spells[draft_slot] = id
 		var base: String = id if draft_slot < 0 else duel.bases[0]
-		var pic := _preview(Bugs.build(spells, base))
+		var pic: Control = _preview(Bugs.build(spells, base)) if draft_slot < 0 else _demo(id, Bugs.build(spells, base))
 		column.add_child(pic)
 		column.move_child(pic, 1)
-		var numbers := UI.label(Bugs.stat_line(spells, base), 20, Color(1.0, 0.9, 0.55), true)
-		column.add_child(numbers)
-		column.move_child(numbers, 2)
+		if draft_slot < 0:
+			var numbers := UI.label(Bugs.stat_line(spells, base), 20, Color(1.0, 0.9, 0.55), true)
+			column.add_child(numbers)
+			column.move_child(numbers, 2)
 		draft_cards[id] = card
 	for side in 2:
 		var have: Array = []

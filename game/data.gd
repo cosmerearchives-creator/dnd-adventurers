@@ -57,17 +57,17 @@ const ABILITIES := {
 		"desc": "For five seconds the ground around you heals allies and cuts and slows foes."},
 	# ---- Plasma
 	"arc_bolt": {"slot": 0, "el": "plasma", "name": "Arc Bolt", "kind": "shot", "cd": 0.7, "lo": 1.0, "hi": 14.0, "kb": 200.0, "speed": 900.0, "range": 520.0, "r": 8.0,
-		"desc": "A very fast bolt. Damage is a roll from 1 to 14."},
+		"desc": "A very fast bolt. Damage swings wildly."},
 	"plasma_orb": {"slot": 1, "el": "plasma", "name": "Plasma Orb", "kind": "shot", "cd": 5.0, "lo": 2.0, "hi": 40.0, "kb": 400.0, "speed": 380.0, "range": 520.0, "r": 14.0, "blast": 60.0,
-		"desc": "A slow orb that bursts on the first foe. Damage is a roll from 2 to 40."},
+		"desc": "A slow orb that bursts on the first foe. Damage swings wildly."},
 	"static_slash": {"slot": 2, "el": "plasma", "name": "Static Slash", "kind": "melee", "cd": 1.2, "lo": 1.0, "hi": 24.0, "kb": 240.0, "range": 90.0,
-		"desc": "A close slash. Damage is a roll from 1 to 24."},
+		"desc": "A close slash. Damage swings wildly."},
 	"phase_step": {"slot": 3, "el": "plasma", "name": "Phase Step", "kind": "teleport", "cd": 5.0, "dist": 200.0, "lo": 1.0, "hi": 10.0, "kb": 300.0, "range": 80.0,
 		"desc": "Teleport forward. Foes where you land get zapped."},
 	"ion_burst": {"slot": 4, "el": "plasma", "name": "Ion Burst", "kind": "pulse", "cd": 10.0, "lo": 1.0, "hi": 15.0, "kb": 350.0, "range": 150.0,
-		"desc": "A ring of lightning around you. Damage is a roll from 1 to 15."},
+		"desc": "A ring of lightning around you. Damage swings wildly."},
 	"plasma_lance": {"slot": 5, "el": "plasma", "name": "Plasma Lance", "kind": "beam", "cd": 45.0, "lo": 10.0, "hi": 70.0, "kb": 800.0, "range": 700.0, "r": 22.0,
-		"desc": "A piercing beam. Damage is a roll from 10 to 70."},
+		"desc": "A piercing beam. Damage swings wildly."},
 	# ---- Air
 	"needle_gust": {"slot": 0, "el": "air", "name": "Needle Gust", "kind": "shot", "cd": 0.8, "lo": 3.0, "hi": 3.0, "kb": 250.0, "speed": 700.0, "range": 470.0, "r": 9.0,
 		"desc": "A quick puff that barely hurts and shoves well."},
@@ -96,7 +96,7 @@ const ABILITIES := {
 		"desc": "The ground bursts in three rolling blows ahead of you, each one nearer the end of its warning."},
 	# ---- Everyone
 	"ward": {"slot": 6, "el": "", "name": "Ward", "kind": "shield", "cd": 10.0, "time": 3.0, "absorb": 25.0,
-		"desc": "A shield that soaks 25 damage and cannot be shoved, for three seconds."},
+		"desc": "A shield that soaks a good deal of damage and cannot be shoved, for three seconds."},
 }
 
 const WIZARD_HP := 100.0

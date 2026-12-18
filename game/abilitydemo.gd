@@ -1,0 +1,288 @@
+extends Control
+## A looping picture of an ability: the bug that would use it, and a training dummy it hits.
+## Drawn from the ability's own data (its kind, element, reach, burn, blast) so a new ability
+## gets a sensible demonstration without any extra work.
+
+const Data = preload("res://data.gd")
+const Bugs = preload("res://bugs.gd")
+
+const LOOP := 3.4
+const INK := Color(0.1, 0.06, 0.05)
+
+var id := ""
+var parts := {}
+var time := 0.0
+var frozen := false   # for screenshots
+var ab := {}
+var col := Color.WHITE
+
+
+func setup(ability_id: String, bug_parts: Dictionary) -> void:
+	id = ability_id
+	parts = bug_parts
+	ab = Data.ABILITIES[id]
+	col = Data.element_color(ab.el) if ab.el != "" else Color(0.7, 0.9, 1.0)
+	custom_minimum_size = Vector2(0, 138)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func _process(delta: float) -> void:
+	if frozen:
+		return
+	time += delta
+	queue_redraw()
+
+
+func _gap() -> float:
+	match ab.kind:
+		"shot":
+			return 176.0
+		"melee":
+			return clampf(60.0 + (float(ab.range) - 70.0) * 0.5, 62.0, 98.0)
+		"pulse", "nova", "aura":
+			return clampf(float(ab.get("range", 100.0)) * 0.42, 62.0, 112.0)
+		"beam":
+			return 200.0
+		"twister":
+			return 175.0
+		"dash":
+			return 205.0
+		"teleport":
+			return 205.0
+		"field":
+			return 150.0
+		"quake":
+			return 165.0
+	return 150.0
+
+
+func _draw() -> void:
+	var t: float = fposmod(time, LOOP)
+	var origin := Vector2(size.x * 0.17, size.y * 0.54)
+	var gap := minf(_gap(), size.x - origin.x - 46.0)
+	var spot := origin + Vector2(gap, 0)
+	var hit := 99.0       # when the dummy is struck
+	var push := 0.0       # how far it is shoved
+	var caster := origin  # moves for dashes and blinks
+	var caster_alpha := 1.0
+	var acting := -1
+	var kb: float = float(ab.get("kb", 0.0))
+	push = clampf(kb / 11.0, 10.0, 64.0)
+	var fade: float = 1.0 - clampf((t - (LOOP - 0.5)) / 0.4, 0.0, 1.0)  # everything softens before the loop restarts
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_line(Vector2(8, origin.y + 26), Vector2(size.x - 8, origin.y + 26), Color(1, 1, 1, 0.07), 2.0)
+
+	match ab.kind:
+		"shot":
+			var launch := 0.55
+			var speed: float = float(ab.get("speed", 450.0)) * 0.5
+			var fly: float = clampf((gap - 26.0) / speed, 0.3, 1.1)
+			hit = launch + fly
+			acting = int(ab.slot) if t > launch - 0.12 and t < launch + 0.12 else -1
+			if t >= launch and t < hit:
+				var k: float = (t - launch) / fly
+				var at := origin + Vector2(26.0 + (gap - 26.0) * k, 0)
+				var rr: float = clampf(float(ab.get("r", 10.0)) * 0.6, 4.0, 10.0)
+				for i in 6:
+					var back: float = clampf(k - i * 0.035, 0.0, 1.0)
+					draw_circle(origin + Vector2(26.0 + (gap - 26.0) * back, 0), rr * (1.0 - i * 0.14), Color(col, 0.5 - i * 0.07))
+				draw_circle(at, rr + 2.0, INK)
+				draw_circle(at, rr, col.lightened(0.15))
+				draw_circle(at + Vector2(-1.5, -1.5), rr * 0.4, Color(1, 1, 1, 0.8))
+			if t >= hit and ab.has("blast"):
+				var k: float = clampf((t - hit) / 0.35, 0.0, 1.0)
+				var r: float = float(ab.blast) * 0.55 * k
+				draw_circle(spot, r, Color(col, 0.22 * (1.0 - k)))
+				draw_arc(spot, r, 0, TAU, 32, Color(col, 0.9 * (1.0 - k)), 4.0, true)
+		"melee":
+			var swing := 0.6
+			hit = swing + 0.1
+			acting = int(ab.slot) if t > swing - 0.15 and t < swing + 0.15 else -1
+			if t >= swing and t < swing + 0.3:
+				var k: float = (t - swing) / 0.3
+				var reach: float = gap + 22.0
+				for w in 3:
+					draw_arc(origin, reach - w * 9.0, -0.95 + 1.9 * k - 0.5, -0.95 + 1.9 * k + 0.1, 14, Color(col.lightened(0.3 - w * 0.1), 0.85 - w * 0.25), 7.0 - w * 2.0, true)
+		"dash":
+			var go := 0.5
+			var run := 0.32
+			var k: float = clampf((t - go) / run, 0.0, 1.0)
+			var stop: float = gap - 30.0 if ab.has("ram") else gap - 42.0
+			caster = origin + Vector2(stop * k * k * (3.0 - 2.0 * k), 0)
+			if t > go + run + 0.5:
+				caster = origin + Vector2(stop, 0).lerp(Vector2.ZERO, clampf((t - go - run - 0.5) / 0.5, 0.0, 1.0))
+			if ab.has("ram"):
+				hit = go + run
+			if k > 0.0 and k < 1.0 or t < go + run + 0.4 and t > go:
+				var tail_end: float = stop * k
+				for s in 5:
+					var y: float = -12.0 + s * 6.0
+					draw_line(origin + Vector2(maxf(tail_end - 70.0, 0.0), y), origin + Vector2(tail_end - 18.0, y), Color(col, 0.5 * (1.0 - s * 0.1)), 3.0, true)
+			if ab.get("trail", "") != "" and t > go:
+				for s in 6:
+					var x: float = stop * float(s) / 6.0 * k
+					draw_circle(origin + Vector2(x, 14.0 + sin(time * 9.0 + s) * 2.0), 7.0 * (1.0 - clampf((t - go) / 1.8, 0.0, 0.8)), Color(1.0, 0.5, 0.15, 0.8))
+		"teleport":
+			var out := 0.5
+			caster_alpha = 1.0 - clampf((t - out) / 0.15, 0.0, 1.0)
+			if t > out + 0.25:
+				caster = origin + Vector2(gap - 52.0, 0)
+				caster_alpha = clampf((t - out - 0.25) / 0.15, 0.0, 1.0)
+				hit = out + 0.4
+			if t > out and t < out + 0.5:
+				var k: float = (t - out) / 0.5
+				draw_arc(origin, 14.0 + 26.0 * k, 0, TAU, 24, Color(col, 1.0 - k), 3.0, true)
+				draw_arc(origin + Vector2(gap - 52.0, 0), 40.0 * (1.0 - k) + 6.0, 0, TAU, 24, Color(col, k), 3.0, true)
+		"aura":
+			var r: float = clampf(float(ab.get("range", 90.0)) * 0.55, 42.0, 70.0)
+			if t > 0.5 and t < 2.6:
+				var pulse: float = 0.5 + 0.5 * sin((t - 0.5) * 6.0)
+				draw_circle(origin, r, Color(col, 0.1 + 0.08 * pulse))
+				draw_arc(origin, r, 0, TAU, 40, Color(col, 0.7), 3.0, true)
+			hit = 0.8
+			push = 0.0
+		"pulse", "nova":
+			var maxr: float = clampf(float(ab.get("range", 120.0)) * 0.7, 70.0, 150.0)
+			var begin := 0.55
+			var k: float = clampf((t - begin) / 0.65, 0.0, 1.0)
+			acting = int(ab.slot) if t > begin - 0.1 and t < begin + 0.1 else -1
+			if t >= begin and k < 1.0:
+				draw_circle(origin, maxr * k, Color(col, 0.16 * (1.0 - k)))
+				for w in 2:
+					draw_arc(origin, maxr * k - w * 6.0, 0, TAU, 44, Color(col.lightened(0.2), 0.95 * (1.0 - k) - w * 0.3), 5.0 - w * 2.0, true)
+			hit = begin + gap / maxr * 0.65
+		"beam":
+			var charge := 0.45
+			var fire := 1.0
+			hit = fire + 0.05
+			acting = int(ab.slot) if t > charge and t < fire else -1
+			if t > charge and t < fire:
+				var k: float = (t - charge) / (fire - charge)
+				draw_circle(origin + Vector2(30, 0), 4.0 + 10.0 * k, Color(col, 0.5 + 0.4 * k))
+			if t >= fire and t < fire + 0.4:
+				var k: float = (t - fire) / 0.4
+				var w: float = 16.0 * (1.0 - k) + 3.0
+				draw_line(origin + Vector2(26, 0), Vector2(size.x - 6.0, origin.y), Color(col, 0.35 * (1.0 - k)), w * 2.2, true)
+				draw_line(origin + Vector2(26, 0), Vector2(size.x - 6.0, origin.y), Color(col.lightened(0.5), 1.0 - k * 0.6), w, true)
+		"twister":
+			var start := 0.5
+			var travel := 1.1
+			var k: float = clampf((t - start) / travel, 0.0, 1.0)
+			hit = start + travel
+			if t > start and t < start + travel + 1.0:
+				var at: Vector2 = origin + Vector2(30.0 + (gap - 30.0) * k, 0)
+				if t > hit:
+					at = spot + Vector2(sin((t - hit) * 2.0) * 10.0, 0)
+				for i in 9:
+					var f: float = float(i) / 8.0
+					var width: float = 8.0 + 22.0 * f
+					draw_arc(at + Vector2(0, 28.0 - f * 56.0), width, time * 8.0 + i, time * 8.0 + i + 3.6, 12, Color(col.lightened(0.3), 0.8 - f * 0.4), 3.0, true)
+			push = 0.0
+		"field":
+			var r: float = clampf(float(ab.get("range", 200.0)) * 0.34, 50.0, 80.0)
+			hit = 0.7
+			push = 0.0
+			if t > 0.5 and t < 2.7:
+				var k: float = clampf((t - 0.5) / 0.3, 0.0, 1.0) * (1.0 - clampf((t - 2.4) / 0.3, 0.0, 1.0))
+				draw_circle(spot, r * k, Color(col, 0.16))
+				draw_arc(spot, r * k, 0, TAU, 40, Color(col, 0.8), 3.0, true)
+				for i in 10:
+					var a: float = time * 1.4 + TAU * i / 10.0
+					var p: Vector2 = spot + Vector2.from_angle(a) * r * 0.8 * k * (0.5 + 0.5 * fposmod(time * 0.4 + i * 0.13, 1.0))
+					draw_circle(p, 2.5, Color(col.lightened(0.4), 0.8))
+				if ab.has("hps"):
+					for i in 3:
+						var rise: float = fposmod(time * 0.8 + i / 3.0, 1.0)
+						_plus(spot + Vector2((i - 1) * 24.0, 20.0 - rise * 50.0), Color(0.6, 1.0, 0.6, 1.0 - rise))
+		"quake":
+			var slams := [0.6, 0.85, 1.1]
+			var spots := [spot + Vector2(-46, -20), spot + Vector2(8, 12), spot + Vector2(-8, -34)]
+			for i in 3:
+				var k: float = clampf((t - slams[i]) / 0.45, 0.0, 1.0)
+				if t >= slams[i] and k < 1.0:
+					draw_circle(spots[i], 34.0 * k, Color(col, 0.3 * (1.0 - k)))
+					draw_arc(spots[i], 34.0 * k, 0, TAU, 24, Color(col.lightened(0.3), 1.0 - k), 4.0, true)
+					for d in 5:
+						draw_circle(spots[i] + Vector2.from_angle(TAU * d / 5.0 + i) * 30.0 * k, 3.0, Color(0.7, 0.55, 0.4, 1.0 - k))
+				elif t < slams[i] and t > slams[i] - 0.35:
+					draw_arc(spots[i], 14.0, 0, TAU, 16, Color(col, 0.6), 2.0, true)
+			hit = 0.85
+			push = 18.0
+		"plate", "shield":
+			var up := 0.4
+			var r: float = 40.0
+			if t > up and t < 2.7:
+				var k: float = clampf((t - up) / 0.25, 0.0, 1.0)
+				var rr: float = r * k
+				if ab.kind == "plate":
+					for i in 6:
+						var a: float = TAU * i / 6.0 + 0.3
+						var p: Vector2 = origin + Vector2.from_angle(a) * rr
+						draw_circle(p, 8.0, INK)
+						draw_circle(p, 6.0, Color(col.lightened(0.15), 0.95))
+					draw_arc(origin, rr, 0, TAU, 36, Color(col, 0.8), 3.0, true)
+				else:
+					draw_circle(origin, rr, Color(col, 0.14))
+					draw_arc(origin, rr, 0, TAU, 36, Color(col.lightened(0.3), 0.9), 3.0, true)
+			# The dummy throws a pebble; it bounces off.
+			var throw := 1.0
+			if t > throw and t < throw + 0.9:
+				var k: float = (t - throw) / 0.45
+				var from := spot + Vector2(-16, 0)
+				var to := origin + Vector2(r, 0)
+				if k < 1.0:
+					draw_circle(from.lerp(to, k), 5.0, Color(0.55, 0.45, 0.35))
+				else:
+					var b: float = k - 1.0
+					draw_circle(to + Vector2(b * 40.0, -sin(b * PI) * 26.0), 5.0, Color(0.55, 0.45, 0.35, 1.0 - b))
+					draw_arc(to, 8.0 + b * 12.0, 0, TAU, 12, Color(1, 1, 0.8, 1.0 - b), 2.0, true)
+			hit = 99.0
+
+	# The dummy, shoved and flashing when hit.
+	var since: float = t - hit
+	var shove: float = 0.0
+	var tilt: float = 0.0
+	var flash := false
+	if since > 0.0:
+		shove = push * clampf(since / 0.14, 0.0, 1.0) * (1.0 - clampf((since - 0.35) / 1.0, 0.0, 1.0))
+		tilt = sin(since * 24.0) * 0.28 * exp(-since * 3.2) + shove / 140.0
+		flash = since < 0.12
+		if ab.has("burn") and since < 1.5:
+			for i in 4:
+				var rise: float = fposmod(time * 1.6 + i * 0.27, 1.0)
+				draw_circle(spot + Vector2(shove + (i - 1.5) * 7.0, -8.0 - rise * 34.0), 5.0 * (1.0 - rise), Color(1.0, 0.55 - rise * 0.3, 0.12, 0.9 - rise))
+		if (ab.has("heal") or ab.has("heal_self")) and since < 1.2:
+			for i in 3:
+				var rise: float = clampf(since / 1.2 + i * 0.1, 0.0, 1.0)
+				_plus(origin + Vector2((i - 1) * 16.0, -30.0 - rise * 26.0), Color(0.6, 1.0, 0.6, 1.0 - rise))
+	_dummy(spot + Vector2(shove, 0), tilt, flash, fade)
+	if since > 0.0 and since < 0.22 and push > 0.0:
+		var k: float = since / 0.22
+		for i in 4:
+			var a: float = -0.9 + 0.6 * i
+			draw_line(spot + Vector2(cos(a), sin(a)) * (14.0 + 10.0 * k), spot + Vector2(cos(a), sin(a)) * (24.0 + 14.0 * k), Color(1, 1, 0.85, 1.0 - k), 3.0, true)
+
+	# The bug that uses it.
+	var shown: float = caster_alpha * fade
+	if shown > 0.01:
+		Bugs.draw(self, parts, caster, 0.0, 0.62, Color(0.4, 0.65, 1.0, shown), time * 5.0 if ab.kind == "dash" and t > 0.5 and t < 1.0 else 0.0, acting, false)
+
+
+func _plus(at: Vector2, color: Color) -> void:
+	draw_line(at + Vector2(-5, 0), at + Vector2(5, 0), color, 3.0, true)
+	draw_line(at + Vector2(0, -5), at + Vector2(0, 5), color, 3.0, true)
+
+
+## A straw training dummy: a post, a round body with a target on it.
+func _dummy(at: Vector2, tilt: float, flash: bool, alpha: float) -> void:
+	draw_set_transform(at + Vector2(0, 26), tilt, Vector2.ONE)
+	var wood := Color(0.55, 0.4, 0.24, alpha)
+	var body := Color(0.8, 0.66, 0.4, alpha) if not flash else Color(1, 1, 1, alpha)
+	draw_circle(Vector2(0, 2), 15.0, Color(0, 0, 0, 0.25 * alpha))
+	draw_rect(Rect2(-4, -34, 8, 36), INK.lerp(wood, 0.0))
+	draw_rect(Rect2(-3, -33, 6, 34), wood)
+	draw_circle(Vector2(0, -36), 19.0, INK)
+	draw_circle(Vector2(0, -36), 17.0, body)
+	draw_arc(Vector2(0, -36), 12.0, 0, TAU, 24, Color(0.8, 0.22, 0.2, alpha), 3.0, true)
+	draw_circle(Vector2(0, -36), 5.0, Color(0.8, 0.22, 0.2, alpha))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

@@ -53,6 +53,8 @@ Godot 4.5.1 is at `D:\The Amnesia Dimension\Local Toolchain\Godot451\` (newer th
 ## Pace
 - `Data.PACE_COOLDOWN` (per slot), `PACE_DAMAGE` (primary, melee), `PACE_SPEED` and `PACE_MONSTER` set how fast the game plays; `data.gd` ability numbers are the base values they scale. Targets come from the MageQuit wiki's cooldown medians (primary 3.5 s, secondary 11, melee 5, movement 11, utility 17, ultimate 35, defensive 22). Arena shrink starts at 35 s. Retune these, not each ability.
 
+- Ability picks: draft cards show the short `desc` and a looping demonstration of the attack hitting a training dummy (`abilitydemo.gd`, drawn from the ability's kind and fields: a new ability needs no extra art; check with `run_hidden.ps1 -Test demoshots`). No damage numbers there; the Practice Range still shows them.
+
 ## Maps
 - `game/maps.gd` holds the arena maps (themes: lava, trap, grove, sky, earth) as data in `LAYOUTS`, plus how each feature behaves and is drawn. Arena mode takes a new one each round (`Maps.run_order`); the Practice Range menu steps through them; Adventure has none yet.
 - `--headless -- --hazardtest` checks each map mechanic; `scripts/run_hidden.ps1 -Test "maptest --baked"` screenshots them all.
