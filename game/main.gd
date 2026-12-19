@@ -166,6 +166,16 @@ func _ready() -> void:
 	if args.has("--mantistest"):
 		_mantis_test.call_deferred()
 		return
+	if args.has("--curvetest"):
+		_curve_test.call_deferred()
+		return
+	if args.has("--ladder"):
+		var rounds := 4
+		for a in args:
+			if a.is_valid_int():
+				rounds = int(a)
+		_ladder_test.call_deferred(rounds)
+		return
 	if args.has("--venomtest"):
 		_venom_test.call_deferred()
 		return
@@ -248,12 +258,12 @@ func show_title(on_sound: bool = false, on_difficulty: bool = false, on_race: bo
 	var settings := HBoxContainer.new()
 	settings.add_theme_constant_override("separation", 6)
 	box.add_child(settings)
-	var level: int = clampi(int(Game.data.difficulty), 0, 2)
+	var level: int = clampi(int(Game.data.get("ai", 1)), 0, 2)
 	var tough := UI.button(Data.DIFFICULTY[level].name, func():
-		Game.data.difficulty = (level + 1) % Data.DIFFICULTY.size()
+		Game.data.ai = (level + 1) % Data.DIFFICULTY.size()
 		Game.save()
 		show_title(false, true), 46)
-	tough.text = "Foes: " + Data.DIFFICULTY[level].name
+	tough.text = "Computers: " + Data.DIFFICULTY[level].name
 	tough.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if on_difficulty:
 		tough.set_meta("default_focus", true)
@@ -274,7 +284,16 @@ func show_title(on_sound: bool = false, on_difficulty: bool = false, on_race: bo
 		race.set_meta("default_focus", true)
 	race.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	settings.add_child(race)
-	for b in [tough, sound, race]:
+	var knobs: Array = [tough, sound, race]
+	if DisplayServer.is_touchscreen_available():
+		var gyro := UI.button("Tilt to bend: On" if Game.data.get("gyro", false) else "Tilt to bend: Off", func():
+			Game.data.gyro = not Game.data.get("gyro", false)
+			Game.save()
+			show_title(), 46)
+		gyro.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		settings.add_child(gyro)
+		knobs.append(gyro)
+	for b in knobs:
 		b.add_theme_font_size_override("font_size", 21)
 	if OS.has_feature("web"):
 		box.add_child(UI.button("Check for Updates", func():
@@ -315,7 +334,7 @@ func _update_changed() -> void:
 func show_help() -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("How to Play", 44, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Beetle: a heavy bruiser. Spider: quick, webs and drains. Moth: burns. Cicada: wild damage. Mantis: hits harder. Firefly: heals and lights the way. Dragonfly: fastest, frailest. Pill Bug: slow, tough. Ant: fast and fragile, its helpers do the work. Crab: sturdy, grabs and counters. Wasp: fast and fragile, stacks poison. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Ember (burning), Static (wild damage), Charge (heavy shoves), Silk (webs), Ambush (hits hard), Glow (heals), Gale (shoves), Burrow (tough), Swarm (ants that bite), Tide (grabs and counters) and Venom (stacking poison). You pick a bug, then abilities that rebuild its parts, racing your allies unless the race is off: primary and movement before round 1, then one more before each of rounds 2 to 6 (secondary, melee, utility, defensive, ultimate).\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Gales carry you and your shots, which then hurt anyone.\nAdventure: alone, as one bug with one ability. Beat rival bugs to win parts: you pick one of three and keep it for the whole run. When your shell cracks, molt (R, D-pad down or the Molt button) and choose which of three parts grows: the first molt in a part counts most, the third brings something new, and there is no limit. Royal jelly offers three others. Foes thrown against rocks and walls are hurt. A spare shell saves you once. Win three petals from the great sites to open the Orchid Bower, then beat the Orchid Mantis. Her cocoon changes one of your abilities and takes you on. Two more worlds follow, drawn from four: the Cinderlands, the Hollows, the Windshelf and the Humming Yard, each with its own ground, foe and boss. Every run starts fresh.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, E slow attack, right click melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots. Hold Ctrl with the movement keys to turn slowly without walking, for fine aim.\nController: left stick walks, A attack, X slow attack, B melee, LB movement, D-pad up utility, Y ultimate, RB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
+	v.add_child(UI.label("Beetle: a heavy bruiser. Spider: quick, webs and drains. Moth: burns. Cicada: wild damage. Mantis: hits harder. Firefly: heals and lights the way. Dragonfly: fastest, frailest. Pill Bug: slow, tough. Ant: fast and fragile, its helpers do the work. Crab: sturdy, grabs and counters. Wasp: fast and fragile, stacks poison. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Ember (burning), Static (wild damage), Charge (heavy shoves), Silk (webs), Ambush (hits hard), Glow (heals), Gale (shoves), Burrow (tough), Swarm (ants that bite), Tide (grabs and counters) and Venom (stacking poison). You pick a bug, then abilities that rebuild its parts, racing your allies unless the race is off: primary and movement before round 1, then one more before each of rounds 2 to 6 (secondary, melee, utility, defensive, ultimate).\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Gales carry you and your shots, which then hurt anyone.\nAdventure: alone, as one bug with one ability. Beat rival bugs to win parts: you pick one of three and keep it for the whole run. When your shell cracks, molt (R, D-pad down or the Molt button) and choose which of three parts grows: the first molt in a part counts most, the third brings something new, and there is no limit. Royal jelly offers three others. Foes thrown against rocks and walls are hurt. A spare shell saves you once. Win three petals from the great sites to open the Orchid Bower, then beat the Orchid Mantis. Her cocoon changes one of your abilities and takes you on. Two more worlds follow, drawn from four: the Cinderlands, the Hollows, the Windshelf and the Humming Yard, each with its own ground, foe and boss. Every run starts fresh.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield. The two round buttons bend your attacks left or right: tap one to switch it on, tap it again for straight. Tilting the phone can bend too (title screen setting).\nPC: WASD walks. Left click attack, E slow attack, right click melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z (left) or C (right) as you attack to bend it, shots and dashes alike: it keeps that bend all the way, and some attacks bend more than others. Hold Ctrl with the movement keys to turn slowly without walking, for fine aim.\nController: left stick walks, A attack, X slow attack, B melee, LB movement, D-pad up utility, Y ultimate, RB shield. Hold a trigger as you attack to bend it left or right.\nComputers: Easy plays as the computer always has. Medium chooses its targets, stands where its kit works and runs to heal. Hard also bends its shots round walls and with the wind, and plays the field. It affects your allies too.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
 	back_action = show_title
 	v.add_child(UI.button("Back", show_title, 56))
 
@@ -1005,6 +1024,131 @@ func _mantis_test() -> void:
 
 
 ## godot --path game -- --venomtest   venom stacks, the Sting bonus, Lethal Dose, Toxic Cloud and Wing Blur.
+## godot --headless --fixed-fps 30 --path game -- --curvetest   bending: a fixed turn, the multipliers, dashes, and Hard's planning.
+func _curve_test() -> void:
+	Game.persist = false
+	start_practice()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	arena.practice_reset()
+	arena.practice = false
+	arena.practice_element("fire")
+	var me = arena.me
+	var report := func(what: String, ok: bool): print("CURVETEST %s: %s" % [what, "ok" if ok else "FAIL"])
+	report.call("multipliers", Data.curve_of("arc_bolt") == 3.0 and Data.curve_of("fireball") == 1.5 and Data.curve_of("tidal_surge") == 0.25 and Data.curve_of("fang_bite") == 0.0 and Data.curve_of("rhino_charge") == 1.0 and Data.curve_of("web_swing") == 2.0)
+	me.pos = Vector2.ZERO
+	me.facing = Vector2.RIGHT
+	me.curve_in = 1.0
+	me.cds[Data.PRIMARY] = 0.0
+	arena.shots.clear()
+	arena._cast(me, Data.PRIMARY, Vector2(100, 0))
+	var shot: Dictionary = arena.shots[0]
+	var before: float = shot.vel.angle()
+	me.curve_in = -1.0   # letting go or flipping after the shot has left changes nothing
+	arena._update_shots(0.1)
+	var turned: float = shot.vel.angle() - before
+	var want: float = Data.CURVE_BASE * Data.curve_of(shot.id) * 0.1
+	report.call("a clockwise shot turns %.3f rad in 0.1 s (wanted %.3f), whatever is held afterwards" % [turned, want], absf(turned - want) < 0.01)
+	me.curve_in = -1.0
+	me.cds[Data.PRIMARY] = 0.0
+	arena.shots.clear()
+	arena._cast(me, Data.PRIMARY, Vector2(100, 0))
+	var left: Dictionary = arena.shots[0]
+	var start: float = left.vel.angle()
+	arena._update_shots(0.1)
+	report.call("a left bend turns the other way", left.vel.angle() - start < -0.01)
+	me.curve_in = 0.0
+	me.cds[Data.PRIMARY] = 0.0
+	arena.shots.clear()
+	arena._cast(me, Data.PRIMARY, Vector2(100, 0))
+	var straight: Dictionary = arena.shots[0]
+	var line: float = straight.vel.angle()
+	arena._update_shots(0.2)
+	report.call("no bend flies straight", absf(straight.vel.angle() - line) < 0.001)
+	# A dash bends the same way
+	me.pos = Vector2.ZERO
+	me.facing = Vector2.RIGHT
+	me.curve_in = 1.0
+	me.cds[Data.MOVEMENT] = 0.0
+	arena._cast(me, Data.MOVEMENT, Vector2(100, 0))
+	var heading: float = me.rush_dir.angle()
+	arena._update_actor(me, 0.05)
+	arena._update_actor(me, 0.05)
+	report.call("a dash bends too", me.rush_dir.angle() - heading > 0.05)
+	me.rush_t = 0.0
+	me.curve_in = 0.0
+	# Hard plans a bend round a rock the straight line would hit
+	var reach: float = Data.ABILITIES[me.spells[Data.PRIMARY]].range
+	var foe = arena._make_foe("brute")
+	foe.team = 1
+	foe.hp = 500.0
+	foe.max_hp = 500.0
+	foe.move = Vector2.ZERO
+	arena.actors.append(foe)
+	me.pos = Vector2(-reach * 0.3, 0)
+	foe.pos = Vector2(reach * 0.3, 0)
+	arena.map.features.append({"t": "rock", "p": Vector2.ZERO, "r": 30.0, "wait": 0.0})
+	var plan = Arena.Brain.plan_bend(me, arena, Data.PRIMARY, foe)
+	report.call("Hard bends a shot round a rock (%s)" % str(plan), plan != null and plan.bend != 0.0)
+	var blocked_score: float = Arena.Brain._fly(me, arena, Data.ABILITIES[me.spells[Data.PRIMARY]], foe, 0.0, 0.0, Data.ABILITIES[me.spells[Data.PRIMARY]].speed, 1.0)
+	report.call("a straight shot into the rock scores badly (%.0f)" % blocked_score, blocked_score > 60.0)
+	arena.map.features.pop_back()
+	# And knows that a gale turns a shot, and may turn it back on the shooter
+	arena.map.features.append({"t": "gale", "box": Rect2(-40, -200, 80, 400), "dir": Vector2.LEFT, "wait": 0.0})
+	var windy: float = Arena.Brain._fly(me, arena, Data.ABILITIES[me.spells[Data.PRIMARY]], foe, 0.0, 0.0, Data.ABILITIES[me.spells[Data.PRIMARY]].speed, 1.2)
+	report.call("a gale that turns the shot is counted (%.0f)" % windy, windy > 60.0)
+	arena.map.features.pop_back()
+	get_tree().quit()
+
+
+## godot --headless --fixed-fps 30 --path game -- --ladder 4   Easy, Medium and Hard play each other in mirror duels.
+func _ladder_test(n: int) -> void:
+	Game.persist = false
+	Engine.time_scale = 4.0
+	var only: Array = [[0, 1], [1, 2], [0, 2]]
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--off="):
+			Arena.Brain.skip = PackedStringArray(a.substr(6).split(","))
+		if a.begins_with("--pair="):
+			var ij: PackedStringArray = a.substr(7).split(",")
+			only = [[int(ij[0]), int(ij[1])]]
+	var names := ["Easy", "Medium", "Hard"]
+	for m in only:
+		var wins := [0, 0]
+		var draws := 0
+		for i in n:
+			var el: String = Data.ELEMENT_ORDER[(i * 3 + m[0]) % Data.ELEMENT_ORDER.size()]
+			var kit: Array = Data.ELEMENTS[el].kit.duplicate()
+			var swap: bool = i % 2 == 1
+			arena = Arena.new()
+			arena.duel = true
+			arena.duel_round = 0
+			arena.duel_score = [0, 0]
+			arena.map_id = Maps.run_order(5)[i % 5]
+			arena.kits = [kit, kit.duplicate()]
+			arena.bases = [el, el]
+			arena.pool = Data.ELEMENT_ORDER.slice(0, 3)
+			arena.autoplay = true
+			arena.tiers = [m[1], m[0]] if swap else [m[0], m[1]]
+			arena.test_skill = 0.5
+			var outcome := [""]
+			arena.finished.connect(func(r): outcome[0] = r)
+			add_child(arena)
+			while outcome[0] == "" and is_instance_valid(arena) and arena.time < 150.0:
+				await get_tree().process_frame
+			if outcome[0] == "":
+				draws += 1
+			else:
+				var team0_won: bool = outcome[0] == "won"
+				var high_won: bool = team0_won == swap
+				wins[1 if high_won else 0] += 1
+			arena.queue_free()
+			arena = null
+			await get_tree().process_frame
+		print("LADDER %s %d - %d %s (%d duels, %d unfinished, mirror kits)" % [names[m[0]], wins[0], wins[1], names[m[1]], n, draws])
+	get_tree().quit()
+
+
 func _venom_test() -> void:
 	Game.persist = false
 	start_practice()
@@ -4293,7 +4437,7 @@ func _duel_screen() -> void:
 	var heading: String = "Pick your bug" if draft_slot < 0 else "Pick your %s" % Data.SLOT_NAMES[draft_slot]
 	v.add_child(UI.label(heading, 46, Color(1.0, 0.62, 0.25), true))
 	var score: Array = duel.score
-	v.add_child(UI.label("Duel round %d on %s.   You %d, Rival %d.   %s rival." % [duel.round + 1, Maps.make(duel.maps[duel.round]).title, score[0], score[1], Data.DIFFICULTY[clampi(int(Game.data.difficulty), 0, 2)].name], 24, Color(0.9, 0.82, 0.8), true))
+	v.add_child(UI.label("Duel round %d on %s.   You %d, Rival %d.   %s rival." % [duel.round + 1, Maps.make(duel.maps[duel.round]).title, score[0], score[1], Data.DIFFICULTY[clampi(int(Game.data.get("ai", 1)), 0, 2)].name], 24, Color(0.9, 0.82, 0.8), true))
 	draft_log = UI.label("", 26, Color(1.0, 0.9, 0.55), true)
 	v.add_child(draft_log)
 	var row := HBoxContainer.new()

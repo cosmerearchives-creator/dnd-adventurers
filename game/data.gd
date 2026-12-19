@@ -218,13 +218,41 @@ const ABILITIES := {
 
 const WIZARD_HP := 100.0
 
-# How clever computer rivals are: aim, dodging, shielding and how quickly they attack.
+# Bending. A shot or dash leaves bending one way (a bug holds left or right as it attacks, or
+# neither) and keeps that bend for its whole flight. A bend of 1 turns 1.6 radians a second; each
+# ability has a multiplier on that, in the spirit of MageQuit's curve multipliers. Standard shots
+# are 1.5 (2.4 rad/s, as bending always was), dashes 2, and anything not named and not a shot or
+# a dash does not bend. Retune these, not each ability.
+const CURVE_BASE := 1.6
+const CURVE := {
+	"arc_bolt": 3.0,        # Static's quick bolt: the light, zippy one
+	"plasma_orb": 1.0, "boulder_toss": 1.0, "dung_roller": 1.0, "crescent_cut": 1.0,
+	"tidal_surge": 0.25,    # a wide wall of water barely turns
+	"scout_ants": 0.0, "marching_column": 0.0,   # ants home on their own
+	"rhino_charge": 1.0, "roll": 1.0, "pounce": 1.5,
+}
+
+
+static func curve_of(id: String) -> float:
+	if CURVE.has(id):
+		return CURVE[id]
+	var ab: Dictionary = ABILITIES.get(id, {})
+	match ab.get("kind", ""):
+		"shot":
+			return 1.5
+		"dash":
+			return 2.0
+	return 0.0
+
+# How clever computer wizards are (rivals, and your allies too): `tier` 0 is the old Normal and
+# plays as the computer always has; 1 adds sense (who to hit, where to stand, when to heal and
+# run) and 2 adds reading the field (bending shots round and along the terrain, shields, flanking).
 # Damage and recharge are the same on every setting. `aim` is the rival's skill in a duel,
-# `arena_aim` scales the arena rivals' own.
+# `arena_aim` scales the arena rivals' own, `skill_bonus` is added to every wizard's skill.
 const DIFFICULTY := [
-	{"name": "Easy", "aim": 0.2, "arena_aim": 0.6},
-	{"name": "Normal", "aim": 0.42, "arena_aim": 0.8},
-	{"name": "Hard", "aim": 0.7, "arena_aim": 1.0},
+	{"name": "Easy", "aim": 0.42, "arena_aim": 0.8, "tier": 0, "skill_bonus": 0.0},
+	{"name": "Medium", "aim": 0.58, "arena_aim": 0.9, "tier": 1, "skill_bonus": 0.08},
+	{"name": "Hard", "aim": 0.85, "arena_aim": 1.0, "tier": 2, "skill_bonus": 0.2},
 ]
 
 # What each kind of bug is good at. A bug's stats are the average over its six swappable

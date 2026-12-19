@@ -4,6 +4,8 @@ extends RefCounted
 const Data = preload("res://data.gd")
 const Orchid = preload("res://orchid.gd")
 const Bosses = preload("res://bosses.gd")
+const Maps = preload("res://maps.gd")
+static var skip: PackedStringArray = PackedStringArray()   # tests only: parts of Medium and Hard to switch off, to see what each is worth
 const HIDDEN_SIGHT := 95.0  # how close you must be to notice a bug in hiding
 
 
@@ -97,17 +99,60 @@ static func _errand(a, arena, delta: float) -> void:
 
 
 static func _threat(a, arena):
+	var reach := 260.0 if tier_of(a, arena) >= 2 else 190.0   # Hard sees a shot coming sooner
 	for p in arena.shots:
 		if p.team == a.team and not p.get("wild", false):
 			continue
 		var to: Vector2 = a.pos - p.pos
-		if to.length() < 190.0 and p.vel.normalized().dot(to.normalized()) > 0.9:
+		if to.length() < reach and p.vel.normalized().dot(to.normalized()) > 0.9:
 			return p
 	return null
 
 
+## Which of the three settings governs this wizard: bosses always play as they were written.
+static func tier_of(a, arena) -> int:
+	if a.boss():
+		return 0
+	return int(arena.tiers[a.team]) if not arena.tiers.is_empty() else int(arena.diff.tier)
+
+
+## Medium and Hard: the foe worth hitting. Near, hurt and already someone's target all count.
+static func pick_target(a, arena):
+	var near = nearest_foe(a, arena)
+	if near == null:
+		return null
+	var nd: float = a.pos.distance_to(near.pos)
+	var best = near
+	var bs := INF
+	for o in arena.actors:
+		if not o.alive or o.team == a.team or o.kind == "errand" or ((o.hidden or o.cloak_t > 0.0) and a.pos.distance_to(o.pos) > HIDDEN_SIGHT):
+			continue
+		var d: float = a.pos.distance_to(o.pos)
+		if d > nd * 1.7 + 80.0 or not arena.map.on_floor(o.pos):
+			continue
+		var score: float = d * (0.55 + 0.45 * clampf(o.hp / maxf(o.max_hp, 1.0), 0.0, 1.0))
+		if o.kind != "wizard":
+			score *= 1.15   # a bug before its pets
+		for friend in arena.actors:
+			if friend != a and friend.alive and friend.team == a.team and friend.aim_who == o:
+				score *= 0.8   # a friend is already on it
+				break
+		if score < bs:
+			bs = score
+			best = o
+	return best
+
+
 static func _wizard(a, arena, delta: float) -> void:
-	var t = nearest_foe(a, arena)
+	var tier: int = tier_of(a, arena)
+	if not a.tuned:
+		a.tuned = true
+		if arena.test_skill >= 0.0:
+			a.skill = arena.test_skill
+		if tier > 0:
+			a.skill = clampf(a.skill + Data.DIFFICULTY[tier].skill_bonus, 0.0, 1.0)
+	a.curve_in = 0.0   # an attack bends only when it is aimed to
+	var t = pick_target(a, arena) if tier >= 1 and not skip.has("target") else nearest_foe(a, arena)
 	# In the adventure, allies only fight what is near them and otherwise stay with the leader.
 	if arena.adventure and a.team == 0 and a != arena.me:
 		if t != null and a.pos.distance_to(t.pos) > 520.0:
@@ -116,6 +161,8 @@ static func _wizard(a, arena, delta: float) -> void:
 	if a.think_t <= 0.0:
 		a.think_t = 0.5 + randf() * 0.9
 		a.strafe = -a.strafe if randf() < 0.45 else a.strafe
+		if tier >= 2 and t != null and not skip.has("flank"):
+			a.strafe = _flank_side(a, arena, t, a.strafe)
 	if t == null:
 		if arena.adventure and a.team == 0:
 			var leader = arena.me if arena.me.alive and a != arena.me else null
@@ -130,7 +177,13 @@ static func _wizard(a, arena, delta: float) -> void:
 	var dist := to.length()
 	var dir := to.normalized()
 	var want: float = 210.0 + (60.0 if a.hp < a.max_hp * 0.4 else 0.0)
+	if tier >= 1 and not skip.has("stand"):
+		want = _stand_off(a, t)
 	var mv: Vector2 = dir.orthogonal() * a.strafe * 0.8 + dir * clampf((dist - want) / 90.0, -1.0, 1.0)
+	if tier >= 1 and a.hp < a.max_hp * 0.4 and not skip.has("heal"):
+		var cure = _heal_spot(a, arena)
+		if cure != null:
+			mv = mv * 0.3 + (cure - a.pos).normalized() * 1.2
 	var threat = _threat(a, arena)
 	if threat != null:
 		var side: Vector2 = threat.vel.normalized().orthogonal()
@@ -159,7 +212,7 @@ static func _wizard(a, arena, delta: float) -> void:
 		return
 	if _ready_spell(a, Data.SHIELD):
 		var sb: Dictionary = Data.ABILITIES[a.spells[Data.SHIELD]]
-		var wanted: bool = (threat != null and randf() < a.skill * 0.25) or (a.hp < a.max_hp * 0.35 and dist < 170.0 and randf() < 0.05)
+		var wanted: bool = (threat != null and randf() < a.skill * (0.6 if tier >= 2 else 0.25)) or (a.hp < a.max_hp * 0.35 and dist < 170.0 and randf() < 0.05)
 		if sb.kind == "counter":
 			# Raise the claws so the window opens just as the blow lands: better players time it better.
 			wanted = false
@@ -176,6 +229,15 @@ static func _wizard(a, arena, delta: float) -> void:
 			wanted = true
 		if wanted:
 			a.casts.append([Data.SHIELD, a.pos])
+	if tier >= 1 and not skip.has("dash") and _ready_spell(a, Data.MOVEMENT) and a.aim_slot < 0:
+		var mb: Dictionary = Data.ABILITIES[a.spells[Data.MOVEMENT]]
+		if mb.kind == "dash" and not mb.has("side"):
+			var away: float = a.facing.dot(-dir)
+			# Hurt and facing away from a close foe: run. A hitter far off and faced: close in.
+			if a.hp < a.max_hp * 0.35 and dist < 230.0 and away > 0.8 and randf() < 0.3:
+				a.casts.append([Data.MOVEMENT, a.pos])
+			elif _melee_forward(a) and dist > 260.0 and dist < 480.0 and a.facing.dot(dir) > 0.93 and a.hp > a.max_hp * 0.5 and randf() < 0.15:
+				a.casts.append([Data.MOVEMENT, t.pos])
 	if _ready_spell(a, Data.UTILITY) and randf() < 0.2:
 		var ub: Dictionary = Data.ABILITIES[a.spells[Data.UTILITY]]
 		if ub.kind == "cloak":
@@ -206,6 +268,10 @@ static func _wizard(a, arena, delta: float) -> void:
 		return
 	if a.attack_t > 0.0:
 		return
+	# Hard: a foe behind a shield is not worth a shot.
+	if tier >= 2 and t.shield_hp > 0.0 and not skip.has("shield"):
+		a.attack_t = 0.25
+		return
 	# Nothing to shoot at through a wall: keep walking round it.
 	if arena.map.blocked(a.pos, t.pos):
 		return
@@ -226,7 +292,141 @@ static func _wizard(a, arena, delta: float) -> void:
 	_line_up(a, arena, delta, threat)
 
 
+## Where a computer wizard wants to stand: a hitter close, a shooter at its gun's reach.
+static func _stand_off(a, t) -> float:
+	var far := 210.0
+	var gun: String = a.spells[Data.PRIMARY]
+	if gun != "":
+		far = clampf(Data.ABILITIES[gun].range * 0.62, 130.0, 270.0)
+	if _melee_forward(a) and a.hp > a.max_hp * 0.45:
+		var blade: Dictionary = Data.ABILITIES[a.spells[Data.MELEE]]
+		return maxf(blade.range * 0.6 + t.radius * 0.3, 55.0) if a.cds[Data.MELEE] <= 0.8 else far * 0.75
+	return far + (50.0 if a.hp < a.max_hp * 0.4 else 0.0)
+
+
+## Does this kit hit harder up close than from afar?
+static func _melee_forward(a) -> bool:
+	var id: String = a.spells[Data.MELEE]
+	if id == "":
+		return false
+	var blade: Dictionary = Data.ABILITIES[id]
+	var gun: String = a.spells[Data.PRIMARY]
+	return gun == "" or (blade.lo + blade.hi) * 0.5 > (Data.ABILITIES[gun].lo + Data.ABILITIES[gun].hi) * 0.5 * 1.8
+
+
+## A flower, spring or fruit worth a walk when hurt, or null.
+static func _heal_spot(a, arena):
+	var best = null
+	var bd := 460.0
+	for f in arena.map.features:
+		if (f.t == "bloom" and f.wait <= 0.0) or f.t == "spring":
+			var d: float = a.pos.distance_to(f.p)
+			if d < bd:
+				bd = d
+				best = f.p
+	for fruit in arena.map.fruits:
+		var d2: float = a.pos.distance_to(fruit.pos)
+		if fruit.t > 1.0 and d2 < bd:
+			bd = d2
+			best = fruit.pos
+	return best
+
+
+## Hard: circle to the side of the foe a friend is not on, so the foe cannot face both.
+static func _flank_side(a, arena, t, current: float) -> float:
+	var buddy = null
+	var bd := INF
+	for o in arena.actors:
+		if o != a and o.alive and o.team == a.team and o.kind == "wizard":
+			var d: float = a.pos.distance_to(o.pos)
+			if d < bd:
+				bd = d
+				buddy = o
+	if buddy == null:
+		return current
+	var across: Vector2 = (t.pos - a.pos).normalized().orthogonal()
+	var their_side: float = signf(across.dot(buddy.pos - t.pos))
+	if their_side == 0.0:
+		return current
+	return -their_side   # our strafe runs the other way round
+
+
+## Hard: which way to bend an attack so it reaches where the foe is going, round whatever is in
+## the way and with the wind. Walks each candidate shot forward the way the arena will fly it.
+## Returns {"bend", "dir"}, or null when there is no better choice than shooting straight.
+static func plan_bend(a, arena, slot: int, t) -> Variant:
+	var id: String = a.spells[slot]
+	if id == "":
+		return null
+	var ab: Dictionary = Data.ABILITIES[id]
+	var mult: float = Data.curve_of(id)
+	if ab.kind != "shot" or not ab.has("speed") or ab.has("fan") or ab.has("ants") or mult <= 0.0:
+		return null
+	var speed: float = ab.speed
+	var life: float = ab.range / speed
+	var dist: float = a.pos.distance_to(t.pos)
+	var flight: float = minf(dist / speed, life)
+	var lead: Vector2 = t.pos + t.move * t.speed * flight * a.skill
+	var bearing: float = (lead - a.pos).angle()
+	var best = null
+	var best_score := INF
+	for b in [0.0, -1.0, 1.0]:
+		var w: float = b * Data.CURVE_BASE * mult
+		var half: float = asin(clampf(a.pos.distance_to(lead) * absf(w) / (2.0 * speed), 0.0, 1.0)) if b != 0.0 else 0.0
+		var centre: float = bearing - signf(w) * half
+		for off in ([0.0] if b == 0.0 else [-0.1, 0.0, 0.1]):
+			var h: float = centre + off
+			var score: float = _fly(a, arena, ab, t, h, w, speed, life)
+			if b != 0.0:
+				score += 6.0   # a bend has to be clearly better than straight
+			if score < best_score:
+				best_score = score
+				best = {"bend": b, "dir": Vector2.from_angle(h), "score": score}
+	if best == null or best_score > t.radius + ab.r + 14.0:
+		return null
+	return best
+
+
+## How near this shot would come to the foe, with a penalty if it would be stopped, would catch a
+## friend, or would be turned back on its own shooter by a gale.
+static func _fly(a, arena, ab: Dictionary, t, heading: float, w: float, speed: float, life: float) -> float:
+	var dir: Vector2 = Vector2.from_angle(heading)
+	var pos: Vector2 = a.pos + dir * (a.radius + ab.r)
+	var vel: Vector2 = dir * speed
+	var turn: float = w
+	var wild := false
+	var best := INF
+	var time := 0.0
+	var step := 0.05
+	var rad: float = ab.r
+	var friends: Array = arena.actors.filter(func(o): return o != a and o.alive and o.team == a.team and o.kind == "wizard")
+	while time < life:
+		if turn != 0.0:
+			vel = vel.rotated(turn * step)
+		var wind: Vector2 = arena.map.wind_at(pos)
+		if wind != Vector2.ZERO and not wild:
+			wild = true
+			turn = 0.0
+			vel = wind * speed * 1.25
+		pos += vel * step
+		time += step
+		if arena.map.solid_at(pos, rad) != null or arena.map.height(pos) > a.level + Maps.STEP:
+			return best + 60.0 if best < INF else a.pos.distance_to(t.pos) + 80.0
+		var there: Vector2 = t.pos + t.move * t.speed * time * a.skill
+		best = minf(best, pos.distance_to(there))
+		if best < t.radius + rad:
+			break
+		for o in friends:
+			if pos.distance_to(o.pos) < o.radius + rad:
+				return best + 90.0
+		if wild and time > 0.25 and pos.distance_to(a.pos) < a.radius + rad:
+			return best + 120.0   # the wind brought it home
+	return best
+
+
 static func _start_aim(a, slot: int, t, error: Vector2) -> void:
+	a.aim_plan = false
+	a.aim_bend = 0.0
 	a.aim_slot = slot
 	a.aim_who = t
 	a.aim_error = error
@@ -248,15 +448,29 @@ static func _line_up(a, arena, delta: float, threat) -> void:
 	if spell.has("speed"):
 		aim += t.move * t.speed * (dist / spell.speed) * a.skill
 	var want: Vector2 = (aim - a.pos).normalized()
+	if tier_of(a, arena) >= 2 and not skip.has("curve"):
+		if not a.aim_plan:
+			a.aim_plan = true
+			var plan = plan_bend(a, arena, a.aim_slot, t)
+			if plan != null:
+				a.aim_bend = plan.bend
+				a.aim_dir = plan.dir
+			else:
+				a.aim_dir = Vector2.ZERO
+		if a.aim_dir != Vector2.ZERO:
+			want = a.aim_dir
+			aim = a.pos + want * dist
 	var close_enough: float = 0.6 if spell.kind == "melee" else 0.12
 	if absf(a.facing.angle_to(want)) <= close_enough:
 		# Your allies hold fire when one of you is in the way; rivals only as far as their skill goes.
 		var line: Vector2 = a.pos + a.facing * a.pos.distance_to(aim)
-		if (a.team == 0 or randf() < a.skill) and _friend_in_way(a, arena, spell, line):
+		var bent: bool = a.aim_bend != 0.0
+		if not bent and (a.team == 0 or randf() < a.skill) and _friend_in_way(a, arena, spell, line):
 			a.attack_t = 0.15
 		else:
+			a.curve_in = a.aim_bend
 			a.casts.append([a.aim_slot, line])
-			a.attack_t = lerpf(1.3, 0.25, a.skill) * (0.6 + randf() * 0.8)
+			a.attack_t = lerpf(1.3, 0.25, a.skill) * (0.6 + randf() * 0.8) * (0.7 if tier_of(a, arena) >= 2 else 1.0)
 		a.aim_slot = -1
 		return
 	# Getting out of the way of a shot, or off bad ground, comes before turning to aim.

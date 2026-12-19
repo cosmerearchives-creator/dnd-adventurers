@@ -5,7 +5,7 @@ const SAVE_PATH := "user://kickin_save.json"
 
 const Bugs = preload("res://bugs.gd")
 
-var data := {"best_round": 0, "wins": 0, "sound": true, "adventure": {}, "difficulty": 1, "race": true}
+var data := {"best_round": 0, "wins": 0, "sound": true, "adventure": {}, "ai": 1, "gyro": false, "race": true}
 var theme: Theme
 var persist := true  # false during automated tests
 var _sounds := {}

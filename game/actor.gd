@@ -33,7 +33,8 @@ var levels := [1, 1, 1, 1, 1, 1, 1]  # ability levels by slot
 # Commands for this tick.
 var move := Vector2.ZERO
 var turn_only := Vector2.ZERO   # fine aim (keyboard Ctrl): turn this way without walking
-var curve_in := 0.0    # -1..1: bends this wizard's shots while held (the controller triggers)
+var curve_in := 0.0    # -1, 0 or 1: which way what this wizard attacks with now will bend (counterclockwise, straight, clockwise)
+var rush_turn := 0.0   # radians a second the dash in progress bends
 var casts: Array = []  # of [slot, aim point]
 
 # Status timers.
@@ -152,6 +153,10 @@ var aim_slot := -1
 var aim_who = null
 var aim_error := Vector2.ZERO
 var aim_t := 0.0       # how long it keeps trying
+var aim_plan := false  # Hard: has this attack's bend been worked out
+var aim_bend := 0.0    # -1, 0 or 1: the bend that plan chose
+var aim_dir := Vector2.ZERO  # and the way to face for it
+var tuned := false     # the difficulty setting has been added to its skill
 var windup := 0.0
 var anim := 0.0
 

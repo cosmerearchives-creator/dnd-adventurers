@@ -71,6 +71,14 @@ func small_center(slot: int) -> Vector2:
 	return s - Vector2(60, 330)
 
 
+const BEND_RADIUS := 34.0
+
+
+## The two bend buttons on a touch screen: left turns what you attack with counterclockwise, right clockwise.
+func bend_center(side: int) -> Vector2:
+	return get_viewport_rect().size - Vector2(430.0 - side * 44.0, 175.0)
+
+
 ## Where a swipe petal sits around the big button.
 func petal_center(slot: int) -> Vector2:
 	var dir := Vector2.RIGHT
@@ -182,6 +190,17 @@ func _draw() -> void:
 				draw_circle(dc, 6.0, _kit_color(id) if ready else Color(0.35, 0.35, 0.38))
 		for slot in [Data.MOVEMENT, Data.SHIELD]:
 			_ability_button(self, small_center(slot), SMALL_RADIUS, slot, "")
+		for side in [-1, 1]:
+			var on: bool = a.touch_bend == side
+			var at: Vector2 = bend_center(side)
+			draw_circle(at, BEND_RADIUS, Color(0.15, 0.2, 0.3, 0.75) if not on else Color(0.35, 0.65, 1.0, 0.85))
+			# An arc over the top with its arrowhead: right turns clockwise, left counterclockwise.
+			var end_angle: float = 6.0 if side > 0 else 3.6
+			draw_arc(at + Vector2(0, 6), 16.0, 3.6, 6.0, 14, Color.WHITE, 4.0, true)
+			var radial := Vector2.from_angle(end_angle)
+			var along: Vector2 = radial.orthogonal() * (1.0 if side > 0 else -1.0)
+			var tip: Vector2 = at + Vector2(0, 6) + radial * 16.0
+			draw_colored_polygon(PackedVector2Array([tip + along * 11.0, tip - along * 2.0 + radial * 8.0, tip - along * 2.0 - radial * 8.0]), Color.WHITE)
 	else:
 		var keys: Array = PAD_KEYS if a.pad_mode else KEYS
 		for slot in Data.SLOTS:
@@ -190,7 +209,7 @@ func _draw() -> void:
 	var mid := s.y * 0.34
 	if a.intro_t > 0.0:
 		_text(Vector2(0, mid), def.name, 60, Color(1.0, 0.9, 0.55), s.x)
-		var hint := "Left thumb walks. You attack the way you walk. Tap to attack, hold and swipe for more." if a.touch_mode else ("Left stick walks, and you attack the way you face. Hold a trigger to bend your shots." if a.pad_mode else "WASD walks, and you attack the way you face. Hold Z or C to bend your shots.")
+		var hint := "Left thumb walks. You attack the way you walk. Tap to attack, hold and swipe for more. The two round buttons bend your attacks." if a.touch_mode else ("Left stick walks, and you attack the way you face. Hold a trigger as you attack to bend it." if a.pad_mode else "WASD walks, and you attack the way you face. Hold Z or C as you attack to bend it.")
 		_text(Vector2(0, mid + 46), hint, 24, Color.WHITE, s.x)
 		if a.map.title != "" and not a.adventure:
 			_text(Vector2(0, mid + 86), "%s: %s" % [a.map.title, a.map.hint], 26, Color(0.75, 1.0, 0.8), s.x)

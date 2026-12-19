@@ -30,7 +30,6 @@ const SHRINK_SPEED := 4.0
 const LAVA_DPS := 24.0
 const SUDDEN_DEATH := 120.0
 const INTRO := 1.8
-const CURVE_RATE := 2.4      # radians a second a fully held trigger bends a shot
 const DASH_SPEED := 760.0
 const MELEE_HALF := 0.95     # half the swing arc, in radians
 const STICK_DEAD := 0.25
@@ -109,6 +108,9 @@ var me = null  # the actor this device controls
 # Touch controls: left stick walks, the big button attacks (tap = primary,
 # hold and swipe = the others), and two small buttons for movement and shield.
 var touch_mode := false
+var tiers: Array = []     # tests only: a difficulty tier for each team, instead of the setting
+var test_skill := -1.0    # tests only: every wizard's base skill
+var touch_bend := 0       # the phone's bend buttons: -1 left, 1 right, 0 straight
 var pad_mode := false  # a controller was the last thing used
 var stick_id := -1
 var stick_origin := Vector2.ZERO
@@ -123,7 +125,7 @@ var swallow := true  # buttons still held from a menu do nothing until let go
 
 
 func _ready() -> void:
-	diff = Data.DIFFICULTY[clampi(int(Game.data.difficulty), 0, 2)]
+	diff = Data.DIFFICULTY[clampi(int(Game.data.get("ai", 1)), 0, 2)]
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	touch_mode = DisplayServer.is_touchscreen_available()
 	if adventure:
@@ -573,6 +575,9 @@ func _update_actor(a, delta: float) -> void:
 		walk = Vector2.ZERO
 	if a.rush_t > 0.0:
 		a.rush_t -= delta
+		if a.rush_turn != 0.0:
+			a.rush_dir = a.rush_dir.rotated(a.rush_turn * delta)
+			a.facing = a.rush_dir
 		walk = a.rush_dir * DASH_SPEED
 		if a.trail == "fire":
 			a.trail_t -= delta
@@ -1198,7 +1203,7 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 		"melee":
 			_melee(a, ab, dir)
 		"dash":
-			_dash(a, ab, dir)
+			_dash(a, ab, dir, id)
 		"teleport":
 			_teleport(a, ab, dir)
 		"aura":
@@ -1383,11 +1388,19 @@ func _ant_target(p: Dictionary):
 	return best
 
 
+## How fast, in radians a second, whatever `a` fires now turns: left or right as it was held when
+## the attack began (`curve_in` is -1, 0 or 1), times the attack's own curve multiplier.
+func bend_of(a, id: String) -> float:
+	if a.kind != "wizard" or a.curve_in == 0.0:
+		return 0.0
+	return signf(a.curve_in) * Data.CURVE_BASE * Data.curve_of(id)
+
+
 func _shoot(a, id: String, ab: Dictionary, dir: Vector2) -> Dictionary:
 	var p := {"pos": a.pos + dir * (a.radius + ab.r), "vel": dir * ab.speed, "team": a.team, "from": a, "id": id,
 		"lo": ab.lo * cast_pow, "hi": ab.hi * cast_pow, "kb": ab.kb, "r": ab.r, "life": ab.range / ab.speed,
 		"color": Data.element_color(ab.el), "burn": _burn_of(ab, a), "heal_self": ab.get("heal_self", 0.0) * cast_heal, "h": a.level,
-		"blast": ab.get("blast", 0.0), "seed": ab.get("seed", 0.0), "steer": a.control == "local", "hit": {},
+		"blast": ab.get("blast", 0.0), "seed": ab.get("seed", 0.0), "steer": bend_of(a, id) != 0.0, "turn": bend_of(a, id), "hit": {},
 		"pow": cast_pow, "heal": cast_heal, "venom": ab.get("venom", 0), "slow": ab.get("slow", 0.0), "root": ab.get("root", 0.0), "pierce": ab.get("pierce", false), "wave": ab.get("wave", false)}
 	shots.append(p)
 	return p
@@ -1474,8 +1487,9 @@ func _melee(a, ab: Dictionary, dir: Vector2) -> void:
 				o.marked_t = ab.mark
 
 
-func _dash(a, ab: Dictionary, dir: Vector2) -> void:
+func _dash(a, ab: Dictionary, dir: Vector2, id: String = "") -> void:
 	a.rush_dir = dir
+	a.rush_turn = bend_of(a, id) if not ab.has("side") else 0.0
 	a.rush_t = ab.dist / DASH_SPEED
 	a.steady = ab.get("steady", false)
 	a.ram = ab.get("ram", {})
@@ -1630,7 +1644,7 @@ func _update_shots(delta: float) -> void:
 		if not p.has("dew"):
 			p.dew = map.sundew_at(p.pos)  # one fired from inside a sundew gets out
 		if p.steer:
-			p.vel = p.vel.rotated(p.from.curve_in * CURVE_RATE * delta)
+			p.vel = p.vel.rotated(p.get("turn", 0.0) * delta)
 		if p.get("home", 0.0) > 0.0:
 			var prey = _ant_target(p)
 			if prey != null:
@@ -1830,15 +1844,20 @@ func _read_local() -> void:
 		pad_mode = true
 	else:
 		me.move = stick_vec
-	# Holding a trigger (or Z / C) bends your shots left or right while they fly.
-	var bend: float = Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT) - Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT)
-	if absf(bend) < 0.1:
-		bend = 0.0
+	# Holding a trigger (or Z / C) as you attack bends that attack: left (counterclockwise) or right
+	# (clockwise), one strength, kept for its whole flight. On a phone the two bend buttons stay on
+	# until you tap them off, and tilting the phone (if switched on) bends too.
+	var bend := 0.0
+	var pull: float = Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT) - Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT)
+	if absf(pull) > 0.5:
+		bend = signf(pull)
 	if Input.is_physical_key_pressed(KEY_C):
 		bend = 1.0
 	elif Input.is_physical_key_pressed(KEY_Z):
 		bend = -1.0
-	me.curve_in = clampf(bend, -1.0, 1.0)
+	if bend == 0.0 and touch_mode:
+		bend = float(touch_bend) if touch_bend != 0 else _tilt()
+	me.curve_in = bend
 	if touch_mode:
 		return
 	var aim_point: Vector2 = me.pos + me.facing * 100.0
@@ -1951,12 +1970,30 @@ func _unhandled_input(event: InputEvent) -> void:
 			radial_sel = radial_slot(radial_vec)
 
 
+## Tilting the phone left or right bends what you attack with, when that is switched on. Held
+## in landscape the phone rolls like a steering wheel. Not tested on a phone yet.
+func _tilt() -> float:
+	if not Game.data.get("gyro", false):
+		return 0.0
+	var g: Vector3 = Input.get_gravity()
+	if g.length() < 1.0:
+		return 0.0
+	var tilt: float = clampf(g.y / g.length(), -1.0, 1.0)
+	if DisplayServer.screen_get_orientation() == DisplayServer.SCREEN_REVERSE_LANDSCAPE:
+		tilt = -tilt
+	return 0.0 if absf(tilt) < 0.26 else signf(tilt)   # about 15 degrees: a steady hand bends nothing
+
+
 func _touch_down(index: int, p: Vector2) -> void:
 	if paused:
 		return
 	if hud.pause_rect().has_point(p):
 		toggle_pause()
 		return
+	for side in [-1, 1]:
+		if p.distance_to(hud.bend_center(side)) < hud.BEND_RADIUS + 14.0:
+			touch_bend = 0 if touch_bend == side else side
+			return
 	if hud.molt_ready() and hud.molt_rect().has_point(p):
 		try_molt()
 		return
