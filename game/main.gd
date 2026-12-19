@@ -272,7 +272,7 @@ func _update_changed() -> void:
 func show_help() -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("How to Play", 44, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Beetle: all round. Spider: faster. Mantis: hits harder. Dragonfly: fastest, frailest. Pill Bug: slow, tough. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Ember (burning), Static (wild damage), Bloom (heals), Gale (shoves) and Burrow (tough). You pick a bug, then before each round an ability that rebuilds one part of it, racing your allies unless the race is off. Picking an ability you already own levels it up.\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Gales carry you and your shots, which then hurt anyone.\nAdventure: explore a world of linked areas; walk out of an opening to reach the next. Open chests, find two ember keys, then beat the Magma Scorpion. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, E slow attack, right click melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots. Hold Ctrl with the movement keys to turn slowly without walking, for fine aim.\nController: left stick walks, A attack, X slow attack, B melee, LB movement, D-pad up utility, Y ultimate, RB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
+	v.add_child(UI.label("Beetle: all round. Spider: faster. Mantis: hits harder. Dragonfly: fastest, frailest. Pill Bug: slow, tough. Ant: fast and fragile, its helpers do the work. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Ember (burning), Static (wild damage), Bloom (heals), Gale (shoves), Burrow (tough) and Swarm (ants that bite). You pick a bug, then abilities that rebuild its parts, racing your allies unless the race is off: primary and movement before round 1, then one more before each of rounds 2 to 6 (secondary, melee, utility, defensive, ultimate).\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Gales carry you and your shots, which then hurt anyone.\nAdventure: explore a world of linked areas; walk out of an opening to reach the next. Open chests, find two ember keys, then beat the Magma Scorpion. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, E slow attack, right click melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots. Hold Ctrl with the movement keys to turn slowly without walking, for fine aim.\nController: left stick walks, A attack, X slow attack, B melee, LB movement, D-pad up utility, Y ultimate, RB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
 	back_action = show_title
 	v.add_child(UI.button("Back", show_title, 56))
 
@@ -779,7 +779,8 @@ func _demo_shots() -> void:
 	var sheets := [["ember_dart", "fireball", "cinder_lash", "flame_dash", "smolder_aura", "pyre_nova"],
 		["overgrowth", "phase_step", "plasma_lance", "tornado", "roll", "harden"],
 		["quake", "bloom", "wing_storm", "boulder_toss", "static_slash", "slipstream"],
-		["scorch_shell", "spore_cloak", "static_veil", "gust_veil", "curl_up", "errand_ant"]]
+		["scorch_shell", "spore_cloak", "static_veil", "gust_veil", "curl_up", "errand_ant"],
+		["scout_ants", "marching_column", "pincer_snap", "scatter", "the_swarm", "ant_ring"]]
 	var moments := [0.55, 0.75, 0.95, 1.15, 1.4, 1.8]
 	for n in sheets.size():
 		var v := _new_screen()
@@ -796,7 +797,7 @@ func _demo_shots() -> void:
 			var el: String = ab.el if ab.el != "" else "fire"
 			for moment in moments:
 				var demo := _demo(id, Bugs.build(Data.kit("grass" if el == "ant" else el), "grass" if el == "ant" else el))
-				demo.custom_minimum_size = Vector2(245, 130)
+				demo.custom_minimum_size = Vector2(245, 128)
 				demo.frozen = true
 				demo.time = moment
 				grid.add_child(demo)
@@ -1384,7 +1385,7 @@ func _hazard_test() -> void:
 	me.casts.clear()
 	Arena.Brain._line_up(me, arena, 1.0 / 60.0, null)
 	report.call("the computer walks to line up instead", me.casts.is_empty() and me.move.x > 0.9)
-	for i in 30:
+	for i in 90:
 		if me.casts.is_empty():
 			arena._turn(me, 1.0 / 60.0)
 			Arena.Brain._line_up(me, arena, 1.0 / 60.0, null)

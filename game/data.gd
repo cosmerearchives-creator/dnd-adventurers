@@ -22,11 +22,11 @@ const ELEMENTS := {
 	"air": {"name": "Gale", "color": Color(0.45, 0.9, 0.95), "tag": "Little damage, big shoves. Puts things where it wants them.",
 		"kit": ["needle_gust", "cyclone", "wing_buffet", "slipstream", "wing_storm", "tornado", "gust_veil"]},
 	"ant": {"name": "Swarm", "color": Color(0.85, 0.3, 0.22), "tag": "Many small helpers that run in, strike and are gone.",
-		"kit": ["", "", "", "", "errand_ant", "", ""]},
+		"kit": ["scout_ants", "marching_column", "pincer_snap", "scatter", "errand_ant", "the_swarm", "ant_ring"]},
 	"earth": {"name": "Burrow", "color": Color(0.78, 0.62, 0.4), "tag": "Slow and tough. Hits like a landslide and will not be shoved around.",
 		"kit": ["pebble_flick", "boulder_toss", "shell_bash", "roll", "harden", "quake", "curl_up"]},
 }
-const ELEMENT_ORDER := ["fire", "plasma", "grass", "air", "earth"]
+const ELEMENT_ORDER := ["fire", "plasma", "grass", "air", "earth", "ant"]
 
 # lo/hi: damage range (a roll between them). burn: [damage per second, seconds].
 # Distances are in game units; the arena is 345 from the middle to the lava.
@@ -97,7 +97,19 @@ const ABILITIES := {
 	"quake": {"slot": 5, "el": "earth", "name": "Burrow Burst", "kind": "quake", "cd": 45.0, "lo": 14.0, "hi": 14.0, "kb": 620.0, "range": 330.0, "r": 80.0,
 		"desc": "The ground bursts in three rolling blows ahead of you, each one nearer the end of its warning."},
 	# ---- Everyone
-	# ---- Ant (not drafted yet: the ant element is being built)
+	# ---- Ant. Most of its attacks are small ants that run (and curve) towards a foe and bite once.
+	"scout_ants": {"slot": 0, "el": "ant", "name": "Scout Ants", "kind": "shot", "cd": 0.9, "lo": 3.0, "hi": 3.0, "kb": 90.0, "speed": 300.0, "range": 420.0, "r": 7.0, "ants": 2, "home": 2.4,
+		"desc": "Sends two ants that run at the nearest foe and bite."},
+	"marching_column": {"slot": 1, "el": "ant", "name": "Marching Column", "kind": "shot", "cd": 5.0, "lo": 3.5, "hi": 3.5, "kb": 150.0, "speed": 340.0, "range": 540.0, "r": 8.0, "ants": 6, "column": true, "home": 1.6,
+		"desc": "Six ants in a line march ahead. Each one bites whoever it meets."},
+	"pincer_snap": {"slot": 2, "el": "ant", "name": "Pincer Snap", "kind": "melee", "cd": 1.4, "lo": 9.0, "hi": 9.0, "kb": 200.0, "range": 85.0, "mark": 4.0,
+		"desc": "A hard bite. The foe is marked: your ants chase it first and everything hurts it more."},
+	"scatter": {"slot": 3, "el": "ant", "name": "Scatter", "kind": "dash", "cd": 6.0, "dist": 210.0, "leave": 3, "lo": 3.0, "hi": 3.0, "kb": 90.0, "speed": 300.0, "range": 360.0, "r": 7.0, "home": 3.0,
+		"desc": "Skitter forward. Three ants spill out where you started and go for the nearest foe."},
+	"the_swarm": {"slot": 5, "el": "ant", "name": "The Swarm", "kind": "swarm", "cd": 45.0, "time": 6.0, "lo": 2.5, "hi": 2.5, "kb": 110.0, "speed": 320.0, "range": 380.0, "r": 7.0, "home": 3.0,
+		"desc": "For six seconds a flood of ants pours out of you and hunts everything nearby."},
+	"ant_ring": {"slot": 6, "el": "ant", "name": "Ant Ring", "kind": "ringguard", "cd": 12.0, "time": 7.0, "count": 8, "ant_hp": 5.0,
+		"desc": "A ring of ants circles you. Each soaks a few hits where it stands, leaving holes as they fall."},
 	# Summons an ant dressed in the summoner's melee part. It walks to the nearest foe, uses that
 	# melee once and burrows away; it cannot be hurt, only knocked about, and leaves after `time` s.
 	"errand_ant": {"slot": 4, "el": "ant", "name": "Errand Ant", "kind": "errand", "cd": 7.0, "time": 6.0, "speed": 250.0, "range": 600.0,
@@ -143,7 +155,7 @@ const STATS := {
 }
 const BUG_RADIUS := 20.0
 ## The bug that goes with each element, and the body part each ability slot owns.
-const BUGS := {"fire": "Beetle", "plasma": "Spider", "grass": "Mantis", "air": "Dragonfly", "earth": "Pill Bug"}
+const BUGS := {"fire": "Beetle", "plasma": "Spider", "grass": "Mantis", "air": "Dragonfly", "earth": "Pill Bug", "ant": "Ant"}
 const PART_NAMES := ["right claw", "back gland", "left claw", "legs", "abdomen", "head", "shell"]
 const MAX_LEVEL_ARENA := 3
 const MAX_LEVEL_ADVENTURE := 5

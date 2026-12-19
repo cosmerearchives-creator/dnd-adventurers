@@ -5,6 +5,7 @@ extends Control
 
 const Data = preload("res://data.gd")
 const Bugs = preload("res://bugs.gd")
+const Art = preload("res://art.gd")
 
 const LOOP := 3.4
 const INK := Color(0.1, 0.06, 0.05)
@@ -47,6 +48,8 @@ func _gap() -> float:
 			return 175.0
 		"errand":
 			return 185.0
+		"swarm":
+			return 190.0
 		"dash":
 			return 205.0
 		"teleport":
@@ -85,7 +88,14 @@ func _draw() -> void:
 				var k: float = (t - launch) / fly
 				var at := origin + Vector2(26.0 + (gap - 26.0) * k, 0)
 				var rr: float = clampf(float(ab.get("r", 10.0)) * 0.6, 4.0, 10.0)
-				for i in 6:
+				if ab.has("ants"):
+					var n: int = ab.ants
+					for i in n:
+						var lined: bool = ab.get("column", false)
+						var off := Vector2(-float(i) * 14.0, 0.0) if lined else Vector2(-6.0 * absf(i - (n - 1) * 0.5), (i - (n - 1) * 0.5) * 12.0 * (1.0 - k))
+						Art.ant_glyph(self, at + off, Vector2.RIGHT, 6.0, time + i)
+					rr = 0.0
+				for i in 6 if rr > 0.0 else 0:
 					var back: float = clampf(k - i * 0.035, 0.0, 1.0)
 					draw_circle(origin + Vector2(26.0 + (gap - 26.0) * back, 0), rr * (1.0 - i * 0.14), Color(col, 0.5 - i * 0.07))
 				draw_circle(at, rr + 2.0, INK)
@@ -120,6 +130,13 @@ func _draw() -> void:
 				for s in 5:
 					var y: float = -12.0 + s * 6.0
 					draw_line(origin + Vector2(maxf(tail_end - 70.0, 0.0), y), origin + Vector2(tail_end - 18.0, y), Color(col, 0.5 * (1.0 - s * 0.1)), 3.0, true)
+			if ab.has("leave") and t > go:
+				for i in int(ab.leave):
+					var kk: float = clampf((t - go) / 1.1, 0.0, 1.0)
+					var lane: float = (i - (int(ab.leave) - 1) * 0.5) * 16.0
+					if kk < 1.0:
+						Art.ant_glyph(self, origin + Vector2(kk * (gap - 20.0), lane * (1.0 - kk)), Vector2.RIGHT, 6.0, time + i)
+				hit = go + 1.1
 			if ab.get("trail", "") != "" and t > go:
 				for s in 6:
 					var x: float = stop * float(s) / 6.0 * k
@@ -158,6 +175,43 @@ func _draw() -> void:
 				var k2: float = (t - swing) / 0.25
 				draw_arc(ant_at, 40.0, -0.9 + 1.8 * k2 - 0.5, -0.9 + 1.8 * k2 + 0.1, 12, Color(col.lightened(0.3), 0.9 * (1.0 - k2)), 5.0, true)
 			caster_alpha = 1.0
+		"swarm":
+			var start := 0.5
+			if t > start and t < 2.6:
+				for i in 14:
+					var kk: float = fposmod((t - start) * 0.9 + float(i) / 14.0, 1.0)
+					var wob: float = sin(i * 2.3 + t * 5.0) * 26.0 * (1.0 - kk * 0.5)
+					Art.ant_glyph(self, origin + Vector2(20.0 + kk * (gap - 24.0), wob), Vector2.RIGHT, 5.0, time + i)
+				draw_arc(origin, 30.0, 0, TAU, 24, Color(col, 0.35), 2.0, true)
+			hit = 0.9
+			push = 14.0
+		"ringguard":
+			# Ants circle you; the dummy's pebbles knock them out on its side, leaving gaps.
+			var throws := [0.9, 1.5, 2.0]
+			var fallen: Array = []
+			for ts in throws:
+				if t >= ts + 0.4:
+					var pick := -1
+					var gapmin := 99.0
+					for i in 8:
+						if fallen.has(i):
+							continue
+						var gp: float = absf(angle_difference(ts * 2.2 + TAU * i / 8.0, 0.0))
+						if gp < gapmin:
+							gapmin = gp
+							pick = i
+					fallen.append(pick)
+			if t > 0.4 and t < 2.9:
+				var grow: float = clampf((t - 0.4) / 0.25, 0.0, 1.0)
+				for i in 8:
+					if not fallen.has(i):
+						var ang: float = t * 2.2 + TAU * i / 8.0
+						Art.ant_glyph(self, origin + Vector2.from_angle(ang) * 38.0 * grow, Vector2.from_angle(ang + PI / 2.0), 6.0, time + i)
+			for ts in throws:
+				if t > ts and t < ts + 0.4:
+					var kp: float = (t - ts) / 0.4
+					draw_circle(spot.lerp(origin + Vector2(40, 0), kp), 5.0, Color(0.55, 0.45, 0.35))
+			hit = 99.0
 		"aura":
 			var r: float = clampf(float(ab.get("range", 90.0)) * 0.55, 42.0, 70.0)
 			if t > 0.5 and t < 2.6:

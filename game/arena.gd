@@ -18,6 +18,7 @@ const Maps = preload("res://maps.gd")
 
 const START_RADIUS := 345.0
 const MIN_RADIUS := 140.0
+const RING_SPIN := 2.2  # how fast the ants of an ant ring circle
 const SHRINK_AFTER := 35.0
 const SHRINK_SPEED := 4.0
 const LAVA_DPS := 24.0
@@ -58,6 +59,7 @@ var adv: Dictionary = {}  # saved adventure progress: level, xp, points, levels
 var full_radius := START_RADIUS
 var boss_ref = null
 var level_pending := false
+var cast_id := ""
 var cast_pow := 1.0   # damage multiplier of the ability being cast
 var cast_heal := 1.0  # healing multiplier of the ability being cast
 var autoplay := false
@@ -485,6 +487,22 @@ func _update_actor(a, delta: float) -> void:
 				fx.append({"kind": "spark", "pos": a.pos + Vector2.from_angle(TAU * i / 6.0) * 8.0, "t": 0.4, "max": 0.4, "color": Color(0.55, 0.4, 0.28), "r": 5.0})
 			return
 	a.slow_t = maxf(0.0, a.slow_t - delta)
+	a.marked_t = maxf(0.0, a.marked_t - delta)
+	if a.ring_t > 0.0:
+		a.ring_t -= delta
+		if a.ring_t <= 0.0:
+			a.ring = []
+	if a.swarm_t > 0.0:
+		a.swarm_t -= delta
+		a.swarm_acc -= delta
+		while a.swarm_acc <= 0.0:
+			a.swarm_acc += 0.14
+			var sab: Dictionary = a.swarm_ab
+			cast_pow = a.swarm_pow
+			cast_id = "the_swarm"
+			for k in 2:
+				var p := _shoot(a, cast_id, sab, Vector2.from_angle(randf() * TAU))
+				_make_ant(p, sab)
 	a.shield_t = maxf(0.0, a.shield_t - delta)
 	if a.shield_t <= 0.0:
 		a.shield_hp = 0.0
@@ -693,6 +711,33 @@ func hit(a, dmg: float, kb: Vector2, _from) -> void:
 		return
 	if adventure and a.team == 1 and not a.awake:
 		wake(a)
+	if a.marked_t > 0.0 and _from != null and _from.team != a.team:
+		dmg *= 1.25
+	if a.ring_t > 0.0 and not a.ring.is_empty():
+		# The ant on the side the blow came from takes it; once it falls there is a gap there.
+		var from_angle: float = (_from.pos - a.pos).angle() if _from != null else randf() * TAU
+		var best := -1
+		var best_gap := 99.0
+		for i in a.ring.size():
+			if a.ring[i] > 0.0:
+				var gap: float = absf(angle_difference(a.anim * RING_SPIN + TAU * i / a.ring.size(), from_angle))
+				if gap < best_gap:
+					best_gap = gap
+					best = i
+		if best >= 0 and best_gap < 1.2:
+			var took := minf(a.ring[best], dmg)
+			a.ring[best] -= took
+			dmg -= took
+			kb *= 0.5
+			if a.ring[best] <= 0.0:
+				var at: Vector2 = a.pos + Vector2.from_angle(a.anim * RING_SPIN + TAU * best / a.ring.size()) * (a.radius + 18.0)
+				for i in 5:
+					fx.append({"kind": "spark", "pos": at, "t": 0.4, "max": 0.4, "color": Color(0.8, 0.3, 0.2), "r": 4.0})
+				if a.ring.all(func(h): return h <= 0.0):
+					a.ring_t = 0.0
+			if dmg < 0.5:
+				Game.sfx("hit")
+				return
 	if a.shield_hp > 0.0:
 		var soaked := minf(a.shield_hp, dmg)
 		a.shield_hp -= soaked
@@ -834,6 +879,7 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 		return
 	var ab: Dictionary = Data.ABILITIES[id]
 	var lv: int = a.levels[slot]
+	cast_id = id
 	cast_pow = a.power * a.might * Data.level_mult(lv) * Data.PACE_DAMAGE.get(slot, 1.0)
 	cast_heal = Data.level_mult(lv)
 	a.cds[slot] = cooldown(id, lv) * (1.35 if a.team == 1 and not duel else 1.0)
@@ -851,7 +897,10 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 	a.facing = dir
 	match ab.kind:
 		"shot":
-			_shoot(a, id, ab, dir)
+			if ab.has("ants"):
+				_ant_shots(a, id, ab, dir)
+			else:
+				_shoot(a, id, ab, dir)
 		"melee":
 			_melee(a, ab, dir)
 		"dash":
@@ -891,6 +940,19 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 		"twister":
 			zones.append({"kind": "twister", "pos": a.pos + dir * 70.0, "vel": dir * ab.speed, "r": ab.range, "delay": ab.time, "max": ab.time,
 				"team": a.team, "from": a, "power": cast_pow, "level": a.level, "tick": 0.0, "color": Data.element_color(ab.el)})
+		"swarm":
+			a.swarm_t = ab.time
+			a.swarm_acc = 0.0
+			a.swarm_ab = ab
+			a.swarm_pow = cast_pow
+			_ring(a.pos, 60.0, Data.element_color("ant"))
+			shake = maxf(shake, 4.0)
+		"ringguard":
+			a.ring = []
+			for i in int(ab.count):
+				a.ring.append(float(ab.ant_hp))
+			a.ring_t = ab.time
+			_ring(a.pos, a.radius + 24.0, Data.element_color("ant"))
 		"errand":
 			_errand(a, ab, lv)
 		"shield":
@@ -948,6 +1010,41 @@ func burrow(e) -> void:
 		return
 	e.burrow_t = 0.5
 	e.move = Vector2.ZERO
+
+
+## Turns a shot into a small ant that curves towards a foe.
+func _make_ant(p: Dictionary, ab: Dictionary) -> void:
+	p["ant"] = true
+	p["home"] = ab.get("home", 2.0)
+	p["steer"] = false
+
+
+## A volley of ants: spread side by side, or lined up one behind the other for a column.
+func _ant_shots(a, id: String, ab: Dictionary, dir: Vector2) -> void:
+	var n: int = ab.ants
+	var column: bool = ab.get("column", false)
+	for i in n:
+		var d: Vector2 = dir if column else dir.rotated((i - (n - 1) * 0.5) * 0.22)
+		var p := _shoot(a, id, ab, d)
+		_make_ant(p, ab)
+		if column:
+			p.pos = a.pos + dir * (a.radius + ab.r - i * 20.0)
+
+
+## Who an ant runs at: a marked foe first, otherwise the nearest.
+func _ant_target(p: Dictionary):
+	var best = null
+	var bd := 330.0 * 330.0
+	for o in actors:
+		if not o.alive or o.team == p.team or o.kind == "errand" or o.level > p.h + Maps.STEP:
+			continue
+		var d: float = p.pos.distance_squared_to(o.pos)
+		if o.marked_t > 0.0:
+			d *= 0.25
+		if d < bd:
+			bd = d
+			best = o
+	return best
 
 
 func _shoot(a, id: String, ab: Dictionary, dir: Vector2) -> Dictionary:
@@ -1012,6 +1109,8 @@ func _melee(a, ab: Dictionary, dir: Vector2) -> void:
 				shove(o, to.normalized() * ab.kb)
 				continue
 			_strike(o, ab.lo * cast_pow, ab.hi * cast_pow, to.normalized() * ab.kb, a, _burn_of(ab, a), ab.get("heal_self", 0.0) * cast_heal)
+			if ab.has("mark") and o.alive and o.team != a.team:
+				o.marked_t = ab.mark
 
 
 func _dash(a, ab: Dictionary, dir: Vector2) -> void:
@@ -1026,6 +1125,11 @@ func _dash(a, ab: Dictionary, dir: Vector2) -> void:
 	a.trail_pow = cast_pow
 	a.trail_t = 0.0
 	a.knock = Vector2.ZERO
+	if ab.has("leave"):
+		# Ants spill out where the bug started and go for the nearest foe.
+		for i in int(ab.leave):
+			var p := _shoot(a, cast_id, ab, (-dir).rotated((i - (int(ab.leave) - 1) * 0.5) * 0.9))
+			_make_ant(p, ab)
 	if ab.has("heal_start"):
 		_ring(a.pos, ab.heal_range, Data.element_color(ab.el))
 		for o in actors:
@@ -1162,6 +1266,11 @@ func _update_shots(delta: float) -> void:
 		p.life -= delta
 		if p.steer:
 			p.vel = p.vel.rotated(p.from.curve_in * CURVE_RATE * delta)
+		if p.get("home", 0.0) > 0.0:
+			var prey = _ant_target(p)
+			if prey != null:
+				var diff: float = angle_difference(p.vel.angle(), (prey.pos - p.pos).angle())
+				p.vel = p.vel.rotated(clampf(diff, -p.home * 3.0 * delta, p.home * 3.0 * delta))
 		p.pos += p.vel * delta
 		_catch_gale(p)
 		var wild: bool = p.get("wild", false)
@@ -1935,6 +2044,10 @@ func practice_reset() -> void:
 		for i in Data.SLOTS:
 			a.cds[i] = 0.0
 		a.shield_t = 0.0
+		a.swarm_t = 0.0
+		a.ring_t = 0.0
+		a.ring = []
+		a.marked_t = 0.0
 		a.shield_hp = 0.0
 		a.aura_t = 0.0
 		a.field_t = 0.0

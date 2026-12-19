@@ -45,7 +45,7 @@ static func stats(id: String) -> String:
 
 
 static func fill(arena, v: VBoxContainer) -> void:
-	v.custom_minimum_size.x = 1100
+	v.custom_minimum_size.x = 1180
 	v.add_theme_constant_override("separation", 5)
 
 	var maps := HBoxContainer.new()
@@ -70,14 +70,14 @@ static func fill(arena, v: VBoxContainer) -> void:
 
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 12)
+	row.add_theme_constant_override("separation", 8)
 	v.add_child(row)
 	var kit_label := UI.label("Whole kit:", 22, Color(0.8, 0.72, 0.7))
 	kit_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	row.add_child(kit_label)
 	for el in Data.ELEMENT_ORDER:
 		var b := _small(Data.ELEMENTS[el].name, _pick.bind(arena, el), 40.0, Data.element_color(el))
-		b.custom_minimum_size.x = 96
+		b.custom_minimum_size.x = 84
 		row.add_child(b)
 		if el == Data.ELEMENT_ORDER[0]:
 			b.set_meta("default_focus", true)
@@ -87,41 +87,101 @@ static func fill(arena, v: VBoxContainer) -> void:
 	for lv in range(1, Data.MAX_LEVEL_ADVENTURE + 1):
 		var chosen: bool = arena.practice_level == lv
 		var lb := _small(("[%d]" if chosen else "%d") % lv, _level.bind(arena, lv), 40.0, Color(1.0, 0.85, 0.4) if chosen else Color(0.85, 0.8, 0.8))
-		lb.custom_minimum_size.x = 56
+		lb.custom_minimum_size.x = 44
 		row.add_child(lb)
 
-	var grid := GridContainer.new()
-	grid.columns = 1 + Data.ELEMENT_ORDER.size()
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 4)
-	v.add_child(grid)
+	# The kit as it sits on the in-game bar: pick a spot, then choose what goes in it.
+	var bar := HBoxContainer.new()
+	bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	bar.add_theme_constant_override("separation", 8)
+	v.add_child(bar)
+	var slot_buttons: Array = []
 	for slot in Data.SLOTS:
-		var title := UI.label(Data.SLOT_NAMES[slot], 21, Color(0.8, 0.72, 0.7))
-		title.autowrap_mode = TextServer.AUTOWRAP_OFF
-		title.custom_minimum_size.x = 130
-		grid.add_child(title)
-		var options: Array = Data.versions(slot)
-		var row_buttons: Array = []
-		for i in options.size():
-			var id: String = options[i]
-			# The defensive slot is the same Ward for everyone: one button, not five.
-			if id == "" or (slot == Data.SHIELD and i > 0):
-				grid.add_child(Control.new())
-				continue
-			var ab: Dictionary = Data.ABILITIES[id]
-			var equipped: bool = arena.me.spells[slot] == id
-			var b := _small(("> " if equipped else "") + ab.name, _equip.bind(arena, slot, id), 34.0, Data.element_color(ab.el) if ab.el != "" else Color(0.8, 0.95, 1.0))
-			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			grid.add_child(b)
-			row_buttons.append(b)
-		# Left and right stay on the same row; Godot's own guess can jump to another row.
-		for i in row_buttons.size():
-			var here: Button = row_buttons[i]
-			here.focus_neighbor_left = here.get_path_to(row_buttons[maxi(i - 1, 0)])
-			here.focus_neighbor_right = here.get_path_to(row_buttons[mini(i + 1, row_buttons.size() - 1)])
+		var held: String = arena.me.spells[slot]
+		var ab_name: String = Data.ABILITIES[held].name if held != "" else "(empty)"
+		var chosen: bool = slot == open_slot
+		var color: Color = Data.element_color(Data.ABILITIES[held].el) if held != "" and Data.ABILITIES[held].el != "" else Color(0.85, 0.8, 0.8)
+		var sb_btn := _small("%s\n%s" % [Data.SLOT_NAMES[slot], ab_name], _open.bind(arena, slot), 64.0, color)
+		sb_btn.add_theme_font_size_override("font_size", 19)
+		sb_btn.custom_minimum_size.x = 160
+		if chosen:
+			for state in ["normal", "hover", "pressed", "focus"]:
+				var sbx: StyleBox = sb_btn.get_theme_stylebox(state)
+				if sbx is StyleBoxFlat:
+					sbx = sbx.duplicate()
+					sbx.border_color = Color(1.0, 0.9, 0.4)
+					sbx.set_border_width_all(4)
+					sb_btn.add_theme_stylebox_override(state, sbx)
+			sb_btn.set_meta("default_focus", true)
+		bar.add_child(sb_btn)
+		slot_buttons.append(sb_btn)
+	for i in slot_buttons.size():
+		var here: Button = slot_buttons[i]
+		here.focus_neighbor_left = here.get_path_to(slot_buttons[maxi(i - 1, 0)])
+		here.focus_neighbor_right = here.get_path_to(slot_buttons[mini(i + 1, slot_buttons.size() - 1)])
 
-	var info := UI.label("Your bug:  %s\n%s" % [arena.Bugs.stat_line(arena.me.spells, arena.me.base), _info(arena)], 20, Color(0.95, 0.9, 0.88), true)
-	info.custom_minimum_size.y = 50
+	v.add_child(UI.label("Choose your %s" % Data.SLOT_NAMES[open_slot], 24, Color(1.0, 0.85, 0.5), true))
+
+	# What this spot can hold: one version from each element.
+	var options := HBoxContainer.new()
+	options.alignment = BoxContainer.ALIGNMENT_CENTER
+	options.add_theme_constant_override("separation", 6)
+	v.add_child(options)
+	var detail := HBoxContainer.new()
+	detail.alignment = BoxContainer.ALIGNMENT_CENTER
+	detail.add_theme_constant_override("separation", 20)
+	v.add_child(detail)
+	var demo := Control.new()
+	demo.set_script(preload("res://abilitydemo.gd"))
+	demo.custom_minimum_size = Vector2(380, 138)
+	var words := VBoxContainer.new()
+	words.custom_minimum_size.x = 640
+	var d_name := UI.label("", 26, Color.WHITE)
+	d_name.autowrap_mode = TextServer.AUTOWRAP_OFF
+	var d_desc := UI.label("", 21, Color(0.9, 0.85, 0.85))
+	d_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var d_stats := UI.label("", 20, Color(1.0, 0.9, 0.55))
+	d_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	words.add_child(d_name)
+	words.add_child(d_desc)
+	words.add_child(d_stats)
+	detail.add_child(demo)
+	detail.add_child(words)
+	var show := func(id: String) -> void:
+		var ab: Dictionary = Data.ABILITIES[id]
+		d_name.text = ab.name
+		d_name.add_theme_color_override("font_color", Data.element_color(ab.el) if ab.el != "" else Color.WHITE)
+		d_desc.text = ab.desc
+		d_stats.text = stats(id)
+		var spells: Array = arena.me.spells.duplicate()
+		spells[open_slot] = id
+		demo.setup(id, arena.Bugs.build(spells, arena.me.base))
+		demo.custom_minimum_size = Vector2(380, 138)
+		demo.time = 0.0
+	var option_buttons: Array = []
+	var start_id: String = arena.me.spells[open_slot]
+	for id in Data.versions(open_slot):
+		if id == "":
+			continue
+		var oab: Dictionary = Data.ABILITIES[id]
+		var equipped: bool = arena.me.spells[open_slot] == id
+		var ob := _small(("> " if equipped else "") + oab.name, _equip.bind(arena, open_slot, id), 44.0, Data.element_color(oab.el) if oab.el != "" else Color(0.8, 0.95, 1.0))
+		ob.add_theme_font_size_override("font_size", 20)
+		ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ob.focus_entered.connect(show.bind(id))
+		ob.mouse_entered.connect(show.bind(id))
+		options.add_child(ob)
+		option_buttons.append(ob)
+		if start_id == "":
+			start_id = id
+	for i in option_buttons.size():
+		var here: Button = option_buttons[i]
+		here.focus_neighbor_left = here.get_path_to(option_buttons[maxi(i - 1, 0)])
+		here.focus_neighbor_right = here.get_path_to(option_buttons[mini(i + 1, option_buttons.size() - 1)])
+		here.focus_neighbor_top = here.get_path_to(slot_buttons[open_slot])
+	slot_buttons[open_slot].focus_neighbor_bottom = slot_buttons[open_slot].get_path_to(option_buttons[0])
+	show.call(start_id)
+	var info := UI.label("Your bug:  %s" % arena.Bugs.stat_line(arena.me.spells, arena.me.base), 20, Color(0.95, 0.9, 0.88), true)
 	v.add_child(info)
 
 	var tools := HBoxContainer.new()
@@ -161,6 +221,15 @@ static func _info(arena) -> String:
 		return "Tap an ability to equip it, then try it on the dummies."
 	var ab: Dictionary = Data.ABILITIES[id]
 	return "%s: %s\n%s" % [ab.name, ab.desc, stats(id)]
+
+
+## Which spot of the bar is open for choosing (kept while the menu is rebuilt).
+static var open_slot := 0
+
+
+static func _open(arena, slot: int) -> void:
+	open_slot = slot
+	arena.open_menu()
 
 
 static func _equip(arena, slot: int, id: String) -> void:

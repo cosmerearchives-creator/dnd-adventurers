@@ -49,6 +49,14 @@ var life := 0.0
 var burrow_t := 0.0
 var struck := false
 var done_t := 0.0
+# Ant ring (a defensive of circling ants, each with its own health) and the Swarm ultimate.
+var ring: Array = []
+var ring_t := 0.0
+var swarm_t := 0.0
+var swarm_acc := 0.0
+var swarm_ab := {}
+var swarm_pow := 1.0
+var marked_t := 0.0   # marked by a Pincer Snap: ants chase it, and it takes more damage
 var shield_thorns := 0.0   # what a defensive hurts whoever strikes it for
 var aura_t := 0.0
 var aura_r := 0.0
