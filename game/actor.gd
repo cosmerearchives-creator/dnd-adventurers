@@ -43,6 +43,34 @@ var burn_acc := 0.0
 var burn_from = null
 var shield_t := 0.0
 var shield_hp := 0.0
+# A summoned errand ant: its summoner, how long it has left, and its burrowing away.
+var owner = null
+var life := 0.0
+var burrow_t := 0.0
+var struck := false
+var done_t := 0.0
+# Ant ring (a defensive of circling ants, each with its own health) and the Swarm ultimate.
+var ring: Array = []
+var ring_t := 0.0
+var swarm_t := 0.0
+var swarm_acc := 0.0
+var swarm_ab := {}
+var swarm_pow := 1.0
+var marked_t := 0.0   # marked by a Pincer Snap: ants chase it, and it takes more damage
+# Crab: a held-claws counter (windup, then a short perfect window, then the rest of the hold), and a root.
+var counter_wind := 0.0
+var counter_window := 0.0
+var counter_hold := 0.0
+var counter_used := false
+var counter_ab := {}
+var root_t := 0.0
+# Wasp: venom stacks (each hurts over time) and a short untouchable blur.
+var venom := 0.0
+var venom_t := 0.0
+var venom_acc := 0.0
+var venom_from = null
+var dodge_t := 0.0
+var shield_thorns := 0.0   # what a defensive hurts whoever strikes it for
 var aura_t := 0.0
 var aura_r := 0.0
 var aura_pow := 1.0

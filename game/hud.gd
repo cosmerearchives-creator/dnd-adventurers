@@ -103,7 +103,7 @@ func _draw() -> void:
 	_text(Vector2(18, 64), def.name if a.map.title == "" or a.adventure else "%s  ·  %s" % [def.name, a.map.title], 21, Color(1.0, 0.85, 0.5), 420, HORIZONTAL_ALIGNMENT_LEFT)
 	var y := 90.0
 	for w in a.actors:
-		if w.team != 0:
+		if w.team != 0 or w.kind == "errand":
 			continue
 		_text(Vector2(18, y + 13), w.title, 17, w.color, 60, HORIZONTAL_ALIGNMENT_LEFT)
 		draw_rect(Rect2(80, y, 130, 14), Color(0, 0, 0, 0.6))

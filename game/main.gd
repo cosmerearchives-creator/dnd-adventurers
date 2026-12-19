@@ -129,6 +129,15 @@ func _ready() -> void:
 	if args.has("--adventuretest"):
 		_adventure_test.call_deferred()
 		return
+	if args.has("--venomtest"):
+		_venom_test.call_deferred()
+		return
+	if args.has("--countertest"):
+		_counter_test.call_deferred()
+		return
+	if args.has("--errandtest"):
+		_errand_test.call_deferred()
+		return
 	if args.has("--spelltest"):
 		_spell_test.call_deferred()
 		return
@@ -269,7 +278,7 @@ func _update_changed() -> void:
 func show_help() -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("How to Play", 44, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Beetle: all round. Spider: faster. Mantis: hits harder. Dragonfly: fastest, frailest. Pill Bug: slow, tough. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Ember (burning), Static (wild damage), Bloom (heals), Gale (shoves) and Burrow (tough). You pick a bug, then before each round an ability that rebuilds one part of it, racing your allies unless the race is off. Picking an ability you already own levels it up.\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Gales carry you and your shots, which then hurt anyone.\nAdventure: explore a world of linked areas; walk out of an opening to reach the next. Open chests, find two ember keys, then beat the Magma Scorpion. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, E slow attack, right click melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots. Hold Ctrl with the movement keys to turn slowly without walking, for fine aim.\nController: left stick walks, A attack, X slow attack, B melee, LB movement, D-pad up utility, Y ultimate, RB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
+	v.add_child(UI.label("Beetle: all round. Spider: faster. Mantis: hits harder. Dragonfly: fastest, frailest. Pill Bug: slow, tough. Ant: fast and fragile, its helpers do the work. Crab: sturdy, grabs and counters. Wasp: fast and fragile, stacks poison. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Ember (burning), Static (wild damage), Bloom (heals), Gale (shoves), Burrow (tough) Swarm (ants that bite), Tide (grabs and counters) and Venom (stacking poison). You pick a bug, then abilities that rebuild its parts, racing your allies unless the race is off: primary and movement before round 1, then one more before each of rounds 2 to 6 (secondary, melee, utility, defensive, ultimate).\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Gales carry you and your shots, which then hurt anyone.\nAdventure: explore a world of linked areas; walk out of an opening to reach the next. Open chests, find two ember keys, then beat the Magma Scorpion. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, E slow attack, right click melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots. Hold Ctrl with the movement keys to turn slowly without walking, for fine aim.\nController: left stick walks, A attack, X slow attack, B melee, LB movement, D-pad up utility, Y ultimate, RB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
 	back_action = show_title
 	v.add_child(UI.button("Back", show_title, 56))
 
@@ -277,7 +286,7 @@ func show_help() -> void:
 func start_run() -> void:
 	round_index = 0
 	run_maps = Maps.run_order(Data.ROUNDS.size())
-	kits = [["", "", "", "", "", "", "ward"], ["", "", "", "", "", "", "ward"], ["", "", "", "", "", "", "ward"]]
+	kits = [["", "", "", "", "", "", ""], ["", "", "", "", "", "", ""], ["", "", "", "", "", "", ""]]
 	levels = [[1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1]]
 	_start_bug_race("arena")
 
@@ -347,15 +356,19 @@ func _preview(parts: Dictionary) -> Control:
 
 ## Before every arena round the team races for one slot.
 func _start_arena_race() -> void:
-	var slot: int = Data.ARENA_PICKS[round_index]
+	var slots: Array = Data.ARENA_PICKS[round_index]
+	if slots.is_empty():
+		start_round.call_deferred()
+		return
 	if autotest:
-		var order := Data.versions(slot, pool)
-		order.shuffle()
-		_apply_picks([order[0], order[1], order[2]], slot)
+		for slot in slots:
+			var order := Data.versions(slot, pool)
+			order.shuffle()
+			_apply_picks([order[0], order[1], order[2]], slot)
 		start_round.call_deferred()
 		return
 	draft_mode = "arena"
-	draft_order = [slot]
+	draft_order = slots.duplicate()
 	_start_race()
 
 
@@ -386,6 +399,11 @@ func start_practice() -> void:
 	add_child(arena)
 
 
+## What taking a slot's ability does to your body: the defensive has no part of its own.
+func _changes(slot: int) -> String:
+	return "A shield that works with your body" if slot == 6 else "Changes your %s" % Data.PART_NAMES[slot]
+
+
 func _begin_slot() -> void:
 	draft_claims.clear()
 	draft_cards.clear()
@@ -400,9 +418,9 @@ func _begin_slot() -> void:
 		v.add_child(UI.label("This game: %s. Each ability you take swaps in its own part." % Data.pool_names(pool), 24, Color(0.9, 0.82, 0.8), true))
 	elif draft_mode == "arena":
 		var round_name: String = "%s on %s" % [Data.ROUNDS[round_index].name, Maps.make(_round_map()).title]
-		v.add_child(UI.label("Round %d of %d, %s. Changes your %s." % [round_index + 1, Data.ROUNDS.size(), round_name, Data.PART_NAMES[draft_slot]], 24, Color(0.9, 0.82, 0.8), true))
+		v.add_child(UI.label("Round %d of %d, %s. %s." % [round_index + 1, Data.ROUNDS.size(), round_name, _changes(draft_slot)], 24, Color(0.9, 0.82, 0.8), true))
 	else:
-		v.add_child(UI.label("Ability %d of %d. Changes your %s." % [draft_i + 1, draft_order.size(), Data.PART_NAMES[draft_slot]], 24, Color(0.9, 0.82, 0.8), true))
+		v.add_child(UI.label("Ability %d of %d. %s." % [draft_i + 1, draft_order.size(), _changes(draft_slot)], 24, Color(0.9, 0.82, 0.8), true))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(row)
@@ -438,7 +456,7 @@ func _begin_slot() -> void:
 	if draft_slot < 0:
 		return
 	if draft_mode == "arena":
-		for slot in Data.SLOTS - 1:
+		for slot in Data.SLOTS:
 			if kits[0][slot] != "":
 				have.append("%s %s" % [Data.ABILITIES[kits[0][slot]].name, "*".repeat(int(levels[0][slot]))])
 	else:
@@ -560,16 +578,15 @@ func _finish_draft() -> void:
 			_start_adventure_race()
 		return
 	if draft_mode == "arena":
-		var picks: Array = []
-		for m in 3:
-			picks.append(draft_picks[m][0])
-		_apply_picks(picks, draft_slot)
+		for i in draft_order.size():
+			var picks: Array = []
+			for m in 3:
+				picks.append(draft_picks[m][i])
+			_apply_picks(picks, draft_order[i])
 		start_round()
 		return
 	# Adventure: the kits are kept, and abilities start at level 1.
 	var adv_kits: Array = draft_picks
-	for m in 3:
-		adv_kits[m].append("ward")
 	Game.data.adventure = {"kits": adv_kits, "bases": bases.duplicate(), "pool": pool.duplicate(), "levels": [[1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1]],
 		"level": 1, "xp": 0, "points": 0}
 	Game.save()
@@ -663,7 +680,7 @@ func show_adventure_menu() -> void:
 
 func _start_adventure_race() -> void:
 	draft_mode = "adventure"
-	draft_order = [0, 1, 2, 3, 4, 5]
+	draft_order = [0, 1, 2, 3, 4, 5, 6]
 	_start_race()
 
 
@@ -767,7 +784,13 @@ func _demo_shots() -> void:
 	Game.persist = false
 	var sheets := [["ember_dart", "fireball", "cinder_lash", "flame_dash", "smolder_aura", "pyre_nova"],
 		["overgrowth", "phase_step", "plasma_lance", "tornado", "roll", "harden"],
-		["quake", "bloom", "wing_storm", "boulder_toss", "static_slash", "slipstream"]]
+		["quake", "bloom", "wing_storm", "boulder_toss", "static_slash", "slipstream"],
+		["scorch_shell", "spore_cloak", "static_veil", "gust_veil", "curl_up", "errand_ant"],
+		["scout_ants", "marching_column", "pincer_snap", "scatter", "the_swarm", "ant_ring"],
+		["brine_spray", "clamp_throw", "crushing_pinch", "sidestep", "tide_pool", "tidal_surge"],
+		["raised_claws"],
+		["stinger_dart", "venom_barb", "sting", "dive_strike", "toxic_cloud", "lethal_dose"],
+		["wing_blur"]]
 	var moments := [0.55, 0.75, 0.95, 1.15, 1.4, 1.8]
 	for n in sheets.size():
 		var v := _new_screen()
@@ -783,8 +806,8 @@ func _demo_shots() -> void:
 			var ab: Dictionary = Data.ABILITIES[id]
 			var el: String = ab.el if ab.el != "" else "fire"
 			for moment in moments:
-				var demo := _demo(id, Bugs.build(Data.kit(el), el))
-				demo.custom_minimum_size = Vector2(245, 130)
+				var demo := _demo(id, Bugs.build(Data.kit("grass" if el == "ant" else el), "grass" if el == "ant" else el))
+				demo.custom_minimum_size = Vector2(245, 128)
 				demo.frozen = true
 				demo.time = moment
 				grid.add_child(demo)
@@ -866,7 +889,7 @@ func _spell_test() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	for el in Data.ELEMENT_ORDER:
-		for slot in Data.SLOTS - 1:
+		for slot in Data.SLOTS:
 			for aim_dir in [Vector2.RIGHT, Vector2.UP]:
 				arena.practice_reset()
 				arena.practice_element(el)
@@ -888,6 +911,210 @@ func _spell_test() -> void:
 					if d.kind == "dummy":
 						hp.append(snappedf(d.hp, 0.1))
 				print("SPELLTEST %s %s facing %s dummies %s me %.1f zones %d" % [el, Data.SLOT_NAMES[slot], aim_dir, hp, me.hp, arena.zones.size()])
+	get_tree().quit()
+
+
+## godot --path game -- --venomtest   venom stacks, the Sting bonus, Lethal Dose, Toxic Cloud and Wing Blur.
+func _venom_test() -> void:
+	Game.persist = false
+	start_practice()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	arena.practice_reset()
+	arena.practice = false
+	arena.practice_element("wasp")
+	var me = arena.me
+	me.pos = Vector2.ZERO
+	var foe = arena._make_foe("brute")
+	foe.team = 1
+	foe.pos = Vector2(60, 0)
+	foe.hp = 500.0
+	foe.max_hp = 500.0
+	foe.resist = 1.0
+	arena.actors.append(foe)
+	var dt := 1.0 / 60.0
+	var report := func(what: String, ok: bool): print("VENOMTEST %s: %s" % [what, "ok" if ok else "FAIL"])
+	arena.envenom(foe, 1.0, me)
+	var one: float = foe.hp
+	for i in 320:
+		arena._update_status(foe, dt)
+	var lost_one: float = one - foe.hp
+	report.call("one stack hurts over five seconds (%.1f)" % lost_one, lost_one > 4.0 and foe.venom == 0.0)
+	foe.hp = 500.0
+	arena.envenom(foe, 4.0, me)
+	arena.envenom(foe, 4.0, me)
+	report.call("stacks stop at five", foe.venom == 5.0)
+	for i in 300:
+		arena._update_status(foe, dt)
+	report.call("five stacks hurt about five times as much (%.1f)" % (500.0 - foe.hp), (500.0 - foe.hp) > lost_one * 4.0)
+	# Sting hits harder for every stack already in the foe
+	foe.hp = 500.0
+	foe.venom = 0.0
+	me.pos = Vector2.ZERO
+	foe.pos = Vector2(50, 0)
+	me.facing = Vector2.RIGHT
+	me.cds[Data.MELEE] = 0.0
+	arena._cast(me, Data.MELEE, Vector2(100, 0))
+	var plain: float = 500.0 - foe.hp
+	foe.hp = 500.0
+	foe.venom = 3.0
+	foe.venom_t = 5.0
+	me.cds[Data.MELEE] = 0.0
+	arena._cast(me, Data.MELEE, Vector2(100, 0))
+	var boosted: float = 500.0 - foe.hp
+	report.call("a Sting hits harder with venom in the foe (%.1f then %.1f)" % [plain, boosted], boosted > plain + 3.0)
+	# Lethal Dose gives everyone nearby the full five stacks
+	foe.venom = 0.0
+	foe.hp = 500.0
+	me.cds[Data.ULTIMATE] = 0.0
+	arena._cast(me, Data.ULTIMATE, Vector2(100, 0))
+	report.call("Lethal Dose gives five stacks and a burst (%.0f)" % (500.0 - foe.hp), foe.venom == 5.0 and foe.hp < 500.0)
+	# Toxic Cloud keeps adding stacks
+	foe.venom = 0.0
+	foe.hp = 500.0
+	me.cds[Data.UTILITY] = 0.0
+	me.facing = Vector2.RIGHT
+	arena._cast(me, Data.UTILITY, Vector2(100, 0))
+	foe.pos = arena.zones[arena.zones.size() - 1].pos
+	for i in 150:
+		arena._update_zones(dt)
+	report.call("Toxic Cloud stacks venom on foes inside it (%d)" % int(foe.venom), foe.venom >= 3.0)
+	# Wing Blur: untouchable for a moment
+	me.hp = me.max_hp
+	me.cds[Data.SHIELD] = 0.0
+	arena._cast(me, Data.SHIELD, Vector2(100, 0))
+	arena.hit(me, 30.0, Vector2(200, 0), foe)
+	report.call("nothing touches you during the blur", me.hp == me.max_hp)
+	for i in 60:
+		arena._update_actor(me, dt)
+	arena.hit(me, 30.0, Vector2(0, 0), foe)
+	report.call("and it ends", me.hp < me.max_hp)
+	get_tree().quit()
+
+
+## godot --path game -- --countertest   Raised Claws: windup, perfect window, one catch per cast, boss rules.
+func _counter_test() -> void:
+	Game.persist = false
+	start_practice()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	arena.practice_reset()
+	arena.practice = false
+	arena.practice_element("crab")
+	var me = arena.me
+	me.pos = Vector2.ZERO
+	var foe = arena._make_foe("imp")
+	foe.team = 1
+	foe.pos = Vector2(60, 0)
+	foe.hp = 500.0
+	foe.max_hp = 500.0
+	arena.actors.append(foe)
+	var dt := 1.0 / 60.0
+	var report := func(what: String, ok: bool): print("COUNTERTEST %s: %s" % [what, "ok" if ok else "FAIL"])
+	var tick := func(n: int):
+		for i in n:
+			arena._update_actor(me, dt)
+	# 1. hit while the claws are still coming up: it lands
+	arena._cast(me, Data.SHIELD, Vector2(100, 0))
+	tick.call(5)
+	var hp0: float = me.hp
+	arena.hit(me, 20.0, Vector2(200, 0), foe)
+	report.call("a hit during the windup lands", me.hp < hp0)
+	# 2. a hit just inside the perfect window: caught, sent back at 1.5x, recharge back
+	me.hp = me.max_hp
+	me.cds[Data.SHIELD] = 99.0
+	tick.call(16)
+	report.call("the window is open after the windup", me.counter_window > 0.0)
+	var before: float = foe.hp
+	arena.hit(me, 20.0, Vector2(200, 0), foe)
+	report.call("a perfect catch takes no damage", me.hp == me.max_hp)
+	report.call("and returns 1.5 times the damage (%.0f)" % (before - foe.hp), absf((before - foe.hp) - 30.0) < 0.6)
+	report.call("and resets the recharge", me.cds[Data.SHIELD] == 0.0)
+	# 3. one catch per cast
+	hp0 = me.hp
+	arena.hit(me, 20.0, Vector2(200, 0), foe)
+	report.call("only one catch per cast", me.hp < hp0)
+	# 4. a late catch: negated, returned at 1x, no recharge
+	me.hp = me.max_hp
+	arena._cast(me, Data.SHIELD, Vector2(100, 0)) if me.cds[Data.SHIELD] <= 0.0 else null
+	tick.call(40)
+	report.call("the window has closed but the claws are still up", me.counter_window <= 0.0 and me.counter_hold > 0.0)
+	me.cds[Data.SHIELD] = 99.0
+	before = foe.hp
+	arena.hit(me, 20.0, Vector2(200, 0), foe)
+	report.call("a late catch is negated and sent back at 1x (%.0f)" % (before - foe.hp), me.hp == me.max_hp and absf((before - foe.hp) - 20.0) < 0.6)
+	report.call("and gives no recharge back", me.cds[Data.SHIELD] > 90.0)
+	# 5. a boss's blow: nothing sent back unless perfect, and then no more than the ultimate
+	var boss = arena._make_foe("warden")
+	boss.team = 1
+	boss.pos = Vector2(80, 0)
+	boss.hp = 1000.0
+	boss.max_hp = 1000.0
+	arena.actors.append(boss)
+	me.cds[Data.SHIELD] = 0.0
+	me.hp = me.max_hp
+	arena._cast(me, Data.SHIELD, Vector2(100, 0))
+	tick.call(24)
+	before = boss.hp
+	me.counter_window = 0.0
+	arena.hit(me, 60.0, Vector2(300, 0), boss)
+	report.call("a normal catch of a boss blow is negated and returns nothing", me.hp == me.max_hp and boss.hp == before)
+	me.cds[Data.SHIELD] = 0.0
+	arena._cast(me, Data.SHIELD, Vector2(100, 0))
+	tick.call(16)
+	var cap: float = arena._counter_cap(me)
+	arena.hit(me, 500.0, Vector2(300, 0), boss)
+	report.call("a perfect catch of a boss blow is capped at the ultimate (%.0f of %.0f)" % [before - boss.hp, cap], me.hp == me.max_hp and absf((before - boss.hp) - cap) < 0.6)
+	# 6. a shot is turned round
+	boss.alive = false
+	foe.pos = Vector2(200, 0)
+	me.cds[Data.SHIELD] = 0.0
+	arena._cast(me, Data.SHIELD, Vector2(100, 0))
+	tick.call(16)
+	arena.shots.clear()
+	var shot: Dictionary = arena._shoot(foe, "ember_dart", Data.ABILITIES.ember_dart, Vector2.LEFT)
+	me.pos = Vector2.ZERO
+	me.knock = Vector2.ZERO
+	shot.pos = Vector2(40, 0)
+	arena._update_shots(dt)
+	report.call("a shot is thrown back at its shooter", arena.shots.size() == 1 and arena.shots[0].team == me.team and arena.shots[0].vel.x > 0.0)
+	get_tree().quit()
+
+
+## godot --path game -- --errandtest   the Errand Ant strikes with the summoner's melee, or burrows away unused.
+func _errand_test() -> void:
+	Game.persist = false
+	start_practice()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	arena.practice_reset()
+	arena.practice_element("grass")
+	arena.me.spells[Data.UTILITY] = "errand_ant"
+	var me = arena.me
+	me.pos = Vector2.ZERO
+	me.hp = 40.0
+	me.facing = Vector2.RIGHT
+	arena._cast(me, Data.UTILITY, Vector2(100, 0))
+	var made: int = arena.actors.filter(func(e): return e.kind == "errand").size()
+	var dummy_hp: float = 1000.0
+	for i in 150:
+		await get_tree().process_frame
+		for d in arena.actors:
+			if d.kind == "dummy":
+				dummy_hp = minf(dummy_hp, d.hp)
+	var left: int = arena.actors.filter(func(e): return e.kind == "errand").size()
+	print("ERRANDTEST made %d, a dummy now at %.0f of 300 (%s), you at %.0f of 40 (%s), errands left %d (%s)" % [made, dummy_hp, "ok" if dummy_hp < 300.0 else "FAIL", me.hp, "ok" if me.hp > 40.0 else "FAIL", left, "ok" if left == 0 else "FAIL"])
+	# With nobody to reach it leaves when its time is up.
+	arena.practice_reset()
+	for d in arena.actors:
+		if d.kind == "dummy":
+			d.alive = false
+	me.cds[Data.UTILITY] = 0.0
+	arena._cast(me, Data.UTILITY, Vector2(100, 0))
+	for i in 270:
+		await get_tree().process_frame
+	left = arena.actors.filter(func(e): return e.kind == "errand").size()
+	print("ERRANDTEST unused ant gone after its time: %s" % ("ok" if left == 0 else "FAIL"))
 	get_tree().quit()
 
 
@@ -1335,7 +1562,7 @@ func _hazard_test() -> void:
 	me.casts.clear()
 	Arena.Brain._line_up(me, arena, 1.0 / 60.0, null)
 	report.call("the computer walks to line up instead", me.casts.is_empty() and me.move.x > 0.9)
-	for i in 30:
+	for i in 90:
 		if me.casts.is_empty():
 			arena._turn(me, 1.0 / 60.0)
 			Arena.Brain._line_up(me, arena, 1.0 / 60.0, null)

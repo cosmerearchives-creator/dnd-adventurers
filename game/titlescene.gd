@@ -199,7 +199,7 @@ func _across(speed: float, direction: int, offset: float, w: float) -> float:
 
 
 func _creature(kind: String, at: Vector2, face: float, scale_: float) -> void:
-	if Data.ELEMENTS.has(kind):
+	if Data.ELEMENT_ORDER.has(kind):
 		Bugs.draw(self, Bugs.build(kits[kind], kind), at, face, scale_ * 0.85, Data.element_color(kind), time * 8.0)
 	elif Bugs.MONSTER_COLORS.has(kind):
 		Bugs.draw_monster(self, kind, at, face, 19.0 * scale_ * (1.4 if kind == "warden" else 1.0), Bugs.MONSTER_COLORS[kind], time * 8.0, false, false)

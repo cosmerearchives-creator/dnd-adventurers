@@ -18,6 +18,7 @@ const Maps = preload("res://maps.gd")
 
 const START_RADIUS := 345.0
 const MIN_RADIUS := 140.0
+const RING_SPIN := 2.2  # how fast the ants of an ant ring circle
 const SHRINK_AFTER := 35.0
 const SHRINK_SPEED := 4.0
 const LAVA_DPS := 24.0
@@ -58,6 +59,7 @@ var adv: Dictionary = {}  # saved adventure progress: level, xp, points, levels
 var full_radius := START_RADIUS
 var boss_ref = null
 var level_pending := false
+var cast_id := ""
 var cast_pow := 1.0   # damage multiplier of the ability being cast
 var cast_heal := 1.0  # healing multiplier of the ability being cast
 var autoplay := false
@@ -368,6 +370,8 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 	time += delta
+	if actors.any(func(e): return e.kind == "errand" and not e.alive):
+		actors = actors.filter(func(e): return e.kind != "errand" or e.alive)
 	if time > SHRINK_AFTER and end_t < 0.0 and not practice and not adventure:
 		# A fight that still will not end loses the whole floor.
 		var least: float = maxf(MIN_RADIUS, map.min_radius) if time < SUDDEN_DEATH else 50.0
@@ -383,7 +387,7 @@ func _process(delta: float) -> void:
 					Brain.think(a, self, delta)
 					if a.awake:
 						a.move = map.steer(a, a.move, _goal_of(a))
-				if a.kind == "wizard":
+				if a.kind == "wizard" or a.kind == "errand":
 					_turn(a, delta)
 			_update_actor(a, delta)
 	_separate()
@@ -433,7 +437,7 @@ func _process(delta: float) -> void:
 			if autoplay:
 				# The computer simply strengthens whatever it can.
 				while int(adv.points) > 0:
-					var slot := randi() % (Data.SLOTS - 1)
+					var slot := randi() % Data.SLOTS
 					if int(adv.levels[0][slot]) < Data.MAX_LEVEL_ADVENTURE:
 						adv.levels[0][slot] = int(adv.levels[0][slot]) + 1
 						adv.points = int(adv.points) - 1
@@ -456,7 +460,7 @@ func _check_end(delta: float) -> void:
 	var mine := false
 	var theirs := false
 	for a in actors:
-		if a.alive:
+		if a.alive and a.kind != "errand":
 			if a.team == 0:
 				mine = true
 			else:
@@ -473,7 +477,43 @@ func _check_end(delta: float) -> void:
 func _update_actor(a, delta: float) -> void:
 	a.anim += delta
 	a.hurt_t = maxf(0.0, a.hurt_t - delta)
+	if a.burrow_t > 0.0:
+		a.burrow_t -= delta
+		a.move = Vector2.ZERO
+		a.casts.clear()
+		if a.burrow_t <= 0.0:
+			a.alive = false
+			for i in 6:
+				fx.append({"kind": "spark", "pos": a.pos + Vector2.from_angle(TAU * i / 6.0) * 8.0, "t": 0.4, "max": 0.4, "color": Color(0.55, 0.4, 0.28), "r": 5.0})
+			return
 	a.slow_t = maxf(0.0, a.slow_t - delta)
+	a.marked_t = maxf(0.0, a.marked_t - delta)
+	a.root_t = maxf(0.0, a.root_t - delta)
+	if a.counter_wind > 0.0:
+		a.counter_wind -= delta
+		if a.counter_wind <= 0.0:
+			a.counter_window = a.counter_ab.window
+			a.counter_hold = a.counter_ab.window + a.counter_ab.hold
+	elif a.counter_hold > 0.0:
+		a.counter_hold -= delta
+		a.counter_window = maxf(0.0, a.counter_window - delta)
+		if a.counter_hold <= 0.0:
+			a.counter_used = false
+	if a.ring_t > 0.0:
+		a.ring_t -= delta
+		if a.ring_t <= 0.0:
+			a.ring = []
+	if a.swarm_t > 0.0:
+		a.swarm_t -= delta
+		a.swarm_acc -= delta
+		while a.swarm_acc <= 0.0:
+			a.swarm_acc += 0.14
+			var sab: Dictionary = a.swarm_ab
+			cast_pow = a.swarm_pow
+			cast_id = "the_swarm"
+			for k in 2:
+				var p := _shoot(a, cast_id, sab, Vector2.from_angle(randf() * TAU))
+				_make_ant(p, sab)
 	a.shield_t = maxf(0.0, a.shield_t - delta)
 	if a.shield_t <= 0.0:
 		a.shield_hp = 0.0
@@ -491,12 +531,14 @@ func _update_actor(a, delta: float) -> void:
 		a.move = Vector2.ZERO
 	for c in a.casts:
 		# A bug attacks the way it faces, whoever is driving it. Monsters aim as they like.
-		_cast(a, c[0], _aim_of(a, c[0]) if a.kind == "wizard" else c[1])
+		_cast(a, c[0], _aim_of(a, c[0]) if a.kind == "wizard" or a.kind == "errand" else c[1])
 	a.casts.clear()
 	_update_status(a, delta)
 	if not a.alive:
 		return
 	var walk: Vector2 = a.move * a.speed * (0.45 if a.slow_t > 0.0 else 1.0) * (1.45 if a.haste_t > 0.0 else 1.0)
+	if a.root_t > 0.0:
+		walk = Vector2.ZERO
 	if a.rush_t > 0.0:
 		a.rush_t -= delta
 		walk = a.rush_dir * DASH_SPEED
@@ -624,6 +666,17 @@ func _fall(a) -> void:
 
 ## Burning, the flame ring and the overgrowth field.
 func _update_status(a, delta: float) -> void:
+	if a.venom_t > 0.0:
+		a.venom_t -= delta
+		a.venom_acc += a.venom * 1.6 * delta
+		if a.venom_acc >= a.venom * 0.8 or a.venom_t <= 0.0:
+			var dose: float = a.venom_acc
+			a.venom_acc = 0.0
+			if dose > 0.0:
+				dot(a, dose, Color(0.55, 0.9, 0.25))
+		if a.venom_t <= 0.0:
+			a.venom = 0.0
+	a.dodge_t = maxf(0.0, a.dodge_t - delta)
 	if a.burn_t > 0.0:
 		a.burn_t -= delta
 		a.burn_acc += a.burn_dps * delta
@@ -663,7 +716,7 @@ func _separate() -> void:
 			continue
 		for j in range(i + 1, actors.size()):
 			var b = actors[j]
-			if not b.alive:
+			if not b.alive or a.kind == "errand" or b.kind == "errand":
 				continue
 			var d: Vector2 = b.pos - a.pos
 			var overlap: float = a.radius + b.radius - d.length()
@@ -673,17 +726,134 @@ func _separate() -> void:
 				b.pos += push
 
 
+## Venom: up to five stacks, each one hurting over time; every new sting refreshes the five seconds.
+func envenom(o, stacks: float, from) -> void:
+	if o.kind == "errand" or not o.alive or stacks <= 0.0:
+		return
+	o.venom = minf(5.0, o.venom + stacks)
+	o.venom_t = 5.0
+	o.venom_from = from
+
+
+## Raised Claws. A strong boss attack is only sent back by a perfect catch, and then no harder than
+## the catcher's own ultimate.
+func _strong(from) -> bool:
+	return from != null and (from.kind == "warden" or from.title == "Ember Queen")
+
+
+func _counter_cap(a) -> float:
+	var id: String = a.spells[Data.ULTIMATE]
+	if id == "" or not Data.ABILITIES[id].has("hi"):
+		return 30.0
+	return Data.ABILITIES[id].hi * Data.PACE_DAMAGE.get(Data.ULTIMATE, 1.0) * a.power * a.might * Data.level_mult(a.levels[Data.ULTIMATE])
+
+
+## Marks the catch: one per cast, a perfect one (inside the window) gives the recharge back.
+func _counted(a) -> bool:
+	a.counter_used = true
+	var perfect: bool = a.counter_window > 0.0
+	if perfect:
+		a.cds[Data.SHIELD] = 0.0
+		say(a.pos, "PERFECT", Color(1.0, 0.9, 0.3))
+		shake = maxf(shake, 8.0)
+		_ring(a.pos, a.radius + 34.0, Color(1.0, 0.9, 0.3))
+		Game.sfx("win")
+	else:
+		say(a.pos, "CAUGHT", Color(0.7, 0.9, 1.0))
+		_ring(a.pos, a.radius + 26.0, Color(0.6, 0.85, 1.0))
+		Game.sfx("hit")
+	return perfect
+
+
+## A blow that is not a shot (a bite, a blast, a slam): the damage goes back to whoever dealt it.
+func _catch_hit(a, dmg: float, kb: Vector2, from) -> void:
+	var perfect := _counted(a)
+	var back: float = dmg * (1.5 if perfect else 1.0)
+	if _strong(from):
+		back = minf(back, _counter_cap(a)) if perfect else 0.0
+	if back > 0.0 and from.alive:
+		var away: Vector2 = (from.pos - a.pos).normalized()
+		if away == Vector2.ZERO:
+			away = Vector2.RIGHT
+		hit(from, back, away * maxf(kb.length(), 260.0), a)
+
+
+## A shot is turned round in the air and sent back. Returns true when it is simply stopped.
+func _catch_shot(a, p: Dictionary) -> bool:
+	var perfect := _counted(a)
+	var strong: bool = _strong(p.from)
+	if strong and not perfect:
+		return true
+	var boost: float = 1.5 if perfect else 1.0
+	if strong:
+		boost = minf(boost, _counter_cap(a) / maxf(float(p.hi), 0.1))
+	p.lo *= boost
+	p.hi *= boost
+	var back: Vector2 = -p.vel.normalized()
+	if p.from != null and p.from.alive:
+		back = (p.from.pos - p.pos).normalized()
+	p.vel = back * p.vel.length() * 1.2
+	p.team = a.team
+	p.from = a
+	p.hit = {}
+	p["wild"] = false
+	p.steer = false
+	p.life = maxf(p.life, 1.0)
+	if perfect:
+		p.color = Color(1.0, 0.9, 0.3)
+	return false
+
+
 func hit(a, dmg: float, kb: Vector2, _from) -> void:
 	if not a.alive or end_t >= 0.0:
 		return
+	if a.kind == "errand":
+		a.knock += kb * (1.0 - a.resist)
+		a.hurt_t = 0.18
+		return
+	if a.dodge_t > 0.0:
+		return
+	if a.counter_hold > 0.0 and not a.counter_used and _from != null and _from != a and _from.team != a.team:
+		_catch_hit(a, dmg, kb, _from)
+		return
 	if adventure and a.team == 1 and not a.awake:
 		wake(a)
+	if a.marked_t > 0.0 and _from != null and _from.team != a.team:
+		dmg *= 1.25
+	if a.ring_t > 0.0 and not a.ring.is_empty():
+		# The ant on the side the blow came from takes it; once it falls there is a gap there.
+		var from_angle: float = (_from.pos - a.pos).angle() if _from != null else randf() * TAU
+		var best := -1
+		var best_gap := 99.0
+		for i in a.ring.size():
+			if a.ring[i] > 0.0:
+				var gap: float = absf(angle_difference(a.anim * RING_SPIN + TAU * i / a.ring.size(), from_angle))
+				if gap < best_gap:
+					best_gap = gap
+					best = i
+		if best >= 0 and best_gap < 1.2:
+			var took := minf(a.ring[best], dmg)
+			a.ring[best] -= took
+			dmg -= took
+			kb *= 0.5
+			if a.ring[best] <= 0.0:
+				var at: Vector2 = a.pos + Vector2.from_angle(a.anim * RING_SPIN + TAU * best / a.ring.size()) * (a.radius + 18.0)
+				for i in 5:
+					fx.append({"kind": "spark", "pos": at, "t": 0.4, "max": 0.4, "color": Color(0.8, 0.3, 0.2), "r": 4.0})
+				if a.ring.all(func(h): return h <= 0.0):
+					a.ring_t = 0.0
+			if dmg < 0.5:
+				Game.sfx("hit")
+				return
 	if a.shield_hp > 0.0:
 		var soaked := minf(a.shield_hp, dmg)
 		a.shield_hp -= soaked
 		dmg -= soaked
 		kb = Vector2.ZERO
 		_ring(a.pos, a.radius + 14.0, Color(0.8, 0.95, 1.0))
+		# A thorned shield hurts whoever struck it (never twice in a row from the same blow).
+		if a.shield_thorns > 0.0 and _from != null and _from.alive and _from.team != a.team and _from.shield_thorns <= 0.0:
+			hit(_from, a.shield_thorns, Vector2.ZERO, null)
 		if a.shield_hp <= 0.0:
 			a.shield_t = 0.0
 		if dmg < 0.5:
@@ -735,7 +905,7 @@ func shove(a, kb: Vector2) -> void:
 
 ## Damage over time: no flinch, no shove, no sound.
 func dot(a, amount: float, color: Color) -> void:
-	if not a.alive or end_t >= 0.0:
+	if not a.alive or end_t >= 0.0 or a.kind == "errand":
 		return
 	if adventure and a.team == 1 and not a.awake:
 		wake(a)
@@ -798,8 +968,10 @@ func _strike(o, lo: float, hi: float, kb: Vector2, from, burn: Array, heal_self:
 	hit(o, randf_range(lo, hi), kb, from)
 	if not burn.is_empty() and o.alive:
 		ignite(o, burn[0], burn[1], from)
-	if heal_self > 0.0 and from != null and from.alive:
-		heal(from, heal_self)
+	if heal_self > 0.0 and from != null:
+		var healed = from.owner if from.kind == "errand" else from
+		if healed != null and healed.alive:
+			heal(healed, heal_self)
 
 
 func _burn_of(ab: Dictionary, a) -> Array:
@@ -814,6 +986,7 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 		return
 	var ab: Dictionary = Data.ABILITIES[id]
 	var lv: int = a.levels[slot]
+	cast_id = id
 	cast_pow = a.power * a.might * Data.level_mult(lv) * Data.PACE_DAMAGE.get(slot, 1.0)
 	cast_heal = Data.level_mult(lv)
 	a.cds[slot] = cooldown(id, lv) * (1.35 if a.team == 1 and not duel else 1.0)
@@ -823,15 +996,26 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 	var dir: Vector2 = (aim - a.pos).normalized()
 	if dir == Vector2.ZERO:
 		dir = a.facing
+	var keep_facing: Vector2 = a.facing
+	var sideways: bool = slot == Data.MOVEMENT and ab.get("side", false)
+	if sideways:
+		# Scuttle to one side of where the body faces, whichever way is being pushed.
+		var across: Vector2 = a.facing.orthogonal()
+		dir = -across if a.move != Vector2.ZERO and a.move.dot(across) < 0.0 else across
 	# A step taken from the lava's rim never goes further into it.
 	# Jumping a gap is fine; leaping out over open lava is turned back.
 	if slot == Data.MOVEMENT and not map.on_floor(a.pos + dir * 60.0) and not map.on_floor(a.pos + dir * ab.get("dist", 150.0)):
 		var back: Vector2 = map.edge_push(a.pos, 60.0)
 		dir = back if back != Vector2.ZERO else (map.nearest_floor(a.pos) - a.pos).normalized()
-	a.facing = dir
+	a.facing = keep_facing if sideways else dir
 	match ab.kind:
 		"shot":
-			_shoot(a, id, ab, dir)
+			if ab.has("fan"):
+				_fan_shots(a, id, ab, dir)
+			elif ab.has("ants"):
+				_ant_shots(a, id, ab, dir)
+			else:
+				_shoot(a, id, ab, dir)
 		"melee":
 			_melee(a, ab, dir)
 		"dash":
@@ -871,11 +1055,150 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 		"twister":
 			zones.append({"kind": "twister", "pos": a.pos + dir * 70.0, "vel": dir * ab.speed, "r": ab.range, "delay": ab.time, "max": ab.time,
 				"team": a.team, "from": a, "power": cast_pow, "level": a.level, "tick": 0.0, "color": Data.element_color(ab.el)})
+		"dodge":
+			a.dodge_t = ab.time
+			a.haste_t = maxf(a.haste_t, ab.time + 0.4)
+			_ring(a.pos, a.radius + 22.0, Data.element_color(ab.el))
+		"dose":
+			_ring(a.pos, ab.range, Data.element_color(ab.el))
+			shake = maxf(shake, 6.0)
+			for o in actors:
+				if o.alive and o.team != a.team and o.kind != "errand" and o.level <= a.level + Maps.STEP and a.pos.distance_to(o.pos) <= ab.range + o.radius and not map.blocked(a.pos, o.pos):
+					envenom(o, ab.stacks, a)
+					var burst: float = (ab.lo + ab.per_stack * o.venom) * cast_pow
+					_strike(o, burst, burst, (o.pos - a.pos).normalized() * ab.kb, a, [], 0.0)
+		"cloud":
+			var cloud_at: Vector2 = a.pos + dir * ab.range
+			if not map.on_floor(cloud_at):
+				cloud_at = a.pos
+			zones.append({"kind": "toxic", "pos": cloud_at, "r": ab.r, "delay": ab.time, "max": ab.time, "team": a.team, "from": a,
+				"level": a.level, "tick": 0.0, "color": Data.element_color(ab.el)})
+			_ring(cloud_at, ab.r, Data.element_color(ab.el))
+		"pool":
+			var spot: Vector2 = a.pos + dir * ab.range
+			if not map.on_floor(spot):
+				spot = a.pos
+			zones.append({"kind": "tide", "pos": spot, "r": ab.r, "delay": ab.time, "max": ab.time, "team": a.team, "from": a,
+				"level": a.level, "color": Data.element_color(ab.el)})
+			_ring(spot, ab.r, Data.element_color(ab.el))
+		"counter":
+			a.counter_wind = ab.wind
+			a.counter_window = 0.0
+			a.counter_hold = 0.0
+			a.counter_used = false
+			a.counter_ab = ab
+		"swarm":
+			a.swarm_t = ab.time
+			a.swarm_acc = 0.0
+			a.swarm_ab = ab
+			a.swarm_pow = cast_pow
+			_ring(a.pos, 60.0, Data.element_color("ant"))
+			shake = maxf(shake, 4.0)
+		"ringguard":
+			a.ring = []
+			for i in int(ab.count):
+				a.ring.append(float(ab.ant_hp))
+			a.ring_t = ab.time
+			_ring(a.pos, a.radius + 24.0, Data.element_color("ant"))
+		"errand":
+			_errand(a, ab, lv)
 		"shield":
 			a.shield_t = ab.time
 			a.shield_hp = ab.absorb
-			_ring(a.pos, a.radius + 14.0, Color(0.8, 0.95, 1.0))
+			a.shield_thorns = ab.get("thorns", 0.0)
+			var tint: Color = Data.element_color(ab.el) if ab.el != "" else Color(0.8, 0.95, 1.0)
+			_ring(a.pos, a.radius + 14.0, tint)
+			if ab.has("heal"):
+				heal(a, ab.heal * cast_heal)
+			if ab.has("slow"):
+				a.slow_t = maxf(a.slow_t, ab.slow)
+			if ab.has("push"):
+				_ring(a.pos, ab.push[0], tint)
+				for o in actors:
+					if o.alive and o.team != a.team and o != a and a.pos.distance_to(o.pos) <= ab.push[0] + o.radius:
+						shove(o, (o.pos - a.pos).normalized() * ab.push[1])
 	Game.sfx("cast")
+
+
+## Sends ants dressed in the caster's melee part. One at first, two from level 3, three from level 5.
+func _errand(a, ab: Dictionary, lv: int) -> void:
+	var count: int = 1 + (1 if lv >= 3 else 0) + (1 if lv >= 5 else 0)
+	for i in count:
+		var e := Actor.new()
+		e.kind = "errand"
+		e.title = "Ant"
+		e.team = a.team
+		e.owner = a
+		e.control = "ai"
+		e.color = a.color
+		e.element = a.element
+		e.hp = 9999.0
+		e.max_hp = 9999.0
+		e.radius = 10.0
+		e.speed = ab.speed
+		e.life = ab.time
+		e.spells[Data.MELEE] = a.spells[Data.MELEE]
+		e.levels = a.levels.duplicate()
+		e.power = a.power
+		e.might = a.might
+		var side: float = (i - (count - 1) * 0.5) * 22.0
+		e.pos = a.pos + a.facing * (a.radius + 14.0) + a.facing.orthogonal() * side
+		e.facing = a.facing
+		e.look = a.facing
+		e.placed = false
+		actors.append(e)
+		fx.append({"kind": "ring", "pos": e.pos, "r": 18.0, "t": 0.3, "max": 0.3, "color": Color(0.85, 0.5, 0.3)})
+	Game.sfx("cast")
+
+
+## An errand ant is finished: it burrows into the ground and is gone.
+func burrow(e) -> void:
+	if e.burrow_t > 0.0 or not e.alive:
+		return
+	e.burrow_t = 0.5
+	e.move = Vector2.ZERO
+
+
+## Turns a shot into a small ant that curves towards a foe.
+func _make_ant(p: Dictionary, ab: Dictionary) -> void:
+	p["ant"] = true
+	p["home"] = ab.get("home", 2.0)
+	p["steer"] = false
+
+
+## Droplets in a short fan.
+func _fan_shots(a, id: String, ab: Dictionary, dir: Vector2) -> void:
+	var n: int = ab.fan
+	for i in n:
+		_shoot(a, id, ab, dir.rotated((i - (n - 1) * 0.5) * 0.2))
+
+
+## A volley of ants: spread side by side, or lined up one behind the other for a column.
+func _ant_shots(a, id: String, ab: Dictionary, dir: Vector2) -> void:
+	var n: int = ab.ants
+	var column: bool = ab.get("column", false)
+	for i in n:
+		var d: Vector2 = dir if column else dir.rotated((i - (n - 1) * 0.5) * 0.22)
+		var p := _shoot(a, id, ab, d)
+		_make_ant(p, ab)
+		if column:
+			p.pos = a.pos + dir * (a.radius + ab.r - i * 20.0)
+
+
+## Who an ant runs at: a marked foe first, otherwise the nearest.
+func _ant_target(p: Dictionary):
+	var best = null
+	var bd := 330.0 * 330.0
+	for o in actors:
+		if not o.alive or o.team == p.team or o.kind == "errand" or o.level > p.h + Maps.STEP:
+			continue
+		var d: float = p.pos.distance_squared_to(o.pos)
+		if o.marked_t > 0.0:
+			d *= 0.25
+		if d < bd:
+			bd = d
+			best = o
+	return best
 
 
 func _shoot(a, id: String, ab: Dictionary, dir: Vector2) -> Dictionary:
@@ -883,7 +1206,7 @@ func _shoot(a, id: String, ab: Dictionary, dir: Vector2) -> Dictionary:
 		"lo": ab.lo * cast_pow, "hi": ab.hi * cast_pow, "kb": ab.kb, "r": ab.r, "life": ab.range / ab.speed,
 		"color": Data.element_color(ab.el), "burn": _burn_of(ab, a), "heal_self": ab.get("heal_self", 0.0) * cast_heal, "h": a.level,
 		"blast": ab.get("blast", 0.0), "seed": ab.get("seed", 0.0), "steer": a.control == "local", "hit": {},
-		"pow": cast_pow, "heal": cast_heal}
+		"pow": cast_pow, "heal": cast_heal, "venom": ab.get("venom", 0), "slow": ab.get("slow", 0.0), "pierce": ab.get("pierce", false), "wave": ab.get("wave", false)}
 	shots.append(p)
 	return p
 
@@ -939,7 +1262,19 @@ func _melee(a, ab: Dictionary, dir: Vector2) -> void:
 			if o.team == a.team:
 				shove(o, to.normalized() * ab.kb)
 				continue
-			_strike(o, ab.lo * cast_pow, ab.hi * cast_pow, to.normalized() * ab.kb, a, _burn_of(ab, a), ab.get("heal_self", 0.0) * cast_heal)
+			if ab.has("crack") and o.team != a.team:
+				o.shield_hp = 0.0
+				o.shield_t = 0.0
+				o.ring = []
+				o.ring_t = 0.0
+			var extra: float = ab.get("per_stack", 0.0) * o.venom * cast_pow if o.team != a.team else 0.0
+			_strike(o, ab.lo * cast_pow + extra, ab.hi * cast_pow + extra, to.normalized() * ab.kb, a, _burn_of(ab, a), ab.get("heal_self", 0.0) * cast_heal)
+			if ab.has("venom") and o.alive and o.team != a.team:
+				envenom(o, ab.venom, a)
+			if ab.has("root") and o.alive and o.team != a.team:
+				o.root_t = ab.root
+			if ab.has("mark") and o.alive and o.team != a.team:
+				o.marked_t = ab.mark
 
 
 func _dash(a, ab: Dictionary, dir: Vector2) -> void:
@@ -954,6 +1289,11 @@ func _dash(a, ab: Dictionary, dir: Vector2) -> void:
 	a.trail_pow = cast_pow
 	a.trail_t = 0.0
 	a.knock = Vector2.ZERO
+	if ab.has("leave"):
+		# Ants spill out where the bug started and go for the nearest foe.
+		for i in int(ab.leave):
+			var p := _shoot(a, cast_id, ab, (-dir).rotated((i - (int(ab.leave) - 1) * 0.5) * 0.9))
+			_make_ant(p, ab)
 	if ab.has("heal_start"):
 		_ring(a.pos, ab.heal_range, Data.element_color(ab.el))
 		for o in actors:
@@ -1019,6 +1359,8 @@ func _plough(a) -> void:
 			shove(o, push)
 		else:
 			_strike(o, a.ram.lo * cast_pow, a.ram.hi * cast_pow, push, a, [], 0.0)
+			if a.ram.has("venom") and o.alive and o.team != a.team:
+				envenom(o, a.ram.venom, a)
 		_ring(o.pos, o.radius + 10.0, Data.element_color("earth"))
 
 
@@ -1090,6 +1432,11 @@ func _update_shots(delta: float) -> void:
 		p.life -= delta
 		if p.steer:
 			p.vel = p.vel.rotated(p.from.curve_in * CURVE_RATE * delta)
+		if p.get("home", 0.0) > 0.0:
+			var prey = _ant_target(p)
+			if prey != null:
+				var diff: float = angle_difference(p.vel.angle(), (prey.pos - p.pos).angle())
+				p.vel = p.vel.rotated(clampf(diff, -p.home * 3.0 * delta, p.home * 3.0 * delta))
 		p.pos += p.vel * delta
 		_catch_gale(p)
 		var wild: bool = p.get("wild", false)
@@ -1108,11 +1455,18 @@ func _update_shots(delta: float) -> void:
 			elif p.seed > 0.0:
 				_plant(p)
 			continue
+		var stopped := false
 		for o in actors:
-			if not o.alive or p.hit.has(o) or o.level > p.h + Maps.STEP or (not wild and o.team == p.team and not teammate(o, p.team, p.from)) or p.pos.distance_to(o.pos) > p.r + o.radius:
+			if o.alive and o.counter_hold > 0.0 and not o.counter_used and o.team != p.team and p.pos.distance_to(o.pos) <= p.r + o.radius + 14.0:
+				stopped = _catch_shot(o, p)
+				break
+		if stopped:
+			continue
+		for o in actors:
+			if not o.alive or o.dodge_t > 0.0 or p.hit.has(o) or o.level > p.h + Maps.STEP or (not wild and o.team == p.team and not teammate(o, p.team, p.from)) or p.pos.distance_to(o.pos) > p.r + o.radius:
 				continue
 			p.hit[o] = true
-			gone = true
+			gone = not p.get("pierce", false)
 			_ring(p.pos, p.r * 2.2, p.color)
 			if p.blast > 0.0:
 				_blast(p.pos, p.blast, p.team, p.lo, p.hi, p.kb, p.from, p.color, p.burn, p.heal_self, wild)
@@ -1122,9 +1476,14 @@ func _update_shots(delta: float) -> void:
 					_plant(p)
 			else:
 				_strike(o, p.lo, p.hi, p.vel.normalized() * p.kb, p.from, p.burn, 0.0 if o.team == p.team else p.heal_self)
+				if p.get("slow", 0.0) > 0.0 and o.alive:
+					o.slow_t = maxf(o.slow_t, p.slow)
+				if p.get("venom", 0) > 0 and o.alive and o.team != p.team:
+					envenom(o, p.venom, p.from)
 				if p.seed > 0.0:
 					_plant(p)
-			break
+			if gone:
+				break
 		if not gone and p.life > 0.0:
 			keep.append(p)
 		elif not gone and p.seed > 0.0:
@@ -1165,6 +1524,20 @@ func _update_zones(delta: float) -> void:
 			for o in actors:
 				if o.alive and o.team != z.team and absf(o.level - map.height(z.pos)) <= 0.6 and z.pos.distance_to(o.pos) <= z.r + o.radius:
 					ignite(o, 3.0 * z.power, 1.0, z.from)
+		elif z.kind == "toxic":
+			z.tick -= delta
+			if z.tick <= 0.0:
+				z.tick = 0.6
+				for o in actors:
+					if o.alive and o.team != z.team and o.kind != "errand" and absf(o.level - map.height(z.pos)) <= 0.6 and z.pos.distance_to(o.pos) <= z.r + o.radius * 0.5:
+						envenom(o, 1.0, z.from)
+		elif z.kind == "tide":
+			for o in actors:
+				if o.alive and absf(o.level - map.height(z.pos)) <= 0.6 and z.pos.distance_to(o.pos) <= z.r + o.radius * 0.5:
+					if o.team == z.team:
+						o.haste_t = maxf(o.haste_t, 0.3)
+					else:
+						o.slow_t = maxf(o.slow_t, 0.3)
 		elif z.kind == "twister":
 			_spin(z, delta)
 		elif z.delay <= 0.0:
@@ -1786,12 +2159,12 @@ func _adventure_menu(v: VBoxContainer) -> void:
 		demo.time = 0.0
 	inner.add_child(demo)
 	inner.add_child(d_desc)
-	for slot in Data.SLOTS - 1:
+	for slot in Data.SLOTS:
 		var id: String = me.spells[slot]
 		var lv := int(adv.levels[0][slot])
 		var can: bool = int(adv.points) > 0 and lv < Data.MAX_LEVEL_ADVENTURE
 		var text := "%s  Lv %d" % [Data.ABILITIES[id].name, lv] + ("  +" if can else ("  max" if lv >= Data.MAX_LEVEL_ADVENTURE else ""))
-		var b := UI.button(text, _spend.bind(slot), 54)
+		var b := UI.button(text, _spend.bind(slot), 46)
 		b.add_theme_font_size_override("font_size", 24)
 		b.add_theme_color_override("font_color", Data.element_color(Data.ABILITIES[id].el))
 		b.modulate = Color.WHITE if can else Color(1, 1, 1, 0.6)
@@ -1863,6 +2236,17 @@ func practice_reset() -> void:
 		for i in Data.SLOTS:
 			a.cds[i] = 0.0
 		a.shield_t = 0.0
+		a.swarm_t = 0.0
+		a.venom = 0.0
+		a.venom_t = 0.0
+		a.dodge_t = 0.0
+		a.counter_wind = 0.0
+		a.counter_hold = 0.0
+		a.counter_used = false
+		a.root_t = 0.0
+		a.ring_t = 0.0
+		a.ring = []
+		a.marked_t = 0.0
 		a.shield_hp = 0.0
 		a.aura_t = 0.0
 		a.field_t = 0.0
