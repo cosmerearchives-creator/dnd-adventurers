@@ -1,6 +1,10 @@
 # Adventure progression (overhaul planned, not started)
 
-Status: **idea stage.** The owner wants to overhaul how Adventure progression works, but has not said how yet. This note records how it works today and the questions to settle first. Fill in the "Goals" section before changing code.
+Status: **being decided, nothing built yet.** This note records what has been decided, how it works today and the questions still open.
+
+## Decided
+- 2026-12-18: Adventure is **single player**. No ally bugs; you play one bug alone. (Arena keeps its allies.)
+- 2026-12-18: You start as the **Beetle**, the most all-round bug for now. No choosing a bug at the start.
 
 ## How it works today
 - Kills give XP (`Data` table by foe kind; rival wizards count as "wizard"). Needed XP per level is `Data.xp_to_next(level) = 30 + 20 * level`.
@@ -19,7 +23,9 @@ Status: **idea stage.** The owner wants to overhaul how Adventure progression wo
 - Should progress come from more than kills (chests, camps cleared, areas found, the Burrow Warren)?
 - Should points go to more than "+1 level on an ability" (new abilities, stat boosts, bug parts, passives)?
 - Should you be able to swap or add abilities during the run, for example from chests or bosses?
-- Do allies level up and get choices too, or follow the player?
+- How many of the Beetle's abilities do you start with, and how do you get the rest?
+- Do you stay a Beetle and change part by part, or also unlock whole other bugs?
+- How much do fights need easing now that one bug faces camps made for three?
 - Should there be more than one boss, and does the Warren or other areas hold rewards?
 - Does the saved format need to change, and what happens to existing saves (`Game.data.adventure`)?
 
