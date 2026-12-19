@@ -35,3 +35,16 @@ Branch: `creatures` (worktree `D:\Cinder Circle-creatures`, cut from `cinder-cir
 ## Creatures (waiting on answers)
 - Wild monsters live in `Data.FOES` and are drawn in `bugs.gd` `draw_monster`; keys are unchanged from earlier theme names.
 - A playable bug is a `PARTS` entry in `bugs.gd` with the same six parts, an element in `Data.ELEMENTS`, a `Data.BUGS` name and `Data.STATS`. That also means a sixth element, a draw pool change and its own kit of seven abilities.
+
+## Ant (playable creature, in progress)
+Identity: swarm tactics, many small helpers. Code key `ant`, shown as "Swarm" (name not final). Kept out of `Data.ELEMENT_ORDER` so it cannot be drawn into a run yet.
+
+**Utility: Errand Ant (built, `errand_ant`, kind `errand`).** Summons an ant that is all ant except the claw: the claw is the summoner's melee part (a Mantis melee gives a Mantis claw). It walks to the nearest foe, uses the summoner's melee once (summoner's damage and level), then burrows away. Decided with the owner:
+- Heals from the melee (Tendril Lash) go to the summoner.
+- Count grows with ability level: 1, 2 at level 3, 3 at level 5 (placeholder, to revisit with the Adventure progression chat).
+- If it reaches nothing it burrows away when its time (6 s) runs out. Cooldown is lower than other utilities (cd 7).
+- The ant's own melee is not special.
+- Foes cannot kill it, only knock it back, which eats its time. Area attacks and shoves do not damage it; it ignores pits and does not count for win/lose or the HUD.
+- Code: `Arena._errand`, `Arena.burrow`, `Brain._errand`, `Bugs.errand_parts`, art case `errand`, demo case in `abilitydemo.gd`; `--headless -- --errandtest` checks it.
+
+Still to do for the ant: the other six abilities (primary, secondary, melee, movement, defensive, ultimate), ant stats balance, adding it to the draw pool, and its picker/bug drawing as a player bug.

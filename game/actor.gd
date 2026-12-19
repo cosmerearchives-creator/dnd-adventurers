@@ -43,6 +43,12 @@ var burn_acc := 0.0
 var burn_from = null
 var shield_t := 0.0
 var shield_hp := 0.0
+# A summoned errand ant: its summoner, how long it has left, and its burrowing away.
+var owner = null
+var life := 0.0
+var burrow_t := 0.0
+var struck := false
+var done_t := 0.0
 var shield_thorns := 0.0   # what a defensive hurts whoever strikes it for
 var aura_t := 0.0
 var aura_r := 0.0

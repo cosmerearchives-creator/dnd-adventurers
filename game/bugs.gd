@@ -245,6 +245,48 @@ static var PARTS := {
 			["line", PackedVector2Array([Vector2(5, -32), Vector2(12, -46)]), 2.5, Color("#1c1a20")],
 		],
 	},
+	"ant": {
+		"leg": [
+			["line", PackedVector2Array([Vector2(16, -8), Vector2(34, -24), Vector2(46, -40)]), 9, Color("#1c1a20")],
+			["line", PackedVector2Array([Vector2(18, 4), Vector2(44, 4), Vector2(56, 18)]), 9, Color("#1c1a20")],
+			["line", PackedVector2Array([Vector2(16, 16), Vector2(32, 34), Vector2(36, 52)]), 9, Color("#1c1a20")],
+			["line", PackedVector2Array([Vector2(-16, -8), Vector2(-34, -24), Vector2(-46, -40)]), 9, Color("#1c1a20")],
+			["line", PackedVector2Array([Vector2(-18, 4), Vector2(-44, 4), Vector2(-56, 18)]), 9, Color("#1c1a20")],
+			["line", PackedVector2Array([Vector2(-16, 16), Vector2(-32, 34), Vector2(-36, 52)]), 9, Color("#1c1a20")],
+			["line", PackedVector2Array([Vector2(16, -8), Vector2(34, -24), Vector2(46, -40)]), 5, Color("#6e2218")],
+			["line", PackedVector2Array([Vector2(18, 4), Vector2(44, 4), Vector2(56, 18)]), 5, Color("#6e2218")],
+			["line", PackedVector2Array([Vector2(16, 16), Vector2(32, 34), Vector2(36, 52)]), 5, Color("#6e2218")],
+			["line", PackedVector2Array([Vector2(-16, -8), Vector2(-34, -24), Vector2(-46, -40)]), 5, Color("#6e2218")],
+			["line", PackedVector2Array([Vector2(-18, 4), Vector2(-44, 4), Vector2(-56, 18)]), 5, Color("#6e2218")],
+			["line", PackedVector2Array([Vector2(-16, 16), Vector2(-32, 34), Vector2(-36, 52)]), 5, Color("#6e2218")],
+		],
+		"pack": [
+			["poly", PackedVector2Array([Vector2(24, 42), Vector2(22.8, 50.7), Vector2(19.4, 58.5), Vector2(14.1, 64.7), Vector2(7.4, 68.6), Vector2(0, 70), Vector2(-7.4, 68.6), Vector2(-14.1, 64.7), Vector2(-19.4, 58.5), Vector2(-22.8, 50.7), Vector2(-24, 42), Vector2(-22.8, 33.3), Vector2(-19.4, 25.5), Vector2(-14.1, 19.3), Vector2(-7.4, 15.4), Vector2(-0, 14), Vector2(7.4, 15.4), Vector2(14.1, 19.3), Vector2(19.4, 25.5), Vector2(22.8, 33.3)]), Color("#b23a2a")],
+			["poly", PackedVector2Array([Vector2(14, 38), Vector2(13.3, 43.6), Vector2(11.3, 48.6), Vector2(8.2, 52.6), Vector2(4.3, 55.1), Vector2(0, 56), Vector2(-4.3, 55.1), Vector2(-8.2, 52.6), Vector2(-11.3, 48.6), Vector2(-13.3, 43.6), Vector2(-14, 38), Vector2(-13.3, 32.4), Vector2(-11.3, 27.4), Vector2(-8.2, 23.4), Vector2(-4.3, 20.9), Vector2(-0, 20), Vector2(4.3, 20.9), Vector2(8.2, 23.4), Vector2(11.3, 27.4), Vector2(13.3, 32.4)]), Color("#c9503a")],
+			["circ", Vector2(0, 24), 5, Color("#6e2218")],
+		],
+		"gun": [
+			["poly", PackedVector2Array([Vector2(14, -10), Vector2(30, -22), Vector2(38, -46), Vector2(30, -52), Vector2(27, -38), Vector2(18, -26), Vector2(10, -18)]), Color("#6e2218")],
+		],
+		"melee": [
+			["poly", PackedVector2Array([Vector2(-14, -10), Vector2(-30, -22), Vector2(-38, -46), Vector2(-30, -52), Vector2(-27, -38), Vector2(-18, -26), Vector2(-10, -18)]), Color("#6e2218")],
+		],
+		"can": [
+			["circ", Vector2(21, 8), 10, Color("#b23a2a")],
+			["circ", Vector2(21, 8), 4, Color("#e8a15c")],
+		],
+		"head": [
+			["line", PackedVector2Array([Vector2(-6, -30), Vector2(-14, -48), Vector2(-26, -58)]), 6, Color("#1c1a20")],
+			["line", PackedVector2Array([Vector2(6, -30), Vector2(14, -48), Vector2(26, -58)]), 6, Color("#1c1a20")],
+			["line", PackedVector2Array([Vector2(-6, -30), Vector2(-14, -48), Vector2(-26, -58)]), 3, Color("#6e2218")],
+			["line", PackedVector2Array([Vector2(6, -30), Vector2(14, -48), Vector2(26, -58)]), 3, Color("#6e2218")],
+			["poly", PackedVector2Array([Vector2(17, -20), Vector2(16.2, -15.4), Vector2(13.8, -11.2), Vector2(10, -7.9), Vector2(5.3, -5.7), Vector2(0, -5), Vector2(-5.3, -5.7), Vector2(-10, -7.9), Vector2(-13.8, -11.2), Vector2(-16.2, -15.4), Vector2(-17, -20), Vector2(-16.2, -24.6), Vector2(-13.8, -28.8), Vector2(-10, -32.1), Vector2(-5.3, -34.3), Vector2(-0, -35), Vector2(5.3, -34.3), Vector2(10, -32.1), Vector2(13.8, -28.8), Vector2(16.2, -24.6)]), Color("#b23a2a")],
+			["circ", Vector2(-9, -24), 4, Color("#e8a15c")],
+			["circ", Vector2(9, -24), 4, Color("#e8a15c")],
+			["poly", PackedVector2Array([Vector2(-8, -8), Vector2(-2, -2), Vector2(0, -8)]), Color("#6e2218")],
+			["poly", PackedVector2Array([Vector2(8, -8), Vector2(2, -2), Vector2(0, -8)]), Color("#6e2218")],
+		],
+	},
 }
 
 
@@ -260,6 +302,17 @@ static func build(spells: Array, base: String) -> Dictionary:
 
 
 ## HP, speed and damage of the bug with these abilities.
+## The summoned errand ant: all ant except the claw, which is the summoner's melee part.
+static func errand_parts(melee_id: String) -> Dictionary:
+	var el: String = Data.ABILITIES[melee_id].el if melee_id != "" else ""
+	var parts := {}
+	for part in SLOT:
+		parts[part] = "ant"
+	if PARTS.has(el):
+		parts["melee"] = el
+	return parts
+
+
 static func stats(spells: Array, base: String) -> Dictionary:
 	var parts := build(spells, base)
 	var out := {"hp": 0.0, "speed": 0.0, "damage": 0.0}

@@ -368,6 +368,8 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 	time += delta
+	if actors.any(func(e): return e.kind == "errand" and not e.alive):
+		actors = actors.filter(func(e): return e.kind != "errand" or e.alive)
 	if time > SHRINK_AFTER and end_t < 0.0 and not practice and not adventure:
 		# A fight that still will not end loses the whole floor.
 		var least: float = maxf(MIN_RADIUS, map.min_radius) if time < SUDDEN_DEATH else 50.0
@@ -383,7 +385,7 @@ func _process(delta: float) -> void:
 					Brain.think(a, self, delta)
 					if a.awake:
 						a.move = map.steer(a, a.move, _goal_of(a))
-				if a.kind == "wizard":
+				if a.kind == "wizard" or a.kind == "errand":
 					_turn(a, delta)
 			_update_actor(a, delta)
 	_separate()
@@ -456,7 +458,7 @@ func _check_end(delta: float) -> void:
 	var mine := false
 	var theirs := false
 	for a in actors:
-		if a.alive:
+		if a.alive and a.kind != "errand":
 			if a.team == 0:
 				mine = true
 			else:
@@ -473,6 +475,15 @@ func _check_end(delta: float) -> void:
 func _update_actor(a, delta: float) -> void:
 	a.anim += delta
 	a.hurt_t = maxf(0.0, a.hurt_t - delta)
+	if a.burrow_t > 0.0:
+		a.burrow_t -= delta
+		a.move = Vector2.ZERO
+		a.casts.clear()
+		if a.burrow_t <= 0.0:
+			a.alive = false
+			for i in 6:
+				fx.append({"kind": "spark", "pos": a.pos + Vector2.from_angle(TAU * i / 6.0) * 8.0, "t": 0.4, "max": 0.4, "color": Color(0.55, 0.4, 0.28), "r": 5.0})
+			return
 	a.slow_t = maxf(0.0, a.slow_t - delta)
 	a.shield_t = maxf(0.0, a.shield_t - delta)
 	if a.shield_t <= 0.0:
@@ -491,7 +502,7 @@ func _update_actor(a, delta: float) -> void:
 		a.move = Vector2.ZERO
 	for c in a.casts:
 		# A bug attacks the way it faces, whoever is driving it. Monsters aim as they like.
-		_cast(a, c[0], _aim_of(a, c[0]) if a.kind == "wizard" else c[1])
+		_cast(a, c[0], _aim_of(a, c[0]) if a.kind == "wizard" or a.kind == "errand" else c[1])
 	a.casts.clear()
 	_update_status(a, delta)
 	if not a.alive:
@@ -663,7 +674,7 @@ func _separate() -> void:
 			continue
 		for j in range(i + 1, actors.size()):
 			var b = actors[j]
-			if not b.alive:
+			if not b.alive or a.kind == "errand" or b.kind == "errand":
 				continue
 			var d: Vector2 = b.pos - a.pos
 			var overlap: float = a.radius + b.radius - d.length()
@@ -675,6 +686,10 @@ func _separate() -> void:
 
 func hit(a, dmg: float, kb: Vector2, _from) -> void:
 	if not a.alive or end_t >= 0.0:
+		return
+	if a.kind == "errand":
+		a.knock += kb * (1.0 - a.resist)
+		a.hurt_t = 0.18
 		return
 	if adventure and a.team == 1 and not a.awake:
 		wake(a)
@@ -738,7 +753,7 @@ func shove(a, kb: Vector2) -> void:
 
 ## Damage over time: no flinch, no shove, no sound.
 func dot(a, amount: float, color: Color) -> void:
-	if not a.alive or end_t >= 0.0:
+	if not a.alive or end_t >= 0.0 or a.kind == "errand":
 		return
 	if adventure and a.team == 1 and not a.awake:
 		wake(a)
@@ -801,8 +816,10 @@ func _strike(o, lo: float, hi: float, kb: Vector2, from, burn: Array, heal_self:
 	hit(o, randf_range(lo, hi), kb, from)
 	if not burn.is_empty() and o.alive:
 		ignite(o, burn[0], burn[1], from)
-	if heal_self > 0.0 and from != null and from.alive:
-		heal(from, heal_self)
+	if heal_self > 0.0 and from != null:
+		var healed = from.owner if from.kind == "errand" else from
+		if healed != null and healed.alive:
+			heal(healed, heal_self)
 
 
 func _burn_of(ab: Dictionary, a) -> Array:
@@ -874,6 +891,8 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 		"twister":
 			zones.append({"kind": "twister", "pos": a.pos + dir * 70.0, "vel": dir * ab.speed, "r": ab.range, "delay": ab.time, "max": ab.time,
 				"team": a.team, "from": a, "power": cast_pow, "level": a.level, "tick": 0.0, "color": Data.element_color(ab.el)})
+		"errand":
+			_errand(a, ab, lv)
 		"shield":
 			a.shield_t = ab.time
 			a.shield_hp = ab.absorb
@@ -890,6 +909,45 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 					if o.alive and o.team != a.team and o != a and a.pos.distance_to(o.pos) <= ab.push[0] + o.radius:
 						shove(o, (o.pos - a.pos).normalized() * ab.push[1])
 	Game.sfx("cast")
+
+
+## Sends ants dressed in the caster's melee part. One at first, two from level 3, three from level 5.
+func _errand(a, ab: Dictionary, lv: int) -> void:
+	var count: int = 1 + (1 if lv >= 3 else 0) + (1 if lv >= 5 else 0)
+	for i in count:
+		var e := Actor.new()
+		e.kind = "errand"
+		e.title = "Ant"
+		e.team = a.team
+		e.owner = a
+		e.control = "ai"
+		e.color = a.color
+		e.element = a.element
+		e.hp = 9999.0
+		e.max_hp = 9999.0
+		e.radius = 10.0
+		e.speed = ab.speed
+		e.life = ab.time
+		e.spells[Data.MELEE] = a.spells[Data.MELEE]
+		e.levels = a.levels.duplicate()
+		e.power = a.power
+		e.might = a.might
+		var side: float = (i - (count - 1) * 0.5) * 22.0
+		e.pos = a.pos + a.facing * (a.radius + 14.0) + a.facing.orthogonal() * side
+		e.facing = a.facing
+		e.look = a.facing
+		e.placed = false
+		actors.append(e)
+		fx.append({"kind": "ring", "pos": e.pos, "r": 18.0, "t": 0.3, "max": 0.3, "color": Color(0.85, 0.5, 0.3)})
+	Game.sfx("cast")
+
+
+## An errand ant is finished: it burrows into the ground and is gone.
+func burrow(e) -> void:
+	if e.burrow_t > 0.0 or not e.alive:
+		return
+	e.burrow_t = 0.5
+	e.move = Vector2.ZERO
 
 
 func _shoot(a, id: String, ab: Dictionary, dir: Vector2) -> Dictionary:

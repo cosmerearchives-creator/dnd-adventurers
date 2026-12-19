@@ -19,6 +19,8 @@ static func think(a, arena, delta: float) -> void:
 		return
 	if a.kind == "wizard":
 		_wizard(a, arena, delta)
+	elif a.kind == "errand":
+		_errand(a, arena, delta)
 	else:
 		_monster(a, arena, delta)
 
@@ -27,7 +29,7 @@ static func nearest_foe(a, arena):
 	var best = null
 	var bd := INF
 	for o in arena.actors:
-		if o.alive and o.team != a.team and not (o.hidden and a.pos.distance_to(o.pos) > 95.0):
+		if o.alive and o.team != a.team and o.kind != "errand" and not (o.hidden and a.pos.distance_to(o.pos) > 95.0):
 			var d: float = a.pos.distance_squared_to(o.pos)
 			if not arena.map.on_floor(o.pos):
 				d *= 1.4
@@ -35,6 +37,38 @@ static func nearest_foe(a, arena):
 				bd = d
 				best = o
 	return best
+
+
+## A summoned ant: walks to the nearest foe, uses its summoner's melee once, then burrows away.
+## It also leaves, without having struck, when its time runs out.
+static func _errand(a, arena, delta: float) -> void:
+	if a.burrow_t > 0.0:
+		return
+	a.life -= delta
+	if a.struck:
+		a.done_t -= delta
+		a.move = Vector2.ZERO
+		if a.done_t <= 0.0:
+			arena.burrow(a)
+		return
+	if a.life <= 0.0:
+		arena.burrow(a)
+		return
+	var t = nearest_foe(a, arena)
+	if t == null:
+		a.move = Vector2.ZERO
+		return
+	var to: Vector2 = t.pos - a.pos
+	a.move = to.normalized()
+	var id: String = a.spells[Data.MELEE]
+	if id == "":
+		arena.burrow(a)
+		return
+	var reach: float = float(Data.ABILITIES[id].range) * 0.75 + t.radius
+	if to.length() < reach and a.facing.dot(to.normalized()) > 0.8 and a.cds[Data.MELEE] <= 0.0:
+		a.casts.append([Data.MELEE, t.pos])
+		a.struck = true
+		a.done_t = 0.4
 
 
 static func _threat(a, arena):

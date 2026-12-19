@@ -133,6 +133,13 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 			var parts: Dictionary = Bugs.build(a.spells, a.base if a.base != "" else a.element)
 			var walk: float = sin(a.anim * 16.0) if a.move != Vector2.ZERO else 0.0
 			Bugs.draw(c, parts, p, a.look.angle(), BUG_SIZE, a.color, walk, a.act_slot if a.act_t > 0.0 else -1, a.hurt_t > 0.0)
+		"errand":
+			var walk: float = sin(a.anim * 20.0) if a.move != Vector2.ZERO else 0.0
+			var grow: float = 1.0 if a.burrow_t <= 0.0 else clampf(a.burrow_t / 0.5, 0.0, 1.0)
+			Bugs.draw(c, Bugs.errand_parts(a.spells[Data.MELEE]), p + Vector2(0, (1.0 - grow) * 8.0), a.look.angle(), BUG_SIZE * 0.5 * (0.4 + 0.6 * grow), a.color, walk, a.act_slot if a.act_t > 0.0 else -1, a.hurt_t > 0.0)
+			if a.burrow_t > 0.0:
+				c.draw_circle(p + Vector2(0, 6), 10.0 + (1.0 - grow) * 6.0, Color(0.45, 0.33, 0.22, 0.6 * grow))
+			return
 		"imp", "spitter", "brute", "warden":
 			var walk: float = sin(a.anim * 15.0) if a.move != Vector2.ZERO else 0.0
 			Bugs.draw_monster(c, a.kind, p, a.look.angle(), r, body,

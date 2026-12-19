@@ -129,6 +129,9 @@ func _ready() -> void:
 	if args.has("--adventuretest"):
 		_adventure_test.call_deferred()
 		return
+	if args.has("--errandtest"):
+		_errand_test.call_deferred()
+		return
 	if args.has("--spelltest"):
 		_spell_test.call_deferred()
 		return
@@ -776,7 +779,7 @@ func _demo_shots() -> void:
 	var sheets := [["ember_dart", "fireball", "cinder_lash", "flame_dash", "smolder_aura", "pyre_nova"],
 		["overgrowth", "phase_step", "plasma_lance", "tornado", "roll", "harden"],
 		["quake", "bloom", "wing_storm", "boulder_toss", "static_slash", "slipstream"],
-		["scorch_shell", "spore_cloak", "static_veil", "gust_veil", "curl_up", "ward"]]
+		["scorch_shell", "spore_cloak", "static_veil", "gust_veil", "curl_up", "errand_ant"]]
 	var moments := [0.55, 0.75, 0.95, 1.15, 1.4, 1.8]
 	for n in sheets.size():
 		var v := _new_screen()
@@ -792,7 +795,7 @@ func _demo_shots() -> void:
 			var ab: Dictionary = Data.ABILITIES[id]
 			var el: String = ab.el if ab.el != "" else "fire"
 			for moment in moments:
-				var demo := _demo(id, Bugs.build(Data.kit(el), el))
+				var demo := _demo(id, Bugs.build(Data.kit("grass" if el == "ant" else el), "grass" if el == "ant" else el))
 				demo.custom_minimum_size = Vector2(245, 130)
 				demo.frozen = true
 				demo.time = moment
@@ -897,6 +900,43 @@ func _spell_test() -> void:
 					if d.kind == "dummy":
 						hp.append(snappedf(d.hp, 0.1))
 				print("SPELLTEST %s %s facing %s dummies %s me %.1f zones %d" % [el, Data.SLOT_NAMES[slot], aim_dir, hp, me.hp, arena.zones.size()])
+	get_tree().quit()
+
+
+## godot --path game -- --errandtest   the Errand Ant strikes with the summoner's melee, or burrows away unused.
+func _errand_test() -> void:
+	Game.persist = false
+	start_practice()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	arena.practice_reset()
+	arena.practice_element("grass")
+	arena.me.spells[Data.UTILITY] = "errand_ant"
+	var me = arena.me
+	me.pos = Vector2.ZERO
+	me.hp = 40.0
+	me.facing = Vector2.RIGHT
+	arena._cast(me, Data.UTILITY, Vector2(100, 0))
+	var made: int = arena.actors.filter(func(e): return e.kind == "errand").size()
+	var dummy_hp: float = 1000.0
+	for i in 150:
+		await get_tree().process_frame
+		for d in arena.actors:
+			if d.kind == "dummy":
+				dummy_hp = minf(dummy_hp, d.hp)
+	var left: int = arena.actors.filter(func(e): return e.kind == "errand").size()
+	print("ERRANDTEST made %d, a dummy now at %.0f of 300 (%s), you at %.0f of 40 (%s), errands left %d (%s)" % [made, dummy_hp, "ok" if dummy_hp < 300.0 else "FAIL", me.hp, "ok" if me.hp > 40.0 else "FAIL", left, "ok" if left == 0 else "FAIL"])
+	# With nobody to reach it leaves when its time is up.
+	arena.practice_reset()
+	for d in arena.actors:
+		if d.kind == "dummy":
+			d.alive = false
+	me.cds[Data.UTILITY] = 0.0
+	arena._cast(me, Data.UTILITY, Vector2(100, 0))
+	for i in 270:
+		await get_tree().process_frame
+	left = arena.actors.filter(func(e): return e.kind == "errand").size()
+	print("ERRANDTEST unused ant gone after its time: %s" % ("ok" if left == 0 else "FAIL"))
 	get_tree().quit()
 
 

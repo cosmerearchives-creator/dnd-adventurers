@@ -45,6 +45,8 @@ func _gap() -> float:
 			return 200.0
 		"twister":
 			return 175.0
+		"errand":
+			return 185.0
 		"dash":
 			return 205.0
 		"teleport":
@@ -133,6 +135,29 @@ func _draw() -> void:
 				var k: float = (t - out) / 0.5
 				draw_arc(origin, 14.0 + 26.0 * k, 0, TAU, 24, Color(col, 1.0 - k), 3.0, true)
 				draw_arc(origin + Vector2(gap - 52.0, 0), 40.0 * (1.0 - k) + 6.0, 0, TAU, 24, Color(col, k), 3.0, true)
+		"errand":
+			# An ant wearing your melee claw runs to the dummy, strikes once and burrows away.
+			var go := 0.5
+			var arrive := 1.3
+			var k: float = clampf((t - go) / (arrive - go), 0.0, 1.0)
+			var ant_at: Vector2 = origin + Vector2(30.0 + (gap - 62.0) * k, 0)
+			var shrink: float = 1.0 - clampf((t - 1.8) / 0.5, 0.0, 1.0)
+			var swing := 1.35
+			hit = swing + 0.05
+			if t > go - 0.15:
+				var ant_parts: Dictionary = {}
+				for part in parts:
+					ant_parts[part] = "ant"
+				ant_parts["melee"] = parts["melee"]
+				var jab: int = Data.MELEE if t > swing - 0.1 and t < swing + 0.15 else -1
+				if shrink > 0.0:
+					Bugs.draw(self, ant_parts, ant_at + Vector2(0, (1.0 - shrink) * 6.0), 0.0, 0.38 * (0.4 + 0.6 * shrink), Color(0.4, 0.65, 1.0, fade), time * 18.0 if k < 1.0 else 0.0, jab, false)
+				if t > 1.8 and t < 2.4:
+					draw_circle(ant_at + Vector2(0, 6), 8.0 + (1.0 - shrink) * 8.0, Color(0.45, 0.33, 0.22, 0.6 * shrink))
+			if t >= swing and t < swing + 0.25:
+				var k2: float = (t - swing) / 0.25
+				draw_arc(ant_at, 40.0, -0.9 + 1.8 * k2 - 0.5, -0.9 + 1.8 * k2 + 0.1, 12, Color(col.lightened(0.3), 0.9 * (1.0 - k2)), 5.0, true)
+			caster_alpha = 1.0
 		"aura":
 			var r: float = clampf(float(ab.get("range", 90.0)) * 0.55, 42.0, 70.0)
 			if t > 0.5 and t < 2.6:

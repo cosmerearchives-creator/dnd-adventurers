@@ -21,6 +21,8 @@ const ELEMENTS := {
 		"kit": ["arc_bolt", "plasma_orb", "static_slash", "phase_step", "ion_burst", "plasma_lance", "static_veil"]},
 	"air": {"name": "Gale", "color": Color(0.45, 0.9, 0.95), "tag": "Little damage, big shoves. Puts things where it wants them.",
 		"kit": ["needle_gust", "cyclone", "wing_buffet", "slipstream", "wing_storm", "tornado", "gust_veil"]},
+	"ant": {"name": "Swarm", "color": Color(0.85, 0.3, 0.22), "tag": "Many small helpers that run in, strike and are gone.",
+		"kit": ["", "", "", "", "errand_ant", "", ""]},
 	"earth": {"name": "Burrow", "color": Color(0.78, 0.62, 0.4), "tag": "Slow and tough. Hits like a landslide and will not be shoved around.",
 		"kit": ["pebble_flick", "boulder_toss", "shell_bash", "roll", "harden", "quake", "curl_up"]},
 }
@@ -95,6 +97,11 @@ const ABILITIES := {
 	"quake": {"slot": 5, "el": "earth", "name": "Burrow Burst", "kind": "quake", "cd": 45.0, "lo": 14.0, "hi": 14.0, "kb": 620.0, "range": 330.0, "r": 80.0,
 		"desc": "The ground bursts in three rolling blows ahead of you, each one nearer the end of its warning."},
 	# ---- Everyone
+	# ---- Ant (not drafted yet: the ant element is being built)
+	# Summons an ant dressed in the summoner's melee part. It walks to the nearest foe, uses that
+	# melee once and burrows away; it cannot be hurt, only knocked about, and leaves after `time` s.
+	"errand_ant": {"slot": 4, "el": "ant", "name": "Errand Ant", "kind": "errand", "cd": 7.0, "time": 6.0, "speed": 250.0, "range": 600.0,
+		"desc": "Sends an ant wearing your melee claw to the nearest foe. It strikes once, then burrows away."},
 	# ---- Defensive: each bug has its own. All are shields (`absorb` for `time` s) with one twist:
 	# `thorns` hurts whoever strikes it, `heal` mends the caster, `push` shoves foes near it
 	# ([range, shove]), `slow` is how long the caster is slowed by the weight of it.
@@ -132,6 +139,7 @@ const STATS := {
 	"grass": {"hp": 90.0, "speed": 175.0, "damage": 1.25},   # mantis: hits hard
 	"air": {"hp": 80.0, "speed": 220.0, "damage": 0.85},    # dragonfly: fastest, frailest
 	"earth": {"hp": 130.0, "speed": 150.0, "damage": 1.0},    # pill bug: tough and slow
+	"ant": {"hp": 80.0, "speed": 200.0, "damage": 0.9},      # ant: fast and fragile, its helpers do the work
 }
 const BUG_RADIUS := 20.0
 ## The bug that goes with each element, and the body part each ability slot owns.
