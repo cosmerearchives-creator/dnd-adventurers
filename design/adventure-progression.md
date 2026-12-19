@@ -5,6 +5,8 @@ Status: **being decided, nothing built yet.** This note records what has been de
 ## Decided
 - 2026-12-18: Adventure is **single player**. No ally bugs; you play one bug alone. (Arena keeps its allies.)
 - 2026-12-18: You start as the **Beetle**, the most all-round bug for now. No choosing a bug at the start.
+- 2026-12-18: You begin with **only your starting ability** (taken to be the Beetle's primary, Ember Dart); everything else is gained during the Adventure.
+  - Balance note, worked out from `data.gd` and not playtested: Ember Dart alone, if every shot lands, is about 5.5 damage a second (10.4 + 9 burn every 3.5 s). That is about a third of a full level 1 Beetle kit, so about a ninth of the old team of three. A Cinder Tick (20 HP) just survives one dart, a Slag Stag takes 5 and the Magma Scorpion 24.
 
 ## How it works today
 - Kills give XP (`Data` table by foe kind; rival wizards count as "wizard"). Needed XP per level is `Data.xp_to_next(level) = 30 + 20 * level`.
@@ -23,7 +25,7 @@ Status: **being decided, nothing built yet.** This note records what has been de
 - Should progress come from more than kills (chests, camps cleared, areas found, the Burrow Warren)?
 - Should points go to more than "+1 level on an ability" (new abilities, stat boosts, bug parts, passives)?
 - Should you be able to swap or add abilities during the run, for example from chests or bosses?
-- How many of the Beetle's abilities do you start with, and how do you get the rest?
+- How do you get the rest of your abilities: found in the world, chosen on level up, or both?
 - Do you stay a Beetle and change part by part, or also unlock whole other bugs?
 - How much do fights need easing now that one bug faces camps made for three?
 - Should there be more than one boss, and does the Warren or other areas hold rewards?
