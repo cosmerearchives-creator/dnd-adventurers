@@ -4,13 +4,14 @@ Status: **being decided, nothing built yet.** This note records what has been de
 
 ## Decided
 - 2026-12-18: Adventure is **single player**. No ally bugs; you play one bug alone. (Arena keeps its allies.)
-- 2026-12-18: You start as the **Beetle**, the most all-round bug for now. No choosing a bug at the start.
+- 2026-12-18: You start as the **Beetle**, the most all-round bug for now. It is the only starting bug until others are unlocked.
 - 2026-12-18: You begin with **only your starting ability** (taken to be the Beetle's primary, Ember Dart); everything else is gained during the Adventure.
   - Balance note, worked out from `data.gd` and not playtested: Ember Dart alone, if every shot lands, is about 5.5 damage a second (10.4 + 9 burn every 3.5 s). That is about a third of a full level 1 Beetle kit, so about a ninth of the old team of three. A Cinder Tick (20 HP) just survives one dart, a Slag Stag takes 5 and the Magma Scorpion 24.
-
 - 2026-12-18: The opening is **slow on purpose**: a training ground where you learn one ability. Do not speed up Ember Dart or soften the Cinder Ticks to hurry it.
 - 2026-12-18: A run is about **one hour** of content.
 - 2026-12-18: The kind of world to aim for is Ravenswatch's: open areas to explore, with **points of interest that spawn at random**. **No timer.** (A reference for structure only; names, art, enemies and layouts stay our own.)
+- 2026-12-18: **Every run starts fresh**, won or lost. No power carries over.
+- 2026-12-18: The Beetle is the first starting bug; the others are **unlocked by things you do elsewhere in the game**. Which deeds unlock which bug is not decided.
 
 ## How it works today
 - Kills give XP (`Data` table by foe kind; rival wizards count as "wizard"). Needed XP per level is `Data.xp_to_next(level) = 30 + 20 * level`.
@@ -32,7 +33,8 @@ Status: **being decided, nothing built yet.** This note records what has been de
 - How do you get the rest of your abilities: found in the world, chosen on level up, or both?
 - Do you stay a Beetle and change part by part, or also unlock whole other bugs?
 - How big should the first camps be for one bug with one ability, given that the opening should stay slow?
-- When a run ends (won or lost), does the next one start from nothing, or does something carry over?
+- What unlocks each starting bug?
+- Does being knocked out end the run at once, or do you get a limited number of second chances?
 - Which points of interest are there, and how many does each run get?
 - Should there be more than one boss, and does the Warren or other areas hold rewards?
 - Does the saved format need to change, and what happens to existing saves (`Game.data.adventure`)?
