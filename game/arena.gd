@@ -2603,7 +2603,7 @@ func _open(chest: Dictionary) -> void:
 			banner_t = 1.5
 		return
 	w.chests.append(chest.id)
-	Game.sfx("win")
+	Game.sfx("win", me.pos)
 	match chest.gives:
 		"part":
 			banner = "Someone's shed parts!"
@@ -2674,7 +2674,7 @@ func _visit_one() -> void:
 			_ring(at.at, 80.0, Color(1.0, 0.8, 0.4))
 			banner = "The nectar heals you."
 			banner_t = 2.5
-			Game.sfx("win")
+			Game.sfx("win", me.pos)
 			use_spot(at)
 		"husk":
 			_search_husk(at)
@@ -2750,21 +2750,21 @@ func _search_husk(spot: Dictionary) -> void:
 		"shell":
 			adv.shells = int(adv.shells) + 1
 			banner = "A spare shell that still fits!"
-			Game.sfx("win")
+			Game.sfx("win", me.pos)
 		"jelly":
 			adv.jelly = int(adv.jelly) + 1
 			banner = "Royal jelly! It changes what a molt offers, once."
-			Game.sfx("win")
+			Game.sfx("win", me.pos)
 			Run.save(self)
 		"ticks":
 			banner = "Something still lives in it!"
-			Game.sfx("boom")
+			Game.sfx("boom", me.pos)
 			shake = 8.0
 			for foe in _ambush({"imp": 4}, spot.at, 85.0):
 				foe.attack_t = 1.2  # a moment to see them
 		_:
 			banner = "Something good left inside."
-			Game.sfx("win")
+			Game.sfx("win", me.pos)
 			_add_xp(25)
 
 
@@ -2844,7 +2844,7 @@ func _feed(a) -> void:
 		return
 	banner = "The great flower opens!"
 	use_spot(flower)
-	Game.sfx("win")
+	Game.sfx("win", me.pos)
 	Run.drop(self, flower.at + Vector2(0, 150), "")
 	_win_petal()
 	Run.save(self)
@@ -2874,7 +2874,7 @@ func _start_egg(spot: Dictionary) -> void:
 	wave_foes = []
 	banner = "The egg stirs. Others smell it. Guard it!"
 	banner_t = 3.0
-	Game.sfx("boom")
+	Game.sfx("boom", me.pos)
 
 
 ## The fight over the egg: three waves, then it hatches. They go for whichever of you is nearer.
@@ -2909,7 +2909,7 @@ func _guard_egg(delta: float) -> void:
 	banner = "It hatches! It leaves you a gift."
 	use_spot(egg_spot)
 	_ring(egg_spot.at, 120.0, Color(1.0, 0.7, 0.85))
-	Game.sfx("win")
+	Game.sfx("win", me.pos)
 	var at: Vector2 = egg_spot.at
 	_end_egg()
 	Run.drop(self, at + Vector2(0, 160), "")
@@ -3005,7 +3005,7 @@ func _gain_xp(amount: int) -> void:
 			level_pending = true
 		else:
 			say(me.pos, "Your shell is cracking! (R to molt)", Color(1.0, 0.8, 0.4))
-		Game.sfx("win")
+		Game.sfx("win", me.pos)
 	Run.save(self)
 
 
@@ -3756,7 +3756,7 @@ func _apply_reply(pr: Dictionary, choice: int) -> void:
 			adv["emerged"] = int(adv.stage)
 			Run.apply(self)
 			Run.save(self)
-			Game.sfx("boom")
+			Game.sfx("boom", me.pos)
 			say(me.pos, "The silk changes you", Color(0.93, 0.9, 1.0))
 		"molt":
 			if choice == -2 and int(adv.jelly) > 0:

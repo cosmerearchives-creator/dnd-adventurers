@@ -1320,7 +1320,7 @@ func _touch(a, delta: float, arena) -> void:
 			a.knock = n * 640.0 * (1.0 - a.resist * 0.6)
 			a.rush_t = 0.0
 			f.flash = time
-			Game.sfx("hit")
+			Game.sfx("hit", a.pos)
 	a.last_pos = a.pos
 	if a.kind == "dummy":
 		return

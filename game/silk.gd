@@ -180,7 +180,7 @@ static func web_up(arena, f: Dictionary, a) -> void:
 	a.casts.clear()
 	arena._ring(a.pos, a.radius + 14.0, WEB)
 	arena.say(a.pos + Vector2(0, -30), "WEBBED", Color(0.9, 0.92, 1.0))
-	Game.sfx("hit")
+	Game.sfx("hit", a.pos)
 	f.grabs.append({"who": a, "spot": a.pos, "t": WRAP + GRAB_WAIT})
 
 

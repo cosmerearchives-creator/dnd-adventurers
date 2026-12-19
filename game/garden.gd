@@ -83,7 +83,7 @@ static func _flytrap(map, f: Dictionary, arena) -> void:
 	f.let_go = map.time + HOLD_YOU
 	f.held = near
 	arena._ring(f.p, f.r, Color(0.95, 0.35, 0.4))
-	Game.sfx("hit")
+	Game.sfx("hit", f.p)
 	for a in near.duplicate():
 		a.rush_t = 0.0
 		if a.team == 0:
@@ -108,7 +108,7 @@ static func hold_boss(map, f: Dictionary, a, seconds: float, rest: float, arena)
 	f.rest = rest
 	f.held = [a]
 	arena._ring(f.p, f.r + 20.0, Color(0.95, 0.35, 0.4))
-	Game.sfx("boom")
+	Game.sfx("boom", f.p)
 
 
 static func _pitcher(map, f: Dictionary, delta: float, arena) -> void:

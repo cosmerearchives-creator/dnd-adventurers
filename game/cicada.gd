@@ -63,7 +63,7 @@ static func think(a, arena, delta: float, t) -> void:
 				if f.p.distance_to(t.pos) < TOUCH:
 					f.lit = false
 					arena._ring(f.p, 70.0, SPARK)
-					Game.sfx("hit")
+					Game.sfx("hit", f.p)
 					if lit(arena.map).is_empty():
 						arena.say(a.pos, "SILENCED", Color(1.0, 0.9, 0.5))
 						arena.shake = 9.0
@@ -142,7 +142,7 @@ static func _ring_of_sound(a, arena, gap: Vector2) -> void:
 		arena.shots[-1].color = SPARK
 		arena.shots[-1].life = 3.6
 	arena._ring(a.pos, 90.0, SPARK)
-	Game.sfx("boom")
+	Game.sfx("boom", a.pos)
 
 
 static func _next(a, arena, t, dir: Vector2, dist: float) -> void:

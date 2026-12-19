@@ -83,7 +83,7 @@ static func update(map, arena) -> void:
 			f.told = true
 			arena.banner = WARNING
 			arena.banner_t = 3.0
-			Game.sfx("boom")
+			Game.sfx("boom", f.p)
 		if cyc < WARN and arena.me != null and arena.me.pos.distance_to(f.p) < f.r + 220.0:
 			arena.shake = maxf(arena.shake, 2.5)
 

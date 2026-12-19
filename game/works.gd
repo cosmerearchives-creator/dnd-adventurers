@@ -73,7 +73,7 @@ static func drop_stone(arena, at: Vector2) -> void:
 static func land(arena, z: Dictionary) -> void:
 	arena._ring(z.pos, z.r, z.color)
 	arena.shake = maxf(arena.shake, 4.0)
-	Game.sfx("hit")
+	Game.sfx("hit", z.pos)
 	for o in arena.actors:
 		if o.alive and not o.under and o.pos.distance_to(z.pos) < z.r + o.radius * 0.5:
 			_hurt(arena, o, 11.0, (o.pos - z.pos).normalized() * 300.0)
@@ -129,7 +129,7 @@ static func update(map, delta: float, arena) -> void:
 						o.rush_t = 0.0
 						o.knock = Vector2.ZERO
 						arena._ring(f.p, 50.0, Color(0.8, 0.96, 1.0))
-						Game.sfx("hit")
+						Game.sfx("hit", f.p)
 	for o in arena.actors:
 		if o.alive and not o.hop.is_empty():
 			o.hop.t += delta / HOP
@@ -185,7 +185,7 @@ static func _tune(map, delta: float, arena) -> void:
 				got += 1
 				first.got = got
 				arena._ring(f.p, 90.0, Color(1.0, 0.95, 0.4))
-				Game.sfx("win" if got == 4 else "hit")
+				Game.sfx("win" if got == 4 else "hit", f.p)
 				arena.banner = "%d of 4 pylons sing." % got
 				arena.banner_t = 2.0
 				if got == 4:

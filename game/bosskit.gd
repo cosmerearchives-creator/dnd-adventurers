@@ -25,7 +25,7 @@ static func new_stage(a, arena, t, second: float = 0.65, third: float = 0.3) -> 
 	a.mind.plan = []
 	arena._ring(a.pos, 190.0, Color(1.0, 0.8, 0.5))
 	arena.shake = 11.0
-	Game.sfx("boom")
+	Game.sfx("boom", a.pos)
 	if t != null and a.pos.distance_to(t.pos) < 190.0:
 		arena.shove(t, (t.pos - a.pos).normalized() * 620.0)
 	return now

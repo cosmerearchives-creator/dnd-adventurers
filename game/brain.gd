@@ -586,7 +586,7 @@ static func _lacewing(a, arena, _delta: float, t, dir: Vector2, dist: float) -> 
 	if m.get("ready", false):
 		m.ready = false
 		arena._ring(a.pos, 60.0, Color(0.8, 1.0, 0.95))
-		Game.sfx("hit")
+		Game.sfx("hit", a.pos)
 		for o in arena.actors:
 			var to: Vector2 = o.pos - a.pos
 			if o.alive and o.team != a.team and to.length() < FAN_REACH and absf(to.angle_to(m.dir)) < FAN_HALF and o.hop.is_empty():
@@ -623,7 +623,7 @@ static func _clicker(a, arena, delta: float, t, dir: Vector2, dist: float) -> vo
 		m.ready = false
 		m.fly = 0.6
 		m.from = a.pos
-		Game.sfx("hit")
+		Game.sfx("hit", a.pos)
 		return
 	a.facing = dir
 	a.move = dir if dist > 70.0 else dir.orthogonal() * a.strafe * 0.5

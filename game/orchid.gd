@@ -117,7 +117,7 @@ static func struck(a, arena) -> float:
 		arena.say(a.pos, "FOUND", Color(1.0, 0.9, 0.5))
 		arena._ring(a.pos, 100.0, PINK)
 		arena.shake = 9.0
-		Game.sfx("boom")
+		Game.sfx("boom", a.pos)
 	return OPEN if a.mind.get("state", "") in ["open", "held"] else 1.0
 
 
@@ -171,7 +171,7 @@ static func think(a, arena, delta: float, t) -> void:
 				m.hit = false
 				m.gone = 0.0
 				_go(a, "lunge", 2.0)
-				Game.sfx("hit")
+				Game.sfx("hit", a.pos)
 		"lunge":
 			_lunge(a, arena, delta, t)
 
@@ -222,7 +222,7 @@ static func _new_stage(a, arena, t) -> bool:
 	_clear(a, arena)
 	arena._ring(a.pos, 190.0, PINK)
 	arena.shake = 11.0
-	Game.sfx("boom")
+	Game.sfx("boom", a.pos)
 	if t != null and a.pos.distance_to(t.pos) < 190.0:
 		arena.shove(t, (t.pos - a.pos).normalized() * 620.0)
 	if was == 1:

@@ -107,7 +107,7 @@ static func _surface(a, arena) -> void:
 			arena.map.features.erase(f)
 			arena.map.grid = null
 			arena.shake = 13.0
-			Game.sfx("boom")
+			Game.sfx("boom", a.pos)
 			arena.say(a.pos, "DAZED", Color(1.0, 0.9, 0.5))
 			a.mind.plan = []
 			Kit.go(a, "dazed", DAZED)
@@ -132,7 +132,7 @@ static func _next(a, arena, dir: Vector2, dist: float) -> void:
 		"dive":
 			a.under = true
 			arena._ring(a.pos, 90.0, SAND)
-			Game.sfx("hit")
+			Game.sfx("hit", a.pos)
 			if not m.has("told"):
 				m.told = true
 				Kit.tell(arena, "She comes up under you. Stand by a pillar!")

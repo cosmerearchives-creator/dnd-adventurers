@@ -70,7 +70,7 @@ static func update(map, arena) -> void:
 		if f.t == "slab" and f.has("step") and map.time - f.step >= CRACK:
 			if not f.has("gone"):
 				f.gone = true
-				Game.sfx("die")
+				Game.sfx("die", f.box.get_center())
 			if map.time - f.step >= CRACK + SUNK:
 				f.erase("step")
 				f.erase("gone")
@@ -83,7 +83,7 @@ static func update(map, arena) -> void:
 			for f in map.here(a.pos):
 				if f.t == "slab" and not f.has("step") and f.box.has_point(a.pos):
 					f.step = map.time
-					Game.sfx("hit")
+					Game.sfx("hit", f.box.get_center())
 				elif f.t == "drift" and a.pos.distance_to(f.p) < f.r:
 					ash = true
 		# Ticks are at home in it, and a dash goes over it.
@@ -94,7 +94,7 @@ static func update(map, arena) -> void:
 			# Out it bursts. You get a moment before it bites.
 			a.attack_t = maxf(a.attack_t, 0.5)
 			arena._ring(a.pos, 46.0, Color(0.75, 0.7, 0.7))
-			Game.sfx("hit")
+			Game.sfx("hit", a.pos)
 		a.buried = under
 
 

@@ -228,7 +228,7 @@ static func take(arena, d: Dictionary, choice: int) -> void:
 	apply(arena)
 	arena.banner = "%s is yours" % Data.ABILITIES[opt.id].name
 	arena.banner_t = 2.5
-	Game.sfx("win")
+	Game.sfx("win", arena.me.pos)
 	save(arena)
 
 
@@ -321,7 +321,7 @@ static func second_chance(arena) -> bool:
 	arena.shake = 12.0
 	arena.banner = "You burst out of your shell!"
 	arena.banner_t = 2.5
-	Game.sfx("boom")
+	Game.sfx("boom", me.pos)
 	save(arena)
 	return true
 
@@ -361,7 +361,7 @@ static func trade(arena, what: String, at: Vector2) -> void:
 		adv.gifts = int(adv.gifts) + 1
 		arena.banner = "Your shell is cracking!"
 	arena.banner_t = 2.5
-	Game.sfx("win")
+	Game.sfx("win", arena.me.pos)
 
 
 ## The abilities of other kinds that the Molting Stone could put in a slot.
@@ -385,4 +385,4 @@ static func swap(arena, slot: int, id: String) -> void:
 	apply(arena)
 	arena.banner = "%s is yours" % Data.ABILITIES[id].name
 	arena.banner_t = 2.5
-	Game.sfx("win")
+	Game.sfx("win", arena.me.pos)

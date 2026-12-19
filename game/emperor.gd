@@ -72,7 +72,7 @@ static func think(a, arena, delta: float, t) -> void:
 				m.gone = 0.0
 				m.hit = false
 				Kit.go(a, "dash", 2.0)
-				Game.sfx("hit")
+				Game.sfx("hit", a.pos)
 		"dash":
 			var step: float = DASH_SPEED * delta
 			a.pos += m.dir * step
@@ -88,7 +88,7 @@ static func think(a, arena, delta: float, t) -> void:
 			a.facing = m.dir
 			if m.t <= 0.0:
 				Kit.go(a, "blow", BLOW)
-				Game.sfx("boom")
+				Game.sfx("boom", a.pos)
 		"blow":
 			a.facing = m.dir
 			arena.gust = m.dir * WIND
