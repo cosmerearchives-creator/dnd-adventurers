@@ -187,6 +187,8 @@ func _ready() -> void:
 		Game.persist = false
 		if args.has("adventure"):
 			_net_adventure_test.call_deferred(args.has("client"))
+		elif args.has("duel"):
+			_net_duel_test.call_deferred(args.has("client"))
 		elif args.has("draft"):
 			_net_draft_test.call_deferred(args.has("client"))
 		else:
@@ -401,7 +403,10 @@ func _net_round_started(info: Dictionary) -> void:
 	arena = Arena.new()
 	arena.net = "client"
 	arena.online = online
-	if info.get("adventure", false):
+	if info.get("duel", false):
+		arena.duel = true
+		arena.map_id = info.map
+	elif info.get("adventure", false):
 		arena.adventure = true
 	else:
 		arena.round_index = int(info.round)
@@ -416,7 +421,12 @@ func _net_round_ended(result: String) -> void:
 	if arena != null and arena.net == "client":
 		arena.queue_free()
 		arena = null
-		_net_wait("The round is over (%s). Waiting for the host..." % result)
+		var said := "The round is over (%s)." % result
+		if result == "won" or result == "lost":
+			said = "You %s the round." % result
+		elif result.begins_with("duel_"):
+			said = "You %s the duel!" % result.trim_prefix("duel_")
+		_net_wait(said + " Waiting for the host...")
 
 
 var net_draft := {}      # a friend's screen: what the host sent
@@ -439,7 +449,10 @@ func _net_draft_screen(info: Dictionary) -> void:
 	var v := _new_screen()
 	screen_kind = "draft"
 	v.add_child(UI.label("Pick your bug" if slot < 0 else "Pick your %s" % Data.SLOT_NAMES[slot], 48, Color(1.0, 0.62, 0.25), true))
-	if slot < 0:
+	if info.mode == "duel":
+		v.add_child(UI.label(info.note + ("   Your pick." if info.mine else "   The host is picking..."), 24, Color(0.9, 0.82, 0.8), true))
+		net_chosen = not info.mine
+	elif slot < 0:
 		v.add_child(UI.label("This game: %s. Each ability you take swaps in its own part." % Data.pool_names(info.pool), 24, Color(0.9, 0.82, 0.8), true))
 	else:
 		var round_name: String = "%s on %s" % [Data.ROUNDS[int(info.round)].name, Maps.make(info.map).title]
@@ -789,6 +802,11 @@ func _net_send_draft() -> void:
 
 
 func _net_picked(peer: int, id: String) -> void:
+	if not duel.is_empty():
+		if _duel_pvp() and int(duel.pvp) == peer and drafting and not duel.turns.is_empty() and duel.turns[0][1] == 1 \
+				and not draft_claims.has(id) and _options().has(id):
+			_duel_take(1, id)
+		return
 	if not drafting or draft_next_t >= 0.0 or not duel.is_empty():
 		return
 	for m in range(1, mini(3, online.players.size())):
@@ -1029,7 +1047,8 @@ func start_round() -> void:
 
 func _on_round_finished(result: String) -> void:
 	if arena != null and arena.net == "host":
-		online.send_end(result)
+		# In a duel the friend is the other side.
+		online.send_end(("lost" if result == "won" else "won") if arena.duel and result != "quit" else result)
 	if not duel.is_empty():
 		_on_duel_round_finished(result)
 		return
@@ -4780,7 +4799,9 @@ func _hazard_test() -> void:
 func start_duel() -> void:
 	arena = null
 	duel = {"score": [0, 0], "round": 0, "first": rng.randi() % 2, "bases": ["", ""], "maps": Maps.run_order(3), "pool": Data.draw_pool(rng),
-		"kits": [["", "", "", "", "", "", ""], ["", "", "", "", "", "", ""]], "turns": [], "wait": 0.0, "slot": -9}
+		"kits": [["", "", "", "", "", "", ""], ["", "", "", "", "", "", ""]], "turns": [], "wait": 0.0, "slot": -9, "pvp": 0}
+	if online.is_host() and online.players.size() > 1:
+		duel.pvp = online.players[1].id  # a friend plays the rival
 	_start_duel_draft()
 
 
@@ -4810,6 +4831,23 @@ func _next_duel_turn() -> void:
 		_duel_screen()
 	duel.wait = rng.randf_range(0.7, 1.4) if turn[1] == 1 else 0.0
 	_duel_status()
+	_duel_send_draft()
+
+
+## Is a friend playing the rival (and still here)?
+func _duel_pvp() -> bool:
+	return not duel.is_empty() and int(duel.get("pvp", 0)) != 0 and online.is_host() and online.players.any(func(p): return p.id == int(duel.pvp))
+
+
+## The friend's screen for this turn: the same cards, and whether it is their turn.
+func _duel_send_draft() -> void:
+	if not _duel_pvp() or duel.turns.is_empty():
+		return
+	var score: Array = duel.score
+	var note := "Duel round %d on %s.   Host %d, You %d." % [duel.round + 1, Maps.make(duel.maps[duel.round]).title, score[0], score[1]]
+	online.send_draft(int(duel.pvp), {"slot": draft_slot, "mode": "duel", "round": duel.round, "map": "", "pool": duel.pool, "you": 1,
+		"options": _options(), "claims": draft_claims.duplicate(), "names": ["Host", online.name_of(int(duel.pvp))], "kit": duel.kits[1],
+		"levels": [1, 1, 1, 1, 1, 1, 1], "base": duel.bases[1], "note": note, "mine": duel.turns[0][1] == 1})
 
 
 func _duel_screen() -> void:
@@ -4858,11 +4896,12 @@ func _duel_status() -> void:
 	if not is_instance_valid(draft_log) or duel.turns.is_empty():
 		return
 	var mine: bool = duel.turns[0][1] == 0
+	var rival: String = "The rival" if not _duel_pvp() else online.name_of(int(duel.pvp))
 	var why := ""
 	var score: Array = duel.score
 	if score[0] != score[1]:
 		why = " The one behind picks first."
-	draft_log.text = ("Your pick." if mine else "The rival is picking...") + (why if draft_claims.is_empty() else "")
+	draft_log.text = ("Your pick." if mine else rival + " is picking...") + (why if draft_claims.is_empty() else "")
 
 
 func _duel_grab(id: String) -> void:
@@ -4887,6 +4926,8 @@ func _duel_take(side: int, id: String) -> void:
 		card.modulate = Color(1, 1, 1, 0.45)
 	Game.sfx("pick")
 	duel.turns.pop_front()
+	if _duel_pvp():
+		online.send_claims(draft_claims, ["Host", online.name_of(int(duel.pvp))])
 	if duel.turns.is_empty() or duel.turns[0][0] != draft_slot:
 		draft_log.text = ""
 		duel.wait = 1.1  # a moment to see what went where
@@ -4913,6 +4954,8 @@ func _duel_process(delta: float) -> void:
 			_next_duel_turn()
 		return
 	var side: int = duel.turns[0][1]
+	if side == 1 and _duel_pvp():
+		return  # the friend chooses
 	if side == 1 or duel_test > 0:
 		duel.wait -= delta
 		if duel.wait <= 0.0 or duel_test > 0:
@@ -4932,6 +4975,10 @@ func _start_duel_round() -> void:
 	arena.pool = duel.pool
 	arena.autoplay = duel_test > 0 or shots
 	arena.finished.connect(_on_round_finished)
+	if _duel_pvp():
+		arena.net = "host"
+		arena.online = online
+		online.send_round({"duel": true, "map": arena.map_id, "round": duel.round})
 	add_child(arena)
 
 
@@ -4966,6 +5013,8 @@ func _on_duel_round_finished(result: String) -> void:
 
 
 func _show_duel_end(won: bool) -> void:
+	if _duel_pvp():
+		online.send_end("duel_lost" if won else "duel_won")
 	var score: Array = duel.score
 	duel = {}
 	var v := _new_screen()
@@ -5552,6 +5601,118 @@ func _net_draft_test(as_client: bool) -> void:
 	report.call("the friend's bug is the one they picked", theirs.size() > 0 and bases[1] == theirs[0])
 	report.call("and their abilities are theirs: %s" % str(kits[1]), theirs.size() == 3 and kits[1].has(theirs[1]) and kits[1].has(theirs[2]))
 	report.call("the host's and the friend's picks differ", bases[0] != bases[1] and kits[0] != kits[1])
+	online.leave()
+	get_tree().quit()
+
+
+## godot --headless --path game -- --nettest duel   a friend takes the rival's seat in a Duel: drafts, fights, and the next round's draft follows.
+func _net_duel_test(as_client: bool) -> void:
+	var report := func(what: String, ok: bool): print("NETTEST duel %s %s: %s" % ["friend" if as_client else "host", what, "ok" if ok else "FAIL"])
+	var file := "user://net_duel.txt"
+	if as_client:
+		online.join("127.0.0.1")
+		var log := {"picks": [], "turns_blocked": 0, "ended": false, "next": false, "moved": 0.0, "team": -1, "trace": []}
+		var key := InputEventKey.new()
+		key.physical_keycode = KEY_D
+		key.keycode = KEY_D
+		var waited := 0.0
+		var start = null
+		var held := 0.0
+		while waited < 45.0 and not log.next:
+			await _wait(0.1)
+			waited += 0.1
+			if int(waited * 10) % 20 == 0:
+				pass
+			if arena != null and arena.net == "client":
+				log["had"] = true
+				if arena.me.nid > 0 and arena.intro_t <= 0.0:
+					log.team = arena.me.team
+					if start == null:
+						start = arena.me.pos
+						key.pressed = true
+						Input.parse_input_event(key)
+					elif held >= 0.0:
+						held += 0.1
+						log.moved = arena.me.pos.x - start.x
+						if held > 1.5:
+							held = -1.0
+							key.pressed = false
+							Input.parse_input_event(key)
+				continue
+			if log.get("had", false):
+				log.ended = true
+			if screen_kind == "draft":
+				if net_chosen:
+					if not net_draft.get("mine", true):
+						log.turns_blocked += 1
+					continue
+				var take := ""
+				for id in draft_cards:
+					if not net_marked.has(id) and take == "":
+						take = id
+				if take != "":
+					log.picks.append(take)
+					_net_grab(take)
+				if log.ended:
+					log.next = true
+		var out := FileAccess.open(file, FileAccess.WRITE)
+		out.store_string(JSON.stringify(log))
+		out.close()
+		await _wait(0.5)
+		online.leave()
+		get_tree().quit()
+		return
+	if FileAccess.file_exists(file):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+	online.host()
+	OS.create_process(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "--", "--nettest", "duel", "client"])
+	var waited := 0.0
+	while waited < 20.0 and online.players.size() < 2:
+		await _wait(0.1)
+		waited += 0.1
+	start_duel()
+	var peer: int = online.players[1].id
+	report.call("the friend has the rival's seat", int(duel.pvp) == peer)
+	waited = 0.0
+	while waited < 60.0 and arena == null:
+		await _wait(0.1)
+		waited += 0.1
+		if drafting and not duel.turns.is_empty() and duel.turns[0][1] == 0 and draft_cards.size() > 0:
+			for id in draft_cards:
+				if not draft_claims.has(id):
+					_duel_grab(id)
+					break
+	report.call("both drafted and the round began (%.0f s)" % waited, arena != null and arena.duel and arena.net == "host")
+	var rival = null
+	for a in arena.actors:
+		if a.team == 1 and a.kind == "wizard":
+			rival = a
+	report.call("the rival is the friend's, with their own kit", rival != null and rival.control == "net" and rival.net_peer == peer and duel.kits[1][0] != "" and duel.kits[0] != duel.kits[1])
+	var from: float = rival.pos.x if rival != null else 0.0
+	await _wait(3.0)
+	report.call("their keys move the rival (%.0f px)" % (rival.pos.x - from), rival != null and rival.pos.x - from > 40.0)
+	arena.me.hp = 0.0
+	arena.me.alive = false
+	arena._check_end(0.1)
+	waited = 0.0
+	while waited < 20.0 and (arena != null or duel.score[1] < 1):
+		await _wait(0.1)
+		waited += 0.1
+	report.call("the friend's win is scored (%s)" % str(duel.score), duel.score[1] == 1 and duel.round == 1)
+	waited = 0.0
+	while waited < 40.0 and not FileAccess.file_exists(file):
+		await _wait(0.1)
+		waited += 0.1
+		if drafting and not duel.is_empty() and not duel.turns.is_empty() and duel.turns[0][1] == 0 and draft_cards.size() > 0:
+			for id in draft_cards:
+				if not draft_claims.has(id):
+					_duel_grab(id)
+					break
+	var said := {}
+	if FileAccess.file_exists(file):
+		said = JSON.parse_string(FileAccess.get_file_as_string(file))
+	report.call("the friend saw their own bug on team 1 (%s) and the round end" % str(said.get("team", "?")), int(said.get("team", -1)) == 1 and said.get("ended", false))
+	report.call("and the next draft (picks %s)" % str(said.get("picks", [])), said.get("next", false) and said.get("picks", []).size() >= 3)
 	online.leave()
 	get_tree().quit()
 

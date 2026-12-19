@@ -395,7 +395,7 @@ func say(pos: Vector2, text: String, color: Color) -> void:
 
 func boss_actor():
 	for a in actors:
-		if a.alive and ((duel and a.team == 1) or a.boss() or a.title == "Ember Queen"):
+		if a.alive and ((duel and a.team != me.team and a.kind == "wizard") or a.boss() or a.title == "Ember Queen"):
 			return a
 	return null
 
@@ -3285,6 +3285,14 @@ static func _flat(d: Dictionary) -> Dictionary:
 
 
 func _net_claim() -> void:
+	if duel:
+		# A friend plays the rival.
+		var foes: Array = actors.filter(func(a): return a.team == 1 and a.kind == "wizard")
+		if not foes.is_empty() and online.players.size() > 1:
+			foes[0].control = "net"
+			foes[0].net_peer = online.players[1].id
+			foes[0].title = online.players[1].name
+		return
 	var allies: Array = actors.filter(func(a): return a.team == 0 and a.kind == "wizard" and a != me)
 	for i in range(1, online.players.size()):
 		if i - 1 < allies.size():
