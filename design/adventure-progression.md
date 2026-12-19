@@ -21,6 +21,7 @@ Status: **being decided, nothing built yet.** This note records what has been de
 - 2026-12-18: Each bug will get **its own defensive ability** in place of the shared Ward. Designing them is **outside this topic** (another chat). For Adventure it means the defensive slot is a real pick like the others: six picks after the starting ability. Until those abilities exist, the Ward stands in.
 - 2026-12-18: Beating a rival offers **three parts; you pick one**. They can be of **any bug type you have unlocked**. Adventure has no limit of three types per run (`Data.draw_pool` stays for Arena and Duel).
 - 2026-12-18: **Limited second chances.** When you would die, you burst out of your shell: the husk drops and you crawl out with half your health. You start a run with one spare shell and can find another as a rare reward. With none left, the run ends.
+- 2026-12-18: The first two region bosses each give a **cocoon**: after the fight you spin one and choose one of three **twists**, each changing how an ability you own works.
 
 ## Suggested, not decided
 - Odds to start from: half the drops match the bug you beat, the other half are split evenly between the other unlocked kinds; a matching part is upgraded one time in four.
@@ -28,7 +29,9 @@ Status: **being decided, nothing built yet.** This note records what has been de
 - Drops are only for slots that are still empty. Once every slot is full, rivals give growth instead of parts.
 - You can leave a part where it fell and come back for it.
 - Call levels "instars" (the stages between molts).
-- Bosses give a rarer, bigger change (a "twist" to how one ability works) through a cocoon.
+- Twists belong to the type of ability, not to each ability, so about a dozen cover most. Ranged: split, pierce or bounce. Melee: all the way round, or twice. Movement: two uses in a row, or leaves something behind. Area: pulls in, or goes off again. The bug's look changes too.
+- Three regions after a short training ground. The final boss ends the run, so its reward is a lasting one (such as unlocking a bug), not a twist.
+- Build order: (1) a playable opening: choose one of three bugs, alone, primary only, empty slots, small camps in the Crossroads and Low Meadow, rivals that offer three parts, molting, the spare shell, the end of a run; (2) random points of interest; (3) regions, bosses and cocoons; (4) unlocks and special events.
 - About 10 to 12 molts in an hour, enough to max two or three abilities but not all.
 
 ## How it works today
