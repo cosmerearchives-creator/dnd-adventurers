@@ -350,10 +350,3 @@ static func level_mult(level: int) -> float:
 ## Recharge multiplier for an ability level.
 static func cd_mult(level: int) -> float:
 	return 1.0 - 0.06 * (maxi(level, 1) - 1)
-
-
-## Experience needed to go from this adventure level to the next.
-static func xp_to_next(level: int) -> int:
-	return 65 * level - 20  # an early first molt, then a long wait
-
-

@@ -61,7 +61,7 @@ func _card(d: Dictionary, i: int) -> Button:
 	column.move_child(demo, 1)
 	var tag: String = Data.BUGS[ab.el] if ab.el != "" else "Any bug"
 	if int(opt.lv) > 1:
-		tag = "UPGRADED %s part, level %d" % [tag, int(opt.lv)]
+		tag = "UPGRADED %s part, a fifth stronger" % tag
 	else:
 		tag += " part"
 	var line := UI.label(tag, 21, Color(1.0, 0.85, 0.35) if int(opt.lv) > 1 else Color(0.75, 0.7, 0.72), true)

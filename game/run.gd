@@ -6,17 +6,18 @@ extends RefCounted
 const Data = preload("res://data.gd")
 const Bugs = preload("res://bugs.gd")
 const Twist = preload("res://twist.gd")
+const Growth = preload("res://growth.gd")
 
-const VERSION := 5            # saved runs from before the garden cannot be continued
+const VERSION := 6            # saved runs from before the new molting cannot be continued
 const CHOICES := 3
 const OWN_KIND := 0.5         # how often a dropped part is of the beaten rival's own kind
 const UPGRADED := 0.25        # how often a part of its own kind comes upgraded
 const UPGRADED_LEVEL := 2
-const ULTIMATE_AFTER := 4     # abilities you need before an ultimate is offered
+const ULTIMATE_STAGE := 2     # ultimates turn up from the second world on, and always in the first drop there
 const MEAL := 40              # XP from a rival once every slot is full
-const MAX_BODY := 5           # how often the shell, or legs without an ability, can grow
-const SHELL_HP := 0.12
-const LEG_SPEED := 0.06
+const FIRST_MOLT := 45        # an early first molt, to learn it by
+const MOLT_COST := [110, 135, 140]  # every later one, by world: about six molts in each
+const JELLY := 2              # how much royal jelly the Trader Snail gives
 const MOLT_HEAL := 0.2
 const SAFE_DISTANCE := 520.0  # no molting with a waking foe nearer than this
 const TOLL := 0.1             # the share of your full health the Trader Snail keeps
@@ -30,7 +31,7 @@ const REACH := 46.0           # how close you stand to a part to look at it
 
 static func fresh(base: String, seed_value: int) -> Dictionary:
 	return {"v": VERSION, "seed": seed_value, "worlds": draw_worlds(seed_value), "bases": [base], "kits": [[Data.ELEMENTS[base].kit[Data.PRIMARY], "", "", "", "", "", ""]],
-		"levels": [[1, 1, 1, 1, 1, 1, 1]], "body": {"shell": 0, "legs": 0, "toll": 0}, "gifts": 0, "shells": 1, "hp": 1.0,
+		"levels": [[1, 1, 1, 1, 1, 1, 1]], "body": {"gun": 0, "can": 0, "melee": 0, "leg": 0, "pack": 0, "head": 0, "shell": 0, "toll": 0}, "gifts": 0, "jelly": 0, "shells": 1, "hp": 1.0,
 		"level": 1, "xp": 0, "points": 0, "molt": [], "world": {},
 		"stage": 1, "twists": ["", "", "", "", "", "", ""], "cocoon": []}
 
@@ -56,7 +57,7 @@ static func saved() -> Dictionary:
 	if not adv.has("worlds"):
 		# Begun when the Cinderlands were the only other world.
 		adv.worlds = ["bloom", "ember", "hollows"]
-	for key in ["stage", "seed", "shells", "level", "xp", "points", "gifts"]:
+	for key in ["stage", "seed", "shells", "level", "xp", "points", "gifts", "jelly"]:
 		adv[key] = int(adv[key])
 	for key in adv.body:
 		adv.body[key] = int(adv.body[key])
@@ -105,18 +106,21 @@ static func apply(arena) -> void:
 	me.levels = adv.levels[0].duplicate()
 	me.twists = adv.twists.duplicate()
 	arena.apply_stats(me)
-	me.max_hp *= (1.0 + SHELL_HP * int(adv.body.shell)) * (1.0 - TOLL * int(adv.body.toll))
-	me.speed *= 1.0 + LEG_SPEED * int(adv.body.legs)
+	me.max_hp *= 1.0 - TOLL * int(adv.body.toll)
+	me.grown = {}
+	for part in Growth.PARTS:
+		if int(adv.body[part]) > 0:
+			me.grown[part] = int(adv.body[part])
+	me.speed *= 1.0 + Growth.of(me, "leg")
 	me.hp = me.max_hp * share
 	me.growth = growth(adv)
 
 
 ## How far each body part has grown, for drawing (0 is as it came).
 static func growth(adv: Dictionary) -> Dictionary:
-	var out := {"body": int(adv.body.shell)}
+	var out := {"body": mini(int(adv.body.shell), 5)}
 	for part in Bugs.SLOT:
-		out[part] = int(adv.levels[0][Bugs.SLOT[part]]) - 1
-	out.leg += int(adv.body.legs)
+		out[part] = mini(int(adv.body[part]), 5)  # there is no highest level, but a bug must still fit the screen
 	var silk := {}
 	for part in Bugs.SLOT:
 		if adv.twists[Bugs.SLOT[part]] != "":
@@ -139,7 +143,7 @@ static func save(arena) -> void:
 static func open_slots(adv: Dictionary) -> Array:
 	var out: Array = []
 	for slot in Data.SLOTS:
-		if adv.kits[0][slot] == "" and (slot != Data.ULTIMATE or owned(adv) >= ULTIMATE_AFTER):
+		if adv.kits[0][slot] == "" and (slot != Data.ULTIMATE or int(adv.get("stage", 1)) >= ULTIMATE_STAGE):
 			out.append(slot)
 	return out
 
@@ -151,6 +155,8 @@ static func roll(adv: Dictionary, kind: String, keep: Array = []) -> Array:
 	if slots.is_empty():
 		return out
 	var others: Array = unlocked().filter(func(el): return el != kind)
+	if Data.ULTIMATE in slots and out.size() < CHOICES and not out.any(func(o): return int(Data.ABILITIES[o.id].slot) == Data.ULTIMATE):
+		slots = [Data.ULTIMATE]  # until you have one, every drop holds an ultimate
 	for attempt in 120:
 		if out.size() >= CHOICES:
 			break
@@ -165,6 +171,7 @@ static func roll(adv: Dictionary, kind: String, keep: Array = []) -> Array:
 			continue
 		var better: bool = own and randf() < UPGRADED
 		out.append({"id": id, "lv": UPGRADED_LEVEL if better else 1})
+		slots = open_slots(adv)
 	return out
 
 
@@ -202,7 +209,6 @@ static func take(arena, d: Dictionary, choice: int) -> void:
 		return
 	adv.kits[0][slot] = opt.id
 	adv.levels[0][slot] = int(opt.lv)
-	adv.molt = []  # the new part may be one of the next three
 	arena.world_state().drops.erase(d)
 	arena.me.cds[slot] = 0.0
 	apply(arena)
@@ -214,46 +220,37 @@ static func take(arena, d: Dictionary, choice: int) -> void:
 
 # ---------------------------------------------------------------- molting
 
-## The three parts the next molt can grow. Kept until you choose, so looking again changes nothing.
-static func molt_parts(adv: Dictionary) -> Array:
+## Experience needed for the next molt: the same all through a world.
+static func need(adv: Dictionary) -> int:
+	return FIRST_MOLT if int(adv.level) <= 1 else MOLT_COST[int(adv.get("stage", 1)) - 1]
+
+
+## The three parts the next molt can grow: any of the seven, owned or not, all as likely. Kept until
+## you choose, so looking again changes nothing.
+static func molt_parts(adv: Dictionary, but: Array = []) -> Array:
 	if not adv.molt.is_empty():
 		return adv.molt
-	var own: Array = []
-	for part in Bugs.SLOT:
-		var slot: int = Bugs.SLOT[part]
-		if adv.kits[0][slot] != "" and int(adv.levels[0][slot]) < Data.MAX_LEVEL_ADVENTURE:
-			own.append(part)
-	var rest: Array = []
-	if int(adv.body.shell) < MAX_BODY:
-		rest.append("shell")
-	if adv.kits[0][Data.MOVEMENT] == "" and int(adv.body.legs) < MAX_BODY:
-		rest.append("leg")
-	own.shuffle()
-	var out: Array = own.slice(0, 1)  # always one of your own abilities
-	rest.append_array(own.slice(1))
-	rest.shuffle()
-	out.append_array(rest.slice(0, CHOICES - out.size()))
-	adv.molt = out
-	return out
+	var all: Array = Growth.PARTS.filter(func(part): return not part in but and not Growth.full(part, int(adv.body[part])))
+	all.shuffle()
+	adv.molt = all.slice(0, CHOICES)
+	return adv.molt
 
 
-static func part_title(part: String) -> String:
-	return "Shell" if part == "shell" else Data.PART_NAMES[Bugs.SLOT[part]].capitalize()
+## Royal jelly: three other parts instead of the ones on offer.
+static func reroll(arena) -> void:
+	var adv: Dictionary = arena.adv
+	if int(adv.jelly) <= 0:
+		return
+	var old: Array = molt_parts(adv).duplicate()
+	adv.jelly = int(adv.jelly) - 1
+	adv.molt = []
+	molt_parts(adv, old)
+	save(arena)
 
 
-## What growing a part does, in a line or two.
-static func part_gain(adv: Dictionary, part: String) -> String:
-	if part == "shell":
-		return "+%d%% health" % roundi(SHELL_HP * 100.0)
-	var slot: int = Bugs.SLOT[part]
-	if adv.kits[0][slot] == "":
-		return "+%d%% walking speed" % roundi(LEG_SPEED * 100.0)
-	var ab: Dictionary = Data.ABILITIES[adv.kits[0][slot]]
-	var lv := int(adv.levels[0][slot])
-	var strong := false
-	for key in ["lo", "burn", "dps", "heal", "heal_start", "trail", "ram"]:
-		strong = strong or ab.has(key)
-	return "%s, level %d to %d\n%sfaster recharge" % [ab.name, lv, lv + 1, "More power, " if strong else ""]
+static func part_title(adv: Dictionary, part: String) -> String:
+	var n := int(adv.body[part])
+	return Data.PART_NAMES[Growth.PARTS.find(part)].capitalize() + ("" if n == 0 else "  (grown %d)" % n)
 
 
 ## Is it calm enough to curl up?
@@ -273,12 +270,7 @@ static func grow(arena, part: String) -> void:
 	if int(adv.points) <= 0 or not part in molt_parts(adv):
 		return
 	leave_husk(arena)
-	if part == "shell":
-		adv.body.shell = int(adv.body.shell) + 1
-	elif adv.kits[0][Bugs.SLOT[part]] == "":
-		adv.body.legs = int(adv.body.legs) + 1
-	else:
-		adv.levels[0][Bugs.SLOT[part]] = int(adv.levels[0][Bugs.SLOT[part]]) + 1
+	adv.body[part] = int(adv.body[part]) + 1
 	adv.points = int(adv.points) - 1
 	adv.molt = []
 	apply(arena)
@@ -347,6 +339,9 @@ static func trade(arena, what: String, at: Vector2) -> void:
 	if what == "part":
 		drop(arena, at, "")
 		arena.banner = "The snail leaves you its wares."
+	elif what == "jelly":
+		adv.jelly = int(adv.jelly) + JELLY
+		arena.banner = "Royal jelly. It changes what a molt offers."
 	else:
 		adv.points = int(adv.points) + 1
 		adv.gifts = int(adv.gifts) + 1
@@ -365,14 +360,13 @@ static func swaps(adv: Dictionary, slot: int) -> Array:
 	return out
 
 
-## Changes one locked part for another kind's. It keeps the growth you gave it, and its twist if that still fits.
+## Changes one locked part for another kind's. It stays upgraded if it was, and keeps its twist if that still fits.
 static func swap(arena, slot: int, id: String) -> void:
 	var adv: Dictionary = arena.adv
 	leave_husk(arena)
 	adv.kits[0][slot] = id
 	if not Twist.fits(adv.twists[slot], id):
 		adv.twists[slot] = ""
-	adv.molt = []
 	arena.me.cds[slot] = 0.0
 	apply(arena)
 	arena.banner = "%s is yours" % Data.ABILITIES[id].name

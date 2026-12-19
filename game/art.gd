@@ -208,6 +208,8 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 	if a.under:
 		load("res://works.gd").draw_under(c, a)
 		return
+	if a.crippled:
+		c.draw_arc(a.pos, a.radius + 9.0, a.anim * 2.0, a.anim * 2.0 + TAU * 0.8, 28, Color(0.75, 0.55, 1.0, 0.9), 4.0, true)
 	if a.buried:
 		load("res://cinders.gd").draw_buried(c, a)
 		return
