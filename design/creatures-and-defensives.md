@@ -7,7 +7,7 @@ Branch: `creatures` (worktree `D:\Cinder Circle-creatures`, cut from `cinder-cir
 
 ## Open (not yet answered)
 - New creatures: wild monsters, playable bugs, or both? Candidates already drawn on the title screen: ant, wasp, crab.
-- The Adventure chat (`adventure-progression` branch) edits the same files (`data.gd`, `bugs.gd`, `actor.gd`, `arena.gd`, `main.gd`). Merge order to be agreed; this branch should stay small and rebase/merge on top of whichever lands first.
+- The Adventure chat (`adventure-progression` branch) knows about this change and is building with it in mind. It edits the same files (`data.gd`, `bugs.gd`, `actor.gd`, `arena.gd`, `main.gd`), so keep this branch small; merge order still to be agreed when releasing.
 
 ## What exists already
 - `Data.SLOTS = 7`; slot 6 is "Defensive"; `ELEMENTS[el].kit[6] = "ward"` for every element; one Ward ability (`kind: shield`, absorb 25, 3 s, cd 10).
