@@ -1755,22 +1755,52 @@ func _adventure_menu(v: VBoxContainer) -> void:
 		v.add_child(UI.label("Strengthen an ability (%d to spend)" % int(adv.points), 28, Color(1.0, 0.9, 0.55), true))
 	else:
 		v.add_child(UI.label("Defeat monsters to earn ability points.", 24, Color(0.85, 0.8, 0.8), true))
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 8)
-	v.add_child(grid)
+	var both := HBoxContainer.new()
+	both.add_theme_constant_override("separation", 16)
+	both.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(both)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 6)
+	list.custom_minimum_size.x = 380
+	both.add_child(list)
+	# The ability under the cursor (or focus) is explained on the right: its description and a demonstration.
+	var detail := PanelContainer.new()
+	detail.custom_minimum_size = Vector2(390, 0)
+	both.add_child(detail)
+	var inner := VBoxContainer.new()
+	inner.add_theme_constant_override("separation", 6)
+	detail.add_child(inner)
+	var d_name := UI.label("", 28, Color.WHITE, true)
+	inner.add_child(d_name)
+	var demo := Control.new()
+	demo.set_script(preload("res://abilitydemo.gd"))
+	var d_desc := UI.label("", 22, Color(0.85, 0.8, 0.8), true)
+	d_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	d_desc.custom_minimum_size.x = 360
+	var show_slot := func(slot: int) -> void:
+		var id: String = me.spells[slot]
+		d_name.text = Data.ABILITIES[id].name
+		d_name.add_theme_color_override("font_color", Data.element_color(Data.ABILITIES[id].el))
+		d_desc.text = Data.ABILITIES[id].desc
+		demo.setup(id, Bugs.build(me.spells, me.base))
+		demo.time = 0.0
+	inner.add_child(demo)
+	inner.add_child(d_desc)
 	for slot in Data.SLOTS - 1:
 		var id: String = me.spells[slot]
 		var lv := int(adv.levels[0][slot])
 		var can: bool = int(adv.points) > 0 and lv < Data.MAX_LEVEL_ADVENTURE
 		var text := "%s  Lv %d" % [Data.ABILITIES[id].name, lv] + ("  +" if can else ("  max" if lv >= Data.MAX_LEVEL_ADVENTURE else ""))
-		var b := UI.button(text, _spend.bind(slot), 58)
+		var b := UI.button(text, _spend.bind(slot), 54)
 		b.add_theme_font_size_override("font_size", 24)
 		b.add_theme_color_override("font_color", Data.element_color(Data.ABILITIES[id].el))
-		b.disabled = not can
+		b.modulate = Color.WHITE if can else Color(1, 1, 1, 0.6)
+		b.focus_mode = Control.FOCUS_ALL
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.add_child(b)
+		b.focus_entered.connect(show_slot.bind(slot))
+		b.mouse_entered.connect(show_slot.bind(slot))
+		list.add_child(b)
+	show_slot.call(0)
 	var resume := UI.button("Resume", toggle_pause, 70)
 	resume.set_meta("default_focus", true)
 	v.add_child(resume)
