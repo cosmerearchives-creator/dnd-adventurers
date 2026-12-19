@@ -72,13 +72,13 @@ static func fill(arena, v: VBoxContainer) -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 8)
 	v.add_child(row)
-	var kit_label := UI.label("Whole kit:", 20, Color(0.8, 0.72, 0.7))
+	var kit_label := UI.label("Kit:", 18, Color(0.8, 0.72, 0.7))
 	kit_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	row.add_child(kit_label)
 	for el in Data.ELEMENT_ORDER:
 		var b := _small(Data.ELEMENTS[el].name, _pick.bind(arena, el), 40.0, Data.element_color(el))
-		b.custom_minimum_size.x = 70
-		b.add_theme_font_size_override("font_size", 19)
+		b.custom_minimum_size.x = 58
+		b.add_theme_font_size_override("font_size", 17)
 		row.add_child(b)
 		if el == Data.ELEMENT_ORDER[0]:
 			b.set_meta("default_focus", true)
@@ -167,7 +167,7 @@ static func fill(arena, v: VBoxContainer) -> void:
 		var oab: Dictionary = Data.ABILITIES[id]
 		var equipped: bool = arena.me.spells[open_slot] == id
 		var ob := _small(("> " if equipped else "") + oab.name, _equip.bind(arena, open_slot, id), 44.0, Data.element_color(oab.el) if oab.el != "" else Color(0.8, 0.95, 1.0))
-		ob.add_theme_font_size_override("font_size", 17)
+		ob.add_theme_font_size_override("font_size", 15)
 		ob.custom_minimum_size.x = 100
 		ob.clip_text = true
 		ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL

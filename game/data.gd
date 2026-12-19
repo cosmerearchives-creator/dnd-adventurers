@@ -15,7 +15,9 @@ const SLOTS := 7
 const ELEMENTS := {
 	"fire": {"name": "Ember", "color": Color(1.0, 0.5, 0.2), "tag": "Damage over time. Everything it touches keeps burning.",
 		"kit": ["ember_dart", "fireball", "cinder_lash", "flame_dash", "smolder_aura", "pyre_nova", "scorch_shell"]},
-	"grass": {"name": "Bloom", "color": Color(0.45, 0.85, 0.4), "tag": "Heals you and your allies while it hurts the other side.",
+	"grass": {"name": "Ambush", "color": Color(0.45, 0.85, 0.4), "tag": "Heavy hits from the leaves. Vanish, then strike.",
+		"kit": ["scythe_flick", "crescent_cut", "raptor_strike", "pounce", "leaf_mimic", "death_spin", "raised_scythes"]},
+	"firefly": {"name": "Glow", "color": Color(0.85, 0.95, 0.35), "tag": "Heals you and your allies while it hurts the other side.",
 		"kit": ["thorn_shot", "seed_bomb", "vine_whip", "vine_vault", "bloom", "overgrowth", "spore_cloak"]},
 	"plasma": {"name": "Static", "color": Color(0.7, 0.55, 1.0), "tag": "Wild damage. A hit might tickle or might flatten.",
 		"kit": ["arc_bolt", "plasma_orb", "static_slash", "phase_step", "ion_burst", "plasma_lance", "static_veil"]},
@@ -30,7 +32,7 @@ const ELEMENTS := {
 	"earth": {"name": "Burrow", "color": Color(0.78, 0.62, 0.4), "tag": "Slow and tough. Hits like a landslide and will not be shoved around.",
 		"kit": ["pebble_flick", "boulder_toss", "shell_bash", "roll", "harden", "quake", "curl_up"]},
 }
-const ELEMENT_ORDER := ["fire", "plasma", "grass", "air", "earth", "ant", "crab", "wasp"]
+const ELEMENT_ORDER := ["fire", "plasma", "grass", "air", "earth", "ant", "crab", "wasp", "firefly"]
 
 # lo/hi: damage range (a roll between them). burn: [damage per second, seconds].
 # Distances are in game units; the arena is 345 from the middle to the lava.
@@ -49,18 +51,33 @@ const ABILITIES := {
 	"pyre_nova": {"slot": 5, "el": "fire", "name": "Pyre Nova", "kind": "nova", "cd": 45.0, "lo": 10.0, "hi": 10.0, "kb": 700.0, "range": 300.0, "burn": [6.0, 5.0],
 		"desc": "A huge wave of fire out from you. Heavy shove and a long burn."},
 	# ---- Grass
-	"thorn_shot": {"slot": 0, "el": "grass", "name": "Thorn Shot", "kind": "shot", "cd": 1.0, "lo": 6.0, "hi": 6.0, "kb": 160.0, "speed": 520.0, "range": 460.0, "r": 9.0, "heal_self": 2.0,
-		"desc": "A fast thorn. Heals you a little when it lands."},
-	"seed_bomb": {"slot": 1, "el": "grass", "name": "Spore Bomb", "kind": "shot", "cd": 6.0, "lo": 12.0, "hi": 12.0, "kb": 200.0, "speed": 380.0, "range": 480.0, "r": 13.0, "seed": 70.0,
-		"desc": "Slow seed that grows a thorn patch: foes slow and scratch, allies heal."},
-	"vine_whip": {"slot": 2, "el": "grass", "name": "Tendril Lash", "kind": "melee", "cd": 1.4, "lo": 9.0, "hi": 9.0, "kb": 200.0, "range": 110.0, "heal_self": 4.0,
-		"desc": "A close lash. Heals you for each foe it hits."},
-	"vine_vault": {"slot": 3, "el": "grass", "name": "Vine Vault", "kind": "dash", "cd": 6.0, "dist": 200.0, "heal_start": 5.0, "heal_range": 120.0,
-		"desc": "Leap forward. A burst of growth heals allies where you started."},
-	"bloom": {"slot": 4, "el": "grass", "name": "Bloom", "kind": "pulse", "cd": 10.0, "lo": 6.0, "hi": 6.0, "kb": 120.0, "range": 170.0, "heal": 15.0,
+	"thorn_shot": {"slot": 0, "el": "firefly", "name": "Glow Mote", "kind": "shot", "cd": 1.0, "lo": 6.0, "hi": 6.0, "kb": 160.0, "speed": 520.0, "range": 460.0, "r": 9.0, "heal_self": 2.0,
+		"desc": "A fast mote of light. Heals you a little when it lands."},
+	"seed_bomb": {"slot": 1, "el": "firefly", "name": "Lantern Seed", "kind": "shot", "cd": 6.0, "lo": 12.0, "hi": 12.0, "kb": 200.0, "speed": 380.0, "range": 480.0, "r": 13.0, "seed": 70.0,
+		"desc": "A slow glowing seed that leaves a patch: foes slow and scratch, allies heal."},
+	"vine_whip": {"slot": 2, "el": "firefly", "name": "Glimmer Tap", "kind": "melee", "cd": 1.4, "lo": 9.0, "hi": 9.0, "kb": 200.0, "range": 110.0, "heal_self": 4.0,
+		"desc": "A close tap of light. Heals you for each foe it hits."},
+	"vine_vault": {"slot": 3, "el": "firefly", "name": "Lightstep", "kind": "dash", "cd": 6.0, "dist": 200.0, "heal_start": 5.0, "heal_range": 120.0,
+		"desc": "Float forward. A burst of light heals allies where you started."},
+	"bloom": {"slot": 4, "el": "firefly", "name": "Radiance", "kind": "pulse", "cd": 10.0, "lo": 6.0, "hi": 6.0, "kb": 120.0, "range": 170.0, "heal": 15.0,
 		"desc": "A pulse around you. Heals you and allies, hurts foes."},
-	"overgrowth": {"slot": 5, "el": "grass", "name": "Overgrowth", "kind": "field", "cd": 45.0, "time": 5.0, "range": 220.0, "dps": 6.0, "hps": 8.0,
-		"desc": "For five seconds the ground around you heals allies and cuts and slows foes."},
+	"overgrowth": {"slot": 5, "el": "firefly", "name": "Daybreak", "kind": "field", "cd": 45.0, "time": 5.0, "range": 220.0, "dps": 6.0, "hps": 8.0,
+		"desc": "For five seconds the light around you heals allies and slows foes."},
+	# ---- Mantis (Ambush): the heavy hitter; the healing moved to the firefly.
+	"scythe_flick": {"slot": 0, "el": "grass", "name": "Scythe Flick", "kind": "shot", "cd": 1.0, "lo": 8.0, "hi": 8.0, "kb": 180.0, "speed": 640.0, "range": 380.0, "r": 9.0, "pierce": true,
+		"desc": "A quick flick of the forelegs sends a blade of air through everything ahead."},
+	"crescent_cut": {"slot": 1, "el": "grass", "name": "Crescent Cut", "kind": "shot", "cd": 6.0, "lo": 24.0, "hi": 24.0, "kb": 320.0, "speed": 480.0, "range": 340.0, "r": 46.0, "wave": true, "pierce": true,
+		"desc": "A wide crescent that cuts clean through every foe in its path."},
+	"raptor_strike": {"slot": 2, "el": "grass", "name": "Raptor Strike", "kind": "melee", "cd": 1.4, "lo": 15.0, "hi": 15.0, "kb": 220.0, "range": 105.0, "execute": 0.6,
+		"desc": "A scythe strike that hits hard, and 60% harder against foes below two fifths of their health."},
+	"pounce": {"slot": 3, "el": "grass", "name": "Pounce", "kind": "dash", "cd": 6.0, "dist": 260.0, "steady": true, "ram": {"lo": 12.0, "hi": 12.0, "kb": 380.0},
+		"desc": "Spring at your prey. Nothing knocks you off course, and every foe you land on is struck."},
+	"leaf_mimic": {"slot": 4, "el": "grass", "name": "Leaf Mimic", "kind": "cloak", "cd": 14.0, "time": 4.0,
+		"desc": "Turn into a leaf: foes lose track of you. Your next attack out of hiding hits 60% harder."},
+	"death_spin": {"slot": 5, "el": "grass", "name": "Death Spin", "kind": "nova", "cd": 45.0, "lo": 40.0, "hi": 55.0, "kb": 500.0, "range": 230.0,
+		"desc": "Spin with both scythes out. Everything close to you is cut deep and thrown back."},
+	"raised_scythes": {"slot": 6, "el": "grass", "name": "Raised Scythes", "kind": "shield", "cd": 14.0, "time": 3.0, "absorb": 20.0, "thorns": 18.0,
+		"desc": "Hold your scythes up in prayer. They soak damage and cut whoever strikes you."},
 	# ---- Plasma
 	"arc_bolt": {"slot": 0, "el": "plasma", "name": "Arc Bolt", "kind": "shot", "cd": 0.7, "lo": 1.0, "hi": 14.0, "kb": 200.0, "speed": 900.0, "range": 520.0, "r": 8.0,
 		"desc": "A very fast bolt. Damage swings wildly."},
@@ -153,8 +170,8 @@ const ABILITIES := {
 	# ([range, shove]), `slow` is how long the caster is slowed by the weight of it.
 	"scorch_shell": {"slot": 6, "el": "fire", "name": "Scorch Shell", "kind": "shield", "cd": 11.0, "time": 3.0, "absorb": 18.0, "thorns": 6.0,
 		"desc": "A shell of flame that soaks damage and scorches anything that strikes it."},
-	"spore_cloak": {"slot": 6, "el": "grass", "name": "Spore Cloak", "kind": "shield", "cd": 12.0, "time": 3.0, "absorb": 14.0, "heal": 14.0,
-		"desc": "A cloak of spores that soaks damage and mends you as it forms."},
+	"spore_cloak": {"slot": 6, "el": "firefly", "name": "Glow Cloak", "kind": "shield", "cd": 12.0, "time": 3.0, "absorb": 14.0, "heal": 14.0,
+		"desc": "A cloak of light that soaks damage and mends you as it forms."},
 	"static_veil": {"slot": 6, "el": "plasma", "name": "Static Veil", "kind": "shield", "cd": 10.0, "time": 2.5, "absorb": 14.0, "thorns": 12.0,
 		"desc": "A crackling veil. Soaks a little, but whoever hits it is zapped hard."},
 	"gust_veil": {"slot": 6, "el": "air", "name": "Gust Veil", "kind": "shield", "cd": 10.0, "time": 2.5, "absorb": 12.0, "push": [150.0, 520.0],
@@ -182,7 +199,8 @@ const BASE_SPEED := 175.0
 const STATS := {
 	"fire": {"hp": 100.0, "speed": 175.0, "damage": 1.0},    # beetle: all round
 	"plasma": {"hp": 90.0, "speed": 210.0, "damage": 1.0},   # spider: quick
-	"grass": {"hp": 90.0, "speed": 175.0, "damage": 1.25},   # mantis: hits hard
+	"grass": {"hp": 90.0, "speed": 175.0, "damage": 1.3},   # mantis: hits hard
+	"firefly": {"hp": 100.0, "speed": 190.0, "damage": 0.8},   # firefly: the healer hits lightly
 	"air": {"hp": 80.0, "speed": 220.0, "damage": 0.85},    # dragonfly: fastest, frailest
 	"earth": {"hp": 130.0, "speed": 150.0, "damage": 1.0},    # pill bug: tough and slow
 	"wasp": {"hp": 85.0, "speed": 215.0, "damage": 1.0},     # wasp: fast and fragile, venom does the rest
@@ -191,7 +209,7 @@ const STATS := {
 }
 const BUG_RADIUS := 20.0
 ## The bug that goes with each element, and the body part each ability slot owns.
-const BUGS := {"fire": "Beetle", "plasma": "Spider", "grass": "Mantis", "air": "Dragonfly", "earth": "Pill Bug", "ant": "Ant", "crab": "Crab", "wasp": "Wasp"}
+const BUGS := {"fire": "Beetle", "plasma": "Spider", "grass": "Mantis", "air": "Dragonfly", "earth": "Pill Bug", "ant": "Ant", "crab": "Crab", "wasp": "Wasp", "firefly": "Firefly"}
 const PART_NAMES := ["right claw", "back gland", "left claw", "legs", "abdomen", "head", "shell"]
 const MAX_LEVEL_ARENA := 3
 const MAX_LEVEL_ADVENTURE := 5

@@ -141,6 +141,9 @@ func _ready() -> void:
 	if args.has("--adventuretest"):
 		_adventure_test.call_deferred()
 		return
+	if args.has("--mantistest"):
+		_mantis_test.call_deferred()
+		return
 	if args.has("--venomtest"):
 		_venom_test.call_deferred()
 		return
@@ -290,7 +293,7 @@ func _update_changed() -> void:
 func show_help() -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("How to Play", 44, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Beetle: all round. Spider: faster. Mantis: hits harder. Dragonfly: fastest, frailest. Pill Bug: slow, tough. Ant: fast and fragile, its helpers do the work. Crab: sturdy, grabs and counters. Wasp: fast and fragile, stacks poison. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Ember (burning), Static (wild damage), Bloom (heals), Gale (shoves), Burrow (tough), Swarm (ants that bite), Tide (grabs and counters) and Venom (stacking poison). You pick a bug, then abilities that rebuild its parts, racing your allies unless the race is off: primary and movement before round 1, then one more before each of rounds 2 to 6 (secondary, melee, utility, defensive, ultimate).\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Gales carry you and your shots, which then hurt anyone.\nAdventure: alone, as one bug with one ability. Beat rival bugs to win parts: you pick one of three and keep it for the whole run. When your shell cracks, molt (R, D-pad down or the Molt button) and choose what grows. A spare shell saves you once. Win three petals from the great sites to open the den, then beat the Magma Scorpion. Every run starts fresh.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, E slow attack, right click melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots. Hold Ctrl with the movement keys to turn slowly without walking, for fine aim.\nController: left stick walks, A attack, X slow attack, B melee, LB movement, D-pad up utility, Y ultimate, RB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
+	v.add_child(UI.label("Beetle: all round. Spider: faster. Mantis: hits harder. Firefly: heals and lights the way. Dragonfly: fastest, frailest. Pill Bug: slow, tough. Ant: fast and fragile, its helpers do the work. Crab: sturdy, grabs and counters. Wasp: fast and fragile, stacks poison. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Ember (burning), Static (wild damage), Ambush (hits hard), Glow (heals), Gale (shoves), Burrow (tough), Swarm (ants that bite), Tide (grabs and counters) and Venom (stacking poison). You pick a bug, then abilities that rebuild its parts, racing your allies unless the race is off: primary and movement before round 1, then one more before each of rounds 2 to 6 (secondary, melee, utility, defensive, ultimate).\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Gales carry you and your shots, which then hurt anyone.\nAdventure: alone, as one bug with one ability. Beat rival bugs to win parts: you pick one of three and keep it for the whole run. When your shell cracks, molt (R, D-pad down or the Molt button) and choose what grows. A spare shell saves you once. Win three petals from the great sites to open the den, then beat the Magma Scorpion. Every run starts fresh.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, E slow attack, right click melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots. Hold Ctrl with the movement keys to turn slowly without walking, for fine aim.\nController: left stick walks, A attack, X slow attack, B melee, LB movement, D-pad up utility, Y ultimate, RB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
 	back_action = show_title
 	v.add_child(UI.button("Back", show_title, 56))
 
@@ -798,6 +801,7 @@ func _demo_shots() -> void:
 		["scout_ants", "marching_column", "pincer_snap", "scatter", "the_swarm", "ant_ring"],
 		["brine_spray", "clamp_throw", "crushing_pinch", "sidestep", "tide_pool", "tidal_surge"],
 		["raised_claws"],
+		["scythe_flick", "crescent_cut", "raptor_strike", "pounce", "leaf_mimic", "death_spin", "raised_scythes"],
 		["stinger_dart", "venom_barb", "sting", "dive_strike", "toxic_cloud", "lethal_dose"],
 		["wing_blur"]]
 	var moments := [0.55, 0.75, 0.95, 1.15, 1.4, 1.8]
@@ -920,6 +924,59 @@ func _spell_test() -> void:
 					if d.kind == "dummy":
 						hp.append(snappedf(d.hp, 0.1))
 				print("SPELLTEST %s %s facing %s dummies %s me %.1f zones %d" % [el, Data.SLOT_NAMES[slot], aim_dir, hp, me.hp, arena.zones.size()])
+	get_tree().quit()
+
+
+## godot --path game -- --mantistest   the mantis's finishing bonus and leaf mimic, and that the firefly now heals.
+func _mantis_test() -> void:
+	Game.persist = false
+	start_practice()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	arena.practice_reset()
+	arena.practice = false
+	arena.practice_element("grass")
+	var me = arena.me
+	me.pos = Vector2.ZERO
+	me.facing = Vector2.RIGHT
+	var foe = arena._make_foe("brute")
+	foe.team = 1
+	foe.pos = Vector2(50, 0)
+	foe.max_hp = 500.0
+	foe.hp = 500.0
+	foe.resist = 1.0
+	arena.actors.append(foe)
+	var report := func(what: String, ok: bool): print("MANTISTEST %s: %s" % [what, "ok" if ok else "FAIL"])
+	me.cds[Data.MELEE] = 0.0
+	arena._cast(me, Data.MELEE, Vector2(100, 0))
+	var plain: float = 500.0 - foe.hp
+	foe.hp = 150.0
+	me.cds[Data.MELEE] = 0.0
+	arena._cast(me, Data.MELEE, Vector2(100, 0))
+	var finishing: float = 150.0 - foe.hp
+	report.call("Raptor Strike hits a weak foe harder (%.1f then %.1f)" % [plain, finishing], finishing > plain * 1.4)
+	foe.hp = 500.0
+	foe.pos = Vector2(400, 0)
+	me.cds[Data.UTILITY] = 0.0
+	arena._cast(me, Data.UTILITY, Vector2(100, 0))
+	report.call("a leaf mimic is not seen from afar", Arena.Brain.nearest_foe(foe, arena) == null)
+	foe.pos = Vector2(50, 0)
+	me.cds[Data.MELEE] = 0.0
+	arena._cast(me, Data.MELEE, Vector2(100, 0))
+	var ambush: float = 500.0 - foe.hp
+	report.call("and the next blow out of hiding hits harder (%.1f vs %.1f)" % [ambush, plain], ambush > plain * 1.4 and me.cloak_t == 0.0)
+	var heals := 0
+	for slot in 7:
+		var ab: Dictionary = Data.ABILITIES[Data.kit("grass")[slot]]
+		if ab.has("heal") or ab.has("heal_self") or ab.has("heal_start") or ab.has("hps") or ab.has("seed"):
+			heals += 1
+	report.call("the mantis kit no longer heals", heals == 0)
+	var fheals := 0
+	for slot in 7:
+		var ab2: Dictionary = Data.ABILITIES[Data.kit("firefly")[slot]]
+		if ab2.has("heal") or ab2.has("heal_self") or ab2.has("heal_start") or ab2.has("hps") or ab2.has("seed"):
+			fheals += 1
+	report.call("every firefly ability heals (%d of 7)" % fheals, fheals == 7)
 	get_tree().quit()
 
 

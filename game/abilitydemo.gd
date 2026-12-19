@@ -206,6 +206,14 @@ func _draw() -> void:
 				draw_arc(spot, cloud_r * kc, 0, TAU, 36, Color(0.6, 0.9, 0.25, 0.75), 2.5, true)
 			hit = 0.9
 			push = 0.0
+		"cloak":
+			# The bug turns into a leaf, then strikes the dummy out of hiding.
+			var hidden_on: bool = t > 0.5 and t < 1.8
+			if hidden_on:
+				caster_alpha = 0.3
+				draw_arc(origin, 24.0, 0, TAU, 24, Color(0.5, 0.9, 0.4, 0.6), 2.0, true)
+			hit = 2.0
+			push = 0.0
 		"dodge":
 			# The dummy's pebble flies straight through a blurring bug.
 			var throw2 := 0.7

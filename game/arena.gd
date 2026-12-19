@@ -688,6 +688,7 @@ func _update_status(a, delta: float) -> void:
 		if a.venom_t <= 0.0:
 			a.venom = 0.0
 	a.dodge_t = maxf(0.0, a.dodge_t - delta)
+	a.cloak_t = maxf(0.0, a.cloak_t - delta)
 	if a.burn_t > 0.0:
 		a.burn_t -= delta
 		a.burn_acc += a.burn_dps * delta
@@ -1008,6 +1009,10 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 	cast_id = id
 	cast_pow = a.power * a.might * Data.level_mult(lv) * Data.PACE_DAMAGE.get(slot, 1.0)
 	cast_heal = Data.level_mult(lv)
+	# Striking out of hiding: the leaf mimic gives way to a harder blow.
+	if a.cloak_t > 0.0 and ab.kind != "cloak":
+		cast_pow *= 1.6
+		a.cloak_t = 0.0
 	a.cds[slot] = cooldown(id, lv) * (1.35 if a.team == 1 and not duel else 1.0)
 	a.reveal_t = 1.2
 	a.act_t = 0.16
@@ -1074,6 +1079,9 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 		"twister":
 			zones.append({"kind": "twister", "pos": a.pos + dir * 70.0, "vel": dir * ab.speed, "r": ab.range, "delay": ab.time, "max": ab.time,
 				"team": a.team, "from": a, "power": cast_pow, "level": a.level, "tick": 0.0, "color": Data.element_color(ab.el)})
+		"cloak":
+			a.cloak_t = ab.time
+			_ring(a.pos, a.radius + 20.0, Data.element_color(ab.el))
 		"dodge":
 			a.dodge_t = ab.time
 			a.haste_t = maxf(a.haste_t, ab.time + 0.4)
@@ -1288,6 +1296,8 @@ func _melee(a, ab: Dictionary, dir: Vector2) -> void:
 				o.ring = []
 				o.ring_t = 0.0
 			var extra: float = ab.get("per_stack", 0.0) * o.venom * cast_pow if o.team != a.team else 0.0
+			if ab.has("execute") and o.team != a.team and o.hp < o.max_hp * 0.4:
+				extra += ab.lo * ab.execute * cast_pow
 			_strike(o, ab.lo * cast_pow + extra, ab.hi * cast_pow + extra, to.normalized() * ab.kb, a, _burn_of(ab, a), ab.get("heal_self", 0.0) * cast_heal)
 			if ab.has("venom") and o.alive and o.team != a.team:
 				envenom(o, ab.venom, a)
@@ -2650,6 +2660,7 @@ func practice_reset() -> void:
 		a.venom = 0.0
 		a.venom_t = 0.0
 		a.dodge_t = 0.0
+		a.cloak_t = 0.0
 		a.counter_wind = 0.0
 		a.counter_hold = 0.0
 		a.counter_used = false

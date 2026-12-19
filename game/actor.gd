@@ -66,6 +66,7 @@ var counter_used := false
 var counter_ab := {}
 var root_t := 0.0
 # Wasp: venom stacks (each hurts over time) and a short untouchable blur.
+var cloak_t := 0.0   # the mantis's leaf mimic: foes lose track of it
 var venom := 0.0
 var venom_t := 0.0
 var venom_acc := 0.0

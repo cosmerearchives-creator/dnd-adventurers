@@ -335,6 +335,52 @@ static var PARTS := {
 			["poly", PackedVector2Array([Vector2(-5, -8), Vector2(0, -1), Vector2(5, -8)]), Color("#2a2216")],
 		],
 	},
+	"firefly": {
+		"leg": [
+			["line", PackedVector2Array([Vector2(12, -6), Vector2(30, -14), Vector2(40, -26)]), 8, Color("#1c1a20")],
+			["line", PackedVector2Array([Vector2(14, 6), Vector2(34, 10), Vector2(44, 24)]), 8, Color("#1c1a20")],
+			["line", PackedVector2Array([Vector2(12, 18), Vector2(26, 32), Vector2(30, 48)]), 8, Color("#1c1a20")],
+			["line", PackedVector2Array([Vector2(-12, -6), Vector2(-30, -14), Vector2(-40, -26)]), 8, Color("#1c1a20")],
+			["line", PackedVector2Array([Vector2(-14, 6), Vector2(-34, 10), Vector2(-44, 24)]), 8, Color("#1c1a20")],
+			["line", PackedVector2Array([Vector2(-12, 18), Vector2(-26, 32), Vector2(-30, 48)]), 8, Color("#1c1a20")],
+			["line", PackedVector2Array([Vector2(12, -6), Vector2(30, -14), Vector2(40, -26)]), 4, Color("#3a2a22")],
+			["line", PackedVector2Array([Vector2(14, 6), Vector2(34, 10), Vector2(44, 24)]), 4, Color("#3a2a22")],
+			["line", PackedVector2Array([Vector2(12, 18), Vector2(26, 32), Vector2(30, 48)]), 4, Color("#3a2a22")],
+			["line", PackedVector2Array([Vector2(-12, -6), Vector2(-30, -14), Vector2(-40, -26)]), 4, Color("#3a2a22")],
+			["line", PackedVector2Array([Vector2(-14, 6), Vector2(-34, 10), Vector2(-44, 24)]), 4, Color("#3a2a22")],
+			["line", PackedVector2Array([Vector2(-12, 18), Vector2(-26, 32), Vector2(-30, 48)]), 4, Color("#3a2a22")],
+		],
+		"pack": [
+			["poly", PackedVector2Array([Vector2(-12, 16), Vector2(-40, 10), Vector2(-46, 40), Vector2(-22, 50), Vector2(-10, 34)]), Color("#d8e6f0b0")],
+			["poly", PackedVector2Array([Vector2(12, 16), Vector2(40, 10), Vector2(46, 40), Vector2(22, 50), Vector2(10, 34)]), Color("#d8e6f0b0")],
+			["poly", PackedVector2Array([Vector2(17, 40), Vector2(16.3, 47.3), Vector2(14.3, 54.1), Vector2(11.1, 59.6), Vector2(7.1, 63.7), Vector2(2.4, 65.7), Vector2(-2.4, 65.7), Vector2(-7.1, 63.7), Vector2(-11.1, 59.6), Vector2(-14.3, 54.1), Vector2(-16.3, 47.3), Vector2(-17, 40), Vector2(-16.3, 32.7), Vector2(-14.3, 25.9), Vector2(-11.1, 20.4), Vector2(-7.1, 16.3), Vector2(-2.4, 14.3), Vector2(2.4, 14.3), Vector2(7.1, 16.3), Vector2(11.1, 20.4), Vector2(14.3, 25.9), Vector2(16.3, 32.7)]), Color("#3a2a22")],
+			["poly", PackedVector2Array([Vector2(13, 58), Vector2(12.5, 61.7), Vector2(10.9, 65), Vector2(8.5, 67.8), Vector2(5.4, 69.8), Vector2(1.9, 70.9), Vector2(-1.9, 70.9), Vector2(-5.4, 69.8), Vector2(-8.5, 67.8), Vector2(-10.9, 65), Vector2(-12.5, 61.7), Vector2(-13, 58), Vector2(-12.5, 54.3), Vector2(-10.9, 51), Vector2(-8.5, 48.2), Vector2(-5.4, 46.2), Vector2(-1.9, 45.1), Vector2(1.9, 45.1), Vector2(5.4, 46.2), Vector2(8.5, 48.2), Vector2(10.9, 51), Vector2(12.5, 54.3)]), Color("#e8f56a")],
+			["circ", Vector2(0, 58), 19, Color("#e8f56a55")],
+			["poly", PackedVector2Array([Vector2(8, 58), Vector2(7.7, 60.3), Vector2(6.7, 62.3), Vector2(5.2, 64), Vector2(3.3, 65.3), Vector2(1.1, 65.9), Vector2(-1.1, 65.9), Vector2(-3.3, 65.3), Vector2(-5.2, 64), Vector2(-6.7, 62.3), Vector2(-7.7, 60.3), Vector2(-8, 58), Vector2(-7.7, 55.7), Vector2(-6.7, 53.7), Vector2(-5.2, 52), Vector2(-3.3, 50.7), Vector2(-1.1, 50.1), Vector2(1.1, 50.1), Vector2(3.3, 50.7), Vector2(5.2, 52), Vector2(6.7, 53.7), Vector2(7.7, 55.7)]), Color("#f9ffb0")],
+			["poly", PackedVector2Array([Vector2(-17, 30), Vector2(17, 30), Vector2(16, 36), Vector2(-16, 36)]), Color("#1c1a20")],
+		],
+		"gun": [
+			["poly", PackedVector2Array([Vector2(12, -10), Vector2(30, -20), Vector2(36, -38), Vector2(30, -42), Vector2(26, -30), Vector2(17, -22), Vector2(9, -16)]), Color("#3a2a22")],
+			["poly", PackedVector2Array([Vector2(30, -42), Vector2(33, -52), Vector2(27, -46)]), Color("#e8f56a")],
+		],
+		"melee": [
+			["poly", PackedVector2Array([Vector2(-12, -10), Vector2(-30, -20), Vector2(-36, -38), Vector2(-30, -42), Vector2(-26, -30), Vector2(-17, -22), Vector2(-9, -16)]), Color("#3a2a22")],
+			["poly", PackedVector2Array([Vector2(-30, -42), Vector2(-33, -52), Vector2(-27, -46)]), Color("#e8f56a")],
+		],
+		"can": [
+			["circ", Vector2(0, 24), 9, Color("#c9e83a")],
+			["circ", Vector2(0, 24), 4, Color("#f9ffb0")],
+		],
+		"head": [
+			["line", PackedVector2Array([Vector2(-5, -30), Vector2(-12, -46), Vector2(-20, -52)]), 4, Color("#1c1a20")],
+			["line", PackedVector2Array([Vector2(5, -30), Vector2(12, -46), Vector2(20, -52)]), 4, Color("#1c1a20")],
+			["poly", PackedVector2Array([Vector2(16, -14), Vector2(15.4, -10.1), Vector2(13.5, -6.4), Vector2(10.5, -3.4), Vector2(6.6, -1.3), Vector2(2.3, -0.1), Vector2(-2.3, -0.1), Vector2(-6.6, -1.3), Vector2(-10.5, -3.4), Vector2(-13.5, -6.4), Vector2(-15.4, -10.1), Vector2(-16, -14), Vector2(-15.4, -17.9), Vector2(-13.5, -21.6), Vector2(-10.5, -24.6), Vector2(-6.6, -26.7), Vector2(-2.3, -27.9), Vector2(2.3, -27.9), Vector2(6.6, -26.7), Vector2(10.5, -24.6), Vector2(13.5, -21.6), Vector2(15.4, -17.9)]), Color("#e0502f")],
+			["poly", PackedVector2Array([Vector2(-5, -14), Vector2(0, -26), Vector2(5, -14), Vector2(0, -6)]), Color("#3a2a22")],
+			["poly", PackedVector2Array([Vector2(10, -28), Vector2(9.6, -25.5), Vector2(8.4, -23.1), Vector2(6.5, -21.2), Vector2(4.2, -19.8), Vector2(1.4, -19.1), Vector2(-1.4, -19.1), Vector2(-4.2, -19.8), Vector2(-6.5, -21.2), Vector2(-8.4, -23.1), Vector2(-9.6, -25.5), Vector2(-10, -28), Vector2(-9.6, -30.5), Vector2(-8.4, -32.9), Vector2(-6.5, -34.8), Vector2(-4.2, -36.2), Vector2(-1.4, -36.9), Vector2(1.4, -36.9), Vector2(4.2, -36.2), Vector2(6.5, -34.8), Vector2(8.4, -32.9), Vector2(9.6, -30.5)]), Color("#3a2a22")],
+			["circ", Vector2(-5, -30), 3, Color("#f9ffb0")],
+			["circ", Vector2(5, -30), 3, Color("#f9ffb0")],
+		],
+	},
 	"ant": {
 		"leg": [
 			["line", PackedVector2Array([Vector2(16, -8), Vector2(34, -24), Vector2(46, -40)]), 9, Color("#1c1a20")],

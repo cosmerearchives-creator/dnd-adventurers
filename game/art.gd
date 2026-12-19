@@ -131,9 +131,11 @@ static func ant_glyph(c: CanvasItem, at: Vector2, dir: Vector2, size: float, pha
 static func shot(c: CanvasItem, p: Dictionary) -> void:
 	if p.get("wave", false):
 		var face: float = p.vel.angle()
+		# Tinted by the shot's own colour: blue water for the crab, green blades for the mantis.
+		var wc: Color = Color(p.color).lerp(Color.WHITE, 0.55)
 		for i in 3:
-			c.draw_arc(p.pos - p.vel.normalized() * i * 14.0, p.r * (1.0 - i * 0.12), face - 1.1, face + 1.1, 20, Color(0.7, 0.9, 1.0, 0.85 - i * 0.25), 8.0 - i * 2.0, true)
-		c.draw_circle(p.pos, p.r * 0.8, Color(0.3, 0.55, 1.0, 0.18))
+			c.draw_arc(p.pos - p.vel.normalized() * i * 14.0, p.r * (1.0 - i * 0.12), face - 1.1, face + 1.1, 20, Color(wc, 0.85 - i * 0.25), 8.0 - i * 2.0, true)
+		c.draw_circle(p.pos, p.r * 0.8, Color(p.color, 0.18))
 		return
 	if p.get("ant", false):
 		ant_glyph(c, p.pos, p.vel.normalized(), 7.5, p.pos.x * 0.05 + p.pos.y * 0.03)
@@ -220,6 +222,10 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 	if a.shield_hp > 0.0:
 		c.draw_circle(p, r + 14.0, Color(0.7, 0.9, 1.0, 0.14))
 		c.draw_arc(p, r + 14.0, 0, TAU, 40, Color(0.8, 0.95, 1.0, 0.4 + 0.5 * clampf(a.shield_t / 3.0, 0.0, 1.0)), 4.0, true)
+	if a.cloak_t > 0.0:
+		# A leaf: only a faint outline shows.
+		c.draw_arc(p, r + 4.0, 0, TAU, 28, Color(0.5, 0.9, 0.4, 0.35), 2.0, true)
+		c.draw_circle(p, r, Color(0.2, 0.5, 0.2, 0.18))
 	if a.venom_t > 0.0 and a.venom > 0.0:
 		# A drip of green for every stack of venom.
 		for i in int(ceil(a.venom)):

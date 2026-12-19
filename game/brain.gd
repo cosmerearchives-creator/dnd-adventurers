@@ -36,7 +36,7 @@ static func nearest_foe(a, arena):
 	var best = null
 	var bd := INF
 	for o in arena.actors:
-		if o.alive and o.team != a.team and o.kind != "errand" and not (o.hidden and a.pos.distance_to(o.pos) > 95.0):
+		if o.alive and o.team != a.team and o.kind != "errand" and not ((o.hidden or o.cloak_t > 0.0) and a.pos.distance_to(o.pos) > 95.0):
 			var d: float = a.pos.distance_squared_to(o.pos)
 			if not arena.map.on_floor(o.pos):
 				d *= 1.4
@@ -158,7 +158,11 @@ static func _wizard(a, arena, delta: float) -> void:
 			a.casts.append([Data.SHIELD, a.pos])
 	if _ready_spell(a, Data.UTILITY) and randf() < 0.2:
 		var ub: Dictionary = Data.ABILITIES[a.spells[Data.UTILITY]]
-		if dist < ub.range + 20.0 or ((ub.has("reflect") or ub.has("taken")) and threat != null and a.pos.distance_to(threat.pos) < ub.range) or (ub.has("heal") and _ally_hurt(a, arena, ub.range, 0.65)):
+		if ub.kind == "cloak":
+			# Vanish while closing in, so the first blow lands from hiding.
+			if dist > 160.0 and dist < 520.0 and a.cloak_t <= 0.0:
+				a.casts.append([Data.UTILITY, t.pos])
+		elif dist < ub.range + 20.0 or ((ub.has("reflect") or ub.has("taken")) and threat != null and a.pos.distance_to(threat.pos) < ub.range) or (ub.has("heal") and _ally_hurt(a, arena, ub.range, 0.65)):
 			a.casts.append([Data.UTILITY, t.pos])
 	if _ready_spell(a, Data.ULTIMATE):
 		var ult: Dictionary = Data.ABILITIES[a.spells[Data.ULTIMATE]]
