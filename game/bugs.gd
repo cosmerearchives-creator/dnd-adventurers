@@ -720,6 +720,8 @@ static func draw_monster(c: CanvasItem, kind: String, center: Vector2, angle: fl
 	var turn := angle + PI / 2.0
 	# Legs swing on their own layer under the body.
 	var legs := Transform2D(turn + walk * 0.14, Vector2(size, size), 0.0, center)
+	if kind == "emoth":
+		legs = Transform2D(turn, Vector2(size * (0.8 + 0.2 * walk), size), 0.0, center)  # wings, beating
 	var body := Transform2D(turn, Vector2(size, size), 0.0, center)
 	if atlas != null:
 		var light := FLASH_LIGHT if flash else Color.WHITE
@@ -738,6 +740,8 @@ static func draw_monster(c: CanvasItem, kind: String, center: Vector2, angle: fl
 static func _monster_legs(c: CanvasItem, kind: String, color: Color) -> void:
 	var dark := color.darkened(0.3)
 	match kind:
+		"emoth":
+			_moth_wings(c, color)
 		"imp":
 			_legs(c, [[10, -4, 22, -12, 26, -22], [11, 3, 24, 4, 29, 12], [9, 10, 18, 18, 20, 29]], 3.0, dark)
 		"spitter":
@@ -761,6 +765,37 @@ static func _monster_body(c: CanvasItem, kind: String, base: Transform2D, color:
 			_stag(c, color, windup)
 		"warden":
 			_scorpion(c, color, windup)
+		"emoth":
+			_moth_body(c, windup)
+
+
+## The Ember Moth's wings: broad, scorched at the edges, each with an eye that glows like a coal.
+static func _moth_wings(c: CanvasItem, color: Color) -> void:
+	_both(c, [5, 4, 26, 8, 33, 22, 24, 35, 12, 27], color.darkened(0.28))
+	_both(c, [4, -6, 22, -27, 43, -25, 45, -10, 31, 8, 6, 8], color)
+	_both(c, [34, -25, 43, -25, 45, -10, 37, 0], color.darkened(0.55))
+	for s in [-1.0, 1.0]:
+		for spot in [[Vector2(s * 27, -11), 6.5], [Vector2(s * 22, 20), 5.0]]:
+			c.draw_circle(spot[0], spot[1] + 2.0, OUTLINE)
+			c.draw_circle(spot[0], spot[1], Color(1.0, 0.72, 0.2))
+			c.draw_circle(spot[0], spot[1] * 0.45, Color(0.35, 0.08, 0.05))
+
+
+## Its furry body. The abdomen glows while it is about to shake its wings.
+static func _moth_body(c: CanvasItem, glowing: bool) -> void:
+	var fur := Color(0.5, 0.42, 0.4)
+	_disc(c, Vector2(0, 14), 7.5, 15.0, Color(1.0, 0.75, 0.25) if glowing else fur.darkened(0.2))
+	for y in [8, 15, 22]:
+		c.draw_line(Vector2(-6, y), Vector2(6, y), OUTLINE, 2.0)
+	_disc(c, Vector2(0, -4), 10.0, 10.0, fur)
+	_disc(c, Vector2(0, -15), 7.0, 6.0, fur.lightened(0.15))
+	for s in [-1.0, 1.0]:
+		# Feathered feelers.
+		c.draw_polyline(PackedVector2Array([Vector2(s * 3, -19), Vector2(s * 9, -29), Vector2(s * 17, -34)]), OUTLINE, 3.0, true)
+		for k in 3:
+			var at := Vector2(s * 3, -19).lerp(Vector2(s * 17, -34), 0.4 + k * 0.27)
+			c.draw_line(at, at + Vector2(s * 1, 6), OUTLINE, 2.0)
+		c.draw_circle(Vector2(s * 4.5, -17), 2.8, Color(1.0, 0.85, 0.3))
 
 
 ## A tick: small, round and biting.
@@ -874,7 +909,7 @@ static func _legs(c: CanvasItem, legs: Array, width: float, color: Color) -> voi
 # the renderer can batch a whole bug. The PC keeps drawing the shapes themselves.
 
 const MONSTER_COLORS := {"imp": Color(0.8, 0.2, 0.2), "spitter": Color(0.68, 0.62, 0.18),
-	"brute": Color(0.45, 0.28, 0.2), "warden": Color(0.42, 0.15, 0.14)}
+	"brute": Color(0.45, 0.28, 0.2), "warden": Color(0.42, 0.15, 0.14), "emoth": Color(0.82, 0.4, 0.18)}
 const FLASH_LIGHT := Color(1.8, 1.8, 1.8)
 const PART_RES := 2.5  # image pixels per drawing unit
 const ATLAS_WIDTH := 2048

@@ -168,13 +168,22 @@ static var SITES := {
 		{"t": "rock", "p": Vector2(-200, -40), "r": 62.0}, {"t": "rock", "p": Vector2(200, -60), "r": 58.0},
 		{"t": "rock", "p": Vector2(-110, -190), "r": 55.0}, {"t": "rock", "p": Vector2(110, -200), "r": 60.0}],
 		"links": [{"kind": "burrow", "box": Rect2(-65, -70, 130, 110), "to": "scorpion", "at": Vector2(0, 480), "petals": PETALS_NEEDED, "msg": "The Scorpion's Den"}]},
-	"cinder": {"name": "Cinder Pass", "theme": "lava", "chest": [-740, -400, "part"], "major": true, "guarded": true, "hedged": true,
-		"camps": [[-430, 100, {"imp": 3}], [430, -120, {"brute": 1}], [-350, -350, {"spitter": 2}], [400, 320, {"spitter": 1, "imp": 2}]], "f": [
+	"tide": {"name": "The Lava Tide", "theme": "lava", "chest": [0, 30, "shell"], "major": true, "guarded": true, "hedged": true,
+		# The Cinderlands' landmark (tide.gd). Three islands stand out of the basin; the chest is at its lowest point.
+		# Its camps sleep where the lava never comes, or the tide would do your fighting for you.
+		"camps": [[-295, 5, {"spitter": 2}], [295, -15, {"emoth": 2}], [0, 560, {"brute": 1, "imp": 2}]], "f": [
+		{"t": "tide", "p": Vector2(0, 0), "r": 450.0, "period": 40.0, "phase": 24.0},
+		{"t": "high", "box": Rect2(-390, -80, 180, 170), "h": 1}, {"t": "ramp", "box": Rect2(-210, -45, 110, 100), "up": Vector2(-1, 0), "h": 1},
+		{"t": "high", "box": Rect2(210, -100, 180, 170), "h": 1}, {"t": "ramp", "box": Rect2(100, -65, 110, 100), "up": Vector2(1, 0), "h": 1},
+		{"t": "high", "box": Rect2(-95, -370, 190, 150), "h": 1}, {"t": "ramp", "box": Rect2(-50, -220, 100, 110), "up": Vector2(0, -1), "h": 1},
+		{"t": "rock", "p": Vector2(-560, -330), "r": 56.0}, {"t": "rock", "p": Vector2(570, 330), "r": 50.0}]},
+	"cinder": {"name": "Cinder Pass", "theme": "lava", "chest": [-690, -400, "part"], "major": true, "guarded": true,
+		"camps": [[-430, 100, {"imp": 3}], [430, -120, {"brute": 1}], [-350, -350, {"emoth": 2}], [400, 320, {"spitter": 1, "imp": 2}]], "f": [
 		{"t": "high", "box": Rect2(-520, -500, 260, 240), "h": 1},
 		{"t": "ramp", "box": Rect2(-440, -260, 140, 110), "up": Vector2(0, -1), "h": 1},
 		{"t": "pit", "box": Rect2(560, 130, 220, 130)},
-		{"t": "river", "a": Vector2(-900, 260), "b": Vector2(-240, 200), "w": 42.0},
-		{"t": "river", "a": Vector2(240, 80), "b": Vector2(900, 40), "w": 42.0},
+		{"t": "river", "a": Vector2(-740, 250), "b": Vector2(-240, 200), "w": 42.0},
+		{"t": "river", "a": Vector2(240, 80), "b": Vector2(740, 50), "w": 42.0},
 		{"t": "river", "a": Vector2(-200, -180), "b": Vector2(200, -230), "w": 36.0},
 		{"t": "pool", "p": Vector2(0, 40), "r": 110.0}, {"t": "pool", "p": Vector2(-640, -120), "r": 90.0},
 		{"t": "pool", "p": Vector2(620, -360), "r": 100.0}, {"t": "pool", "p": Vector2(-250, 420), "r": 70.0},
@@ -206,12 +215,12 @@ const GOAL := {"bloom": ["petal", "The Orchid Bower in the north-east"], "ember"
 ## The Cinderlands: the same shape of world the other way round. BLOOM_PATHS fits both.
 const EMBER := [
 	["gate", Vector2(2600, 1650)], ["-", Vector2(700, 1780)], ["+", Vector2(-950, 1800)],
-	["+", Vector2(2700, 150)], ["-", Vector2(950, 420)], ["cinder", Vector2(-850, 350)], ["+", Vector2(-2550, 1350)],
+	["+", Vector2(2700, 150)], ["-", Vector2(950, 420)], ["tide", Vector2(-850, 350)], ["+", Vector2(-2550, 1350)],
 	["+", Vector2(2600, -1500)], ["-", Vector2(950, -750)], ["-", Vector2(700, -1900)], ["+", Vector2(-900, -1500)],
 	["-", Vector2(-2550, -50)], ["+", Vector2(-2450, -1050)], ["caldera", Vector2(-2950, -1950)],
 	["-", Vector2(1700, 900)], ["-", Vector2(-1350, -600)], ["-", Vector2(1700, -650)],
 ]
-const EMBER_BIG := ["ring", "mound", "egg", "ledge", "downs", "brambles"]
+const EMBER_BIG := ["cinder", "ring", "mound", "egg", "ledge", "downs", "brambles"]
 
 ## Every area you can be in. The large ones also have: half (their size), sites, paths.
 ## out: where walking out of an exit of a small area leads.
@@ -397,6 +406,8 @@ static func _scatter(world: Dictionary, run_seed: int) -> void:
 			continue
 		var far: float = p.distance_to(world.start) / 2000.0 + (0.6 if burnt else 0.0)
 		var kinds: Array = [{"imp": 1}, {"imp": 2}, {"spitter": 1}] if far < 1.0 else ([{"imp": 3}, {"spitter": 1, "imp": 1}, {"brute": 1}] if far < 2.0 else [{"brute": 1, "imp": 1}, {"spitter": 2}, {"imp": 4}])
+		if burnt:
+			kinds += [{"emoth": 1}, {"emoth": 1, "imp": 1}] if far < 1.5 else [{"emoth": 2}, {"emoth": 1, "brute": 1}]
 		world.camps.append([p.x, p.y, kinds[rng.randi() % kinds.size()], ""])
 	for i in 5:
 		# A terrace with a ramp up its south side.
@@ -646,7 +657,7 @@ static func draw_land(c: CanvasItem, key: String) -> void:
 			line.append(way[0].lerp(way[1], i / 24.0) + bend * sin(TAU * i / 24.0))
 		c.draw_polyline(line, path, 110.0)  # one draw call a path
 	for site in area.sites:
-		if site.fixed and not site.id.begins_with("garden"):
+		if site.fixed and not site.id.begins_with("garden") and not site.id.begins_with("tide"):
 			_blob(c, site.at, 130.0, path if site.theme == area.theme else Maps.THEMES[site.theme].floor.lightened(0.09))
 
 

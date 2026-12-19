@@ -146,7 +146,7 @@ func _draw() -> void:
 			draw_circle(c, 10.0, Color(0.1, 0.07, 0.05))
 			draw_circle(c, 8.0, Color(0.85, 0.72, 0.48))
 			draw_line(c + Vector2(0, -8), c + Vector2(0, 8), Color(0.35, 0.24, 0.12), 2.0)
-		if Run.owned(a.adv) < 2:
+		if Run.owned(a.adv) < 2 and int(a.adv.get("stage", 1)) == 1:
 			_text(Vector2(18, y + 36), _first_goal(a), 17, Color(0.95, 0.9, 0.8), 560, HORIZONTAL_ALIGNMENT_LEFT)
 		if molt_ready():
 			var calm: bool = Run.calm(a)

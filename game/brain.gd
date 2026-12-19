@@ -296,6 +296,39 @@ static func _ready_spell(a, slot: int) -> bool:
 	return a.spells[slot] != "" and a.cds[slot] <= 0.0
 
 
+const SWOOP_TIME := 1.15
+const SWOOP_SPEED := 360.0
+
+## The Ember Moth hangs back out of reach, over lava if it can, then swoops low over you and shakes
+## burning dust from its wings all the way. It has to come close to do it, which is your chance.
+static func _moth(a, arena, delta: float, dir: Vector2, dist: float) -> void:
+	var m: Dictionary = a.mind
+	if m.get("swoop", 0.0) > 0.0:
+		m.swoop -= delta
+		a.facing = m.dir
+		a.pos += m.dir * SWOOP_SPEED * delta
+		m.shed = m.get("shed", 0.0) - delta
+		if m.shed <= 0.0:
+			m.shed = 0.13
+			arena.shed_dust(a)
+		return
+	if m.get("ready", false):
+		# The windup is over. It flies where you were when it made up its mind.
+		m.ready = false
+		m.swoop = SWOOP_TIME
+		m.shed = 0.0
+		return
+	a.facing = dir
+	var round_: Vector2 = dir.orthogonal() * a.strafe
+	a.move = ((dir if dist > 260.0 else (-dir if dist < 190.0 else Vector2.ZERO)) + round_ * 0.7).limit_length(1.0)
+	if a.attack_t <= 0.0 and dist < 330.0:
+		a.attack_t = (2.6 + randf()) * Data.PACE_MONSTER
+		a.windup = 0.6
+		m.ready = true
+		m.dir = dir
+		a.move = Vector2.ZERO
+
+
 static func _monster(a, arena, delta: float) -> void:
 	a.move = Vector2.ZERO
 	if a.kind == "dummy" or a.kind == "egg" or a.kind == "falseflower":
@@ -320,6 +353,9 @@ static func _monster(a, arena, delta: float) -> void:
 	var dir := to.normalized()
 	if a.windup > 0.0:
 		a.windup -= delta
+		return
+	if a.kind == "emoth":
+		_moth(a, arena, delta, dir, dist)
 		return
 	a.facing = dir
 	match a.kind:

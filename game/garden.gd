@@ -26,7 +26,7 @@ static func is_plant(f: Dictionary) -> bool:
 
 ## Can a plant have this bug at all?
 static func _edible(a) -> bool:
-	return a.alive and not a.kind in ["errand", "egg", "mound", "dummy", "orchid", "falseflower"] and a.dodge_t <= 0.0 and a.reborn_t <= 0.0 and a.burrow_t <= 0.0
+	return a.alive and not a.kind in ["errand", "egg", "mound", "dummy", "orchid", "falseflower", "emoth"] and a.dodge_t <= 0.0 and a.reborn_t <= 0.0 and a.burrow_t <= 0.0
 
 
 ## Is a plant holding this bug right now?

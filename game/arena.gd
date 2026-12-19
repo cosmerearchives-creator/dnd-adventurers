@@ -405,7 +405,7 @@ func _process(delta: float) -> void:
 				a.move = Vector2.ZERO
 				if a.stun_t <= 0.0:
 					Brain.think(a, self, delta)
-					if a.awake:
+					if a.awake and not a.flies():
 						a.move = map.steer(a, a.move, _goal_of(a))
 				if a.kind == "wizard" or a.kind == "errand":
 					_turn(a, delta)
@@ -602,6 +602,11 @@ func _update_actor(a, delta: float) -> void:
 ## a pit only if something threw it there or a dash ran out over one.
 func _settle(a) -> void:
 	var h: float = map.height(a.pos)
+	if a.flies():
+		a.level = maxf(h, 0.0)
+		a.placed = true
+		a.safe = a.pos if h >= 0.0 else a.safe
+		return
 	if not a.placed:
 		a.placed = true
 		if h < 0.0:
@@ -736,7 +741,7 @@ func _separate() -> void:
 			continue
 		for j in range(i + 1, actors.size()):
 			var b = actors[j]
-			if not b.alive or a.kind == "errand" or b.kind == "errand":
+			if not b.alive or a.kind == "errand" or b.kind == "errand" or a.flies() != b.flies():
 				continue
 			var d: Vector2 = b.pos - a.pos
 			var overlap: float = a.radius + b.radius - d.length()
@@ -1301,6 +1306,16 @@ func spit(a, dir: Vector2, speed: float, dmg: float, kb: float) -> void:
 		"burn": [], "h": a.level, "heal_self": 0.0, "blast": 0.0, "seed": 0.0, "steer": false, "hit": {}, "pow": 1.0, "heal": 1.0})
 
 
+const DUST_FALL := 0.55
+
+## Burning dust shaken from an Ember Moth's wings. None lands in a pit or in lava.
+func shed_dust(a) -> void:
+	if map.height(a.pos) < 0.0 or map.burning(a.pos):
+		return
+	zones.append({"kind": "dust", "pos": a.pos, "r": 32.0, "delay": 2.8, "max": 2.8, "team": a.team, "from": a,
+		"dps": 5.0 * (Run.foe_damage(adv) if adventure else 1.0), "color": Color(1.0, 0.6, 0.2)})
+
+
 ## A warned area that strikes after a delay.
 func slam(a, pos: Vector2, r: float, delay: float, dmg: float, kb: float) -> void:
 	zones.append({"kind": "slam", "pos": pos, "r": r, "delay": delay, "max": delay, "team": a.team,
@@ -1623,6 +1638,12 @@ func _update_zones(delta: float) -> void:
 			for o in actors:
 				if o.alive and o.team != z.team and absf(o.level - map.height(z.pos)) <= 0.6 and z.pos.distance_to(o.pos) <= z.r + o.radius:
 					ignite(o, 3.0 * z.power, 1.0, z.from)
+		elif z.kind == "dust":
+			# Glowing dust settles for a moment before it burns.
+			if z.max - z.delay >= DUST_FALL:
+				for o in actors:
+					if o.alive and o.team != z.team and o.kind != "errand" and absf(o.level - map.height(z.pos)) <= 0.6 and z.pos.distance_to(o.pos) <= z.r + o.radius * 0.5:
+						ignite(o, z.dps, 1.0, z.from)
 		elif z.kind == "web":
 			z.tick -= delta
 			if z.tick <= 0.0:
@@ -2244,8 +2265,9 @@ func _stir(delta: float) -> void:
 	place = site.get("name", "")
 	if not site.is_empty() and not w.seen.has(site.id):
 		w.seen.append(site.id)
-		banner = site.name
-		banner_t = 2.2
+		if banner != Maps.Tide.WARNING or banner_t <= 0.0:
+			banner = site.name
+			banner_t = 2.2
 
 
 ## The map uncovers as you go: one character a square, a 1 where you have been near.

@@ -126,6 +126,9 @@ func _ready() -> void:
 	if args.has("--advshots"):
 		_adv_shots.call_deferred()
 		return
+	if args.has("--tideshots"):
+		_tide_shots.call_deferred()
+		return
 	if args.has("--cocoonshots"):
 		_cocoon_shots.call_deferred()
 		return
@@ -1233,9 +1236,9 @@ func _draft_test() -> void:
 func _adventure_test() -> void:
 	# Checks the world: every exit and chest can be walked to, then keys, the seal and the boss.
 	Game.persist = false
-	# "rules", "sites", "garden", "orchid", "twist", "walks" or "world" runs only that part, so they can go side by side.
+	# "rules", "sites", "garden", "orchid", "twist", "tide", "walks" or "world" runs only that part, so they can go side by side.
 	var only := OS.get_cmdline_user_args()
-	var part := func(name: String) -> bool: return only.has(name) or not (only.has("rules") or only.has("walks") or only.has("world") or only.has("sites") or only.has("garden") or only.has("orchid") or only.has("twist"))
+	var part := func(name: String) -> bool: return only.has(name) or not (only.has("rules") or only.has("walks") or only.has("world") or only.has("sites") or only.has("garden") or only.has("orchid") or only.has("twist") or only.has("tide"))
 	if part.call("rules"):
 		await _run_test()
 	if part.call("sites"):
@@ -1246,6 +1249,8 @@ func _adventure_test() -> void:
 		await _orchid_test()
 	if part.call("twist"):
 		await _twist_test()
+	if part.call("tide"):
+		await _tide_test()
 	if not part.call("walks") and not part.call("world"):
 		get_tree().quit()
 		return
@@ -1332,7 +1337,7 @@ func _adventure_test() -> void:
 			for k in range(12, route.size() + 12, 12):
 				# Missing one of the waypoints (a wind took you past it) is no matter; missing the site is.
 				if not route.is_empty():
-					var leg: Array = walk.call(got[1], Vector2(route[k]) * map.cell if k < route.size() - 6 else goal, map, 10.0 if k < route.size() - 6 else 30.0)
+					var leg: Array = walk.call(got[1], Vector2(route[k]) * map.cell if k < route.size() - 6 else goal, map, 10.0 if k < route.size() - 6 else (80.0 if site.id.begins_with("tide") else 30.0))
 					got = [leg[0], leg[1], got[2] + leg[2]]
 					if k >= route.size() - 6:
 						break
@@ -1405,6 +1410,8 @@ func _adventure_test() -> void:
 	arena.me.placed = false
 	await _wait(0.2)
 	print("WORLD the den opens with petals: %s" % ["ok" if arena.area == "den" else "FAIL"])
+	arena.boss_ref.awake = false  # with her awake you must really walk, which this does not
+	arena.boss_ref.attack_t = 99.0
 	arena.me.pos = Vector2(0, 595)
 	await _wait(0.2)
 	print("WORLD and you can walk back out (%s): %s" % [arena.me.pos.round(), "ok" if arena.area == "bloom" and arena.me.pos.distance_to(lair.box.get_center()) < 400.0 else "FAIL"])
@@ -1674,6 +1681,174 @@ func _orchid_test() -> void:
 	_check("and bite", me.hp < me.max_hp)
 	arena.hit(boss, 1000.0, Vector2.ZERO, me)
 	_check("beating her leaves a cocoon and no flowers", arena.world_state().boss and not boss.alive and fakes.call().is_empty() and arena._cocoon_at() != Vector2.INF)
+
+
+## Starts a run in the Cinderlands and stands you at its landmark. Returns where that is.
+func _to_tide(el: String) -> Vector2:
+	_new_run(el)
+	arena.adv.stage = 2
+	arena.adv.world = {}
+	arena.load_area("ember", "")
+	var at: Vector2 = Arena.World.AREAS.ember.sites.filter(func(s): return s.id.begins_with("tide"))[0].at
+	arena.load_area("ember", "", at + Vector2(0, 700))
+	return at
+
+
+## The Lava Tide and the Ember Moth.
+func _tide_test() -> void:
+	var mid := _to_tide("beetle")
+	await _wait(0.3)
+	var Tide = Arena.Maps.Tide
+	var map = arena.map
+	var me = arena.me
+	var f: Dictionary = map.features.filter(func(g): return g.t == "tide")[0]
+	var at_cycle := func(cyc: float): map.time = 400.0 + cyc - f.phase
+	var put := func(a, p: Vector2):
+		a.pos = p
+		a.last_pos = p
+		a.placed = false
+		a.knock = Vector2.ZERO
+		a.route_until = 0.0
+		a.burn_t = 0.0
+		a.env_acc = 0.0
+		a.hp = a.max_hp
+	var isle: Vector2 = mid + Vector2(-295, 5)
+	var low: Vector2 = mid + Vector2(-80, 180)
+	var camped: Array = arena.actors.filter(func(a): return a.team == 1 and a.pos.distance_to(mid) < 700.0)
+	_check("its camps (%d foes) all sleep where the lava never comes" % camped.size(), camped.size() == 7 and camped.all(func(a): return map.height(a.pos) >= Tide.DRY or a.pos.distance_to(mid) > f.r))
+	at_cycle.call(Tide.WARN + Tide.RISE + 1.0)
+	_check("at high tide the basin burns, but not its islands or the rim", map.burning(mid) and map.burning(low) and not map.burning(isle) and not map.burning(mid + Vector2(0, f.r + 5.0)))
+	_check("the foot of a ramp floods and its top does not", map.burning(mid + Vector2(-110, 5)) and not map.burning(mid + Vector2(-200, 5)))
+	at_cycle.call(Tide.WARN + Tide.RISE * 0.5)
+	_check("it fills from the middle outwards", map.burning(mid + Vector2(0, 150)) and not map.burning(mid + Vector2(0, 300)))
+	at_cycle.call(Tide.WARN + Tide.RISE + Tide.HIGH + Tide.DRAIN + 1.0)
+	_check("and then it is dry", not map.burning(mid))
+	arena.actors = [me]
+	arena.world_state().cleared.append_array(range(_ember_camps()).map(func(n): return Arena.World.camp_id("ember", n)))
+	arena.banner = ""
+	put.call(me, mid + Vector2(0, 400))
+	at_cycle.call(-0.05)
+	await _wait(0.2)
+	_check("it is announced", arena.banner.contains("rising"))
+	for spot in [[low, true], [isle, false]]:
+		at_cycle.call(Tide.WARN + Tide.RISE + 0.5)
+		put.call(me, spot[0])
+		await _wait(1.5)
+		_check("standing %s through it %s (%d of %d)" % ["in the basin" if spot[1] else "on an island", "hurts" if spot[1] else "is safe", me.hp, me.max_hp], (me.hp < me.max_hp - 15.0) == spot[1])
+	# A computer player caught anywhere in the basin gets out in time.
+	me.control = "ai"
+	var hurt := 0
+	var tried := 0
+	for i in 14:
+		var from: Vector2 = mid + Vector2.from_angle(i * 2.4) * (30.0 + i * 28.0)
+		if map.height(from) != 0.0:
+			continue
+		tried += 1
+		at_cycle.call(0.0)
+		put.call(me, from)
+		await _wait(Tide.WARN + Tide.RISE + 1.0)
+		if me.hp < me.max_hp - 1.0:
+			hurt += 1
+			print("  hurt from %s, now at %s" % [from - mid, (me.pos - mid).round()])
+	_check("a computer player leaves the basin in time (%d of %d starts)" % [tried - hurt, tried], hurt == 0 and tried > 6)
+	me.control = "local"
+	# Foes that are slow off the mark are caught.
+	put.call(me, mid + Vector2(0, 520))
+	var stag = arena._make_foe("brute")
+	arena._place_sleeper(stag, mid + Vector2(0, 60), 400.0)
+	arena.wake(stag)
+	at_cycle.call(Tide.WARN + 0.2)
+	me.reborn_t = 99.0
+	for i in 110:
+		stag.pos = stag.pos if stag.pos.distance_to(mid) < 300.0 else mid + Vector2(0, 290)
+		await _wait(0.1)
+		if not stag.alive:
+			break
+	_check("a foe that stays in the basin dies in the lava", not stag.alive)
+	# The Ember Moth.
+	arena.actors = [me]
+	arena.zones.clear()
+	at_cycle.call(Tide.WARN + Tide.RISE + 0.5)
+	var moth = arena._make_foe("emoth")
+	arena._place_sleeper(moth, mid + Vector2(0, 250), 400.0)
+	arena.wake(moth)
+	moth.attack_t = 99.0
+	await _wait(2.5)
+	_check("the Ember Moth flies over lava unhurt", moth.alive and moth.hp == moth.max_hp)
+	at_cycle.call(Tide.WARN + Tide.RISE + Tide.HIGH + Tide.DRAIN)
+	var pit: Dictionary = map.everything.filter(func(g): return g.t == "pit")[0]
+	put.call(me, map.safe_spot(pit.box.get_center() + Vector2(0, 220)))  # strays far from you are cleared away
+	put.call(moth, pit.box.get_center())
+	moth.knock = Vector2(500, 0)
+	await _wait(0.2)
+	_check("no pit can swallow it", moth.alive and moth.hp == moth.max_hp)
+	put.call(me, mid + Vector2(0, 600))
+	me.reborn_t = 0.0
+	moth.home = mid + Vector2(0, 380)  # or it would fly home from that far pit
+	moth.going_home = false
+	arena.wake(moth)
+	put.call(moth, mid + Vector2(0, 380))
+	moth.attack_t = 0.0
+	var dusty := 0
+	for i in 30:
+		await _wait(0.1)
+		dusty = maxi(dusty, arena.zones.filter(func(z): return z.kind == "dust").size())
+	_check("it swoops over you and shakes out burning dust (%d patches, %d of %d health)" % [dusty, me.hp, me.max_hp], dusty >= 5 and me.hp < me.max_hp - 1.0)
+	arena.zones.clear()
+	arena.shed_dust(moth)
+	put.call(me, arena.zones[0].pos)
+	await _wait(0.4)
+	_check("the dust gives you a moment before it burns", me.burn_t <= 0.0)
+	put.call(me, mid + Vector2(0, 600))
+	me.reborn_t = 0.0
+	put.call(moth, me.pos + Vector2(30, 0))
+	moth.awake = true
+	arena.hit(moth, 500.0, Vector2.ZERO, me)
+	_check("and it dies like any other bug", not moth.alive)
+	for chest in Arena.World.chests("ember"):
+		if chest.id.begins_with("tide"):
+			put.call(me, chest.at)
+	at_cycle.call(Tide.WARN + Tide.RISE + Tide.HIGH + Tide.DRAIN + 1.0)
+	var shells: int = int(arena.adv.shells)
+	await _wait(0.3)
+	_check("with its camps beaten, the chest gives an ember and a spare shell", arena.world_state().petals == 1 and int(arena.adv.shells) == shells + 1)
+
+
+func _ember_camps() -> int:
+	return Arena.World.AREAS.ember.camps.size()
+
+
+## scripts/run_hidden.ps1 -Test tideshots   the Lava Tide at each stage, and Ember Moths.
+func _tide_shots() -> void:
+	shots = true
+	Game.persist = false
+	var mid := _to_tide("beetle")
+	await get_tree().create_timer(0.5).timeout
+	var me = arena.me
+	var map = arena.map
+	var Tide = Arena.Maps.Tide
+	me.reborn_t = 99.0
+	arena.load_area("ember", "", mid + Vector2(0, 330))
+	map = arena.map
+	me.pos = mid + Vector2(-295, 40)
+	var f: Dictionary = map.features.filter(func(g): return g.t == "tide")[0]
+	arena.actors = arena.actors.filter(func(a): return a.team == 0 or a.kind != "spitter")
+	for stage in [["dry", -8.0], ["warn", Tide.WARN * 0.6], ["rising", Tide.WARN + 1.2], ["high", Tide.WARN + Tide.RISE + 2.0]]:
+		map.time = 400.0 + stage[1] - f.phase
+		me.pos = mid + Vector2(-250, 40)
+		await get_tree().create_timer(0.35).timeout
+		await _shot("tide_" + stage[0])
+	arena.actors = [me]
+	map.time = 400.0 - 12.0 - f.phase
+	me.pos = mid + Vector2(0, 700)
+	for k in 3:
+		var moth = arena._make_foe("emoth")
+		arena._place_sleeper(moth, me.pos + Vector2(-230 + k * 200, -170 - 40 * (k % 2)), 400.0)
+		arena.wake(moth)
+		moth.attack_t = [0.0, 0.6, 9.0][k]
+	await get_tree().create_timer(1.35).timeout
+	await _shot("tide_moths")
+	get_tree().quit()
 
 
 ## Every twist: what it is offered for, and what it does.

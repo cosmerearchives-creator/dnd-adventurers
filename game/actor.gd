@@ -156,5 +156,10 @@ var aggro := 320.0
 var camp := ""  # which camp it belongs to, so a cleared one stays cleared
 
 
+## In the air: lava, pits, cliffs and rocks are nothing to it.
+func flies() -> bool:
+	return kind == "emoth"
+
+
 func boss() -> bool:
 	return kind == "warden" or kind == "orchid"

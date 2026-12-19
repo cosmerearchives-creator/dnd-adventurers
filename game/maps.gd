@@ -33,6 +33,7 @@ extends RefCounted
 ##                                 rises out of the floor for `up` seconds, then sinks
 
 const Garden = preload("res://garden.gd")
+const Tide = preload("res://tide.gd")
 
 const THEMES := {
 	"lava": {"name": "Ember", "floor": Color(0.34, 0.26, 0.27), "lines": Color(0.26, 0.19, 0.21)},
@@ -775,9 +776,12 @@ func _arm_end(f: Dictionary) -> Vector2:
 ## Lava at this spot? `soon` also counts what is about to burn.
 func burning(p: Vector2, soon: bool = false, fixed_only: bool = false) -> bool:
 	for f in here(p):
-		if fixed_only and (f.t == "vent" or f.t == "arm"):
+		if fixed_only and (f.t == "vent" or f.t == "arm" or f.t == "tide"):
 			continue
 		match f.t:
+			"tide":
+				if Tide.burns(self, f, p, soon):
+					return true
 			"pool":
 				if p.distance_to(f.p) < f.r - 4.0:
 					return true
@@ -818,6 +822,8 @@ func danger(p: Vector2, clever: bool) -> bool:
 	if not clever:
 		return false
 	for f in here(p):
+		if f.t == "tide" and Tide.threatens(self, f, p):
+			return true
 		if f.t == "stun" and f.wait <= 0.0 and p.distance_to(f.p) < 34.0:
 			return true
 		if f.t == "arc" and _cycle(f) < ARC_WARN + ARC_LIVE and _near_line(p, f.a, f.b) < 26.0:
@@ -928,14 +934,28 @@ func _edge_below(p: Vector2) -> bool:
 	return false
 
 
-func _free_cell(p: Vector2) -> Vector2i:
+## Is there a step too high, or a pit, on the straight way between two near points?
+func _walkable(from: Vector2, to: Vector2) -> bool:
+	var under: float = maxf(height(from), 0.0)
+	var count := int(from.distance_to(to) / 8.0) + 1
+	for i in range(1, count + 1):
+		var h := height(from.lerp(to, float(i) / count))
+		if h < 0.0 or h > under + STEP:
+			return false
+		under = h
+	return true
+
+
+## The open square of the route grid nearest `p`. With `on_foot`, one that can be walked to from `p`:
+## beside a cliff or a ramp the nearest square may lie on top of it.
+func _free_cell(p: Vector2, on_foot := false) -> Vector2i:
 	var at := Vector2i((p / cell).round()).clamp(centre - extent, centre + extent)
-	if not grid.is_point_solid(at):
+	if not grid.is_point_solid(at) and (not on_foot or _walkable(p, Vector2(at) * cell)):
 		return at
 	for reach in range(1, 6):
 		for k in 8:
 			var next := at + Vector2i((Vector2.from_angle(TAU * k / 8.0) * reach).round())
-			if grid.region.has_point(next) and not grid.is_point_solid(next):
+			if grid.region.has_point(next) and not grid.is_point_solid(next) and (not on_foot or _walkable(p, Vector2(next) * cell)):
 				return next
 	return at
 
@@ -964,7 +984,9 @@ func clear(from: Vector2, to: Vector2, r: float) -> bool:
 		for q in [p, p + side, p - side]:
 			if not on_floor(q) or burning(q) or solid_at(q, 0.0) != null:
 				return false
-	return true
+	# The last step counts too, or a short hop would look fine straight into the side of a ramp.
+	var last := height(to)
+	return last < 0.0 or last <= under + STEP
 
 
 ## Which way to walk first to get from here round to `to`. Zero if there is no way.
@@ -975,11 +997,13 @@ func path_dir(a, to: Vector2) -> Vector2:
 	var want: Vector2 = (to - a.pos).normalized()
 	for w in windy:
 		grid.set_point_weight_scale(w[0], 6.0 if w[1].dot(want) < -0.5 else 1.6)
-	var path := grid.get_id_path(_free_cell(a.pos), _free_cell(to))
+	var path := grid.get_id_path(_free_cell(a.pos, true), _free_cell(to))
 	if path.size() < 2:
 		return Vector2.ZERO
 	# Aim for the furthest point along the route that can be walked to directly.
 	var aim := Vector2(path[1]) * cell
+	if _has_height() and not _walkable(a.pos, aim):
+		aim = Vector2(path[0]) * cell  # first out from beside the cliff or ramp
 	for i in range(2, mini(path.size(), 14)):
 		var p := Vector2(path[i]) * cell
 		if not clear(a.pos, p, a.radius):
@@ -990,11 +1014,15 @@ func path_dir(a, to: Vector2) -> Vector2:
 
 ## Bends a computer player's walk away from danger, and round whatever is between it and `goal`.
 func steer(a, move: Vector2, goal) -> Vector2:
-	if features.is_empty() and shapes.is_empty():
+	if a.flies() or (features.is_empty() and shapes.is_empty()):
 		return move
 	var clever: bool = a.kind == "wizard"
 	if not on_floor(a.pos):
 		return (nearest_floor(a.pos) - a.pos).normalized()
+	if clever:
+		var dry: Vector2 = Tide.escape(self, a)
+		if dry != Vector2.ZERO:
+			return dry
 	if danger(a.pos, clever):
 		for reach in [45.0, 90.0]:
 			for i in 8:
@@ -1172,6 +1200,7 @@ func update(delta: float, arena) -> void:
 	for fruit in fruits:
 		fruit.t -= delta
 	Garden.update(self, delta, arena)
+	Tide.update(self, arena)
 	for a in arena.actors:
 		if a.alive:
 			_touch(a, delta, arena)
@@ -1179,8 +1208,8 @@ func update(delta: float, arena) -> void:
 
 
 func _touch(a, delta: float, arena) -> void:
-	# Solid things push you out, dummies included.
-	for f in here(a.pos):
+	# Solid things push you out, dummies included. What flies passes over them, and over lava.
+	for f in ([] if a.flies() else here(a.pos)):
 		if f.t == "wall" and standing(f):
 			_push_off_wall(a, f)
 			continue
@@ -1206,7 +1235,7 @@ func _touch(a, delta: float, arena) -> void:
 		a.pos += wind * GALE_PUSH * delta * (1.0 - a.resist * 0.7)
 	a.hidden = covered(a.pos) and a.reveal_t <= 0.0
 
-	if burning(a.pos):
+	if not a.flies() and burning(a.pos):
 		a.env_acc += LAVA_DPS * delta * (0.4 if a.kind == "warden" else 1.0)
 		if a.env_acc >= 6.0:
 			arena.dot(a, a.env_acc, Color(1.0, 0.6, 0.2))
@@ -1468,7 +1497,13 @@ func _draw_terrain(c: CanvasItem, view: Rect2) -> void:
 
 
 func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
+	for f in features:
+		if f.t == "tide" and _seen(f, view):
+			Tide.draw(c, self, f)
 	_draw_terrain(c, view)
+	for f in features:
+		if f.t == "tide" and _seen(f, view):
+			Tide.draw_over(c, self, f)
 	for f in features:
 		if f.t == "shift" and _seen(f, view):
 			_draw_shift(c, f)

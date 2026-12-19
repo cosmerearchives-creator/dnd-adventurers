@@ -19,6 +19,7 @@ static func tint(a) -> Color:
 		"spitter": return Bugs.MONSTER_COLORS["spitter"]
 		"brute": return Bugs.MONSTER_COLORS["brute"]
 		"warden": return Bugs.MONSTER_COLORS["warden"]
+		"emoth": return Bugs.MONSTER_COLORS["emoth"]
 		"dummy": return Color(0.75, 0.6, 0.38)
 		"mound": return Color(0.5, 0.36, 0.24)
 		"orchid", "falseflower": return Color(1.0, 0.6, 0.78)
@@ -83,6 +84,19 @@ static func zone(c: CanvasItem, z: Dictionary) -> void:
 		var life: float = clampf(z.delay / z.max, 0.0, 1.0)
 		c.draw_circle(z.pos, z.r, Color(1.0, 0.4, 0.1, 0.3 * life))
 		c.draw_circle(z.pos + Vector2(sin(z.delay * 9.0 + z.pos.x) * 5.0, -6.0), z.r * 0.5, Color(1.0, 0.75, 0.2, 0.6 * life))
+	elif z.kind == "dust":
+		# It drifts down as sparks, then lies there burning.
+		var age: float = z.max - z.delay
+		var fade: float = clampf(z.delay / 0.5, 0.0, 1.0)
+		if age < 0.55:
+			c.draw_arc(z.pos, z.r, 0, TAU, 28, Color(1.0, 0.6, 0.2, 0.55), 2.0)
+			for i in 4:
+				c.draw_circle(z.pos + Vector2.from_angle(i * 1.7 + z.pos.x) * z.r * 0.55 - Vector2(0, 26.0 * (1.0 - age / 0.55)), 3.0, Color(1.0, 0.8, 0.35, 0.9))
+		else:
+			c.draw_circle(z.pos, z.r, Color(1.0, 0.36, 0.08, 0.34 * fade))
+			for i in 3:
+				var lick := fposmod(age * 2.2 + i * 0.37, 1.0)
+				c.draw_circle(z.pos + Vector2.from_angle(i * 2.1 + z.pos.y) * z.r * 0.45 - Vector2(0, lick * 12.0), 9.0 * (1.0 - lick * 0.7), Color(1.0, 0.55 + 0.3 * lick, 0.15, 0.8 * fade))
 	elif z.kind == "web":
 		var fade: float = clampf(z.delay / z.max, 0.0, 1.0)
 		var wcol := Color(0.9, 0.93, 1.0, 0.75 * minf(1.0, fade * 4.0))
@@ -186,6 +200,9 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 		Orchid.draw_flower(c, a.pos, a.anim, a.kind == "orchid", a.kind == "falseflower" and a.attack_t > 1.4)
 		return
 	var p: Vector2 = a.pos - Vector2(0, a.lift)
+	if a.flies():
+		# It hovers above its shadow, and dips when it swoops.
+		p.y -= (12.0 if a.mind.get("swoop", 0.0) > 0.0 else 22.0) + 3.0 * sin(a.anim * 4.0)
 	var r: float = a.radius
 	var bob: float = sin(a.anim * 9.0) * 2.0 if a.move != Vector2.ZERO else 0.0
 	_oval(c, a.pos + Vector2(0, r * 0.7), r * 1.05, r * 0.45, Color(0, 0, 0, 0.35))
@@ -213,6 +230,8 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 			if a.burrow_t > 0.0:
 				c.draw_circle(p + Vector2(0, 6), 10.0 + (1.0 - grow) * 6.0, Color(0.45, 0.33, 0.22, 0.6 * grow))
 			return
+		"emoth":
+			Bugs.draw_monster(c, a.kind, p, a.look.angle(), r, body, sin(a.anim * 24.0), a.windup > 0.0 or a.mind.get("swoop", 0.0) > 0.0, false, a.hurt_t > 0.0)
 		"imp", "spitter", "brute", "warden":
 			var walk: float = sin(a.anim * 15.0) if a.move != Vector2.ZERO else 0.0
 			Bugs.draw_monster(c, a.kind, p, a.look.angle(), r, body,
