@@ -17,6 +17,7 @@ Status: **being decided, nothing built yet.** This note records what has been de
 - 2026-12-18: New parts **attach right away**; molting only grows what you have.
 - 2026-12-18: Beating a rival bug does not always give that bug's part. Its own kind is **more likely**, but any kind can drop. Only a part of **its own kind** has a chance to come **upgraded** instead of base (beat a Spider: perhaps an upgraded Spider part).
 - 2026-12-18: Picking a part **locks that slot for the rest of the run**. Only **special events** let you change a part. What those events are is not decided.
+- 2026-12-18: Each bug will get **its own defensive ability** in place of the shared Ward. Designing them is **outside this topic** (another chat). For Adventure it means the defensive slot is a real pick like the others: six picks after the starting ability. Until those abilities exist, the Ward stands in.
 
 ## Suggested, not decided
 - Odds to start from: half the drops match the bug you beat, the other half are split evenly between the other four kinds; a matching part is upgraded one time in four.
