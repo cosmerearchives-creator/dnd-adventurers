@@ -4,14 +4,15 @@ Status: **being decided, nothing built yet.** This note records what has been de
 
 ## Decided
 - 2026-12-18: Adventure is **single player**. No ally bugs; you play one bug alone. (Arena keeps its allies.)
-- 2026-12-18: You start as the **Beetle**, the most all-round bug for now. It is the only starting bug until others are unlocked.
-- 2026-12-18: You begin with **only your starting ability** (taken to be the Beetle's primary, Ember Dart); everything else is gained during the Adventure.
+- 2026-12-18: **Beetle, Mantis and Pill Bug** are available from the start (the owner said "probably"); you choose one for the run. This replaces the earlier idea of only the Beetle. Spider and Dragonfly are unlocked later.
+- 2026-12-18: You begin with **only your starting ability** (taken to be your bug's primary); everything else is gained during the Adventure.
   - Balance note, worked out from `data.gd` and not playtested: Ember Dart alone, if every shot lands, is about 5.5 damage a second (10.4 + 9 burn every 3.5 s). That is about a third of a full level 1 Beetle kit, so about a ninth of the old team of three. A Cinder Tick (20 HP) just survives one dart, a Slag Stag takes 5 and the Magma Scorpion 24.
+  - The other two, worked out the same way with their damage stat: Thorn Shot (Mantis) about 5.0 a second and heals 2 a hit; Pebble Flick (Pill Bug) about 3.3 a second, the slowest opening, with 130 HP to make up for it.
 - 2026-12-18: The opening is **slow on purpose**: a training ground where you learn one ability. Do not speed up Ember Dart or soften the Cinder Ticks to hurry it.
 - 2026-12-18: A run is about **one hour** of content.
 - 2026-12-18: The kind of world to aim for is Ravenswatch's: open areas to explore, with **points of interest that spawn at random**. **No timer.** (A reference for structure only; names, art, enemies and layouts stay our own.)
 - 2026-12-18: **Every run starts fresh**, won or lost. No power carries over.
-- 2026-12-18: The Beetle is the first starting bug; the others are **unlocked by things you do elsewhere in the game**. Which deeds unlock which bug is not decided.
+- 2026-12-18: The other starting bugs are **unlocked by things you do elsewhere in the game**. Which deeds unlock which bug is not decided.
 - 2026-12-18: Each level offers **a pick of one from three**, but **not shown as cards**: it must be something that fits a game about bugs. See molting, next.
 - 2026-12-18: Levelling up is **molting**. When XP fills, your shell cracks and glows; you keep fighting and molt when you choose. The game pauses and zooms in on your curled-up bug, three parts of its body swell and glow, and you pick which one grows (each ability slot already owns a body part). You burst out with that part visibly changed and leave your husk on the ground. Must work by tap, keyboard and controller.
 - 2026-12-18: New parts **attach right away**; molting only grows what you have.
@@ -49,8 +50,7 @@ Status: **being decided, nothing built yet.** This note records what has been de
 - How do you get the rest of your abilities: found in the world, chosen on level up, or both?
 - Do you stay a Beetle and change part by part, or also unlock whole other bugs?
 - How big should the first camps be for one bug with one ability, given that the opening should stay slow?
-- What unlocks each starting bug?
-- With only the Beetle unlocked, every part offered would be a Beetle part, and the last picks could not show three. Are parts unlocked separately from starting bugs, and how?
+- What unlocks the Spider and the Dragonfly?
 - Does being knocked out end the run at once, or do you get a limited number of second chances?
 - Which points of interest are there, and how many does each run get?
 - Should there be more than one boss, and does the Warren or other areas hold rewards?
