@@ -16,10 +16,13 @@ Status: **being decided, nothing built yet.** This note records what has been de
 - 2026-12-18: Levelling up is **molting**. When XP fills, your shell cracks and glows; you keep fighting and molt when you choose. The game pauses and zooms in on your curled-up bug, three parts of its body swell and glow, and you pick which one grows (each ability slot already owns a body part). You burst out with that part visibly changed and leave your husk on the ground. Must work by tap, keyboard and controller.
 - 2026-12-18: New parts **attach right away**; molting only grows what you have.
 - 2026-12-18: Beating a rival bug does not always give that bug's part. Its own kind is **more likely**, but any kind can drop. Only a part of **its own kind** has a chance to come **upgraded** instead of base (beat a Spider: perhaps an upgraded Spider part).
+- 2026-12-18: Picking a part **locks that slot for the rest of the run**. Only **special events** let you change a part. What those events are is not decided.
 
 ## Suggested, not decided
 - Odds to start from: half the drops match the bug you beat, the other half are split evenly between the other four kinds; a matching part is upgraded one time in four.
-- Swapping a part keeps the growth that slot already has; an upgraded part arrives one level above that.
+- Upgraded parts arrive at level 2 instead of 1.
+- Drops are only for slots that are still empty. Once every slot is full, rivals give growth instead of parts.
+- You can leave a part where it fell and come back for it.
 - Call levels "instars" (the stages between molts).
 - Bosses give a rarer, bigger change (a "twist" to how one ability works) through a cocoon.
 - About 10 to 12 molts in an hour, enough to max two or three abilities but not all.
