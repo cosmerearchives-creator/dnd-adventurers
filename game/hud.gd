@@ -195,7 +195,7 @@ func _draw() -> void:
 		if a.map.title != "" and not a.adventure:
 			_text(Vector2(0, mid + 86), "%s: %s" % [a.map.title, a.map.hint], 26, Color(0.75, 1.0, 0.8), s.x)
 	elif a.end_t >= 0.0:
-		_text(Vector2(0, mid), ("The Scorpion Falls!" if a.adventure else "Round Won!") if a.result == "won" else ("The Rival Takes It" if a.duel else ("Your Shell Is Empty" if a.adventure else "Your Circle Fell")), 64, Color(1.0, 0.9, 0.55), s.x)
+		_text(Vector2(0, mid), ("The Orchid Falls!" if a.adventure else "Round Won!") if a.result == "won" else ("The Rival Takes It" if a.duel else ("Your Shell Is Empty" if a.adventure else "Your Circle Fell")), 64, Color(1.0, 0.9, 0.55), s.x)
 	elif not a.me.alive:
 		_text(Vector2(0, s.y - 90), "You're down. Your allies fight on.", 24, Color.WHITE, s.x)
 	elif not a.adventure and a.time > a.SHRINK_AFTER and a.time < a.SHRINK_AFTER + 2.5:

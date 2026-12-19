@@ -254,7 +254,7 @@ const STARTERS := ["beetle", "grass", "earth"]  # the bugs Adventure offers befo
 ## round up to the ultimate, and the last rounds pick nothing.
 const ARENA_PICKS := [[0, 3], [1], [2], [4], [6], [5], [], [], []]
 ## Experience for a kill, by foe kind ("wizard" for rival wizards).
-const XP := {"imp": 4, "spitter": 7, "brute": 18, "warden": 120, "wizard": 25, "mound": 24}
+const XP := {"imp": 4, "spitter": 7, "brute": 18, "warden": 120, "wizard": 25, "mound": 24, "orchid": 120, "falseflower": 0}
 const TEAM_NAMES := ["You", "Wren", "Bram"]
 const TEAM_COLORS := [Color(0.3, 0.6, 1.0), Color(0.35, 0.85, 0.45), Color(1.0, 0.75, 0.25)]
 ## The ultimate starts this many seconds from ready, so it is not available on the first frame.
@@ -280,6 +280,8 @@ const FOES := {
 	"egg": {"name": "Egg", "hp": 110.0, "speed": 0.0, "r": 30.0, "resist": 1.0},
 	"dummy": {"name": "Training Dummy", "hp": 300.0, "speed": 0.0, "r": 22.0, "resist": 0.0},
 	"warden": {"name": "Magma Scorpion", "hp": 460.0, "speed": 58.0, "r": 46.0, "resist": 0.85},
+	"orchid": {"name": "Orchid Mantis", "hp": 460.0, "speed": 95.0, "r": 36.0, "resist": 0.9},
+	"falseflower": {"name": "False Flower", "hp": 1.0, "speed": 0.0, "r": 36.0, "resist": 1.0},
 }
 
 # "rivals": computer wizards. "level": how hard they hit. "skill": 0..1 aim and reactions.

@@ -1,6 +1,7 @@
 extends RefCounted
 ## All artwork, drawn in code.
 
+const Orchid = preload("res://orchid.gd")
 const Data = preload("res://data.gd")
 const Bugs = preload("res://bugs.gd")
 
@@ -20,6 +21,7 @@ static func tint(a) -> Color:
 		"warden": return Bugs.MONSTER_COLORS["warden"]
 		"dummy": return Color(0.75, 0.6, 0.38)
 		"mound": return Color(0.5, 0.36, 0.24)
+		"orchid", "falseflower": return Color(1.0, 0.6, 0.78)
 		"egg": return Color(0.95, 0.9, 0.7)
 	return a.color
 
@@ -179,6 +181,10 @@ static func mound(c: CanvasItem, p: Vector2, r: float, flash: bool, t: float) ->
 
 
 static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
+	# In hiding she looks just like the false flowers: no shadow, no health bar.
+	if a.kind == "falseflower" or Orchid.hiding(a):
+		Orchid.draw_flower(c, a.pos, a.anim, a.kind == "orchid", a.kind == "falseflower" and a.attack_t > 1.4)
+		return
 	var p: Vector2 = a.pos - Vector2(0, a.lift)
 	var r: float = a.radius
 	var bob: float = sin(a.anim * 9.0) * 2.0 if a.move != Vector2.ZERO else 0.0
@@ -211,6 +217,8 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 			var walk: float = sin(a.anim * 15.0) if a.move != Vector2.ZERO else 0.0
 			Bugs.draw_monster(c, a.kind, p, a.look.angle(), r, body,
 				walk, a.windup > 0.0, a.attack_t < 0.3, a.hurt_t > 0.0)
+		"orchid":
+			Orchid.draw(c, a)
 		"mound":
 			mound(c, p, r, a.hurt_t > 0.0, a.anim)
 		"dummy":

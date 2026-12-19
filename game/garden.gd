@@ -26,7 +26,7 @@ static func is_plant(f: Dictionary) -> bool:
 
 ## Can a plant have this bug at all?
 static func _edible(a) -> bool:
-	return a.alive and not a.kind in ["errand", "egg", "mound", "dummy"] and a.dodge_t <= 0.0 and a.reborn_t <= 0.0 and a.burrow_t <= 0.0
+	return a.alive and not a.kind in ["errand", "egg", "mound", "dummy", "orchid", "falseflower"] and a.dodge_t <= 0.0 and a.reborn_t <= 0.0 and a.burrow_t <= 0.0
 
 
 ## Is a plant holding this bug right now?
@@ -46,12 +46,14 @@ static func update(map, delta: float, arena) -> void:
 				_pitcher(map, f, delta, arena)
 			"sundew":
 				for a in arena.actors:
-					if _edible(a) and a.kind != "warden" and a.pos.distance_to(f.p) < f.r and absf(a.level - map.height(f.p)) <= 0.5:
+					if _edible(a) and not a.boss() and a.pos.distance_to(f.p) < f.r and absf(a.level - map.height(f.p)) <= 0.5:
 						a.slow_t = maxf(a.slow_t, 0.15)
 
 
 ## `snap` is when it will close, `open` when it lets go; `wait` (counted down by the map) is its rest.
 static func _flytrap(map, f: Dictionary, arena) -> void:
+	if f.get("bud", false):
+		return
 	if f.has("open"):
 		for a in f.held:
 			if a.alive:
@@ -62,7 +64,8 @@ static func _flytrap(map, f: Dictionary, arena) -> void:
 		if map.time >= f.open:
 			f.erase("open")
 			f.held = []
-			f.wait = REST
+			f.wait = f.get("rest", REST)
+			f.erase("rest")
 		return
 	if f.wait > 0.0:
 		return
@@ -92,6 +95,22 @@ static func _flytrap(map, f: Dictionary, arena) -> void:
 			arena.hit(a, BITE, Vector2.ZERO, null)
 
 
+## Open, rested and waiting for someone?
+static func ready(f: Dictionary) -> bool:
+	return not f.get("bud", false) and not f.has("open") and f.wait <= 0.0
+
+
+## Shuts on a boss that ran into it, for longer than it would hold anyone else.
+static func hold_boss(map, f: Dictionary, a, seconds: float, rest: float, arena) -> void:
+	f.erase("snap")
+	f.open = map.time + seconds
+	f.let_go = 0.0
+	f.rest = rest
+	f.held = [a]
+	arena._ring(f.p, f.r + 20.0, Color(0.95, 0.35, 0.4))
+	Game.sfx("boom")
+
+
 static func _pitcher(map, f: Dictionary, delta: float, arena) -> void:
 	for a in arena.actors:
 		if not _edible(a) or a.rush_t > 0.0 or absf(a.level - map.height(f.p)) > 0.5:
@@ -99,13 +118,13 @@ static func _pitcher(map, f: Dictionary, delta: float, arena) -> void:
 		var gap: float = a.pos.distance_to(f.p)
 		if gap > f.r + RIM:
 			continue
-		if a.kind != "warden":
+		if not a.boss():
 			a.pos = a.pos.move_toward(f.p, RIM_PULL * delta * (1.0 - a.resist * 0.5))
 		if gap > f.r * 0.8 or f.wait > 0.0:
 			continue
 		f.wait = BURP
 		arena._ring(f.p, f.r + 10.0, Color(0.7, 0.9, 0.35))
-		if a.team == 1 and a.kind != "warden":
+		if a.team == 1 and not a.boss():
 			f.held = [a]
 			arena.say(f.p, "SWALLOWED", Color(0.8, 1.0, 0.5))
 			arena.dot(a, 100000.0, Color(0.7, 0.9, 0.35))
@@ -126,7 +145,7 @@ static func danger(f: Dictionary, p: Vector2, clever: bool) -> bool:
 	if not clever:
 		return false
 	if f.t == "flytrap":
-		return (f.get("wait", 0.0) <= 0.0 or f.has("open")) and p.distance_to(f.p) < f.r + 8.0
+		return not f.get("bud", false) and (f.get("wait", 0.0) <= 0.0 or f.has("open")) and p.distance_to(f.p) < f.r + 8.0
 	return f.t == "sundew" and p.distance_to(f.p) < f.r
 
 
@@ -172,7 +191,9 @@ static func _draw_flytrap(c: CanvasItem, blobs, f: Dictionary, t: float, over: b
 		k = 0.12 + 0.06 * sin(t * 45.0)
 	elif f.get("wait", 0.0) > 0.0:
 		k = clampf(f.wait / REST, 0.0, 1.0) * 0.8
-	var asleep: bool = not shut and f.get("wait", 0.0) > 0.0
+	if f.get("bud", false):
+		k = 0.85
+	var asleep: bool = not shut and (f.get("wait", 0.0) > 0.0 or f.get("bud", false))
 	var alpha := 0.86 if over else 1.0
 	var teeth := PackedVector2Array()
 	for side in [-1.0, 1.0]:

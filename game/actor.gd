@@ -141,6 +141,7 @@ var anim := 0.0
 var home := Vector2.ZERO
 var bred := false  # crawled out of a mound: worth nothing, or you could farm it
 var going_home := false  # gave up the chase and is walking back
+var mind := {}  # what a boss with moods of its own is up to (orchid.gd)
 var seen := Vector2.INF  # where it last saw a foe: it searches there once the foe has hidden
 var since_hit := 0.0
 
@@ -148,3 +149,7 @@ var since_hit := 0.0
 var awake := true
 var aggro := 320.0
 var camp := ""  # which camp it belongs to, so a cleared one stays cleared
+
+
+func boss() -> bool:
+	return kind == "warden" or kind == "orchid"

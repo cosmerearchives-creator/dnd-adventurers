@@ -126,6 +126,12 @@ func _ready() -> void:
 	if args.has("--advshots"):
 		_adv_shots.call_deferred()
 		return
+	if args.has("--orchidfights"):
+		_orchid_fights.call_deferred()
+		return
+	if args.has("--orchidshots"):
+		_orchid_shots.call_deferred()
+		return
 	if args.has("--gardenshots"):
 		_garden_shots.call_deferred()
 		return
@@ -296,7 +302,7 @@ func _update_changed() -> void:
 func show_help() -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("How to Play", 44, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Beetle: a heavy bruiser. Spider: quick, webs and drains. Moth: burns. Cicada: wild damage. Mantis: hits harder. Firefly: heals and lights the way. Dragonfly: fastest, frailest. Pill Bug: slow, tough. Ant: fast and fragile, its helpers do the work. Crab: sturdy, grabs and counters. Wasp: fast and fragile, stacks poison. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Ember (burning), Static (wild damage), Charge (heavy shoves), Silk (webs), Ambush (hits hard), Glow (heals), Gale (shoves), Burrow (tough), Swarm (ants that bite), Tide (grabs and counters) and Venom (stacking poison). You pick a bug, then abilities that rebuild its parts, racing your allies unless the race is off: primary and movement before round 1, then one more before each of rounds 2 to 6 (secondary, melee, utility, defensive, ultimate).\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Gales carry you and your shots, which then hurt anyone.\nAdventure: alone, as one bug with one ability. Beat rival bugs to win parts: you pick one of three and keep it for the whole run. When your shell cracks, molt (R, D-pad down or the Molt button) and choose what grows. A spare shell saves you once. Win three petals from the great sites to open the den, then beat the Magma Scorpion. Every run starts fresh.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, E slow attack, right click melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots. Hold Ctrl with the movement keys to turn slowly without walking, for fine aim.\nController: left stick walks, A attack, X slow attack, B melee, LB movement, D-pad up utility, Y ultimate, RB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
+	v.add_child(UI.label("Beetle: a heavy bruiser. Spider: quick, webs and drains. Moth: burns. Cicada: wild damage. Mantis: hits harder. Firefly: heals and lights the way. Dragonfly: fastest, frailest. Pill Bug: slow, tough. Ant: fast and fragile, its helpers do the work. Crab: sturdy, grabs and counters. Wasp: fast and fragile, stacks poison. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Ember (burning), Static (wild damage), Charge (heavy shoves), Silk (webs), Ambush (hits hard), Glow (heals), Gale (shoves), Burrow (tough), Swarm (ants that bite), Tide (grabs and counters) and Venom (stacking poison). You pick a bug, then abilities that rebuild its parts, racing your allies unless the race is off: primary and movement before round 1, then one more before each of rounds 2 to 6 (secondary, melee, utility, defensive, ultimate).\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Gales carry you and your shots, which then hurt anyone.\nAdventure: alone, as one bug with one ability. Beat rival bugs to win parts: you pick one of three and keep it for the whole run. When your shell cracks, molt (R, D-pad down or the Molt button) and choose what grows. A spare shell saves you once. Win three petals from the great sites to open the Orchid Bower, then beat the Orchid Mantis. Every run starts fresh.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, E slow attack, right click melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots. Hold Ctrl with the movement keys to turn slowly without walking, for fine aim.\nController: left stick walks, A attack, X slow attack, B melee, LB movement, D-pad up utility, Y ultimate, RB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
 	back_action = show_title
 	v.add_child(UI.button("Back", show_title, 56))
 
@@ -734,7 +740,7 @@ func _on_adventure_finished(result: String) -> void:
 	Game.data.adventure = {}
 	Game.save()
 	var won := result == "won"
-	_show_end("The Scorpion Falls" if won else "The Run Is Over", "Your %s reached instar %d with %d of %d abilities." % [Data.BUGS[adv.bases[0]],
+	_show_end("The Orchid Falls" if won else "The Run Is Over", "Your %s reached instar %d with %d of %d abilities." % [Data.BUGS[adv.bases[0]],
 		Run.instar(adv), Run.owned(adv), Data.SLOTS], true)
 
 
@@ -1224,15 +1230,17 @@ func _draft_test() -> void:
 func _adventure_test() -> void:
 	# Checks the world: every exit and chest can be walked to, then keys, the seal and the boss.
 	Game.persist = false
-	# "rules", "sites", "garden", "walks" or "world" runs only that part, so they can go side by side.
+	# "rules", "sites", "garden", "orchid", "walks" or "world" runs only that part, so they can go side by side.
 	var only := OS.get_cmdline_user_args()
-	var part := func(name: String) -> bool: return only.has(name) or not (only.has("rules") or only.has("walks") or only.has("world") or only.has("sites") or only.has("garden"))
+	var part := func(name: String) -> bool: return only.has(name) or not (only.has("rules") or only.has("walks") or only.has("world") or only.has("sites") or only.has("garden") or only.has("orchid"))
 	if part.call("rules"):
 		await _run_test()
 	if part.call("sites"):
 		await _sites_test()
 	if part.call("garden"):
 		await _garden_test()
+	if part.call("orchid"):
+		await _orchid_test()
 	if not part.call("walks") and not part.call("world"):
 		get_tree().quit()
 		return
@@ -1503,6 +1511,202 @@ func _garden_shots() -> void:
 	arena.use_spot(flower)
 	await get_tree().create_timer(0.8).timeout
 	await _shot("garden_open")
+	get_tree().quit()
+
+
+## The Orchid Mantis: hiding, being found, the lunge into a trap, and the changes of stage.
+func _orchid_test() -> void:
+	_new_run("earth")
+	await _wait(0.2)
+	arena.load_area("den", "", Vector2(0, 480))
+	await _wait(0.1)
+	var me = arena.me
+	var boss = arena.boss_ref
+	var m: Dictionary = boss.mind
+	var fakes := func() -> Array: return arena.actors.filter(func(a): return a.alive and a.kind == "falseflower")
+	var put := func(at: Vector2):
+		me.pos = at
+		me.last_pos = at
+		me.placed = false
+		me.knock = Vector2.ZERO
+		me.hp = me.max_hp
+	_check("she starts as one flower among five", boss.kind == "orchid" and m.state == "hide" and fakes.call().size() == 4)
+	_check("the traps are shut buds at first", arena.map.features.filter(func(f): return f.t == "flytrap").all(func(f): return not Arena.Maps.Garden.ready(f)))
+	arena.wake(boss)
+	put.call(boss.pos + Vector2(0, 250))
+	arena.hit(fakes.call()[0], 5.0, Vector2.ZERO, me)
+	await _wait(0.8)
+	_check("strike a false flower and she answers with petals", fakes.call().size() == 3 and m.state == "hide" and arena.shots.size() > 0)
+	arena.shots.clear()
+	put.call(boss.pos + Vector2(0, 250))
+	var full: float = boss.hp
+	arena.hit(boss, 10.0, Vector2.ZERO, me)
+	_check("strike hers and she reels, hurt harder (%.0f for 10)" % (full - boss.hp), m.state == "open" and full - boss.hp > 14.0 and fakes.call().is_empty())
+	# Left to herself she fights a little, then hides again.
+	var hid := false
+	for i in 120:
+		await _wait(0.1)
+		me.hp = me.max_hp
+		if m.state == "hide":
+			hid = true
+			break
+	_check("after two attacks she hides again", hid and fakes.call().size() == 4)
+	put.call(boss.pos + Vector2(0, 80))
+	await _wait(1.0)
+	_check("walk up to her and she strikes", me.hp < me.max_hp and m.state != "hide")
+	# The door.
+	boss.mind.state = "hunt"
+	boss.mind.t = 3.0
+	boss.mind.acts = 0
+	put.call(Vector2(0, 540))
+	await _wait(0.1)
+	me.knock = Vector2(0, 900)
+	await _wait(0.6)
+	_check("her blows cannot throw you out of the door", arena.area == "den")
+	# Stage two.
+	put.call(Vector2(0, 300))
+	arena.hit(boss, boss.hp - boss.max_hp * 0.6, Vector2.ZERO, me)
+	for i in 40:
+		await _wait(0.1)
+		me.hp = me.max_hp
+		if int(m.stage) == 2:
+			break
+	await _wait(1.0)
+	var trap: Dictionary = arena.map.features.filter(func(f): return f.t == "flytrap")[2]
+	_check("at 65% health the traps open", int(m.stage) == 2 and Arena.Maps.Garden.ready(trap))
+	var aim := func(from: Vector2, way: Vector2):
+		boss.pos = from
+		boss.knock = Vector2.ZERO
+		m.dir = way
+		m.state = "aim"
+		m.t = 0.05
+	put.call(Vector2(0, 230))
+	me.move = Vector2.ZERO
+	aim.call(Vector2(-260, 230), Vector2.RIGHT)
+	await _wait(0.6)
+	_check("a lunge hits whoever stands in its way (%d of %d)" % [me.hp, me.max_hp], me.hp < me.max_hp - 10.0)
+	put.call(Vector2(0, 480))
+	aim.call(trap.p + Vector2(-260, 0), Vector2.RIGHT)
+	await _wait(0.6)
+	_check("a lunge over a flytrap is caught", m.state == "held" and boss.pos.distance_to(trap.p) < 30.0)
+	full = boss.hp
+	arena.hit(boss, 10.0, Vector2.ZERO, me)
+	_check("and she is hurt harder while it holds her", full - boss.hp > 14.0)
+	await _wait(3.4)
+	_check("then that trap needs a long rest", m.state != "held" and not Arena.Maps.Garden.ready(trap) and trap.wait > 5.0)
+	# Stage three.
+	boss.hp = boss.max_hp * 0.2
+	m.state = "hunt"
+	await _wait(0.2)
+	_check("at 25% the flowers sprout again", int(m.stage) == 3 and fakes.call().size() == 5)
+	put.call(fakes.call()[0].pos + Vector2(0, 75))
+	m.state = "rage"
+	m.t = 5.0
+	arena.shots.clear()
+	await _wait(1.6)
+	_check("and bite", me.hp < me.max_hp)
+	arena.hit(boss, 1000.0, Vector2.ZERO, me)
+	_check("beating her wins the run", arena.world_state().boss and not boss.alive)
+
+
+## What you might have by the time three petals are won: five parts, three molts, a spare shell.
+func _ready_for_boss(el: String) -> void:
+	_new_run(el)
+	var adv: Dictionary = arena.adv
+	var slots := [1, 2, 3, 4, 6]
+	slots.shuffle()
+	for slot in slots.slice(0, 4):
+		adv.kits[0][slot] = Data.kit(Run.unlocked().pick_random())[slot]
+	adv.points = 3
+	adv.level = 4
+	for i in 3:
+		Run.grow(arena, Run.molt_parts(adv).pick_random())
+	arena.me.hp = arena.me.max_hp
+
+
+## godot --headless --fixed-fps 30 --path game -- --orchidfights 4 beetle   the computer fights her.
+func _orchid_fights() -> void:
+	Game.persist = false
+	autotest = true
+	var runs := 4
+	var args := OS.get_cmdline_user_args()
+	for a in args:
+		if a.is_valid_int():
+			runs = int(a)
+	for el in Data.STARTERS:
+		if Data.STARTERS.any(func(one): return args.has(one)) and not args.has(el):
+			continue
+		var won := 0
+		var shells := 0
+		for i in runs:
+			_ready_for_boss(el)
+			arena.finished.disconnect(_on_adventure_finished)
+			arena.load_area("den", "", Vector2(0, 480))
+			var boss = arena.boss_ref
+			arena.wake(boss)
+			var start: float = arena.time
+			var stages := [0.0, 0.0, 0.0]
+			var caught := 0
+			var found := 0
+			var was := ""
+			while arena.time - start < 300.0 and arena.me.alive and boss.alive and arena.area == "den":
+				await get_tree().process_frame
+				stages[int(boss.mind.stage) - 1] += 1.0 / 30.0
+				if boss.mind.state != was:
+					was = boss.mind.state
+					caught += 1 if was == "held" else 0
+					found += 1 if was == "open" else 0
+			var did: bool = not boss.alive
+			won += 1 if did else 0
+			shells += int(arena.adv.shells)
+			print("  %s %d: %s after %.0f s (stages %.0f, %.0f, %.0f), boss %d%%, you %d%%, shells %d, found %d, caught %d, parts %s" % [el, i + 1, "won" if did else ("lost" if arena.area == "den" else "walked out"), arena.time - start,
+				stages[0], stages[1], stages[2], 100.0 * boss.hp / boss.max_hp, 100.0 * arena.me.hp / arena.me.max_hp, int(arena.adv.shells), found, caught, ", ".join(arena.me.spells.filter(func(s): return s != ""))])
+			arena.queue_free()
+			await get_tree().process_frame
+		print("ORCHID %s won %d of %d, spare shell kept %d" % [Data.BUGS[el], won, runs, shells])
+	get_tree().quit()
+
+
+## scripts/run_hidden.ps1 -Test orchidshots   the Orchid Mantis in each stage.
+func _orchid_shots() -> void:
+	shots = true
+	Game.persist = false
+	_ready_for_boss("beetle")
+	await get_tree().create_timer(0.5).timeout
+	arena.load_area("den", "", Vector2(0, 480))
+	var me = arena.me
+	var boss = arena.boss_ref
+	me.pos = Vector2(0, 170)
+	me.reborn_t = 0.0
+	await get_tree().create_timer(2.8).timeout
+	await _shot("orchid_hide")
+	boss.pos = Vector2(-60, -120)
+	boss.mind.spot = boss.pos
+	arena.hit(boss, 10.0, Vector2.ZERO, me)
+	await get_tree().create_timer(0.5).timeout
+	await _shot("orchid_found")
+	boss.hp = boss.max_hp * 0.6
+	boss.mind.state = "hunt"
+	boss.mind.t = 9.0
+	await get_tree().create_timer(1.0).timeout
+	boss.mind.state = "aim"
+	boss.mind.t = 1.0
+	boss.pos = Vector2(-300, 100)
+	boss.mind.dir = Vector2(1, -0.1).normalized()
+	me.pos = Vector2(60, 170)
+	await get_tree().create_timer(0.4).timeout
+	await _shot("orchid_aim")
+	await get_tree().create_timer(0.9).timeout
+	await _shot("orchid_caught")
+	boss.hp = boss.max_hp * 0.2
+	boss.mind.state = "hunt"
+	boss.mind.t = 9.0
+	await get_tree().create_timer(1.0).timeout
+	me.hp = me.max_hp
+	boss.mind.state = "burst"
+	boss.mind.t = 0.1
+	await get_tree().create_timer(0.6).timeout
+	await _shot("orchid_frenzy")
 	get_tree().quit()
 
 

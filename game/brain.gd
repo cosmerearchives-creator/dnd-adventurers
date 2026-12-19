@@ -2,6 +2,7 @@ extends RefCounted
 ## Computer control for allies, rival wizards and monsters.
 
 const Data = preload("res://data.gd")
+const Orchid = preload("res://orchid.gd")
 const HIDDEN_SIGHT := 95.0  # how close you must be to notice a bug in hiding
 
 
@@ -144,6 +145,7 @@ static func _wizard(a, arena, delta: float) -> void:
 	else:
 		var close: Vector2 = arena.map.edge_push(a.pos, 30.0)
 		mv += close * 2.5 if close != Vector2.ZERO else arena.map.edge_push(a.pos, 80.0) * 1.2
+	mv += Orchid.dodge(a, arena.boss_ref)
 	a.move = mv.limit_length(1.0)
 
 	# Abilities. Weaker wizards hesitate and aim worse.
@@ -296,7 +298,10 @@ static func _ready_spell(a, slot: int) -> bool:
 
 static func _monster(a, arena, delta: float) -> void:
 	a.move = Vector2.ZERO
-	if a.kind == "dummy" or a.kind == "egg":
+	if a.kind == "dummy" or a.kind == "egg" or a.kind == "falseflower":
+		return
+	if a.kind == "orchid":
+		Orchid.think(a, arena, delta, nearest_foe(a, arena))
 		return
 	a.attack_t -= delta
 	if a.kind == "mound":

@@ -1,6 +1,6 @@
 # Adventure progression (overhaul under way)
 
-Status: **the opening and the first large world, the Bloom, are built** (2026-12-18, branch `adventure-progression`). Its sites are drawn at random each run and the new points of interest are in. The Bloom's landmark, the Hungry Garden, is in (2026-12-19). Its boss, the cocoons and the other worlds are still to come. Rules live in `game/run.gd`.
+Status: **the opening and the first large world, the Bloom, are built** (2026-12-18, branch `adventure-progression`). Its sites are drawn at random each run and the new points of interest are in. The Bloom's landmark, the Hungry Garden, is in (2026-12-19). Its boss, the Orchid Mantis, is in too. The cocoons and the other worlds are still to come. Rules live in `game/run.gd`.
 
 ## Decided
 - 2026-12-18: Adventure is **single player**. No ally bugs; you play one bug alone. (Arena keeps its allies.)
@@ -53,7 +53,7 @@ Status: **the opening and the first large world, the Bloom, are built** (2026-12
 ## Built so far
 - `game/run.gd`: the run itself (fresh start, drops, molting, spare shell, saving). `game/molt.gd`: the molt screen. `game/partpicker.gd`: the choice of three parts.
 - **The Bloom** (`game/world.gd`): 7200 x 4800, 17 sites. Always in the same place: Crossroads, Low Meadow, the Hungry Garden, the Warren's burrow, the den. Drawn each run: five of eight big sites (Whisper Woods, Old Tree Glade, Long Ledge, Stone Ring, Windy Downs, Bramble Hollow, Sealed Egg, Swarm Mound) and, for the small places, three Rival's Nests, Dew Pond and three of Nectar Well, Old Husk, Trader Snail and Molting Stone. Small camps and scenery differ too. Walking round every site without a fight takes about four and a half minutes.
-- Every big site but Whisper Woods gives a petal, and so does the Warren; three petals open the den. At least six can be won in every run. The Magma Scorpion stands in for a Bloom boss, and beating it still ends the run.
+- Every big site but Whisper Woods gives a petal, and so does the Warren; three petals open the den. At least six can be won in every run. The den is the Orchid Bower.
 - **The Hungry Garden** (2026-12-19, `game/garden.gd`), the Bloom's landmark, always in the middle of the map. Three plants that eat anyone. Flytrap: shuts 0.68 s after you step on it (the Pill Bug just walks across; a Tick on your heels does not) or 0.32 s after a foe does, bites a foe for 24 (a Tick's whole health) or you for 14%, and holds it. Sundew: slows, and catches shots that fly in from outside. Pitcher: a slippery rim; foes shoved in are gone, you are spat out 15% poorer. Wild bugs walk onto traps and sundews without a thought, but only a shove gets them into a pitcher. Three foes eaten (or finished off while a trap holds them) open the great flower: three parts and a petal. With no foes left near it, its scent draws two Ticks at a time, worth no XP, so you cannot be shut out.
 - **Nectar Well**: heals you fully, once. **Old Husk**: 15% a spare shell, 45% four Ticks burst out, 40% 25 XP. **Swarm Mound**: sends out a Tick every 5.5 s, 4 at most, worth no XP; break it. **Sealed Egg**: touch it, then guard it through three waves; it gives parts and a petal. If it breaks it is lost; if you go away you can start again.
 - **Trader Snail**: one trade, for a lasting 10% of your full health: three parts to choose from, or a molt. (Lasting, because health alone is free at a spring.) **Molting Stone**: changes one part, your first ability included, into another unlocked bug's; it keeps its level.
@@ -75,15 +75,19 @@ Chosen while building, easy to change:
 The Burrow Warren (2026-12-18, the owner found it far too easy for its reward): the entrance is calm so you can always leave; eleven holes on alternating sides of the winds must be steered between, and each fall costs 18% health and sends you underground; a Slag Stag and two Bile Bugs guard the chest, which stays shut until they are dead. `--warrentest` proves the slowest bug can get through and measures how hard it is.
 
 Known gaps:
+- Computer-steered bugs very rarely (2 walks in about 1000) get stuck beside the Long Ledge's east ramp. Not yet traced.
 - The camps beyond the Low Meadow were sized for one bug by judgement only; nobody has played them through yet.
 - Computer-played Low Meadow (`--openingtest`, 12 runs each, never stopping to heal): in the large world Beetle clears it 12 times, Mantis 11, Pill Bug 8. A Mantis thorn does 19.5 to a Tick's 20 health.
 - With the 1.8.1 kits, fewer runs: Beetle 9 of 10, Mantis 14 of 16, Pill Bug 13 of 22. The Pill Bug is still the hardest start.
 
-Next, agreed 2026-12-19: the Bloom's boss is the **Orchid Mantis**, in her own den; the Magma Scorpion moves to the Ember world.
-1. Hiding: she stands among false flowers, hers swaying against the wind. Hit the right one and she is stunned; come too close first and she strikes.
-2. Hunting (from 65% health): long, marked lunges and fans of petals. Flytraps open; a lunge into one holds her (so `garden.gd` already lets a `warden` be held, but not slowed or swallowed whole).
-3. Frenzy (from 25%): three lunges in a row, and the false flowers bite.
-The cocoon comes with the second world, since until then beating her ends the run.
+The Orchid Mantis (built 2026-12-19, `game/orchid.gd`), the Bloom's boss, in the Orchid Bower (area `den`). Beating her ends the run for now. The Magma Scorpion's den is kept in `World.SCORPION_DEN` for the Ember world.
+1. Hiding: one flower among five, hers swaying against the wind. Strike hers and she reels for 2.6 s (blows land 1.5 times as hard); strike a false one and she answers with petals from where she is; come within 112 and she strikes. After being found she makes two attacks, then hides again.
+2. From 65% health: marked lunges, fans and rings of petals. The flytraps open, and a lunge over one holds her 3.2 s (again 1.5 times); that trap then rests 9 s. The two sundews catch petals.
+3. From 25%: three lunges in a row, and the false flowers sprout again and bite.
+- You can walk out of the bower mid-fight (she is then fresh when you return), but her blows cannot throw you out.
+- 460 health. The computer, with five parts, three molts and a spare shell, won 14 of 24, in about 100 s. It guesses at flowers, which a person need not, and it does not try to use the traps.
+
+Next: the cocoon, along with the second world; until there is one, beating her ends the run.
 
 ## Questions to settle
 - What unlocks the other eight bugs (Moth, Cicada, Spider, Dragonfly, Firefly, Ant, Crab, Wasp)?

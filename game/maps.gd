@@ -1278,7 +1278,7 @@ func _push_off_wall(a, f: Dictionary) -> void:
 
 
 func stun(a, seconds: float, arena) -> void:
-	if a.stun_guard > 0.0 or a.shield_hp > 0.0 or a.kind == "warden":
+	if a.stun_guard > 0.0 or a.shield_hp > 0.0 or a.boss():
 		return
 	a.stun_t = seconds
 	a.stun_guard = seconds + STUN_GUARD

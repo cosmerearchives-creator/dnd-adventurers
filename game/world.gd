@@ -134,10 +134,10 @@ static var SITES := {
 	"burrow": {"name": "The Burrow Warren", "theme": "earth", "camps": [], "f": [
 		{"t": "rock", "p": Vector2(-190, -60), "r": 50.0}, {"t": "rock", "p": Vector2(180, -90), "r": 58.0}],
 		"links": [{"kind": "burrow", "box": Rect2(-60, -60, 120, 100), "to": "warren", "at": Vector2(0, -480), "msg": "The Burrow Warren"}]},
-	"lair": {"name": "The Scorpion's Den", "theme": "lava", "camps": [], "f": [
+	"lair": {"name": "The Orchid Bower", "theme": "garden", "camps": [], "f": [
 		{"t": "rock", "p": Vector2(-200, -40), "r": 62.0}, {"t": "rock", "p": Vector2(200, -60), "r": 58.0},
 		{"t": "rock", "p": Vector2(-110, -190), "r": 55.0}, {"t": "rock", "p": Vector2(110, -200), "r": 60.0}],
-		"links": [{"kind": "burrow", "box": Rect2(-65, -70, 130, 110), "to": "den", "at": Vector2(0, 480), "petals": PETALS_NEEDED, "msg": "The Scorpion's Den"}]},
+		"links": [{"kind": "burrow", "box": Rect2(-65, -70, 130, 110), "to": "den", "at": Vector2(0, 480), "petals": PETALS_NEEDED, "msg": "One of these flowers is not a flower."}]},
 	# Not in any world yet: kept for the Static and Ember worlds. Their camps are still sized for three bugs.
 	"flats": {"name": "Static Flats", "theme": "trap", "chest": [720, 420, "part"],
 		"camps": [[-200, 280, {"imp": 5}], [380, -220, {"spitter": 3}], [520, 280, {"rival": 1, "imp": 2}]], "f": [
@@ -194,19 +194,28 @@ const BLOOM_BIG := ["woods", "glade", "ledge", "ring", "downs", "brambles", "egg
 const BLOOM_ALWAYS := ["nest", "nest", "nest", "pond"]
 const BLOOM_SMALL := ["well", "husk", "snail", "stone"]
 
+## Not in any world yet: the Magma Scorpion's den, kept for the Ember world.
+const SCORPION_DEN := {"name": "The Scorpion's Den", "theme": "lava", "exits": "s", "out": ["bloom", Vector2(2950, -1750)], "boss": [0, -220],
+	"camps": [], "f": [
+	{"t": "pit", "box": Rect2(-780, -90, 160, 240)}, {"t": "pit", "box": Rect2(620, -90, 160, 240)},
+	{"t": "pool", "p": Vector2(-520, -260), "r": 140.0}, {"t": "pool", "p": Vector2(520, -260), "r": 140.0},
+	{"t": "pool", "p": Vector2(-560, 260), "r": 100.0}, {"t": "pool", "p": Vector2(560, 260), "r": 100.0},
+	{"t": "rock", "p": Vector2(-240, 80), "r": 55.0}, {"t": "rock", "p": Vector2(240, 80), "r": 55.0},
+	{"t": "vent", "p": Vector2(-300, -250), "r": 80.0, "period": 5.0, "phase": 0.0},
+	{"t": "vent", "p": Vector2(300, -250), "r": 80.0, "period": 5.0, "phase": 2.5}]}
+
 ## Every area you can be in. The large ones also have: half (their size), sites, paths.
 ## out: where walking out of an exit of a small area leads.
 ## aggro: how near you come before its camps wake, if not the usual.
 static var AREAS := {
 	"bloom": _bloom(1),
-	"den": {"name": "The Scorpion's Den", "theme": "lava", "exits": "s", "out": ["bloom", Vector2(2950, -1750)], "boss": [0, -220],
+	"den": {"name": "The Orchid Bower", "theme": "garden", "exits": "s", "out": ["bloom", Vector2(2950, -1750)], "boss": [0, -180], "boss_kind": "orchid",
 		"camps": [], "f": [
-		{"t": "pit", "box": Rect2(-780, -90, 160, 240)}, {"t": "pit", "box": Rect2(620, -90, 160, 240)},
-		{"t": "pool", "p": Vector2(-520, -260), "r": 140.0}, {"t": "pool", "p": Vector2(520, -260), "r": 140.0},
-		{"t": "pool", "p": Vector2(-560, 260), "r": 100.0}, {"t": "pool", "p": Vector2(560, 260), "r": 100.0},
-		{"t": "rock", "p": Vector2(-240, 80), "r": 55.0}, {"t": "rock", "p": Vector2(240, 80), "r": 55.0},
-		{"t": "vent", "p": Vector2(-300, -250), "r": 80.0, "period": 5.0, "phase": 0.0},
-		{"t": "vent", "p": Vector2(300, -250), "r": 80.0, "period": 5.0, "phase": 2.5}]},
+		{"t": "flytrap", "p": Vector2(-410, -150), "r": 52.0}, {"t": "flytrap", "p": Vector2(410, -150), "r": 52.0},
+		{"t": "flytrap", "p": Vector2(0, 40), "r": 52.0}, {"t": "flytrap", "p": Vector2(0, -270), "r": 52.0},
+		{"t": "flytrap", "p": Vector2(-370, 250), "r": 52.0}, {"t": "flytrap", "p": Vector2(370, 250), "r": 52.0},
+		# Sundews catch her petals, so they are somewhere to shelter behind.
+		{"t": "sundew", "p": Vector2(-700, 320), "r": 80.0}, {"t": "sundew", "p": Vector2(700, 320), "r": 80.0}]},
 	"warren": {"name": "The Burrow Warren", "theme": "earth", "exits": "n", "out": ["bloom", Vector2(950, 1930)], "chest": [0, 0, "part"], "major": true, "aggro": 170.0,
 		"start": Vector2(0, -480), "guarded": true, "camps": [[0, 0, {"brute": 1, "spitter": 2}]], "f": _maze(),
 		"links": [
@@ -514,7 +523,7 @@ static func make_map(key: String):
 
 # ---------------------------------------------------------------- drawing
 
-const EDGE := {"earth": Color(0.2, 0.14, 0.1), "meadow": Color(0.11, 0.2, 0.11), "grove": Color(0.08, 0.16, 0.08), "trap": Color(0.09, 0.1, 0.16), "lava": Color(0.16, 0.09, 0.09)}
+const EDGE := {"garden": Color(0.1, 0.19, 0.12), "earth": Color(0.2, 0.14, 0.1), "meadow": Color(0.11, 0.2, 0.11), "grove": Color(0.08, 0.16, 0.08), "trap": Color(0.09, 0.1, 0.16), "lava": Color(0.16, 0.09, 0.09)}
 
 
 static var disc: ImageTexture = null
@@ -552,7 +561,7 @@ static func draw_ground(c: CanvasItem, key: String) -> void:
 		var p := Vector2(rng.randf_range(-HALF.x, HALF.x - 14), rng.randf_range(-HALF.y, HALF.y - 14))
 		c.draw_rect(Rect2(p, Vector2(7, 7) if i % 3 else Vector2(13, 5)), look.lines)
 	# Trees, boulders or spires stand along the edges, leaving the openings clear.
-	var woody: bool = area.theme == "meadow" or area.theme == "grove"
+	var woody: bool = area.theme == "meadow" or area.theme == "grove" or area.theme == "garden"
 	for side in SIDES:
 		var across: bool = side == "n" or side == "s"
 		var span: float = HALF.x if across else HALF.y

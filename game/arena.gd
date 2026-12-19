@@ -353,7 +353,7 @@ func say(pos: Vector2, text: String, color: Color) -> void:
 
 func boss_actor():
 	for a in actors:
-		if a.alive and ((duel and a.team == 1) or a.kind == "warden" or a.title == "Ember Queen"):
+		if a.alive and ((duel and a.team == 1) or a.boss() or a.title == "Ember Queen"):
 			return a
 	return null
 
@@ -738,7 +738,7 @@ func _separate() -> void:
 				a.pos -= push
 				b.pos += push
 	for a in actors:
-		if a.kind == "mound":
+		if a.kind == "mound" or a.kind == "falseflower":
 			a.pos = a.home  # a heap of earth does not budge
 
 
@@ -754,7 +754,7 @@ func envenom(o, stacks: float, from) -> void:
 ## Raised Claws. A strong boss attack is only sent back by a perfect catch, and then no harder than
 ## the catcher's own ultimate.
 func _strong(from) -> bool:
-	return from != null and (from.kind == "warden" or from.title == "Ember Queen")
+	return from != null and (from.boss() or from.title == "Ember Queen")
 
 
 func _counter_cap(a) -> float:
@@ -834,6 +834,8 @@ func hit(a, dmg: float, kb: Vector2, _from) -> void:
 		return
 	if adventure and a.team == 1 and not a.awake:
 		wake(a)
+	if a.kind == "orchid":
+		dmg *= Brain.Orchid.struck(a, self)
 	if a.marked_t > 0.0 and _from != null and _from.team != a.team:
 		dmg *= 1.25
 	if a.ring_t > 0.0 and not a.ring.is_empty():
@@ -870,7 +872,7 @@ func hit(a, dmg: float, kb: Vector2, _from) -> void:
 		# A thorned shield hurts whoever struck it (never twice in a row from the same blow).
 		if a.shield_thorns > 0.0 and _from != null and _from.alive and _from.team != a.team and _from.shield_thorns <= 0.0:
 			hit(_from, a.shield_thorns, Vector2.ZERO, null)
-		if a.shield_snare > 0.0 and _from != null and _from.alive and _from.team != a.team and _from.kind != "warden":
+		if a.shield_snare > 0.0 and _from != null and _from.alive and _from.team != a.team and not _from.boss():
 			_from.root_t = maxf(_from.root_t, a.shield_snare)
 		if a.shield_hp <= 0.0:
 			a.shield_t = 0.0
@@ -927,6 +929,8 @@ func dot(a, amount: float, color: Color) -> void:
 		return
 	if adventure and a.team == 1 and not a.awake:
 		wake(a)
+	if a.kind == "orchid":
+		amount *= Brain.Orchid.struck(a, self)
 	a.hp -= amount
 	a.since_hit = 0.0
 	if practice and a.team == 0:
@@ -969,7 +973,7 @@ func _die(a) -> void:
 		if Maps.Garden.holding(map, a):
 			_feed(a)
 		var w := world_state()
-		if a.kind == "warden":
+		if a.boss():
 			w.boss = true
 		if a.camp != "" and not actors.any(func(o): return o.alive and o.camp == a.camp) and not w.cleared.has(a.camp):
 			w.cleared.append(a.camp)
@@ -1097,7 +1101,7 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 			for o in actors:
 				if o.alive and o.team != a.team and o.kind != "errand" and o.level <= a.level + Maps.STEP and a.pos.distance_to(o.pos) <= ab.range + o.radius and not map.blocked(a.pos, o.pos):
 					_strike(o, ab.lo * cast_pow, ab.hi * cast_pow, (o.pos - a.pos).normalized() * ab.kb, a, [], 0.0)
-					if o.alive and o.kind != "warden":
+					if o.alive and not o.boss():
 						o.root_t = maxf(o.root_t, ab.root)
 		"cloak":
 			a.cloak_t = ab.time
@@ -1535,7 +1539,7 @@ func _update_shots(delta: float) -> void:
 				_strike(o, p.lo, p.hi, p.vel.normalized() * p.kb, p.from, p.burn, 0.0 if o.team == p.team else p.heal_self)
 				if p.get("slow", 0.0) > 0.0 and o.alive:
 					o.slow_t = maxf(o.slow_t, p.slow)
-				if p.get("root", 0.0) > 0.0 and o.alive and o.team != p.team and o.kind != "warden":
+				if p.get("root", 0.0) > 0.0 and o.alive and o.team != p.team and not o.boss():
 					o.root_t = maxf(o.root_t, p.root)
 				if p.get("venom", 0) > 0 and o.alive and o.team != p.team:
 					envenom(o, p.venom, p.from)
@@ -1922,6 +1926,8 @@ func _draw() -> void:
 	for z in zones:
 		if view.grow(z.r).has_point(z.pos):
 			Art.zone(self, z)
+	if boss_ref != null:
+		Brain.Orchid.draw_warning(self, boss_ref)
 	if me.alive and me.control == "local":
 		_draw_aim()
 	var order := actors.filter(func(a): return a.alive and view.has_point(a.pos))
@@ -2105,8 +2111,13 @@ func _spawn_area(key: String) -> void:
 		for n in def.camps.size():
 			_spawn_camp(n)
 	if def.has("boss") and not w.boss:
-		boss_ref = _make_foe("warden")
 		var at := Vector2(def.boss[0], def.boss[1])
+		if def.get("boss_kind", "warden") == "orchid":
+			boss_ref = _make_foe("orchid")
+			_place_sleeper(boss_ref, at, 560.0)
+			Brain.Orchid.begin(boss_ref, self)
+			return
+		boss_ref = _make_foe("warden")
 		_place_sleeper(boss_ref, at, 360.0)
 		for k in 4:
 			_place_sleeper(_make_foe("imp"), at + Vector2.from_angle(TAU * k / 4.0 + 0.4) * 130.0, 360.0)
@@ -2236,6 +2247,9 @@ func _keep_in_area(a) -> void:
 			var out := Vector2(World.SIDES[side])
 			var across: float = absf(a.pos.dot(out.orthogonal()))
 			if a.pos.dot(out) > World.door(side).dot(out) - a.radius and across <= World.DOOR:
+				# In a boss fight you may walk out, but a blow cannot throw you out.
+				if boss_ref != null and boss_ref.alive and boss_ref.awake and (a.knock.length() > 60.0 or a.move.dot(out) < 0.4):
+					continue
 				travel_to = side
 		for link in def.get("links", []):
 			if link.box.has_point(a.pos) and me.alive:
@@ -2309,7 +2323,7 @@ func _win_petal() -> void:
 	var w := world_state()
 	w.petals += 1
 	if w.petals == World.PETALS_NEEDED:
-		banner = "The third petal! The den in the north-east is open."
+		banner = "The third petal! The Orchid Bower in the north-east is open."
 	elif w.petals < World.PETALS_NEEDED:
 		banner += "  And a petal (%d of %d)." % [w.petals, World.PETALS_NEEDED]
 	banner_t = 3.0
