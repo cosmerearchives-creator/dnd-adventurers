@@ -6,10 +6,12 @@ const Data = preload("res://data.gd")
 const Bugs = preload("res://bugs.gd")
 const UI = preload("res://ui.gd")
 const Run = preload("res://run.gd")
+const Growth = preload("res://growth.gd")
 
 const CURL := 0.7
 const BURST := 1.1
 const SIZE := 3.3
+const TEXT := 20  # the size of the words on the three cards
 ## Where each part sits on a bug drawn facing up.
 const CENTERS := {"gun": Vector2(30, -38), "melee": Vector2(-33, -42), "can": Vector2(19, 0), "head": Vector2(0, -26),
 	"leg": Vector2(-40, 18), "pack": Vector2(0, 38), "shell": Vector2(0, 6)}
@@ -17,6 +19,8 @@ const CENTERS := {"gun": Vector2(30, -38), "melee": Vector2(-33, -42), "can": Ve
 var arena
 var parts: Array = []      # the three on offer, from left to right
 var buttons: Array = []
+var jelly: Button = null  # royal jelly: three other parts
+var offer: Control = null
 var chosen := ""
 var t := 0.0
 var old_build := {}
@@ -27,24 +31,59 @@ func _ready() -> void:
 	theme = Game.theme
 	old_build = Bugs.build(arena.me.spells, arena.me.base)
 	old_growth = arena.me.growth.duplicate()
+	_offer()
+
+
+func _offer() -> void:
+	if offer != null:
+		remove_child(offer)
+		offer.queue_free()
+	buttons = []
+	jelly = null
+	offer = Control.new()
+	offer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(offer)
+	offer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	parts = Run.molt_parts(arena.adv).duplicate()
 	parts.sort_custom(func(a, b): return CENTERS[a].x < CENTERS[b].x)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 18)
-	add_child(row)
+	offer.add_child(row)
 	row.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	row.offset_top = -158
-	row.offset_bottom = -22
+	var some: bool = int(arena.adv.jelly) > 0
+	row.offset_top = -210 if some else -158
+	row.offset_bottom = -74 if some else -22
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for part in parts:
-		var b := UI.button("%s\n%s" % [Run.part_title(part), Run.part_gain(arena.adv, part)], _choose.bind(part), 132)
+		var b := UI.button("%s\n%s" % [Run.part_title(arena.adv, part), Growth.gain(part, int(arena.adv.body[part]))], _choose.bind(part), 132)
 		b.custom_minimum_size.x = 370
-		b.add_theme_font_size_override("font_size", 23)
+		b.add_theme_font_size_override("font_size", TEXT)
 		b.add_theme_color_override("font_color", _color(part).lightened(0.3))
 		b.modulate.a = 0.0
 		row.add_child(b)
 		buttons.append(b)
+	if some:
+		jelly = UI.button("Use royal jelly for three other parts (%d left)" % int(arena.adv.jelly), _reroll, 50)
+		jelly.add_theme_font_size_override("font_size", 21)
+		jelly.add_theme_color_override("font_color", Color(1.0, 0.95, 0.7))
+		jelly.modulate.a = 0.0
+		offer.add_child(jelly)
+		jelly.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		jelly.offset_left = -290
+		jelly.offset_right = 290
+		jelly.offset_top = -66
+		jelly.offset_bottom = -14
+
+
+func _reroll() -> void:
+	if chosen != "" or t < CURL:
+		return
+	Run.reroll(arena)
+	t = CURL * 0.4  # a held button must not choose for you
+	Game.sfx("cast")
+	_offer()
+	UI.focus_first(self)
 
 
 func _color(part: String) -> Color:
@@ -59,7 +98,7 @@ func _choose(part: String) -> void:
 	t = 0.0
 	Run.grow(arena, part)
 	Game.sfx("boom")
-	for b in buttons:
+	for b in buttons + ([jelly] if jelly != null else []):
 		b.disabled = true
 
 
@@ -68,7 +107,7 @@ func _process(delta: float) -> void:
 	var k: float = clampf(t / CURL, 0.0, 1.0) if chosen == "" else 1.0 - clampf((t - BURST * 0.6) / (BURST * 0.4), 0.0, 1.0)
 	arena.cam.zoom = Vector2.ONE * lerpf(1.0, 2.4, smoothstep(0.0, 1.0, k))
 	arena.cam.position = arena._camera_spot().lerp(arena.me.pos, k)
-	for b in buttons:
+	for b in buttons + ([jelly] if jelly != null else []):
 		b.modulate.a = k if chosen == "" else maxf(0.0, 1.0 - t * 4.0)
 	queue_redraw()
 	if chosen != "" and t >= BURST:

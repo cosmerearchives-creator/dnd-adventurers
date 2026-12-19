@@ -315,7 +315,7 @@ func _update_changed() -> void:
 func show_help() -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("How to Play", 44, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Beetle: a heavy bruiser. Spider: quick, webs and drains. Moth: burns. Cicada: wild damage. Mantis: hits harder. Firefly: heals and lights the way. Dragonfly: fastest, frailest. Pill Bug: slow, tough. Ant: fast and fragile, its helpers do the work. Crab: sturdy, grabs and counters. Wasp: fast and fragile, stacks poison. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Ember (burning), Static (wild damage), Charge (heavy shoves), Silk (webs), Ambush (hits hard), Glow (heals), Gale (shoves), Burrow (tough), Swarm (ants that bite), Tide (grabs and counters) and Venom (stacking poison). You pick a bug, then abilities that rebuild its parts, racing your allies unless the race is off: primary and movement before round 1, then one more before each of rounds 2 to 6 (secondary, melee, utility, defensive, ultimate).\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Gales carry you and your shots, which then hurt anyone.\nAdventure: alone, as one bug with one ability. Beat rival bugs to win parts: you pick one of three and keep it for the whole run. When your shell cracks, molt (R, D-pad down or the Molt button) and choose what grows. A spare shell saves you once. Win three petals from the great sites to open the Orchid Bower, then beat the Orchid Mantis. Her cocoon changes one of your abilities and takes you on. Two more worlds follow, drawn from four: the Cinderlands, the Hollows, the Windshelf and the Humming Yard, each with its own ground, foe and boss. Every run starts fresh.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, E slow attack, right click melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots. Hold Ctrl with the movement keys to turn slowly without walking, for fine aim.\nController: left stick walks, A attack, X slow attack, B melee, LB movement, D-pad up utility, Y ultimate, RB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
+	v.add_child(UI.label("Beetle: a heavy bruiser. Spider: quick, webs and drains. Moth: burns. Cicada: wild damage. Mantis: hits harder. Firefly: heals and lights the way. Dragonfly: fastest, frailest. Pill Bug: slow, tough. Ant: fast and fragile, its helpers do the work. Crab: sturdy, grabs and counters. Wasp: fast and fragile, stacks poison. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Ember (burning), Static (wild damage), Charge (heavy shoves), Silk (webs), Ambush (hits hard), Glow (heals), Gale (shoves), Burrow (tough), Swarm (ants that bite), Tide (grabs and counters) and Venom (stacking poison). You pick a bug, then abilities that rebuild its parts, racing your allies unless the race is off: primary and movement before round 1, then one more before each of rounds 2 to 6 (secondary, melee, utility, defensive, ultimate).\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Gales carry you and your shots, which then hurt anyone.\nAdventure: alone, as one bug with one ability. Beat rival bugs to win parts: you pick one of three and keep it for the whole run. When your shell cracks, molt (R, D-pad down or the Molt button) and choose which of three parts grows: the first molt in a part counts most, the third brings something new, and there is no limit. Royal jelly offers three others. Foes thrown against rocks and walls are hurt. A spare shell saves you once. Win three petals from the great sites to open the Orchid Bower, then beat the Orchid Mantis. Her cocoon changes one of your abilities and takes you on. Two more worlds follow, drawn from four: the Cinderlands, the Hollows, the Windshelf and the Humming Yard, each with its own ground, foe and boss. Every run starts fresh.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, E slow attack, right click melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots. Hold Ctrl with the movement keys to turn slowly without walking, for fine aim.\nController: left stick walks, A attack, X slow attack, B melee, LB movement, D-pad up utility, Y ultimate, RB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
 	back_action = show_title
 	v.add_child(UI.button("Back", show_title, 56))
 
@@ -1243,11 +1243,13 @@ func _draft_test() -> void:
 func _adventure_test() -> void:
 	# Checks the world: every exit and chest can be walked to, then keys, the seal and the boss.
 	Game.persist = false
-	# "rules", "sites", "garden", "orchid", "twist", "tide", "cinders", "later", "bosses", "walks" or "world" runs only that part, so they can go side by side.
+	# "rules", "growth", "sites", "garden", "orchid", "twist", "tide", "cinders", "later", "bosses", "walks" or "world" runs only that part, so they can go side by side.
 	var only := OS.get_cmdline_user_args()
-	var part := func(name: String) -> bool: return only.has(name) or not (only.has("rules") or only.has("walks") or only.has("world") or only.has("sites") or only.has("garden") or only.has("orchid") or only.has("twist") or only.has("tide") or only.has("cinders") or only.has("later") or only.has("bosses"))
+	var part := func(name: String) -> bool: return only.has(name) or not (only.has("rules") or only.has("growth") or only.has("walks") or only.has("world") or only.has("sites") or only.has("garden") or only.has("orchid") or only.has("twist") or only.has("tide") or only.has("cinders") or only.has("later") or only.has("bosses"))
 	if part.call("rules"):
 		await _run_test()
+	if part.call("growth"):
+		await _growth_test()
 	if part.call("sites"):
 		await _sites_test()
 	if part.call("garden"):
@@ -2631,7 +2633,7 @@ func _twist_test() -> void:
 	_check("a bounce never goes to a sleeper", hurt.call(foes[1]) == 0.0)
 
 
-## What you might have by the time three petals are won: five parts, three molts, a spare shell.
+## What you might have by the time three petals are won: five parts, five molts, a spare shell.
 func _ready_for_boss(el: String) -> void:
 	_new_run(el)
 	var adv: Dictionary = arena.adv
@@ -2639,9 +2641,9 @@ func _ready_for_boss(el: String) -> void:
 	slots.shuffle()
 	for slot in slots.slice(0, 4):
 		adv.kits[0][slot] = Data.kit(Run.unlocked().pick_random())[slot]
-	adv.points = 3
-	adv.level = 4
-	for i in 3:
+	adv.points = 5
+	adv.level = 6
+	for i in 5:
 		Run.grow(arena, Run.molt_parts(adv).pick_random())
 	arena.me.hp = arena.me.max_hp
 
@@ -2670,9 +2672,9 @@ func _orchid_fights() -> void:
 					den = other
 			if den != "den":
 				arena.adv.worlds = ["bloom", Arena.World.AREAS[den].out[0], "ember"]
-				# As you would come to it: another world of molts, a fifth part and a twist.
-				arena.adv.points = 3
-				for n in 3:
+				# As you would come to it: another world of molts and a twist.
+				arena.adv.points = 6
+				for n in 6:
 					Run.grow(arena, Run.molt_parts(arena.adv).pick_random())
 				var pick: Array = Arena.Twist.offers(arena.adv).pick_random()
 				Run.emerge(arena, int(pick[0]), pick[1])
@@ -2984,30 +2986,34 @@ func _run_test() -> void:
 				defs[o.id] = true
 	_check("each bug's own defensive can be won, never the Ward", defs.size() == Run.unlocked().size() and not defs.has("ward"))
 	_check("only its own kind comes upgraded", stray == 0 and upgraded > 0 and own > all * 0.4)
-	# Everything in the meadow and the warren together is worth one molt.
+	# The meadow's own ground is worth one molt, and a world about six.
 	var World = Arena.World
-	var worth := func(camp: Array) -> int:
+	var worth := func(camps: Array) -> int:
 		var sum := 0
-		for kind in camp[2]:
-			sum += int(Data.XP["wizard" if kind in ["rival", "novice"] else kind]) * int(camp[2][kind])
+		for camp in camps:
+			for kind in camp[2]:
+				sum += int(Data.XP["wizard" if kind in ["rival", "novice"] else kind]) * int(camp[2][kind])
 		return sum
-	var lower := 30
-	for camp in World.SITES.meadow.camps + World.AREAS.warren.camps + World.AREAS.under.camps:
-		lower += worth.call(camp)
-	var whole := 0
-	for camp in World.AREAS.bloom.camps + World.AREAS.warren.camps + World.AREAS.under.camps:
-		whole += worth.call(camp)
-	whole += 30 * World.chests("bloom").filter(func(c): return c.gives == "xp").size()
-	var molts := 1
-	var left := whole
-	while left >= Data.xp_to_next(molts):
-		left -= Data.xp_to_next(molts)
-		molts += 1
-	print("RUN everything in the Bloom is %d xp: %d molts" % [whole, molts - 1])
-	_check("the lower area (%d xp) gives one molt" % lower, lower >= Data.xp_to_next(1) and lower < Data.xp_to_next(1) + Data.xp_to_next(2))
+	var lower: int = worth.call(World.SITES.meadow.camps + World.AREAS.warren.camps + World.AREAS.under.camps)
+	_check("the lower area (%d xp) gives one molt" % lower, lower >= Run.FIRST_MOLT and lower < Run.FIRST_MOLT + Run.MOLT_COST[0])
+	for key in ["bloom"] + Run.WORLDS:
+		var full := 0.0
+		for n in 20:
+			World.prepare(n)
+			full += worth.call(World.AREAS[key].camps) + 120.0
+			full += 30.0 * World.chests(key).filter(func(c): return c.gives == "xp").size()
+			if key != "bloom":
+				# Two or three drops fill you up; every one after that is a meal.
+				full += Run.MEAL * 3.0
+		full /= 20.0
+		var cost: float = Run.MOLT_COST[0 if key == "bloom" else 1]
+		var count: float = (full - Run.FIRST_MOLT) / cost + 1.0 if key == "bloom" else full / cost
+		# Nobody clears everything: four fifths of it is a thorough visit.
+		_check("%s holds %d xp: %.1f molts for all of it, %.1f for a thorough visit" % [key, full, count, count * 0.8], count * 0.8 > 4.4 and count * 0.8 < 7.0)
+	World.prepare(int(adv.seed))
 	# Molting.
 	arena.actors = arena.actors.filter(func(a): return a.team == 0)
-	arena._add_xp(Data.xp_to_next(int(adv.level)))
+	arena._add_xp(Run.need(adv))
 	var parts: Array = Run.molt_parts(adv).duplicate()
 	_check("a molt offers three parts and does not change its mind", parts.size() == 3 and Run.molt_parts(adv) == parts)
 	arena.me.hp = arena.me.max_hp * 0.5
@@ -3018,11 +3024,14 @@ func _run_test() -> void:
 	arena.pause_layer.get_child(0)._choose(parts[0])
 	await _wait(1.6)
 	_check("it grows, heals a little and leaves a husk", int(adv.points) == points - 1 and not arena.paused and arena.me.hp > arena.me.max_hp * 0.6 and arena.world_state().husks.size() == 1)
-	var hp0: float = arena.me.max_hp
 	adv.points = 1
-	adv.molt = ["shell"]
-	Run.grow(arena, "shell")
-	_check("a grown shell means more health (%d to %d)" % [hp0, arena.me.max_hp], arena.me.max_hp > hp0)
+	adv.jelly = 1
+	var first: Array = Run.molt_parts(adv).duplicate()
+	Run.reroll(arena)
+	_check("royal jelly offers three others, once", int(adv.jelly) == 0 and adv.molt.size() == 3 and not adv.molt.any(func(p): return p in first))
+	first = adv.molt.duplicate()
+	Run.reroll(arena)
+	_check("and none means no change", adv.molt == first)
 	# The save file turns numbers into decimals: the run must survive that.
 	Run.save(arena)
 	Game.data.adventure = JSON.parse_string(JSON.stringify(Game.data.adventure))
@@ -3039,6 +3048,250 @@ func _run_test() -> void:
 	arena.dot(arena.me, 10000.0, Color.WHITE)
 	await _wait(2.2)
 	_check("then the run ends and the next starts fresh", arena == null and Game.data.adventure.is_empty())
+
+
+## What molting grows: the numbers, each part's growth and each part's trait.
+func _growth_test() -> void:
+	var G = Arena.Growth
+	var near := func(a: float, b: float) -> bool: return absf(a - b) < 0.011
+	_check("18% first, then 5% more each time", near.call(G.share("gun", 1), 0.18) and near.call(G.share("gun", 2), 0.23) and near.call(G.share("gun", 3), 0.28) and near.call(G.share("gun", 16), 0.93) and G.share("gun", 0) == 0.0)
+	_check("legs 8% and 2%", near.call(G.share("leg", 1), 0.08) and near.call(G.share("leg", 3), 0.12))
+	_check("the ultimate stops at 90%, the shell at 70%, nothing else does", near.call(G.share("head", 30), 0.9) and near.call(G.share("shell", 30), 0.7) and G.share("can", 30) > 1.5)
+	var font: Font = Game.theme.default_font if Game.theme.default_font != null else ThemeDB.fallback_font
+	var widest := 0.0
+	var longest := ""
+	for p in G.PARTS:
+		for n in 19:  # every molt of a run in one part
+			for line in G.gain(p, n).split("\n"):
+				var wide: float = font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, preload("res://molt.gd").TEXT).x
+				if wide > widest:
+					widest = wide
+					longest = line
+	_check("the words fit their cards (%d wide: %s)" % [widest, longest], widest > 100.0 and widest < 338.0)
+	# Offers.
+	var seen := {}
+	var adv: Dictionary = Run.fresh("beetle", 1)
+	for i in 1400:
+		adv.molt = []
+		for p in Run.molt_parts(adv):
+			seen[p] = int(seen.get(p, 0)) + 1
+	_check("all seven parts turn up alike, the head too without an ultimate: %s" % str(seen), seen.size() == 7 and seen.values().all(func(n): return n > 500 and n < 700))
+	adv.molt = []
+	adv.body.shell = 12
+	var shells := 0
+	for i in 200:
+		adv.molt = []
+		shells += 1 if "shell" in Run.molt_parts(adv) else 0
+	_check("a part at its cap is no longer offered", shells == 0)
+	# Ultimates wait for the second world.
+	var ults := func(run: Dictionary) -> Array:
+		var out := []
+		for i in 200:
+			out.append(Run.roll(run, "grass").filter(func(o): return int(Data.ABILITIES[o.id].slot) == Data.ULTIMATE).size())
+		return out
+	adv = Run.fresh("beetle", 1)
+	var held: Array = ults.call(adv)
+	adv.stage = 2
+	var given: Array = ults.call(adv)
+	_check("no ultimate in the first world, one in every drop of the second until you have it", held.max() == 0 and given.min() == 1 and given.max() == 1)
+	adv.kits[0] = Data.kit("beetle")
+	adv.kits[0][Data.ULTIMATE] = ""
+	_check("even when it is the only place left", Run.roll(adv, "grass").size() == 3)
+
+	_new_run("beetle")
+	await _wait(0.3)
+	arena.load_area("den", "", Vector2(0, 250))
+	adv = arena.adv
+	var me = arena.me
+	# A clear stage: no boss, nothing on the ground, a stag (or whatever is asked for) beside you.
+	var stage := func(body: Dictionary, kind: String = "brute", gap: float = 60.0):
+		for p in G.PARTS:
+			adv.body[p] = int(body.get(p, 0))
+		Run.apply(arena)
+		me.hp = me.max_hp
+		me.force_t = 0.0
+		me.force_open = 0.0
+		me.spare = false
+		me.spare_t = -1.0
+		arena.actors = [me]
+		arena.zones.clear()
+		arena.shots.clear()
+		arena.map.features = arena.map.features.filter(func(f): return f.t == "none")
+		_put(me, Vector2(0, 0))
+		me.facing = Vector2.RIGHT
+		var foe = arena._make_foe(kind)
+		arena._place_sleeper(foe, Vector2(gap, 0), 500.0)
+		arena.wake(foe)
+		foe.max_hp = 1000.0
+		foe.hp = 1000.0
+		foe.speed = 0.0
+		foe.attack_t = 999.0
+		return foe
+	# Right claw.
+	var foe = stage.call({})
+	arena.hit(foe, 10.0, Vector2(400, 0), me)
+	var plain: float = foe.knock.x
+	foe = stage.call({"gun": 1})
+	arena.hit(foe, 10.0, Vector2(400, 0), me)
+	_check("right claw: 18%% more shove (%.2f)" % (foe.knock.x / plain), near.call(foe.knock.x / plain, 1.18))
+	foe = stage.call({"gun": 3})
+	arena.hit(foe, 10.0, Vector2(400, 0), me)
+	var first: float = foe.knock.x / plain
+	foe.knock = Vector2.ZERO
+	foe.hp = 1000.0
+	await _wait(0.5)
+	foe.knock = Vector2.ZERO
+	arena.hit(foe, 10.0, Vector2(400, 0), me)
+	_check("third molt: the first blow shoves double, the next does not (%.2f, %.2f)" % [first, foe.knock.x / plain], near.call(first, 2.56) and near.call(foe.knock.x / plain, 1.28) and me.force_t > 9.0)
+	# Back gland.
+	var dealt := func(body: Dictionary, hurt: float = 1.0) -> float:
+		var sum := 0.0
+		for i in 12:
+			var f = stage.call(body)
+			f.hp = 1000.0 - hurt
+			seed(i)
+			me.cds[Data.PRIMARY] = 0.0
+			arena._cast(me, Data.PRIMARY, Vector2(100, 0))
+			await _until(func(): return f.hp < 1000.0 - hurt, 1.5)
+			sum += 1000.0 - hurt - f.hp
+		return sum
+	var base: float = await dealt.call({})
+	var more: float = await dealt.call({"can": 1})
+	_check("back gland: 18%% more damage (%.2f)" % (more / base), near.call(more / base, 1.18))
+	more = await dealt.call({"can": 3}, 0.0)
+	_check("third molt: double to an unhurt foe (%.2f)" % (more / base), near.call(more / base, 2.56))
+	more = await dealt.call({"can": 3})
+	_check("but not to a hurt one (%.2f)" % (more / base), near.call(more / base, 1.28))
+	# Left claw.
+	adv.kits[0][Data.MELEE] = "horn_toss"
+	var swing := func():
+		me.cds[Data.MELEE] = 0.0
+		me.facing = Vector2.RIGHT
+		arena._cast(me, Data.MELEE, me.pos + Vector2(100, 0))
+	foe = stage.call({})
+	swing.call()
+	var none: float = foe.slow_t
+	foe = stage.call({"melee": 1})
+	swing.call()
+	_check("left claw: melee slows, 18%% longer (%.1f s)" % foe.slow_t, none == 0.0 and near.call(foe.slow_t, G.CLAW_SLOW * 1.18))
+	foe = stage.call({"melee": 1}, "warden")
+	swing.call()
+	arena.impair(foe, "root", 2.0, me)
+	_check("a boss is slowed, never rooted", foe.slow_t > 0.0 and foe.root_t == 0.0)
+	foe = stage.call({"melee": 3})
+	swing.call()
+	var once: bool = foe.crippled
+	await _wait(0.5)
+	_put(foe, Vector2(60, 0))
+	swing.call()
+	var twice: bool = foe.crippled
+	foe.hp = 900.0
+	arena.hit(foe, 100.0, Vector2.ZERO, me)
+	_check("third molt: impaired twice is crippled, a quarter more damage (%.0f)" % (900.0 - foe.hp), not once and twice and near.call((900.0 - foe.hp) / 100.0, 1.25))
+	foe.slow_t = 0.0
+	foe.root_t = 0.0
+	await _wait(0.1)
+	_check("until it is free again", not foe.crippled)
+	foe = stage.call({"melee": 3})
+	for i in 20:
+		arena.impair(foe, "slow", 0.5, me, "web")
+		await _wait(0.1)
+	_check("standing in one web is not two", not foe.crippled)
+	# Legs.
+	foe = stage.call({})
+	var slow: float = me.speed
+	stage.call({"leg": 1})
+	var quick: float = me.speed
+	stage.call({"leg": 3})
+	me.slow_t = 2.0
+	me.root_t = 2.0
+	await _wait(0.5)
+	_check("legs: 8%% faster, and from the third molt control wears off twice as fast (%.1f left)" % me.slow_t, near.call(quick / slow, 1.08) and absf(me.slow_t - 1.0) < 0.15 and absf(me.root_t - 1.0) < 0.15)
+	me.slow_t = 0.0
+	me.root_t = 0.0
+	# Abdomen.
+	foe = stage.call({"pack": 1})
+	arena.hit(foe, 100.0, Vector2.ZERO, me)
+	var after: float = foe.hp
+	await _wait(4.2)
+	_check("abdomen: a blow of 100 bleeds %.0f more" % (after - foe.hp), absf(after - foe.hp - 35.4) < 3.0 and foe.venom == 0.0)
+	arena.ignite(foe, 2.0, 3.0, me)
+	arena.envenom(foe, 1.0, me)
+	_check("burns and venom last 18% longer", near.call(foe.burn_t, 3.54) and near.call(foe.venom_t, 5.9) and G.mix(foe) == 1.0)
+	foe = stage.call({"pack": 3})
+	arena.hit(foe, 100.0, Vector2.ZERO, me)
+	var clean: bool = foe.venom == 0.0
+	arena.hit(foe, 100.0, Vector2.ZERO, me)
+	_check("third molt: a bleeding wound festers, and two wounds feed each other", clean and foe.venom == 1.0 and near.call(G.mix(foe), 1.25))
+	arena.ignite(foe, 2.0, 3.0, me)
+	_check("three feed each other more", near.call(G.mix(foe), 1.5))
+	# Head.
+	stage.call({"head": 4})
+	await _wait(0.3)
+	_check("the head does nothing without an ultimate", not me.spare)
+	adv.kits[0][Data.ULTIMATE] = "titan_slam"
+	stage.call({})
+	var whole: float = arena.recharge(me, Data.ULTIMATE)
+	stage.call({"head": 1})
+	_check("head: the ultimate is back 18%% sooner (%.0f s to %.0f)" % [whole, arena.recharge(me, Data.ULTIMATE)], near.call(arena.recharge(me, Data.ULTIMATE) / whole, 0.82))
+	me.cds[Data.ULTIMATE] = 0.0
+	arena._cast(me, Data.ULTIMATE, Vector2(100, 0))
+	var alone: float = me.cds[Data.ULTIMATE]
+	stage.call({"head": 3})
+	var short: float = arena.recharge(me, Data.ULTIMATE)
+	me.cds[Data.ULTIMATE] = 0.0
+	await _wait(0.1)
+	var filling: bool = not me.spare and me.spare_t > 0.0
+	me.spare_t = 0.05
+	await _wait(0.2)
+	var ready: bool = me.spare
+	arena._cast(me, Data.ULTIMATE, Vector2(100, 0))
+	var soon: float = me.cds[Data.ULTIMATE]
+	me.cds[Data.ULTIMATE] = 0.0
+	arena._cast(me, Data.ULTIMATE, Vector2(100, 0))
+	_check("third molt: a second charge, then a full wait (%.1f s, %.1f of %.1f)" % [soon, me.cds[Data.ULTIMATE], short], alone > short and filling and ready and soon < 1.0 and me.cds[Data.ULTIMATE] > short - 1.0)
+	# Shell.
+	foe = stage.call({"shell": 1})
+	me.reborn_t = 0.0
+	arena.hit(me, 20.0, Vector2.ZERO, null)
+	var took: float = me.max_hp - me.hp
+	me.hp = me.max_hp
+	arena.dot(me, 20.0, Color.WHITE)
+	_check("shell: 18%% less damage, wounds included (%.1f, %.1f of 20)" % [took, me.max_hp - me.hp], near.call(took / 20.0, 0.82) and near.call((me.max_hp - me.hp) / 20.0, 0.82))
+	stage.call({"shell": 3})
+	arena.hit(me, 4.0, Vector2(300, 0), null)
+	var same: bool = me.hp == me.max_hp and me.knock == Vector2.ZERO
+	arena.hit(me, 20.0, Vector2.ZERO, null)
+	_check("third molt: small hits do nothing, larger ones do", same and me.hp < me.max_hp)
+	# Thrown against something.
+	foe = stage.call({}, "brute", 60.0)
+	arena.map.features.append({"t": "rock", "p": Vector2(170, 0), "r": 40.0, "wait": 0.0})
+	arena.hit(foe, 1.0, Vector2(900, 0), me)
+	var left: float = foe.hp
+	await _wait(0.8)
+	var crash: float = left - foe.hp
+	foe = stage.call({}, "brute", 60.0)
+	arena.hit(foe, 1.0, Vector2(900, 0), me)
+	left = foe.hp
+	await _wait(0.8)
+	_check("a foe thrown against a rock is hurt (%.0f), and not in the open (%.0f)" % [crash, left - foe.hp], crash > 5.0 and crash <= G.SLAM_MOST and left - foe.hp < 0.5)
+	foe = stage.call({}, "warden", 60.0)
+	foe.mind = {}
+	arena.map.features.append({"t": "rock", "p": Vector2(60.0 + foe.radius + 41.0, 0), "r": 40.0, "wait": 0.0})
+	arena.hit(foe, 1.0, Vector2(900, 0), me)
+	left = foe.hp
+	await _wait(0.5)
+	_check("a boss with its back to one too (%.0f)" % (left - foe.hp), left - foe.hp > 5.0)
+	# The run survives saving with its growth.
+	stage.call({"gun": 2, "pack": 4})
+	adv.jelly = 2
+	Run.save(arena)
+	var back: Dictionary = JSON.parse_string(JSON.stringify(Game.data.adventure))
+	Game.data.adventure = back
+	back = Run.saved()
+	_check("growth and jelly are saved", back.body.gun == 2 and back.body.pack == 4 and back.jelly == 2)
+	arena.queue_free()
+	arena = null
 
 
 ## The points of interest, each tried the way a player meets it.
@@ -3084,10 +3337,10 @@ func _sites_test() -> void:
 	await _wait(0.2)
 	_check("it heals you fully, once", arena.me.hp == arena.me.max_hp and w.used.has(spot.id))
 	# Husks: over many runs, all three things turn up.
-	var held := {"shell": 0, "ticks": 0, "xp": 0}
+	var held := {"shell": 0, "ticks": 0, "jelly": 0, "xp": 0}
 	for n in 400:
 		held[Arena.husk_holds("husk 4", n)] += 1
-	_check("husks hold a shell %d, ticks %d, growth %d times in 400" % [held.shell, held.ticks, held.xp], held.shell > 30 and held.ticks > 120 and held.xp > 100)
+	_check("husks hold a shell %d, ticks %d, royal jelly %d, growth %d times in 400" % [held.shell, held.ticks, held.jelly, held.xp], held.shell > 30 and held.ticks > 120 and held.jelly > 20 and held.xp > 100)
 	adv.seed = range(100).filter(func(n): return Arena.husk_holds("test husk", n) == "ticks")[0]
 	spot = await stage.call("husk")
 	_check("ticks burst out of a lived-in husk", arena.actors.filter(func(a): return a.kind == "imp" and a.awake).size() == 4)
@@ -3166,7 +3419,7 @@ func _sites_test() -> void:
 	_check("or it leaves three parts", Run.drops_here(arena).size() == 1 and Run.drops_here(arena)[0].opts.size() == 3)
 	w.drops.clear()
 	# The stone.
-	adv.levels[0][Data.PRIMARY] = 3
+	adv.levels[0][Data.PRIMARY] = 2
 	spot = await stage.call("stone")
 	var page = arena.pause_layer.get_child(0)
 	page.t = 9.0
@@ -3176,7 +3429,7 @@ func _sites_test() -> void:
 	_check("the stone offers the other kinds' part", arena.overlay == "stone" and offers.size() == 2 and not "dung_pellet" in offers)
 	page._swap(Data.PRIMARY, offers[0])
 	await _wait(0.2)
-	_check("the part changes and keeps its growth", arena.me.spells[Data.PRIMARY] == offers[0] and int(arena.me.levels[Data.PRIMARY]) == 3 and w.used.has(spot.id) and not arena.paused)
+	_check("the part changes and stays upgraded", arena.me.spells[Data.PRIMARY] == offers[0] and int(arena.me.levels[Data.PRIMARY]) == 2 and w.used.has(spot.id) and not arena.paused)
 	Run.save(arena)
 	Game.data.adventure = JSON.parse_string(JSON.stringify(Game.data.adventure))
 	var kept: float = arena.me.max_hp
@@ -3434,7 +3687,7 @@ func _adv_shots() -> void:
 	d.opts = [{"id": "vine_whip", "lv": 2}, {"id": "roll", "lv": 1}, {"id": "fireball", "lv": 1}]
 	arena.me.pos = Vector2(d.x, d.y - 120)
 	await get_tree().create_timer(1.0).timeout
-	arena._add_xp(Data.xp_to_next(int(arena.adv.level)))
+	arena._add_xp(Run.need(arena.adv))
 	await get_tree().create_timer(0.5).timeout
 	await _shot("adv_drop")
 	arena.me.pos = Vector2(d.x, d.y)
@@ -3444,6 +3697,9 @@ func _adv_shots() -> void:
 	arena.pause_layer.get_child(0)._take(0)
 	await get_tree().create_timer(0.3).timeout
 	arena.adv.molt = ["gun", "melee", "shell"]
+	arena.adv.jelly = 1
+	arena.adv.body.merge({"melee": 2, "gun": 1}, true)
+	Run.apply(arena)
 	await _shot("adv_touch")
 	arena.touch_mode = false
 	arena.try_molt()
@@ -3454,8 +3710,7 @@ func _adv_shots() -> void:
 	await _shot("adv_burst")
 	await get_tree().create_timer(1.5).timeout
 	arena.me.pos += Vector2(90, -60)
-	arena.adv.levels[0] = [5, 1, 4, 1, 1, 1, 1]
-	arena.adv.body.shell = 3
+	arena.adv.body.merge({"gun": 7, "melee": 3, "shell": 3, "head": 1}, true)
 	Run.apply(arena)
 	await get_tree().create_timer(0.6).timeout
 	await _shot("adv_grown")
@@ -3597,11 +3852,17 @@ func _adv_pad_test() -> void:
 	_report("right")
 	await _pad(JOY_BUTTON_A)
 	print("PADTEST parts owned %d, paused %s" % [Run.owned(arena.adv), arena.paused])
-	arena._add_xp(Data.xp_to_next(int(arena.adv.level)))
+	arena._add_xp(Run.need(arena.adv))
+	arena.adv.jelly = 1
 	await _wait(0.2)
 	await _pad(JOY_BUTTON_DPAD_DOWN)
 	await _wait(0.8)
 	print("PADTEST D-pad down opens: %s" % arena.overlay)
+	await _pad(JOY_BUTTON_DPAD_DOWN)
+	_report("molt, down")
+	await _pad(JOY_BUTTON_A)
+	await _wait(0.8)
+	_report("jelly used, %d left" % int(arena.adv.jelly))
 	await _pad(JOY_BUTTON_DPAD_RIGHT)
 	_report("molt, right")
 	await _pad(JOY_BUTTON_A)

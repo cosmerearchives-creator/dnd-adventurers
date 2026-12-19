@@ -72,6 +72,7 @@ var full_radius := START_RADIUS
 var boss_ref = null
 var gust := Vector2.ZERO  # the Emperor Dragonfly's wind over its whole eyrie
 const Bosses = preload("res://bosses.gd")
+const Growth = preload("res://growth.gd")
 var level_pending := false
 var cast_id := ""
 var cast_pow := 1.0   # damage multiplier of the ability being cast
@@ -508,6 +509,16 @@ func _update_actor(a, delta: float) -> void:
 	a.slow_t = maxf(0.0, a.slow_t - delta)
 	a.marked_t = maxf(0.0, a.marked_t - delta)
 	a.root_t = maxf(0.0, a.root_t - delta)
+	if not a.grown.is_empty():
+		a.force_t = maxf(0.0, a.force_t - delta)
+		a.force_open = maxf(0.0, a.force_open - delta)
+		Growth.charge(self, a, delta)
+		if Growth.has_trait(a, "leg"):
+			a.slow_t = maxf(0.0, a.slow_t - delta)
+			a.root_t = maxf(0.0, a.root_t - delta)
+			a.stun_t = maxf(0.0, a.stun_t - delta)
+	if a.crippled and a.slow_t <= 0.0 and a.root_t <= 0.0 and a.stun_t <= 0.0:
+		a.crippled = false
 	if a.counter_wind > 0.0:
 		a.counter_wind -= delta
 		if a.counter_wind <= 0.0:
@@ -567,7 +578,7 @@ func _update_actor(a, delta: float) -> void:
 			a.trail_t -= delta
 			if a.trail_t <= 0.0:
 				a.trail_t = 0.05
-				zones.append({"kind": "fire", "pos": a.pos, "r": 30.0, "delay": 2.0, "max": 2.0, "team": a.team,
+				zones.append({"kind": "fire", "pos": a.pos, "r": 30.0, "delay": 2.0 * Growth.linger(a), "max": 2.0 * Growth.linger(a), "team": a.team,
 					"power": a.trail_pow, "from": a, "color": Data.element_color("fire")})
 	if a.rush_t > 0.0 and not a.ram.is_empty():
 		_plough(a)
@@ -576,6 +587,8 @@ func _update_actor(a, delta: float) -> void:
 	if map.walled() and not map.on_floor(a.pos):
 		a.pos = map.wall_stop(before, a.pos)
 		a.knock *= 0.4
+	if a.thrown_t > 0.0:
+		_crash(a, delta)
 	a.knock *= exp(-3.0 * delta)
 	if adventure:
 		_keep_in_area(a)
@@ -598,6 +611,44 @@ func _update_actor(a, delta: float) -> void:
 			a.pos = a.pos.clamp(Vector2(-630, -390), Vector2(630, 390))
 		if a.hp <= 0.0:
 			_die(a)
+
+
+## A foe thrown against a rock, a wall, a cliff or the edge of the world is hurt by it, once a throw.
+func _crash(a, delta: float) -> void:
+	a.thrown_t -= delta
+	if a.knock.length() < 20.0 or a.flies():
+		return
+	var next: Vector2 = a.pos + a.knock.normalized() * (a.radius + 5.0)
+	var edge: Vector2 = World.half(area)
+	if absf(next.x) < edge.x and absf(next.y) < edge.y and map.solid_at(next, 4.0) == null and map.height(next) <= a.level + Maps.STEP:
+		return
+	a.thrown_t = 0.0
+	a.knock *= 0.3
+	shake = maxf(shake, 5.0)
+	_ring(next, 34.0, Color(1.0, 0.85, 0.6))
+	dot(a, minf(a.thrown * Growth.SLAM, Growth.SLAM_MOST), Color(1.0, 0.8, 0.5))
+
+
+## Slows ("slow"), roots ("root", which bosses shrug off) or holds anyone ("hold"). `source` names
+## something that goes on and on, like a web: it does not count as impairing the same foe twice.
+func impair(o, kind: String, seconds: float, from, source: String = "") -> void:
+	var longer: float = Growth.of(from, "melee") if from != null else 0.0
+	seconds *= 1.0 + longer
+	if kind == "root" and o.boss():
+		if longer <= 0.0:
+			return
+		kind = "slow"
+		seconds *= 0.5
+	if o.slow_t <= 0.0 and o.root_t <= 0.0 and o.stun_t <= 0.0:
+		o.impair_at = time
+		o.impair_by = source
+	elif not o.crippled and from != null and Growth.has_trait(from, "melee") and o.team != from.team and time - o.impair_at > 0.3 and (source == "" or source != o.impair_by):
+		o.crippled = true
+		say(o.pos, "CRIPPLED", Color(0.8, 0.65, 1.0))
+	if kind == "slow":
+		o.slow_t = maxf(o.slow_t, seconds)
+	else:
+		o.root_t = maxf(o.root_t, seconds)
 
 
 ## Keeps a bug on ground it could have reached: up by ramps only, down anywhere, and into
@@ -696,7 +747,7 @@ func _fall(a) -> void:
 func _update_status(a, delta: float) -> void:
 	if a.venom_t > 0.0:
 		a.venom_t -= delta
-		a.venom_acc += a.venom * 1.6 * delta
+		a.venom_acc += a.venom * 1.6 * Growth.mix(a) * delta
 		if a.venom_acc >= a.venom * 0.8 or a.venom_t <= 0.0:
 			var dose: float = a.venom_acc
 			a.venom_acc = 0.0
@@ -704,11 +755,20 @@ func _update_status(a, delta: float) -> void:
 				dot(a, dose, Color(0.55, 0.9, 0.25))
 		if a.venom_t <= 0.0:
 			a.venom = 0.0
+	if a.bleed_t > 0.0:
+		a.bleed_acc += a.bleed_dps * Growth.mix(a) * minf(delta, a.bleed_t)
+		a.bleed_t -= delta
+		if a.bleed_acc >= a.bleed_dps * 0.5 or a.bleed_t <= 0.0:
+			var drop: float = a.bleed_acc
+			a.bleed_acc = 0.0
+			dot(a, drop, Color(0.95, 0.3, 0.35))
+	elif a.festers and a.burn_t <= 0.0 and a.venom_t <= 0.0:
+		a.festers = false
 	a.dodge_t = maxf(0.0, a.dodge_t - delta)
 	a.cloak_t = maxf(0.0, a.cloak_t - delta)
 	if a.burn_t > 0.0:
 		a.burn_t -= delta
-		a.burn_acc += a.burn_dps * delta
+		a.burn_acc += a.burn_dps * Growth.mix(a) * delta
 		if a.burn_acc >= a.burn_dps * 0.5 or a.burn_t <= 0.0:
 			var amount: float = a.burn_acc
 			a.burn_acc = 0.0
@@ -734,7 +794,7 @@ func _update_status(a, delta: float) -> void:
 				if o.team == a.team:
 					heal(o, ab.hps * 0.5 * a.field_heal)
 				elif o.level <= a.level + Maps.STEP:
-					o.slow_t = maxf(o.slow_t, 0.7)
+					impair(o, "slow", 0.7, a, "field")
 					dot(o, ab.dps * 0.5 * a.field_pow, Color(0.55, 0.9, 0.4))
 
 
@@ -763,7 +823,7 @@ func envenom(o, stacks: float, from) -> void:
 	if o.kind == "errand" or not o.alive or stacks <= 0.0:
 		return
 	o.venom = minf(5.0, o.venom + stacks)
-	o.venom_t = 5.0
+	o.venom_t = maxf(o.venom_t, Growth.VENOM_TIME * Growth.linger(from))
 	o.venom_from = from
 
 
@@ -858,6 +918,17 @@ func hit(a, dmg: float, kb: Vector2, _from) -> void:
 		dmg *= Bosses.struck(a, self)
 	if a.marked_t > 0.0 and _from != null and _from.team != a.team:
 		dmg *= 1.25
+	if a.crippled:
+		dmg *= Growth.CRIPPLE
+	if not a.grown.is_empty() and _from != a:
+		dmg *= 1.0 - Growth.of(a, "shell")
+		if Growth.has_trait(a, "shell") and dmg < a.max_hp * Growth.SMALL_HIT:
+			_ring(a.pos, a.radius + 8.0, Color(0.9, 0.85, 0.7))
+			return
+	if _from != null:
+		var blow: Array = Growth.blow(self, a, dmg, kb, _from)
+		dmg = blow[0]
+		kb = blow[1]
 	if a.ring_t > 0.0 and not a.ring.is_empty():
 		# The ant on the side the blow came from takes it; once it falls there is a gap there.
 		var from_angle: float = (_from.pos - a.pos).angle() if _from != null else randf() * TAU
@@ -893,7 +964,7 @@ func hit(a, dmg: float, kb: Vector2, _from) -> void:
 		if a.shield_thorns > 0.0 and _from != null and _from.alive and _from.team != a.team and _from.shield_thorns <= 0.0:
 			hit(_from, a.shield_thorns, Vector2.ZERO, null)
 		if a.shield_snare > 0.0 and _from != null and _from.alive and _from.team != a.team and not _from.boss():
-			_from.root_t = maxf(_from.root_t, a.shield_snare)
+			impair(_from, "root", a.shield_snare, a)
 		if a.shield_hp <= 0.0:
 			a.shield_t = 0.0
 		if dmg < 0.5:
@@ -912,7 +983,12 @@ func hit(a, dmg: float, kb: Vector2, _from) -> void:
 	# The more hurt you are, the further you fly.
 	var hurt: float = 1.0 + (1.0 - clampf(a.hp / a.max_hp, 0.0, 1.0)) * 0.9
 	a.knock += kb * hurt * (1.0 - a.resist)
+	if adventure and a.team == 1 and _from != null and _from.team == 0 and kb.length() > 60.0:
+		a.thrown = kb.length() * hurt
+		a.thrown_t = 0.9
 	a.hurt_t = 0.18
+	if _from != null and a.hp > 0.0:
+		Growth.wound(self, a, dmg, _from)
 	if dmg >= 0.5:
 		nums.append({"pos": a.pos + Vector2(randf_range(-10, 10), -30), "text": str(maxi(1, int(round(dmg)))), "t": 0.6,
 			"color": Color(1, 0.5, 0.45) if a.team == 0 else Color.WHITE})
@@ -951,6 +1027,10 @@ func dot(a, amount: float, color: Color) -> void:
 		wake(a)
 	if a.boss():
 		amount *= Bosses.struck(a, self)
+	if a.crippled:
+		amount *= Growth.CRIPPLE
+	if not a.grown.is_empty():
+		amount *= 1.0 - Growth.of(a, "shell")
 	a.hp -= amount
 	a.since_hit = 0.0
 	if practice and a.team == 0:
@@ -977,7 +1057,7 @@ func ignite(o, dps: float, dur: float, from) -> void:
 		return
 	if o.burn_t <= 0.0 or dps >= o.burn_dps:
 		o.burn_dps = dps
-	o.burn_t = maxf(o.burn_t, dur)
+	o.burn_t = maxf(o.burn_t, dur * Growth.linger(from))
 	o.burn_from = from
 
 
@@ -1016,6 +1096,12 @@ func cooldown(id: String, level: int = 1) -> float:
 	return Data.paced_cd(Data.ABILITIES[id]) * Data.cd_mult(level)
 
 
+## How long a slot takes to come back for this bug, with whatever growth has done to it.
+func recharge(a, slot: int) -> float:
+	var whole: float = cooldown(a.spells[slot], a.levels[slot])
+	return whole * (1.0 - Growth.of(a, "head")) if slot == Data.ULTIMATE else whole
+
+
 ## Hit one target with a roll between lo and hi; burn it and heal the caster if the ability says so.
 func _strike(o, lo: float, hi: float, kb: Vector2, from, burn: Array, heal_self: float) -> void:
 	hit(o, randf_range(lo, hi), kb, from)
@@ -1042,8 +1128,8 @@ func _go_off(a, ab: Dictionary) -> void:
 			for o in actors:
 				if o.alive and o.team != a.team and o.kind != "errand" and o.level <= a.level + Maps.STEP and a.pos.distance_to(o.pos) <= ab.range + o.radius and not map.blocked(a.pos, o.pos):
 					_strike(o, ab.lo * cast_pow, ab.hi * cast_pow, (o.pos - a.pos).normalized() * ab.kb, a, [], 0.0)
-					if o.alive and not o.boss():
-						o.root_t = maxf(o.root_t, ab.root)
+					if o.alive:
+						impair(o, "root", ab.root, a)
 		"dose":
 			_ring(a.pos, ab.range, Data.element_color(ab.el))
 			shake = maxf(shake, 6.0)
@@ -1067,13 +1153,15 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 	var ab: Dictionary = Data.ABILITIES[id]
 	var lv: int = a.levels[slot]
 	cast_id = id
-	cast_pow = a.power * a.might * Data.level_mult(lv) * Data.PACE_DAMAGE.get(slot, 1.0)
+	cast_pow = a.power * a.might * Data.level_mult(lv) * Data.PACE_DAMAGE.get(slot, 1.0) * (1.0 + Growth.of(a, "can"))
 	cast_heal = Data.level_mult(lv)
 	# Striking out of hiding: the leaf mimic gives way to a harder blow.
 	if a.cloak_t > 0.0 and ab.kind != "cloak":
 		cast_pow *= 1.6
 		a.cloak_t = 0.0
-	a.cds[slot] = cooldown(id, lv) * (1.35 if a.team == 1 and not duel else 1.0)
+	a.cds[slot] = recharge(a, slot) * (1.35 if a.team == 1 and not duel else 1.0)
+	if slot == Data.ULTIMATE and not a.grown.is_empty():
+		a.cds[slot] = Growth.spend(self, a, a.cds[slot])
 	a.reveal_t = 1.2
 	a.act_t = 0.16
 	a.act_slot = slot
@@ -1114,12 +1202,12 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 		"teleport":
 			_teleport(a, ab, dir)
 		"aura":
-			a.aura_t = ab.time
+			a.aura_t = ab.time * Growth.linger(a)
 			a.aura_r = ab.range
 			a.aura_pow = cast_pow
 			_ring(a.pos, ab.range, Data.element_color(ab.el))
 		"field":
-			a.field_t = ab.time
+			a.field_t = ab.time * Growth.linger(a)
 			a.field_r = ab.range
 			a.field_pow = cast_pow
 			a.field_heal = cast_heal
@@ -1138,7 +1226,7 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 					"team": a.team, "dmg": ab.lo * cast_pow, "kb": ab.kb, "from": a, "color": Data.element_color(ab.el)})
 			shake = maxf(shake, 5.0)
 		"twister":
-			zones.append({"kind": "twister", "pos": a.pos + dir * 70.0, "vel": dir * ab.speed, "r": ab.range, "delay": ab.time, "max": ab.time,
+			zones.append({"kind": "twister", "pos": a.pos + dir * 70.0, "vel": dir * ab.speed, "r": ab.range, "delay": ab.time * Growth.linger(a), "max": ab.time * Growth.linger(a),
 				"team": a.team, "from": a, "power": cast_pow, "level": a.level, "tick": 0.0, "color": Data.element_color(ab.el)})
 		"web":
 			var web_at: Vector2 = a.pos + dir * ab.range
@@ -1158,7 +1246,7 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 			var cloud_at: Vector2 = a.pos + dir * ab.range
 			if not map.on_floor(cloud_at):
 				cloud_at = a.pos
-			zones.append({"kind": "toxic", "pos": cloud_at, "r": ab.r, "delay": ab.time, "max": ab.time, "team": a.team, "from": a,
+			zones.append({"kind": "toxic", "pos": cloud_at, "r": ab.r, "delay": ab.time * Growth.linger(a), "max": ab.time * Growth.linger(a), "team": a.team, "from": a,
 				"level": a.level, "tick": 0.0, "color": Data.element_color(ab.el)})
 			_ring(cloud_at, ab.r, Data.element_color(ab.el))
 		"pool":
@@ -1205,6 +1293,9 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 				for o in actors:
 					if o.alive and o.team != a.team and o != a and a.pos.distance_to(o.pos) <= ab.push[0] + o.radius:
 						shove(o, (o.pos - a.pos).normalized() * ab.push[1])
+						if adventure and a.team == 0:
+							o.thrown = ab.push[1]
+							o.thrown_t = 0.9
 	if twist != "":
 		Twist.after(self, a, slot, ab, twist, start, first_shot)
 	Game.sfx("cast")
@@ -1212,7 +1303,7 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 
 ## Sends ants dressed in the caster's melee part. One at first, two from level 3, three from level 5.
 func _errand(a, ab: Dictionary, lv: int) -> void:
-	var count: int = 1 + (1 if lv >= 3 else 0) + (1 if lv >= 5 else 0)
+	var count: int = 1 + (1 if lv >= 3 or (adventure and lv >= 2) else 0) + (1 if lv >= 5 else 0)
 	for i in count:
 		var e := Actor.new()
 		e.kind = "errand"
@@ -1231,7 +1322,7 @@ func _errand(a, ab: Dictionary, lv: int) -> void:
 		e.spells[Data.MELEE] = a.spells[Data.MELEE] if a.spells[Data.MELEE] != "" else "pincer_snap"
 		e.levels = a.levels.duplicate()
 		e.power = a.power
-		e.might = a.might
+		e.might = a.might  # what its sender has grown counts too (growth.gd, doer)
 		var side: float = (i - (count - 1) * 0.5) * 22.0
 		e.pos = a.pos + a.facing * (a.radius + 14.0) + a.facing.orthogonal() * side
 		e.facing = a.facing
@@ -1376,7 +1467,9 @@ func _melee(a, ab: Dictionary, dir: Vector2) -> void:
 			if ab.has("venom") and o.alive and o.team != a.team:
 				envenom(o, ab.venom, a)
 			if ab.has("root") and o.alive and o.team != a.team:
-				o.root_t = ab.root
+				impair(o, "hold", ab.root, a)
+			elif o.alive and Growth.count(a, "melee") > 0:
+				impair(o, "slow", Growth.CLAW_SLOW, a)
 			if ab.has("mark") and o.alive and o.team != a.team:
 				o.marked_t = ab.mark
 
@@ -1589,9 +1682,9 @@ func _update_shots(delta: float) -> void:
 			else:
 				_strike(o, p.lo, p.hi, p.vel.normalized() * p.kb, p.from, p.burn, 0.0 if o.team == p.team else p.heal_self)
 				if p.get("slow", 0.0) > 0.0 and o.alive:
-					o.slow_t = maxf(o.slow_t, p.slow)
-				if p.get("root", 0.0) > 0.0 and o.alive and o.team != p.team and not o.boss():
-					o.root_t = maxf(o.root_t, p.root)
+					impair(o, "slow", p.slow, p.from)
+				if p.get("root", 0.0) > 0.0 and o.alive and o.team != p.team:
+					impair(o, "root", p.root, p.from)
 				if p.get("venom", 0) > 0 and o.alive and o.team != p.team:
 					envenom(o, p.venom, p.from)
 				if p.seed > 0.0:
@@ -1612,7 +1705,7 @@ func _update_shots(delta: float) -> void:
 
 ## A seed takes root where it stopped: a thorn patch that heals this side and cuts the other.
 func _plant(p: Dictionary) -> void:
-	zones.append({"kind": "briar", "pos": p.pos, "r": p.seed, "delay": 3.0, "max": 3.0, "team": p.team,
+	zones.append({"kind": "briar", "pos": p.pos, "r": p.seed, "delay": 3.0 * Growth.linger(p.from), "max": 3.0 * Growth.linger(p.from), "team": p.team,
 		"power": p.pow, "heal": p.heal, "from": p.from, "color": p.color, "tick": 0.0})
 	_ring(p.pos, p.seed * 0.5, p.color)
 
@@ -1631,7 +1724,7 @@ func _update_zones(delta: float) -> void:
 					if strike:
 						heal(o, 1.0 * z.heal)
 				else:
-					o.slow_t = maxf(o.slow_t, 0.25)
+					impair(o, "slow", 0.25, z.from, "briar")
 					o.knock *= exp(-5.0 * delta)
 					if strike:
 						dot(o, 1.5 * z.power, Color(0.55, 0.9, 0.4))
@@ -1653,7 +1746,7 @@ func _update_zones(delta: float) -> void:
 				z.tick = 0.25
 				for o in actors:
 					if o.alive and o.team != z.team and o.kind != "errand" and absf(o.level - map.height(z.pos)) <= 0.6 and z.pos.distance_to(o.pos) <= z.r + o.radius * 0.5:
-						o.slow_t = maxf(o.slow_t, 0.5)
+						impair(o, "slow", 0.5, z.from, "web")
 		elif z.kind == "toxic":
 			z.tick -= delta
 			if z.tick <= 0.0:
@@ -1667,7 +1760,7 @@ func _update_zones(delta: float) -> void:
 					if o.team == z.team:
 						o.haste_t = maxf(o.haste_t, 0.3)
 					else:
-						o.slow_t = maxf(o.slow_t, 0.3)
+						impair(o, "slow", 0.3, z.from, "tide")
 		elif z.kind == "twister":
 			_spin(z, delta)
 		elif z.kind == "stone":
@@ -2000,6 +2093,10 @@ func _draw() -> void:
 	order.sort_custom(func(a, b): return a.pos.y < b.pos.y)
 	for a in order:
 		Art.actor(self, a, a == me, not map.on_floor(a.pos))
+	if me.alive and me.force_t <= 0.0 and Growth.has_trait(me, "gun"):
+		# The right claw is ready to throw someone twice as far.
+		var claw: Vector2 = me.pos - Vector2(0, me.lift) + (me.look * 30.0 + me.look.orthogonal() * 18.0) * Art.BUG_SIZE
+		World._blob(self, claw, 9.0 + 2.0 * sin(time * 6.0), Color(1.0, 0.65, 0.2, 0.45))
 	if adventure and me.alive and Run.can_molt(adv):
 		Molt.cracks(self, me.pos - Vector2(0, me.lift), Art.BUG_SIZE, time, me.look.angle() + PI / 2.0)
 	for p in shots:
@@ -2487,7 +2584,7 @@ static func husk_holds(spot_id: String, run_seed: int) -> String:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("husk %s %d" % [spot_id, run_seed])
 	var roll := rng.randf()
-	return "shell" if roll < 0.15 else ("ticks" if roll < 0.6 else "xp")
+	return "shell" if roll < 0.15 else ("ticks" if roll < 0.55 else ("jelly" if roll < 0.65 else "xp"))
 
 
 func _search_husk(spot: Dictionary) -> void:
@@ -2497,6 +2594,10 @@ func _search_husk(spot: Dictionary) -> void:
 		"shell":
 			adv.shells = int(adv.shells) + 1
 			banner = "A spare shell that still fits!"
+			Game.sfx("win")
+		"jelly":
+			adv.jelly = int(adv.jelly) + 1
+			banner = "Royal jelly! It changes what a molt offers, once."
 			Game.sfx("win")
 			Run.save(self)
 		"ticks":
@@ -2723,8 +2824,8 @@ func _add_xp(amount: int) -> void:
 		return
 	adv.xp = int(adv.xp) + amount
 	nums.append({"pos": me.pos + Vector2(0, -56), "text": "+%d xp" % amount, "t": 0.8, "color": Color(0.6, 0.85, 1.0)})
-	while int(adv.xp) >= Data.xp_to_next(int(adv.level)):
-		adv.xp = int(adv.xp) - Data.xp_to_next(int(adv.level))
+	while int(adv.xp) >= Run.need(adv):
+		adv.xp = int(adv.xp) - Run.need(adv)
 		adv.level = int(adv.level) + 1
 		adv.points = int(adv.points) + 1
 		level_pending = true
@@ -2736,7 +2837,7 @@ func _adventure_menu(v: VBoxContainer) -> void:
 	v.custom_minimum_size.x = 860
 	v.add_theme_constant_override("separation", 8)
 	v.add_child(UI.label("Adventure: instar %d" % Run.instar(adv), 44, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Next molt %d / %d    Spare shells: %d" % [int(adv.xp), Data.xp_to_next(int(adv.level)), int(adv.shells)], 24, Color(0.6, 0.85, 1.0), true))
+	v.add_child(UI.label("Next molt %d / %d    Spare shells: %d    Royal jelly: %d" % [int(adv.xp), Run.need(adv), int(adv.shells), int(adv.jelly)], 24, Color(0.6, 0.85, 1.0), true))
 	var both := HBoxContainer.new()
 	both.add_theme_constant_override("separation", 16)
 	both.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -2761,17 +2862,23 @@ func _adventure_menu(v: VBoxContainer) -> void:
 	d_desc.custom_minimum_size.x = 360
 	var show_slot := func(slot: int) -> void:
 		var id: String = me.spells[slot]
+		var part: String = Growth.PARTS[slot]
+		var molts := Growth.count(me, part)
+		var body := ""
+		if molts > 0:
+			body = "\n\n%s, grown %d: %s %s.%s" % [Data.PART_NAMES[slot].capitalize(), molts, Growth.INFO[part][0].to_lower(), Growth.percent(part, molts), " " + Growth.MORE[part] if molts >= Growth.TRAIT else ""]
 		demo.visible = id != ""
 		if id == "":
 			d_name.text = Data.SLOT_NAMES[slot]
 			d_name.add_theme_color_override("font_color", Color(0.8, 0.75, 0.75))
-			d_desc.text = "Nothing here yet. Beat rival bugs to win parts." + (" Ultimates turn up once you have %d." % Run.ULTIMATE_AFTER if slot == Data.ULTIMATE else "")
+			d_desc.text = "Nothing here yet. Beat rival bugs to win parts." + (" Your second world always has an ultimate." if slot == Data.ULTIMATE else "") + body
 			return
 		d_name.text = Data.ABILITIES[id].name
 		d_name.add_theme_color_override("font_color", Data.element_color(Data.ABILITIES[id].el) if Data.ABILITIES[id].el != "" else Color(0.8, 0.95, 1.0))
 		d_desc.text = Data.ABILITIES[id].desc
 		if me.twists[slot] != "":
 			d_desc.text += "\n%s: %s" % [Twist.ALL[me.twists[slot]].name, Twist.ALL[me.twists[slot]].desc]
+		d_desc.text += body
 		demo.setup(id, Bugs.build(me.spells, me.base))
 		demo.time = 0.0
 	inner.add_child(demo)
@@ -2783,8 +2890,10 @@ func _adventure_menu(v: VBoxContainer) -> void:
 		var tint := Color(0.6, 0.56, 0.56)
 		if id != "":
 			var lv := int(adv.levels[0][slot])
-			text = "%s: %s%s  Lv %d%s" % [Data.SLOT_NAMES[slot], "" if me.twists[slot] == "" else Twist.ALL[me.twists[slot]].name + " ", Data.ABILITIES[id].name, lv, "  max" if lv >= Data.MAX_LEVEL_ADVENTURE else ""]
+			text = "%s: %s%s%s" % [Data.SLOT_NAMES[slot], "" if me.twists[slot] == "" else Twist.ALL[me.twists[slot]].name + " ", Data.ABILITIES[id].name, " +" if lv >= Run.UPGRADED_LEVEL else ""]
 			tint = Data.element_color(Data.ABILITIES[id].el) if Data.ABILITIES[id].el != "" else Color(0.8, 0.95, 1.0)
+		if Growth.count(me, Growth.PARTS[slot]) > 0:
+			text += "   (grown %d)" % Growth.count(me, Growth.PARTS[slot])
 		var b := UI.button(text, func(): pass, 46)
 		b.add_theme_font_size_override("font_size", 22)
 		b.add_theme_color_override("font_color", tint)
