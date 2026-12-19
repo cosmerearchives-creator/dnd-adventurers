@@ -40,7 +40,7 @@ func _gap() -> float:
 			return 176.0
 		"melee":
 			return clampf(60.0 + (float(ab.range) - 70.0) * 0.5, 62.0, 98.0)
-		"pulse", "nova", "aura":
+		"pulse", "nova", "aura", "dose":
 			return clampf(float(ab.get("range", 100.0)) * 0.42, 62.0, 112.0)
 		"beam":
 			return 200.0
@@ -195,6 +195,29 @@ func _draw() -> void:
 				var k2: float = (t - swing) / 0.25
 				draw_arc(ant_at, 40.0, -0.9 + 1.8 * k2 - 0.5, -0.9 + 1.8 * k2 + 0.1, 12, Color(col.lightened(0.3), 0.9 * (1.0 - k2)), 5.0, true)
 			caster_alpha = 1.0
+		"cloud":
+			var cloud_r: float = clampf(float(ab.get("r", 80.0)) * 0.6, 40.0, 62.0)
+			if t > 0.5 and t < 2.9:
+				var kc: float = clampf((t - 0.5) / 0.3, 0.0, 1.0)
+				draw_circle(spot, cloud_r * kc, Color(0.4, 0.75, 0.15, 0.25))
+				for i in 6:
+					var dr: float = time * 0.7 + i * 0.9
+					draw_circle(spot + Vector2(cos(dr * 1.3 + i), sin(dr + i * 2.0)) * cloud_r * 0.5 * kc, cloud_r * 0.28, Color(0.55, 0.85, 0.2, 0.22))
+				draw_arc(spot, cloud_r * kc, 0, TAU, 36, Color(0.6, 0.9, 0.25, 0.75), 2.5, true)
+			hit = 0.9
+			push = 0.0
+		"dodge":
+			# The dummy's pebble flies straight through a blurring bug.
+			var throw2 := 0.7
+			var blur_on: bool = t > 0.9 and t < 1.7
+			if t > throw2 and t < throw2 + 1.0:
+				var kd: float = (t - throw2) / 1.0
+				draw_circle(spot.lerp(origin - Vector2(60, 0), kd), 5.0, Color(0.55, 0.45, 0.35))
+			if blur_on:
+				for i in 3:
+					draw_arc(origin, 26.0 + i * 8.0, time * 14.0 + i, time * 14.0 + i + 1.8, 10, Color(1.0, 0.95, 0.6, 0.55 - i * 0.15), 3.0, true)
+				caster_alpha = 0.55
+			hit = 99.0
 		"pool":
 			var spot_r: float = clampf(float(ab.get("r", 80.0)) * 0.6, 40.0, 70.0)
 			if t > 0.5 and t < 2.9:
@@ -273,7 +296,7 @@ func _draw() -> void:
 				draw_arc(origin, r, 0, TAU, 40, Color(col, 0.7), 3.0, true)
 			hit = 0.8
 			push = 0.0
-		"pulse", "nova":
+		"pulse", "nova", "dose":
 			var maxr: float = clampf(float(ab.get("range", 120.0)) * 0.7, 70.0, 150.0)
 			var begin := 0.55
 			var k: float = clampf((t - begin) / 0.65, 0.0, 1.0)
@@ -386,6 +409,10 @@ func _draw() -> void:
 		shove = push * clampf(since / 0.14, 0.0, 1.0) * (1.0 - clampf((since - 0.35) / 1.0, 0.0, 1.0))
 		tilt = sin(since * 24.0) * 0.28 * exp(-since * 3.2) + shove / 140.0
 		flash = since < 0.12
+		if (ab.has("venom") or ab.has("ram") and ab.ram.has("venom") or ab.kind == "dose") and since < 2.2:
+			for i in 3:
+				var drip: float = fposmod(time * 1.2 + i * 0.33, 1.0)
+				draw_circle(spot + Vector2(shove + (i - 1) * 9.0, -22.0 + drip * 34.0), 3.2 * (1.0 - drip * 0.5), Color(0.55, 0.9, 0.25, 0.95 - drip * 0.6))
 		if ab.has("burn") and since < 1.5:
 			for i in 4:
 				var rise: float = fposmod(time * 1.6 + i * 0.27, 1.0)

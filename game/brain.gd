@@ -166,7 +166,7 @@ static func _wizard(a, arena, delta: float) -> void:
 			_:
 				go = dist < ult.range * 0.85
 		if go and randf() < 0.3:
-			if ult.kind in ["nova", "field", "swarm"]:
+			if ult.kind in ["nova", "field", "swarm", "dose"]:
 				a.casts.append([Data.ULTIMATE, t.pos])  # all round: nothing to line up
 			elif a.aim_slot != Data.ULTIMATE:
 				_start_aim(a, Data.ULTIMATE, t, Vector2.ZERO)

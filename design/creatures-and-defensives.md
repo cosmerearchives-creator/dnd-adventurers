@@ -55,3 +55,6 @@ A build around a high-damage ultimate: a modifier that raises the ultimate's dam
 ## Crab (built on `creatures`)
 Element Tide (key `crab`). Identity: control and counter. Kit and rules are in AGENTS.md. Decisions from the owner for Raised Claws: one catch per cast; perfect window as proposed (0.17 s after a 0.25 s windup); everything can be negated, but strong boss attacks only hurt back on a perfect counter, capped at the catcher's ultimate damage.
 Not done: the wasp; balance for all of ant and crab; Duel does not draft defensives yet; no phone performance check for The Swarm.
+
+## Wasp (built on `creatures`)
+Element Venom (key `wasp`), bug Wasp: focused on poison and stacking damage (owner's brief). Stacking venom is the one idea behind the whole kit; see AGENTS.md. Not done: balance, Duel defensives.

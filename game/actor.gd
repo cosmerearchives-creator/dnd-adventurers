@@ -64,6 +64,12 @@ var counter_hold := 0.0
 var counter_used := false
 var counter_ab := {}
 var root_t := 0.0
+# Wasp: venom stacks (each hurts over time) and a short untouchable blur.
+var venom := 0.0
+var venom_t := 0.0
+var venom_acc := 0.0
+var venom_from = null
+var dodge_t := 0.0
 var shield_thorns := 0.0   # what a defensive hurts whoever strikes it for
 var aura_t := 0.0
 var aura_r := 0.0

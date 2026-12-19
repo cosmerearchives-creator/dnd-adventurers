@@ -666,6 +666,17 @@ func _fall(a) -> void:
 
 ## Burning, the flame ring and the overgrowth field.
 func _update_status(a, delta: float) -> void:
+	if a.venom_t > 0.0:
+		a.venom_t -= delta
+		a.venom_acc += a.venom * 1.6 * delta
+		if a.venom_acc >= a.venom * 0.8 or a.venom_t <= 0.0:
+			var dose: float = a.venom_acc
+			a.venom_acc = 0.0
+			if dose > 0.0:
+				dot(a, dose, Color(0.55, 0.9, 0.25))
+		if a.venom_t <= 0.0:
+			a.venom = 0.0
+	a.dodge_t = maxf(0.0, a.dodge_t - delta)
 	if a.burn_t > 0.0:
 		a.burn_t -= delta
 		a.burn_acc += a.burn_dps * delta
@@ -713,6 +724,15 @@ func _separate() -> void:
 				var push: Vector2 = d.normalized() * overlap * 0.5 if d.length() > 0.01 else Vector2(overlap, 0)
 				a.pos -= push
 				b.pos += push
+
+
+## Venom: up to five stacks, each one hurting over time; every new sting refreshes the five seconds.
+func envenom(o, stacks: float, from) -> void:
+	if o.kind == "errand" or not o.alive or stacks <= 0.0:
+		return
+	o.venom = minf(5.0, o.venom + stacks)
+	o.venom_t = 5.0
+	o.venom_from = from
 
 
 ## Raised Claws. A strong boss attack is only sent back by a perfect catch, and then no harder than
@@ -790,6 +810,8 @@ func hit(a, dmg: float, kb: Vector2, _from) -> void:
 	if a.kind == "errand":
 		a.knock += kb * (1.0 - a.resist)
 		a.hurt_t = 0.18
+		return
+	if a.dodge_t > 0.0:
 		return
 	if a.counter_hold > 0.0 and not a.counter_used and _from != null and _from != a and _from.team != a.team:
 		_catch_hit(a, dmg, kb, _from)
@@ -1033,6 +1055,25 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 		"twister":
 			zones.append({"kind": "twister", "pos": a.pos + dir * 70.0, "vel": dir * ab.speed, "r": ab.range, "delay": ab.time, "max": ab.time,
 				"team": a.team, "from": a, "power": cast_pow, "level": a.level, "tick": 0.0, "color": Data.element_color(ab.el)})
+		"dodge":
+			a.dodge_t = ab.time
+			a.haste_t = maxf(a.haste_t, ab.time + 0.4)
+			_ring(a.pos, a.radius + 22.0, Data.element_color(ab.el))
+		"dose":
+			_ring(a.pos, ab.range, Data.element_color(ab.el))
+			shake = maxf(shake, 6.0)
+			for o in actors:
+				if o.alive and o.team != a.team and o.kind != "errand" and o.level <= a.level + Maps.STEP and a.pos.distance_to(o.pos) <= ab.range + o.radius and not map.blocked(a.pos, o.pos):
+					envenom(o, ab.stacks, a)
+					var burst: float = (ab.lo + ab.per_stack * o.venom) * cast_pow
+					_strike(o, burst, burst, (o.pos - a.pos).normalized() * ab.kb, a, [], 0.0)
+		"cloud":
+			var cloud_at: Vector2 = a.pos + dir * ab.range
+			if not map.on_floor(cloud_at):
+				cloud_at = a.pos
+			zones.append({"kind": "toxic", "pos": cloud_at, "r": ab.r, "delay": ab.time, "max": ab.time, "team": a.team, "from": a,
+				"level": a.level, "tick": 0.0, "color": Data.element_color(ab.el)})
+			_ring(cloud_at, ab.r, Data.element_color(ab.el))
 		"pool":
 			var spot: Vector2 = a.pos + dir * ab.range
 			if not map.on_floor(spot):
@@ -1165,7 +1206,7 @@ func _shoot(a, id: String, ab: Dictionary, dir: Vector2) -> Dictionary:
 		"lo": ab.lo * cast_pow, "hi": ab.hi * cast_pow, "kb": ab.kb, "r": ab.r, "life": ab.range / ab.speed,
 		"color": Data.element_color(ab.el), "burn": _burn_of(ab, a), "heal_self": ab.get("heal_self", 0.0) * cast_heal, "h": a.level,
 		"blast": ab.get("blast", 0.0), "seed": ab.get("seed", 0.0), "steer": a.control == "local", "hit": {},
-		"pow": cast_pow, "heal": cast_heal, "slow": ab.get("slow", 0.0), "pierce": ab.get("pierce", false), "wave": ab.get("wave", false)}
+		"pow": cast_pow, "heal": cast_heal, "venom": ab.get("venom", 0), "slow": ab.get("slow", 0.0), "pierce": ab.get("pierce", false), "wave": ab.get("wave", false)}
 	shots.append(p)
 	return p
 
@@ -1226,7 +1267,10 @@ func _melee(a, ab: Dictionary, dir: Vector2) -> void:
 				o.shield_t = 0.0
 				o.ring = []
 				o.ring_t = 0.0
-			_strike(o, ab.lo * cast_pow, ab.hi * cast_pow, to.normalized() * ab.kb, a, _burn_of(ab, a), ab.get("heal_self", 0.0) * cast_heal)
+			var extra: float = ab.get("per_stack", 0.0) * o.venom * cast_pow if o.team != a.team else 0.0
+			_strike(o, ab.lo * cast_pow + extra, ab.hi * cast_pow + extra, to.normalized() * ab.kb, a, _burn_of(ab, a), ab.get("heal_self", 0.0) * cast_heal)
+			if ab.has("venom") and o.alive and o.team != a.team:
+				envenom(o, ab.venom, a)
 			if ab.has("root") and o.alive and o.team != a.team:
 				o.root_t = ab.root
 			if ab.has("mark") and o.alive and o.team != a.team:
@@ -1315,6 +1359,8 @@ func _plough(a) -> void:
 			shove(o, push)
 		else:
 			_strike(o, a.ram.lo * cast_pow, a.ram.hi * cast_pow, push, a, [], 0.0)
+			if a.ram.has("venom") and o.alive and o.team != a.team:
+				envenom(o, a.ram.venom, a)
 		_ring(o.pos, o.radius + 10.0, Data.element_color("earth"))
 
 
@@ -1417,7 +1463,7 @@ func _update_shots(delta: float) -> void:
 		if stopped:
 			continue
 		for o in actors:
-			if not o.alive or p.hit.has(o) or o.level > p.h + Maps.STEP or (not wild and o.team == p.team and not teammate(o, p.team, p.from)) or p.pos.distance_to(o.pos) > p.r + o.radius:
+			if not o.alive or o.dodge_t > 0.0 or p.hit.has(o) or o.level > p.h + Maps.STEP or (not wild and o.team == p.team and not teammate(o, p.team, p.from)) or p.pos.distance_to(o.pos) > p.r + o.radius:
 				continue
 			p.hit[o] = true
 			gone = not p.get("pierce", false)
@@ -1432,6 +1478,8 @@ func _update_shots(delta: float) -> void:
 				_strike(o, p.lo, p.hi, p.vel.normalized() * p.kb, p.from, p.burn, 0.0 if o.team == p.team else p.heal_self)
 				if p.get("slow", 0.0) > 0.0 and o.alive:
 					o.slow_t = maxf(o.slow_t, p.slow)
+				if p.get("venom", 0) > 0 and o.alive and o.team != p.team:
+					envenom(o, p.venom, p.from)
 				if p.seed > 0.0:
 					_plant(p)
 			if gone:
@@ -1476,6 +1524,13 @@ func _update_zones(delta: float) -> void:
 			for o in actors:
 				if o.alive and o.team != z.team and absf(o.level - map.height(z.pos)) <= 0.6 and z.pos.distance_to(o.pos) <= z.r + o.radius:
 					ignite(o, 3.0 * z.power, 1.0, z.from)
+		elif z.kind == "toxic":
+			z.tick -= delta
+			if z.tick <= 0.0:
+				z.tick = 0.6
+				for o in actors:
+					if o.alive and o.team != z.team and o.kind != "errand" and absf(o.level - map.height(z.pos)) <= 0.6 and z.pos.distance_to(o.pos) <= z.r + o.radius * 0.5:
+						envenom(o, 1.0, z.from)
 		elif z.kind == "tide":
 			for o in actors:
 				if o.alive and absf(o.level - map.height(z.pos)) <= 0.6 and z.pos.distance_to(o.pos) <= z.r + o.radius * 0.5:
@@ -2182,6 +2237,9 @@ func practice_reset() -> void:
 			a.cds[i] = 0.0
 		a.shield_t = 0.0
 		a.swarm_t = 0.0
+		a.venom = 0.0
+		a.venom_t = 0.0
+		a.dodge_t = 0.0
 		a.counter_wind = 0.0
 		a.counter_hold = 0.0
 		a.counter_used = false

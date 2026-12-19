@@ -79,6 +79,13 @@ static func zone(c: CanvasItem, z: Dictionary) -> void:
 		var life: float = clampf(z.delay / z.max, 0.0, 1.0)
 		c.draw_circle(z.pos, z.r, Color(1.0, 0.4, 0.1, 0.3 * life))
 		c.draw_circle(z.pos + Vector2(sin(z.delay * 9.0 + z.pos.x) * 5.0, -6.0), z.r * 0.5, Color(1.0, 0.75, 0.2, 0.6 * life))
+	elif z.kind == "toxic":
+		var life2: float = clampf(z.delay / z.max, 0.0, 1.0)
+		c.draw_circle(z.pos, z.r, Color(0.4, 0.75, 0.15, 0.22 * minf(1.0, life2 * 4.0)))
+		for i in 7:
+			var drift: float = Time.get_ticks_msec() * 0.0004 + i * 0.9
+			c.draw_circle(z.pos + Vector2(cos(drift * 1.3 + i) * z.r * 0.6, sin(drift + i * 2.0) * z.r * 0.6), z.r * 0.3, Color(0.55, 0.85, 0.2, 0.2))
+		c.draw_arc(z.pos, z.r, 0, TAU, 40, Color(0.6, 0.9, 0.25, 0.7), 2.5, true)
 	elif z.kind == "tide":
 		var life: float = clampf(z.delay / z.max, 0.0, 1.0)
 		c.draw_circle(z.pos, z.r, Color(0.2, 0.45, 0.85, 0.28 * minf(1.0, life * 4.0)))
@@ -195,6 +202,14 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 	if a.shield_hp > 0.0:
 		c.draw_circle(p, r + 14.0, Color(0.7, 0.9, 1.0, 0.14))
 		c.draw_arc(p, r + 14.0, 0, TAU, 40, Color(0.8, 0.95, 1.0, 0.4 + 0.5 * clampf(a.shield_t / 3.0, 0.0, 1.0)), 4.0, true)
+	if a.venom_t > 0.0 and a.venom > 0.0:
+		# A drip of green for every stack of venom.
+		for i in int(ceil(a.venom)):
+			var drip: float = fposmod(a.anim * 1.4 + i * 0.37, 1.0)
+			c.draw_circle(p + Vector2((i - 2) * r * 0.4, -r * 0.6 + drip * r * 1.6), 3.0 * (1.0 - drip * 0.5), Color(0.55, 0.9, 0.25, 0.95 - drip * 0.6))
+	if a.dodge_t > 0.0:
+		for i in 3:
+			c.draw_arc(p, r + 8.0 + i * 7.0, a.anim * 14.0 + i, a.anim * 14.0 + i + 1.8, 10, Color(1.0, 0.95, 0.6, 0.55 - i * 0.15), 3.0, true)
 	if a.counter_wind > 0.0 or (a.counter_hold > 0.0 and not a.counter_used):
 		# Claws up: gold while the perfect window is open, then blue until the hold dissipates.
 		var up: float = 1.0 - clampf(a.counter_wind / 0.25, 0.0, 1.0) if a.counter_wind > 0.0 else 1.0

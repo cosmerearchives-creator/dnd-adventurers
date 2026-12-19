@@ -129,6 +129,9 @@ func _ready() -> void:
 	if args.has("--adventuretest"):
 		_adventure_test.call_deferred()
 		return
+	if args.has("--venomtest"):
+		_venom_test.call_deferred()
+		return
 	if args.has("--countertest"):
 		_counter_test.call_deferred()
 		return
@@ -275,7 +278,7 @@ func _update_changed() -> void:
 func show_help() -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("How to Play", 44, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Beetle: all round. Spider: faster. Mantis: hits harder. Dragonfly: fastest, frailest. Pill Bug: slow, tough. Ant: fast and fragile, its helpers do the work. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Ember (burning), Static (wild damage), Bloom (heals), Gale (shoves), Burrow (tough) and Swarm (ants that bite). You pick a bug, then abilities that rebuild its parts, racing your allies unless the race is off: primary and movement before round 1, then one more before each of rounds 2 to 6 (secondary, melee, utility, defensive, ultimate).\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Gales carry you and your shots, which then hurt anyone.\nAdventure: explore a world of linked areas; walk out of an opening to reach the next. Open chests, find two ember keys, then beat the Magma Scorpion. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, E slow attack, right click melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots. Hold Ctrl with the movement keys to turn slowly without walking, for fine aim.\nController: left stick walks, A attack, X slow attack, B melee, LB movement, D-pad up utility, Y ultimate, RB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
+	v.add_child(UI.label("Beetle: all round. Spider: faster. Mantis: hits harder. Dragonfly: fastest, frailest. Pill Bug: slow, tough. Ant: fast and fragile, its helpers do the work. Crab: sturdy, grabs and counters. Wasp: fast and fragile, stacks poison. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Ember (burning), Static (wild damage), Bloom (heals), Gale (shoves), Burrow (tough) Swarm (ants that bite), Tide (grabs and counters) and Venom (stacking poison). You pick a bug, then abilities that rebuild its parts, racing your allies unless the race is off: primary and movement before round 1, then one more before each of rounds 2 to 6 (secondary, melee, utility, defensive, ultimate).\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Gales carry you and your shots, which then hurt anyone.\nAdventure: explore a world of linked areas; walk out of an opening to reach the next. Open chests, find two ember keys, then beat the Magma Scorpion. Kills give experience, and every level you strengthen one ability. Your levels are saved.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, E slow attack, right click melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots. Hold Ctrl with the movement keys to turn slowly without walking, for fine aim.\nController: left stick walks, A attack, X slow attack, B melee, LB movement, D-pad up utility, Y ultimate, RB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
 	back_action = show_title
 	v.add_child(UI.button("Back", show_title, 56))
 
@@ -785,7 +788,9 @@ func _demo_shots() -> void:
 		["scorch_shell", "spore_cloak", "static_veil", "gust_veil", "curl_up", "errand_ant"],
 		["scout_ants", "marching_column", "pincer_snap", "scatter", "the_swarm", "ant_ring"],
 		["brine_spray", "clamp_throw", "crushing_pinch", "sidestep", "tide_pool", "tidal_surge"],
-		["raised_claws"]]
+		["raised_claws"],
+		["stinger_dart", "venom_barb", "sting", "dive_strike", "toxic_cloud", "lethal_dose"],
+		["wing_blur"]]
 	var moments := [0.55, 0.75, 0.95, 1.15, 1.4, 1.8]
 	for n in sheets.size():
 		var v := _new_screen()
@@ -906,6 +911,84 @@ func _spell_test() -> void:
 					if d.kind == "dummy":
 						hp.append(snappedf(d.hp, 0.1))
 				print("SPELLTEST %s %s facing %s dummies %s me %.1f zones %d" % [el, Data.SLOT_NAMES[slot], aim_dir, hp, me.hp, arena.zones.size()])
+	get_tree().quit()
+
+
+## godot --path game -- --venomtest   venom stacks, the Sting bonus, Lethal Dose, Toxic Cloud and Wing Blur.
+func _venom_test() -> void:
+	Game.persist = false
+	start_practice()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	arena.practice_reset()
+	arena.practice = false
+	arena.practice_element("wasp")
+	var me = arena.me
+	me.pos = Vector2.ZERO
+	var foe = arena._make_foe("brute")
+	foe.team = 1
+	foe.pos = Vector2(60, 0)
+	foe.hp = 500.0
+	foe.max_hp = 500.0
+	foe.resist = 1.0
+	arena.actors.append(foe)
+	var dt := 1.0 / 60.0
+	var report := func(what: String, ok: bool): print("VENOMTEST %s: %s" % [what, "ok" if ok else "FAIL"])
+	arena.envenom(foe, 1.0, me)
+	var one: float = foe.hp
+	for i in 320:
+		arena._update_status(foe, dt)
+	var lost_one: float = one - foe.hp
+	report.call("one stack hurts over five seconds (%.1f)" % lost_one, lost_one > 4.0 and foe.venom == 0.0)
+	foe.hp = 500.0
+	arena.envenom(foe, 4.0, me)
+	arena.envenom(foe, 4.0, me)
+	report.call("stacks stop at five", foe.venom == 5.0)
+	for i in 300:
+		arena._update_status(foe, dt)
+	report.call("five stacks hurt about five times as much (%.1f)" % (500.0 - foe.hp), (500.0 - foe.hp) > lost_one * 4.0)
+	# Sting hits harder for every stack already in the foe
+	foe.hp = 500.0
+	foe.venom = 0.0
+	me.pos = Vector2.ZERO
+	foe.pos = Vector2(50, 0)
+	me.facing = Vector2.RIGHT
+	me.cds[Data.MELEE] = 0.0
+	arena._cast(me, Data.MELEE, Vector2(100, 0))
+	var plain: float = 500.0 - foe.hp
+	foe.hp = 500.0
+	foe.venom = 3.0
+	foe.venom_t = 5.0
+	me.cds[Data.MELEE] = 0.0
+	arena._cast(me, Data.MELEE, Vector2(100, 0))
+	var boosted: float = 500.0 - foe.hp
+	report.call("a Sting hits harder with venom in the foe (%.1f then %.1f)" % [plain, boosted], boosted > plain + 3.0)
+	# Lethal Dose gives everyone nearby the full five stacks
+	foe.venom = 0.0
+	foe.hp = 500.0
+	me.cds[Data.ULTIMATE] = 0.0
+	arena._cast(me, Data.ULTIMATE, Vector2(100, 0))
+	report.call("Lethal Dose gives five stacks and a burst (%.0f)" % (500.0 - foe.hp), foe.venom == 5.0 and foe.hp < 500.0)
+	# Toxic Cloud keeps adding stacks
+	foe.venom = 0.0
+	foe.hp = 500.0
+	me.cds[Data.UTILITY] = 0.0
+	me.facing = Vector2.RIGHT
+	arena._cast(me, Data.UTILITY, Vector2(100, 0))
+	foe.pos = arena.zones[arena.zones.size() - 1].pos
+	for i in 150:
+		arena._update_zones(dt)
+	report.call("Toxic Cloud stacks venom on foes inside it (%d)" % int(foe.venom), foe.venom >= 3.0)
+	# Wing Blur: untouchable for a moment
+	me.hp = me.max_hp
+	me.cds[Data.SHIELD] = 0.0
+	arena._cast(me, Data.SHIELD, Vector2(100, 0))
+	arena.hit(me, 30.0, Vector2(200, 0), foe)
+	report.call("nothing touches you during the blur", me.hp == me.max_hp)
+	for i in 60:
+		arena._update_actor(me, dt)
+	arena.hit(me, 30.0, Vector2(0, 0), foe)
+	report.call("and it ends", me.hp < me.max_hp)
 	get_tree().quit()
 
 

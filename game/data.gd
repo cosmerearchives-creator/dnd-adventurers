@@ -21,6 +21,8 @@ const ELEMENTS := {
 		"kit": ["arc_bolt", "plasma_orb", "static_slash", "phase_step", "ion_burst", "plasma_lance", "static_veil"]},
 	"air": {"name": "Gale", "color": Color(0.45, 0.9, 0.95), "tag": "Little damage, big shoves. Puts things where it wants them.",
 		"kit": ["needle_gust", "cyclone", "wing_buffet", "slipstream", "wing_storm", "tornado", "gust_veil"]},
+	"wasp": {"name": "Venom", "color": Color(0.95, 0.78, 0.15), "tag": "Fast and fragile. Stings stack venom that eats a foe away.",
+		"kit": ["stinger_dart", "venom_barb", "sting", "dive_strike", "toxic_cloud", "lethal_dose", "wing_blur"]},
 	"crab": {"name": "Tide", "color": Color(0.3, 0.55, 1.0), "tag": "Grabs, holds and counters. Catches attacks and throws them back.",
 		"kit": ["brine_spray", "clamp_throw", "crushing_pinch", "sidestep", "tide_pool", "tidal_surge", "raised_claws"]},
 	"ant": {"name": "Swarm", "color": Color(0.85, 0.3, 0.22), "tag": "Many small helpers that run in, strike and are gone.",
@@ -28,7 +30,7 @@ const ELEMENTS := {
 	"earth": {"name": "Burrow", "color": Color(0.78, 0.62, 0.4), "tag": "Slow and tough. Hits like a landslide and will not be shoved around.",
 		"kit": ["pebble_flick", "boulder_toss", "shell_bash", "roll", "harden", "quake", "curl_up"]},
 }
-const ELEMENT_ORDER := ["fire", "plasma", "grass", "air", "earth", "ant", "crab"]
+const ELEMENT_ORDER := ["fire", "plasma", "grass", "air", "earth", "ant", "crab", "wasp"]
 
 # lo/hi: damage range (a roll between them). burn: [damage per second, seconds].
 # Distances are in game units; the arena is 345 from the middle to the lava.
@@ -99,6 +101,21 @@ const ABILITIES := {
 	"quake": {"slot": 5, "el": "earth", "name": "Burrow Burst", "kind": "quake", "cd": 45.0, "lo": 14.0, "hi": 14.0, "kb": 620.0, "range": 330.0, "r": 80.0,
 		"desc": "The ground bursts in three rolling blows ahead of you, each one nearer the end of its warning."},
 	# ---- Everyone
+	# ---- Wasp (Venom): every sting stacks venom (up to 5, each stack hurts over time for 5 s).
+	"stinger_dart": {"slot": 0, "el": "wasp", "name": "Stinger Dart", "kind": "shot", "cd": 0.9, "lo": 3.0, "hi": 3.0, "kb": 80.0, "speed": 600.0, "range": 460.0, "r": 7.0, "venom": 1,
+		"desc": "A very fast dart. Each one adds a stack of venom."},
+	"venom_barb": {"slot": 1, "el": "wasp", "name": "Venom Barb", "kind": "shot", "cd": 5.0, "lo": 5.0, "hi": 5.0, "kb": 200.0, "speed": 380.0, "range": 520.0, "r": 11.0, "venom": 3,
+		"desc": "A slow barb that adds three stacks of venom at once."},
+	"sting": {"slot": 2, "el": "wasp", "name": "Sting", "kind": "melee", "cd": 1.4, "lo": 8.0, "hi": 8.0, "kb": 150.0, "range": 80.0, "venom": 2, "per_stack": 2.0,
+		"desc": "A stab that hits harder for every stack of venom already in the foe."},
+	"dive_strike": {"slot": 3, "el": "wasp", "name": "Dive Strike", "kind": "dash", "cd": 6.0, "dist": 230.0, "steady": true, "ram": {"lo": 5.0, "hi": 5.0, "kb": 300.0, "venom": 2},
+		"desc": "Dive through whoever is ahead. Nothing knocks you off course, and each foe hit is stung twice."},
+	"toxic_cloud": {"slot": 4, "el": "wasp", "name": "Toxic Cloud", "kind": "cloud", "cd": 12.0, "time": 5.0, "range": 110.0, "r": 85.0,
+		"desc": "A cloud that adds a stack of venom every moment to each foe standing in it."},
+	"lethal_dose": {"slot": 5, "el": "wasp", "name": "Lethal Dose", "kind": "dose", "cd": 45.0, "range": 340.0, "lo": 10.0, "hi": 10.0, "kb": 120.0, "stacks": 5, "per_stack": 3.0,
+		"desc": "Every foe near you is stung to the full five stacks of venom and takes a burst for each stack."},
+	"wing_blur": {"slot": 6, "el": "wasp", "name": "Wing Blur", "kind": "dodge", "cd": 10.0, "time": 0.8,
+		"desc": "Blur your wings for under a second. Nothing can touch you, and you slip away fast."},
 	# ---- Crab (Tide): grabs, holds, strafes and counters.
 	"brine_spray": {"slot": 0, "el": "crab", "name": "Brine Spray", "kind": "shot", "cd": 0.9, "lo": 3.0, "hi": 3.0, "kb": 100.0, "speed": 520.0, "range": 250.0, "r": 6.0, "fan": 3, "slow": 0.6,
 		"desc": "A short fan of three droplets that slow whoever they hit. Best up close."},
@@ -168,12 +185,13 @@ const STATS := {
 	"grass": {"hp": 90.0, "speed": 175.0, "damage": 1.25},   # mantis: hits hard
 	"air": {"hp": 80.0, "speed": 220.0, "damage": 0.85},    # dragonfly: fastest, frailest
 	"earth": {"hp": 130.0, "speed": 150.0, "damage": 1.0},    # pill bug: tough and slow
+	"wasp": {"hp": 85.0, "speed": 215.0, "damage": 1.0},     # wasp: fast and fragile, venom does the rest
 	"crab": {"hp": 115.0, "speed": 165.0, "damage": 1.05},   # crab: sturdy, hits hard up close
 	"ant": {"hp": 80.0, "speed": 200.0, "damage": 0.9},      # ant: fast and fragile, its helpers do the work
 }
 const BUG_RADIUS := 20.0
 ## The bug that goes with each element, and the body part each ability slot owns.
-const BUGS := {"fire": "Beetle", "plasma": "Spider", "grass": "Mantis", "air": "Dragonfly", "earth": "Pill Bug", "ant": "Ant", "crab": "Crab"}
+const BUGS := {"fire": "Beetle", "plasma": "Spider", "grass": "Mantis", "air": "Dragonfly", "earth": "Pill Bug", "ant": "Ant", "crab": "Crab", "wasp": "Wasp"}
 const PART_NAMES := ["right claw", "back gland", "left claw", "legs", "abdomen", "head", "shell"]
 const MAX_LEVEL_ARENA := 3
 const MAX_LEVEL_ADVENTURE := 5
