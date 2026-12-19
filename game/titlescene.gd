@@ -26,11 +26,11 @@ func _init(is_live: bool = false) -> void:
 		for el in Data.ELEMENT_ORDER:
 			kits[el] = Data.kit(el)
 		# Bugs are drawn from above, so they all walk the same way; the side-on ones may go back.
-		walkers = [["fire", 0, 46.0, 1, 0.0], ["ant", 1, 38.0, -1, 300.0], ["plasma", 0, 40.0, 1, 620.0],
+		walkers = [["beetle", 0, 46.0, 1, 0.0], ["ant", 1, 38.0, -1, 300.0], ["spider", 0, 40.0, 1, 620.0],
 			["imp", 1, 55.0, 1, 900.0], ["earth", 0, 34.0, 1, 1250.0], ["crab", 1, 30.0, -1, 120.0],
 			["grass", 0, 44.0, 1, 1700.0], ["warden", 0, 26.0, 1, 1000.0], ["brute", 1, 36.0, 1, 520.0],
 			["spitter", 1, 42.0, 1, 760.0], ["air", 0, 48.0, 1, 1400.0], ["ant", 0, 50.0, -1, 1900.0]]
-		fliers = [["wasp", 150.0, 70.0, 1, 0.0], ["wasp", 300.0, 55.0, -1, 500.0], ["firefly", 380.0, 60.0, 1, 700.0], ["air", 230.0, 40.0, 1, 900.0]]
+		fliers = [["wasp", 150.0, 70.0, 1, 0.0], ["wasp", 300.0, 55.0, -1, 500.0], ["firefly", 380.0, 60.0, 1, 700.0], ["fire", 260.0, 48.0, -1, 1200.0], ["plasma", 340.0, 62.0, 1, 1500.0], ["air", 230.0, 40.0, 1, 900.0]]
 	else:
 		resized.connect(queue_redraw)
 

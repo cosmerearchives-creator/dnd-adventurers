@@ -710,7 +710,7 @@ static func _draw_spot(c: CanvasItem, spot: Dictionary, used: bool, t: float) ->
 			# A shed shell far bigger than you.
 			var bugs = load("res://bugs.gd")
 			_blob(c, p + Vector2(0, 14), 92.0, Color(0, 0, 0, 0.25))
-			bugs.draw_husk(c, bugs.build(["", "", "", "", "", "", ""], "fire"), p, 0.5, 2.3, 0.45 if used else 1.0, true)
+			bugs.draw_husk(c, bugs.build(["", "", "", "", "", "", ""], "beetle"), p, 0.5, 2.3, 0.45 if used else 1.0, true)
 			if not used:
 				c.draw_arc(p, 98.0, 0, TAU, 48, Color(0.95, 0.85, 0.55, glow), 3.0, true)
 		"snail":

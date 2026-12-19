@@ -68,9 +68,10 @@ static func fill(arena, v: VBoxContainer) -> void:
 	back.focus_neighbor_right = back.get_path_to(forward)
 	forward.focus_neighbor_left = forward.get_path_to(back)
 
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 8)
+	var row := HFlowContainer.new()
+	row.alignment = FlowContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("h_separation", 6)
+	row.add_theme_constant_override("v_separation", 4)
 	v.add_child(row)
 	var kit_label := UI.label("Kit:", 18, Color(0.8, 0.72, 0.7))
 	kit_label.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -124,9 +125,10 @@ static func fill(arena, v: VBoxContainer) -> void:
 	v.add_child(UI.label("Choose your %s" % Data.SLOT_NAMES[open_slot], 24, Color(1.0, 0.85, 0.5), true))
 
 	# What this spot can hold: one version from each element.
-	var options := HBoxContainer.new()
-	options.alignment = BoxContainer.ALIGNMENT_CENTER
-	options.add_theme_constant_override("separation", 6)
+	var options := HFlowContainer.new()
+	options.alignment = FlowContainer.ALIGNMENT_CENTER
+	options.add_theme_constant_override("h_separation", 6)
+	options.add_theme_constant_override("v_separation", 4)
 	v.add_child(options)
 	var detail := HBoxContainer.new()
 	detail.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -167,10 +169,8 @@ static func fill(arena, v: VBoxContainer) -> void:
 		var oab: Dictionary = Data.ABILITIES[id]
 		var equipped: bool = arena.me.spells[open_slot] == id
 		var ob := _small(("> " if equipped else "") + oab.name, _equip.bind(arena, open_slot, id), 44.0, Data.element_color(oab.el) if oab.el != "" else Color(0.8, 0.95, 1.0))
-		ob.add_theme_font_size_override("font_size", 15)
-		ob.custom_minimum_size.x = 100
-		ob.clip_text = true
-		ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ob.add_theme_font_size_override("font_size", 17)
+		ob.custom_minimum_size.x = 96
 		ob.focus_entered.connect(show.bind(id))
 		ob.mouse_entered.connect(show.bind(id))
 		options.add_child(ob)

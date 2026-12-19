@@ -81,6 +81,15 @@ static func zone(c: CanvasItem, z: Dictionary) -> void:
 		var life: float = clampf(z.delay / z.max, 0.0, 1.0)
 		c.draw_circle(z.pos, z.r, Color(1.0, 0.4, 0.1, 0.3 * life))
 		c.draw_circle(z.pos + Vector2(sin(z.delay * 9.0 + z.pos.x) * 5.0, -6.0), z.r * 0.5, Color(1.0, 0.75, 0.2, 0.6 * life))
+	elif z.kind == "web":
+		var fade: float = clampf(z.delay / z.max, 0.0, 1.0)
+		var wcol := Color(0.9, 0.93, 1.0, 0.75 * minf(1.0, fade * 4.0))
+		c.draw_circle(z.pos, z.r, Color(0.85, 0.9, 1.0, 0.1))
+		for k in 8:
+			var ang: float = k * TAU / 8.0
+			c.draw_line(z.pos, z.pos + Vector2(cos(ang), sin(ang)) * z.r, wcol, 1.6, true)
+		for ring in [0.35, 0.65, 1.0]:
+			c.draw_arc(z.pos, z.r * ring, 0, TAU, 32, wcol, 1.6, true)
 	elif z.kind == "toxic":
 		var life2: float = clampf(z.delay / z.max, 0.0, 1.0)
 		c.draw_circle(z.pos, z.r, Color(0.4, 0.75, 0.15, 0.22 * minf(1.0, life2 * 4.0)))

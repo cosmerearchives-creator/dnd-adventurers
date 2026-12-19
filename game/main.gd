@@ -293,7 +293,7 @@ func _update_changed() -> void:
 func show_help() -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("How to Play", 44, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Beetle: all round. Spider: faster. Mantis: hits harder. Firefly: heals and lights the way. Dragonfly: fastest, frailest. Pill Bug: slow, tough. Ant: fast and fragile, its helpers do the work. Crab: sturdy, grabs and counters. Wasp: fast and fragile, stacks poison. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Ember (burning), Static (wild damage), Ambush (hits hard), Glow (heals), Gale (shoves), Burrow (tough), Swarm (ants that bite), Tide (grabs and counters) and Venom (stacking poison). You pick a bug, then abilities that rebuild its parts, racing your allies unless the race is off: primary and movement before round 1, then one more before each of rounds 2 to 6 (secondary, melee, utility, defensive, ultimate).\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Gales carry you and your shots, which then hurt anyone.\nAdventure: alone, as one bug with one ability. Beat rival bugs to win parts: you pick one of three and keep it for the whole run. When your shell cracks, molt (R, D-pad down or the Molt button) and choose what grows. A spare shell saves you once. Win three petals from the great sites to open the den, then beat the Magma Scorpion. Every run starts fresh.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, E slow attack, right click melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots. Hold Ctrl with the movement keys to turn slowly without walking, for fine aim.\nController: left stick walks, A attack, X slow attack, B melee, LB movement, D-pad up utility, Y ultimate, RB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
+	v.add_child(UI.label("Beetle: a heavy bruiser. Spider: quick, webs and drains. Moth: burns. Cicada: wild damage. Mantis: hits harder. Firefly: heals and lights the way. Dragonfly: fastest, frailest. Pill Bug: slow, tough. Ant: fast and fragile, its helpers do the work. Crab: sturdy, grabs and counters. Wasp: fast and fragile, stacks poison. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Ember (burning), Static (wild damage), Charge (heavy shoves), Silk (webs), Ambush (hits hard), Glow (heals), Gale (shoves), Burrow (tough), Swarm (ants that bite), Tide (grabs and counters) and Venom (stacking poison). You pick a bug, then abilities that rebuild its parts, racing your allies unless the race is off: primary and movement before round 1, then one more before each of rounds 2 to 6 (secondary, melee, utility, defensive, ultimate).\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Gales carry you and your shots, which then hurt anyone.\nAdventure: alone, as one bug with one ability. Beat rival bugs to win parts: you pick one of three and keep it for the whole run. When your shell cracks, molt (R, D-pad down or the Molt button) and choose what grows. A spare shell saves you once. Win three petals from the great sites to open the den, then beat the Magma Scorpion. Every run starts fresh.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, E slow attack, right click melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots. Hold Ctrl with the movement keys to turn slowly without walking, for fine aim.\nController: left stick walks, A attack, X slow attack, B melee, LB movement, D-pad up utility, Y ultimate, RB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
 	back_action = show_title
 	v.add_child(UI.button("Back", show_title, 56))
 
@@ -802,6 +802,8 @@ func _demo_shots() -> void:
 		["brine_spray", "clamp_throw", "crushing_pinch", "sidestep", "tide_pool", "tidal_surge"],
 		["raised_claws"],
 		["scythe_flick", "crescent_cut", "raptor_strike", "pounce", "leaf_mimic", "death_spin", "raised_scythes"],
+		["dung_pellet", "dung_roller", "horn_toss", "rhino_charge", "wing_flare", "titan_slam", "hard_elytra"],
+		["silk_shot", "web_snare", "fang_bite", "web_swing", "web_trap", "silk_cocoon", "sticky_silk"],
 		["stinger_dart", "venom_barb", "sting", "dive_strike", "toxic_cloud", "lethal_dose"],
 		["wing_blur"]]
 	var moments := [0.55, 0.75, 0.95, 1.15, 1.4, 1.8]
@@ -1229,7 +1231,7 @@ func _adventure_test() -> void:
 	if not part.call("walks") and not part.call("world"):
 		get_tree().quit()
 		return
-	Game.data.adventure = Run.fresh("fire", 7)
+	Game.data.adventure = Run.fresh("beetle", 7)
 	Game.data.adventure.kits = [Data.kit("fire")]
 	start_adventure()
 	await _wait(0.3)
@@ -1471,7 +1473,7 @@ func _run_test() -> void:
 	var stray := 0
 	var all := 0
 	for i in 1500:
-		for o in Run.roll(Run.fresh("fire", 1), "grass"):
+		for o in Run.roll(Run.fresh("beetle", 1), "grass"):
 			all += 1
 			if Data.ABILITIES[o.id].el == "grass":
 				own += 1
@@ -1481,7 +1483,7 @@ func _run_test() -> void:
 	print("RUN drops: %d%% of the rival's kind, %d%% of those upgraded" % [100.0 * own / all, 100.0 * upgraded / own])
 	var defs := {}
 	for i in 300:
-		for o in Run.roll(Run.fresh("fire", 1), "grass"):
+		for o in Run.roll(Run.fresh("beetle", 1), "grass"):
 			if int(Data.ABILITIES[o.id].slot) == Data.SHIELD:
 				defs[o.id] = true
 	_check("each bug's own defensive can be won, never the Ward", defs.size() == Run.unlocked().size() and not defs.has("ward"))
@@ -1562,7 +1564,7 @@ func _sites_test() -> void:
 	World.prepare(6)
 	World.prepare(5)
 	_check("a run's layout comes back the same", str(World.AREAS.bloom) == once)
-	_new_run("fire")
+	_new_run("beetle")
 	await _wait(0.2)
 	# One of each, whatever this run drew, on the meadow's ground with nobody about.
 	var adv: Dictionary = arena.adv
@@ -1675,7 +1677,7 @@ func _sites_test() -> void:
 	page._choose(Data.PRIMARY)
 	page.t = 9.0
 	var offers := Run.swaps(adv, Data.PRIMARY)
-	_check("the stone offers the other kinds' part", arena.overlay == "stone" and offers.size() == 2 and not "ember_dart" in offers)
+	_check("the stone offers the other kinds' part", arena.overlay == "stone" and offers.size() == 2 and not "dung_pellet" in offers)
 	page._swap(Data.PRIMARY, offers[0])
 	await _wait(0.2)
 	_check("the part changes and keeps its growth", arena.me.spells[Data.PRIMARY] == offers[0] and int(arena.me.levels[Data.PRIMARY]) == 3 and w.used.has(spot.id) and not arena.paused)
@@ -1923,7 +1925,7 @@ func _adv_shots() -> void:
 	await _shot("adv_choose")
 	if OS.get_cmdline_user_args().has("--direct"):
 		Bugs.atlas = null  # draw the shapes themselves, as when painting them once has failed
-	_new_run("fire")
+	_new_run("beetle")
 	await get_tree().create_timer(1.5).timeout
 	await _shot("adv_start")
 	_to_meadow(Vector2(-700, 1750))
@@ -2195,7 +2197,7 @@ func _perf_test() -> void:
 			arena.actors.filter(func(a): return a.alive).size()])
 		await _shot("perf%d" % (r + 1))
 	arena.queue_free()
-	_new_run("fire")
+	_new_run("beetle")
 	for at in [Vector2(-2600, 1760), Vector2(-2700, 300), Vector2(2550, 1300), Vector2(2450, -950)]:
 		arena.load_area("bloom", "", at)
 		arena.me.reborn_t = 99.0
@@ -2213,7 +2215,7 @@ func _perf_test() -> void:
 ## godot --headless --path game -- --bigtest   what walking through a large world costs, frame by frame.
 func _big_test() -> void:
 	Game.persist = false
-	_new_run("fire")
+	_new_run("beetle")
 	await _wait(0.3)
 	arena.set_process(false)
 	var spent: Array = []
@@ -2801,7 +2803,7 @@ func _draw_area_picture(c: Node2D, key: String) -> void:
 			var at: Vector2 = Vector2(camp[0], camp[1]) + Vector2.from_angle(TAU * k / members.size()) * (20.0 + 12.0 * members.size())
 			var kind: String = members[k]
 			if kind in ["rival", "novice"]:
-				Bugs.draw(c, Bugs.build(["", "", "", "", "", "", ""], "plasma"), at, PI / 2.0, 0.9, Color(0.85, 0.25, 0.3))
+				Bugs.draw(c, Bugs.build(["", "", "", "", "", "", ""], "spider"), at, PI / 2.0, 0.9, Color(0.85, 0.25, 0.3))
 			elif kind == "mound":
 				Arena.Art.mound(c, at, 40.0, false, 0.0)
 			else:

@@ -869,6 +869,8 @@ func hit(a, dmg: float, kb: Vector2, _from) -> void:
 		# A thorned shield hurts whoever struck it (never twice in a row from the same blow).
 		if a.shield_thorns > 0.0 and _from != null and _from.alive and _from.team != a.team and _from.shield_thorns <= 0.0:
 			hit(_from, a.shield_thorns, Vector2.ZERO, null)
+		if a.shield_snare > 0.0 and _from != null and _from.alive and _from.team != a.team and _from.kind != "warden":
+			_from.root_t = maxf(_from.root_t, a.shield_snare)
 		if a.shield_hp <= 0.0:
 			a.shield_t = 0.0
 		if dmg < 0.5:
@@ -1079,6 +1081,21 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 		"twister":
 			zones.append({"kind": "twister", "pos": a.pos + dir * 70.0, "vel": dir * ab.speed, "r": ab.range, "delay": ab.time, "max": ab.time,
 				"team": a.team, "from": a, "power": cast_pow, "level": a.level, "tick": 0.0, "color": Data.element_color(ab.el)})
+		"web":
+			var web_at: Vector2 = a.pos + dir * ab.range
+			if not map.on_floor(web_at):
+				web_at = a.pos
+			zones.append({"kind": "web", "pos": web_at, "r": ab.r, "delay": ab.time, "max": ab.time, "team": a.team, "from": a,
+				"level": a.level, "tick": 0.0, "color": Data.element_color(ab.el)})
+			_ring(web_at, ab.r, Data.element_color(ab.el))
+		"cocoon":
+			_ring(a.pos, ab.range, Data.element_color(ab.el))
+			shake = maxf(shake, 4.0)
+			for o in actors:
+				if o.alive and o.team != a.team and o.kind != "errand" and o.level <= a.level + Maps.STEP and a.pos.distance_to(o.pos) <= ab.range + o.radius and not map.blocked(a.pos, o.pos):
+					_strike(o, ab.lo * cast_pow, ab.hi * cast_pow, (o.pos - a.pos).normalized() * ab.kb, a, [], 0.0)
+					if o.alive and o.kind != "warden":
+						o.root_t = maxf(o.root_t, ab.root)
 		"cloak":
 			a.cloak_t = ab.time
 			_ring(a.pos, a.radius + 20.0, Data.element_color(ab.el))
@@ -1133,6 +1150,7 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 			a.shield_t = ab.time
 			a.shield_hp = ab.absorb
 			a.shield_thorns = ab.get("thorns", 0.0)
+			a.shield_snare = ab.get("snare", 0.0)
 			var tint: Color = Data.element_color(ab.el) if ab.el != "" else Color(0.8, 0.95, 1.0)
 			_ring(a.pos, a.radius + 14.0, tint)
 			if ab.has("heal"):
@@ -1234,7 +1252,7 @@ func _shoot(a, id: String, ab: Dictionary, dir: Vector2) -> Dictionary:
 		"lo": ab.lo * cast_pow, "hi": ab.hi * cast_pow, "kb": ab.kb, "r": ab.r, "life": ab.range / ab.speed,
 		"color": Data.element_color(ab.el), "burn": _burn_of(ab, a), "heal_self": ab.get("heal_self", 0.0) * cast_heal, "h": a.level,
 		"blast": ab.get("blast", 0.0), "seed": ab.get("seed", 0.0), "steer": a.control == "local", "hit": {},
-		"pow": cast_pow, "heal": cast_heal, "venom": ab.get("venom", 0), "slow": ab.get("slow", 0.0), "pierce": ab.get("pierce", false), "wave": ab.get("wave", false)}
+		"pow": cast_pow, "heal": cast_heal, "venom": ab.get("venom", 0), "slow": ab.get("slow", 0.0), "root": ab.get("root", 0.0), "pierce": ab.get("pierce", false), "wave": ab.get("wave", false)}
 	shots.append(p)
 	return p
 
@@ -1508,6 +1526,8 @@ func _update_shots(delta: float) -> void:
 				_strike(o, p.lo, p.hi, p.vel.normalized() * p.kb, p.from, p.burn, 0.0 if o.team == p.team else p.heal_self)
 				if p.get("slow", 0.0) > 0.0 and o.alive:
 					o.slow_t = maxf(o.slow_t, p.slow)
+				if p.get("root", 0.0) > 0.0 and o.alive and o.team != p.team and o.kind != "warden":
+					o.root_t = maxf(o.root_t, p.root)
 				if p.get("venom", 0) > 0 and o.alive and o.team != p.team:
 					envenom(o, p.venom, p.from)
 				if p.seed > 0.0:
@@ -1554,6 +1574,13 @@ func _update_zones(delta: float) -> void:
 			for o in actors:
 				if o.alive and o.team != z.team and absf(o.level - map.height(z.pos)) <= 0.6 and z.pos.distance_to(o.pos) <= z.r + o.radius:
 					ignite(o, 3.0 * z.power, 1.0, z.from)
+		elif z.kind == "web":
+			z.tick -= delta
+			if z.tick <= 0.0:
+				z.tick = 0.25
+				for o in actors:
+					if o.alive and o.team != z.team and o.kind != "errand" and absf(o.level - map.height(z.pos)) <= 0.6 and z.pos.distance_to(o.pos) <= z.r + o.radius * 0.5:
+						o.slow_t = maxf(o.slow_t, 0.5)
 		elif z.kind == "toxic":
 			z.tick -= delta
 			if z.tick <= 0.0:
@@ -2661,6 +2688,7 @@ func practice_reset() -> void:
 		a.venom_t = 0.0
 		a.dodge_t = 0.0
 		a.cloak_t = 0.0
+		a.shield_snare = 0.0
 		a.counter_wind = 0.0
 		a.counter_hold = 0.0
 		a.counter_used = false

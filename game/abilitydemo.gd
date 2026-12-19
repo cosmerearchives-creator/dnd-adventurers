@@ -40,7 +40,7 @@ func _gap() -> float:
 			return 176.0
 		"melee":
 			return clampf(60.0 + (float(ab.range) - 70.0) * 0.5, 62.0, 98.0)
-		"pulse", "nova", "aura", "dose":
+		"pulse", "nova", "aura", "dose", "cocoon":
 			return clampf(float(ab.get("range", 100.0)) * 0.42, 62.0, 112.0)
 		"beam":
 			return 200.0
@@ -206,6 +206,16 @@ func _draw() -> void:
 				draw_arc(spot, cloud_r * kc, 0, TAU, 36, Color(0.6, 0.9, 0.25, 0.75), 2.5, true)
 			hit = 0.9
 			push = 0.0
+		"web":
+			var web_r: float = clampf(float(ab.get("r", 80.0)) * 0.6, 40.0, 62.0)
+			if t > 0.5 and t < 2.9:
+				var kw: float = clampf((t - 0.5) / 0.3, 0.0, 1.0)
+				for k in 8:
+					draw_line(spot, spot + Vector2(cos(k * TAU / 8.0), sin(k * TAU / 8.0)) * web_r * kw, Color(0.9, 0.93, 1.0, 0.8), 1.6, true)
+				for ring in [0.35, 0.65, 1.0]:
+					draw_arc(spot, web_r * ring * kw, 0, TAU, 28, Color(0.9, 0.93, 1.0, 0.8), 1.6, true)
+			hit = 0.9
+			push = 0.0
 		"cloak":
 			# The bug turns into a leaf, then strikes the dummy out of hiding.
 			var hidden_on: bool = t > 0.5 and t < 1.8
@@ -304,7 +314,7 @@ func _draw() -> void:
 				draw_arc(origin, r, 0, TAU, 40, Color(col, 0.7), 3.0, true)
 			hit = 0.8
 			push = 0.0
-		"pulse", "nova", "dose":
+		"pulse", "nova", "dose", "cocoon":
 			var maxr: float = clampf(float(ab.get("range", 120.0)) * 0.7, 70.0, 150.0)
 			var begin := 0.55
 			var k: float = clampf((t - begin) / 0.65, 0.0, 1.0)

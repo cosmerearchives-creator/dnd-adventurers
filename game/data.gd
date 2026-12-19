@@ -17,6 +17,10 @@ const ELEMENTS := {
 		"kit": ["ember_dart", "fireball", "cinder_lash", "flame_dash", "smolder_aura", "pyre_nova", "scorch_shell"]},
 	"grass": {"name": "Ambush", "color": Color(0.45, 0.85, 0.4), "tag": "Heavy hits from the leaves. Vanish, then strike.",
 		"kit": ["scythe_flick", "crescent_cut", "raptor_strike", "pounce", "leaf_mimic", "death_spin", "raised_scythes"]},
+	"beetle": {"name": "Charge", "color": Color(0.8, 0.55, 0.25), "tag": "Heavy and unstoppable. Horn, shell and a long charge.",
+		"kit": ["dung_pellet", "dung_roller", "horn_toss", "rhino_charge", "wing_flare", "titan_slam", "hard_elytra"]},
+	"spider": {"name": "Silk", "color": Color(0.82, 0.86, 0.95), "tag": "Webs that slow and bind, and a bite that drains.",
+		"kit": ["silk_shot", "web_snare", "fang_bite", "web_swing", "web_trap", "silk_cocoon", "sticky_silk"]},
 	"firefly": {"name": "Glow", "color": Color(0.85, 0.95, 0.35), "tag": "Heals you and your allies while it hurts the other side.",
 		"kit": ["thorn_shot", "seed_bomb", "vine_whip", "vine_vault", "bloom", "overgrowth", "spore_cloak"]},
 	"plasma": {"name": "Static", "color": Color(0.7, 0.55, 1.0), "tag": "Wild damage. A hit might tickle or might flatten.",
@@ -32,7 +36,7 @@ const ELEMENTS := {
 	"earth": {"name": "Burrow", "color": Color(0.78, 0.62, 0.4), "tag": "Slow and tough. Hits like a landslide and will not be shoved around.",
 		"kit": ["pebble_flick", "boulder_toss", "shell_bash", "roll", "harden", "quake", "curl_up"]},
 }
-const ELEMENT_ORDER := ["fire", "plasma", "grass", "air", "earth", "ant", "crab", "wasp", "firefly"]
+const ELEMENT_ORDER := ["fire", "plasma", "grass", "air", "earth", "ant", "crab", "wasp", "firefly", "beetle", "spider"]
 
 # lo/hi: damage range (a roll between them). burn: [damage per second, seconds].
 # Distances are in game units; the arena is 345 from the middle to the lava.
@@ -63,6 +67,36 @@ const ABILITIES := {
 		"desc": "A pulse around you. Heals you and allies, hurts foes."},
 	"overgrowth": {"slot": 5, "el": "firefly", "name": "Daybreak", "kind": "field", "cd": 45.0, "time": 5.0, "range": 220.0, "dps": 6.0, "hps": 8.0,
 		"desc": "For five seconds the light around you heals allies and slows foes."},
+	# ---- Beetle (Charge): the bruiser. Big shoves, a long charge and a thick shell.
+	"dung_pellet": {"slot": 0, "el": "beetle", "name": "Dung Pellet", "kind": "shot", "cd": 1.0, "lo": 7.0, "hi": 7.0, "kb": 320.0, "speed": 480.0, "range": 420.0, "r": 12.0,
+		"desc": "A hard rolled pellet that hits with a heavy shove."},
+	"dung_roller": {"slot": 1, "el": "beetle", "name": "Dung Roller", "kind": "shot", "cd": 7.0, "lo": 16.0, "hi": 16.0, "kb": 650.0, "speed": 250.0, "range": 480.0, "r": 30.0, "pierce": true,
+		"desc": "A huge ball you roll slowly forward. It flattens everything in its way and shoves it far."},
+	"horn_toss": {"slot": 2, "el": "beetle", "name": "Horn Toss", "kind": "melee", "cd": 1.5, "lo": 13.0, "hi": 13.0, "kb": 750.0, "range": 100.0,
+		"desc": "Hook a foe on your horn and fling it away."},
+	"rhino_charge": {"slot": 3, "el": "beetle", "name": "Rhino Charge", "kind": "dash", "cd": 7.0, "dist": 320.0, "steady": true, "ram": {"lo": 14.0, "hi": 14.0, "kb": 650.0},
+		"desc": "A long charge head down. Nothing stops you, and every foe in the way is thrown aside."},
+	"wing_flare": {"slot": 4, "el": "beetle", "name": "Wing-Case Flare", "kind": "pulse", "cd": 10.0, "lo": 4.0, "hi": 4.0, "kb": 750.0, "range": 190.0,
+		"desc": "Fling your wing cases wide. A pulse that blows everything near you away."},
+	"titan_slam": {"slot": 5, "el": "beetle", "name": "Titan Slam", "kind": "nova", "cd": 45.0, "lo": 22.0, "hi": 28.0, "kb": 950.0, "range": 280.0,
+		"desc": "Rear up and crash down. A huge shockwave that hurts and hurls everything around you."},
+	"hard_elytra": {"slot": 6, "el": "beetle", "name": "Hardened Elytra", "kind": "shield", "cd": 13.0, "time": 3.5, "absorb": 32.0, "thorns": 8.0,
+		"desc": "Close your wing cases. A thick shell that soaks a great deal and jabs back."},
+	# ---- Spider (Silk): binds and drains.
+	"silk_shot": {"slot": 0, "el": "spider", "name": "Silk Shot", "kind": "shot", "cd": 1.0, "lo": 5.0, "hi": 5.0, "kb": 90.0, "speed": 560.0, "range": 460.0, "r": 8.0, "slow": 0.8,
+		"desc": "A thread of silk. Whatever it hits is slowed for a moment."},
+	"web_snare": {"slot": 1, "el": "spider", "name": "Web Snare", "kind": "shot", "cd": 7.0, "lo": 4.0, "hi": 4.0, "kb": 40.0, "speed": 420.0, "range": 480.0, "r": 18.0, "root": 1.4,
+		"desc": "A sticky net that pins a foe in place for over a second."},
+	"fang_bite": {"slot": 2, "el": "spider", "name": "Fang Bite", "kind": "melee", "cd": 1.3, "lo": 10.0, "hi": 10.0, "kb": 140.0, "range": 85.0, "heal_self": 6.0,
+		"desc": "A quick bite that drains: you heal for each foe you bite."},
+	"web_swing": {"slot": 3, "el": "spider", "name": "Web Swing", "kind": "dash", "cd": 6.0, "dist": 300.0, "haste": 1.0,
+		"desc": "Fling a line and swing across the arena, then keep running faster for a moment."},
+	"web_trap": {"slot": 4, "el": "spider", "name": "Web Trap", "kind": "web", "cd": 13.0, "time": 6.0, "range": 140.0, "r": 95.0,
+		"desc": "Spin a web on the ground ahead. Foes caught in it are slowed to a crawl."},
+	"silk_cocoon": {"slot": 5, "el": "spider", "name": "Silk Cocoon", "kind": "cocoon", "cd": 45.0, "range": 320.0, "lo": 12.0, "hi": 12.0, "kb": 60.0, "root": 2.2,
+		"desc": "Wrap every foe near you in silk: they are bound in place for over two seconds."},
+	"sticky_silk": {"slot": 6, "el": "spider", "name": "Sticky Silk", "kind": "shield", "cd": 12.0, "time": 3.0, "absorb": 20.0, "snare": 1.0,
+		"desc": "A silk coat that soaks damage and pins whoever strikes you."},
 	# ---- Mantis (Ambush): the heavy hitter; the healing moved to the firefly.
 	"scythe_flick": {"slot": 0, "el": "grass", "name": "Scythe Flick", "kind": "shot", "cd": 1.0, "lo": 8.0, "hi": 8.0, "kb": 180.0, "speed": 640.0, "range": 380.0, "r": 9.0, "pierce": true,
 		"desc": "A quick flick of the forelegs sends a blade of air through everything ahead."},
@@ -197,8 +231,10 @@ const DIFFICULTY := [
 # parts, so every part you take pulls you a little towards the bug it came from.
 const BASE_SPEED := 175.0
 const STATS := {
-	"fire": {"hp": 100.0, "speed": 175.0, "damage": 1.0},    # beetle: all round
-	"plasma": {"hp": 90.0, "speed": 210.0, "damage": 1.0},   # spider: quick
+	"fire": {"hp": 90.0, "speed": 195.0, "damage": 1.0},    # moth: light and quick, burns do the work
+	"plasma": {"hp": 90.0, "speed": 195.0, "damage": 1.0},   # cicada: wild damage
+	"beetle": {"hp": 125.0, "speed": 160.0, "damage": 1.1},   # beetle: a bruiser
+	"spider": {"hp": 95.0, "speed": 205.0, "damage": 0.95},   # spider: quick, binds and drains
 	"grass": {"hp": 90.0, "speed": 175.0, "damage": 1.3},   # mantis: hits hard
 	"firefly": {"hp": 100.0, "speed": 190.0, "damage": 0.8},   # firefly: the healer hits lightly
 	"air": {"hp": 80.0, "speed": 220.0, "damage": 0.85},    # dragonfly: fastest, frailest
@@ -209,11 +245,11 @@ const STATS := {
 }
 const BUG_RADIUS := 20.0
 ## The bug that goes with each element, and the body part each ability slot owns.
-const BUGS := {"fire": "Beetle", "plasma": "Spider", "grass": "Mantis", "air": "Dragonfly", "earth": "Pill Bug", "ant": "Ant", "crab": "Crab", "wasp": "Wasp", "firefly": "Firefly"}
+const BUGS := {"fire": "Moth", "plasma": "Cicada", "grass": "Mantis", "air": "Dragonfly", "earth": "Pill Bug", "ant": "Ant", "crab": "Crab", "wasp": "Wasp", "firefly": "Firefly", "beetle": "Beetle", "spider": "Spider"}
 const PART_NAMES := ["right claw", "back gland", "left claw", "legs", "abdomen", "head", "shell"]
 const MAX_LEVEL_ARENA := 3
 const MAX_LEVEL_ADVENTURE := 5
-const STARTERS := ["fire", "grass", "earth"]  # the bugs Adventure offers before any are unlocked
+const STARTERS := ["beetle", "grass", "earth"]  # the bugs Adventure offers before any are unlocked
 ## What the team races for before each round: round 1 takes primary and movement, then one slot a
 ## round up to the ultimate, and the last rounds pick nothing.
 const ARENA_PICKS := [[0, 3], [1], [2], [4], [6], [5], [], [], []]

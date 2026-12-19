@@ -65,7 +65,7 @@ func _draw() -> void:
 	_millipede(centre, radius, base2)
 
 	# The five bugs, standing round the title.
-	var sides := [["fire", 150.0, 52.0, -0.5], ["plasma", 285.0, 118.0, -0.2], ["grass", 950.0, 52.0, -PI + 0.5],
+	var sides := [["beetle", 150.0, 52.0, -0.5], ["spider", 285.0, 118.0, -0.2], ["grass", 950.0, 52.0, -PI + 0.5],
 		["air", 815.0, 118.0, -PI + 0.2]]
 	for entry in sides:
 		var el: String = entry[0]

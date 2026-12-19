@@ -72,6 +72,7 @@ var venom_t := 0.0
 var venom_acc := 0.0
 var venom_from = null
 var dodge_t := 0.0
+var shield_snare := 0.0   # a silk coat roots whoever strikes it
 var shield_thorns := 0.0   # what a defensive hurts whoever strikes it for
 var aura_t := 0.0
 var aura_r := 0.0
