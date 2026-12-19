@@ -141,6 +141,7 @@ var anim := 0.0
 var home := Vector2.ZERO
 var bred := false  # crawled out of a mound: worth nothing, or you could farm it
 var going_home := false  # gave up the chase and is walking back
+var seen := Vector2.INF  # where it last saw a foe: it searches there once the foe has hidden
 var since_hit := 0.0
 
 # Adventure monsters sleep until someone comes close.

@@ -1432,10 +1432,46 @@ func _check(what: String, ok: bool) -> void:
 	print("RUN %s: %s" % [what, "ok" if ok else "FAIL"])
 
 
+## Leaf Mimic in the large world: it does not wake sleepers, and foes search where they last saw you.
+func _leaf_check() -> void:
+	_new_run("grass")
+	await _wait(0.2)
+	_to_meadow()
+	await _wait(0.4)
+	var me = arena.me
+	for kind in ["brute", "wizard"]:
+		for hiding in [true, false]:
+			arena.actors = [me]
+			me.cloak_t = 0.0
+			me.reborn_t = 99.0
+			var foe = arena._make_rival(rng, true) if kind == "wizard" else arena._make_foe(kind)
+			arena._place_sleeper(foe, arena.map.safe_spot(me.pos + Vector2(200, 0)), 310.0)
+			foe.camp = "test"
+			me.cloak_t = 4.0 if hiding else 0.0
+			await _wait(0.6)
+			_check("a sleeping %s %s" % [kind, "does not notice a leaf" if hiding else "wakes when you are in plain sight"], foe.awake != hiding)
+			if hiding:
+				continue
+			# It has seen you. Hide, slip away, and see where it goes.
+			var last: Vector2 = foe.seen
+			me.cloak_t = 20.0
+			var here: Vector2 = me.pos
+			me.pos = arena.map.safe_spot(here + Vector2(-420, 0))
+			foe.pos = arena.map.safe_spot(last + Vector2(260, 0))
+			foe.knock = Vector2.ZERO
+			await _wait(6.0)
+			_check("a %s that lost you searches where it saw you (%d away)" % [kind, foe.pos.distance_to(last)], foe.awake and foe.pos.distance_to(last) < 170.0)
+			me.cloak_t = 0.0
+			me.pos = here
+			await _wait(0.3)
+			_check("and finds you again once you show yourself", foe.seen.distance_to(me.pos) < 60.0)
+
+
 ## The rules of a run: one bug with one ability, locked parts, molting, the spare shell, the end.
 func _run_test() -> void:
 	Game.data.adventure = {"kits": [Data.kit("fire")], "level": 4}
 	_check("a save from before the overhaul is not continued", Run.saved().is_empty())
+	await _leaf_check()
 	_new_run("earth")
 	await _wait(0.3)
 	var adv: Dictionary = arena.adv

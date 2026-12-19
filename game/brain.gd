@@ -2,6 +2,7 @@ extends RefCounted
 ## Computer control for allies, rival wizards and monsters.
 
 const Data = preload("res://data.gd")
+const HIDDEN_SIGHT := 95.0  # how close you must be to notice a bug in hiding
 
 
 static func think(a, arena, delta: float) -> void:
@@ -20,7 +21,9 @@ static func think(a, arena, delta: float) -> void:
 		if a.think_t <= 0.0:
 			a.think_t = 0.2
 			for o in arena.actors:
-				if o.alive and o.team == 0 and o.pos.distance_to(a.pos) < a.aggro:
+				# A leaf does not wake anyone until they are nearly touching it.
+				var sight: float = minf(a.aggro, HIDDEN_SIGHT) if o.cloak_t > 0.0 else a.aggro
+				if o.alive and o.team == 0 and o.pos.distance_to(a.pos) < sight:
 					arena.wake(a)
 					break
 		return
@@ -36,7 +39,7 @@ static func nearest_foe(a, arena):
 	var best = null
 	var bd := INF
 	for o in arena.actors:
-		if o.alive and o.team != a.team and o.kind != "errand" and not ((o.hidden or o.cloak_t > 0.0) and a.pos.distance_to(o.pos) > 95.0):
+		if o.alive and o.team != a.team and o.kind != "errand" and not ((o.hidden or o.cloak_t > 0.0) and a.pos.distance_to(o.pos) > HIDDEN_SIGHT):
 			var d: float = a.pos.distance_squared_to(o.pos)
 			if not arena.map.on_floor(o.pos):
 				d *= 1.4
@@ -44,6 +47,19 @@ static func nearest_foe(a, arena):
 				bd = d
 				best = o
 	return best
+
+
+## Where a foe in the adventure looks for someone who has hidden: where it last saw them, else its home.
+static func search_spot(a) -> Vector2:
+	return a.seen if a.seen.is_finite() else a.home
+
+
+## Goes to that spot, then pokes about near it.
+static func _search(a) -> Vector2:
+	var to: Vector2 = search_spot(a) - a.pos
+	if to.length() > 90.0:
+		return to.normalized()
+	return Vector2.from_angle(a.anim * 0.7 + a.strafe * 2.0) * 0.5
 
 
 ## A summoned ant: walks to the nearest foe, uses its summoner's melee once, then burrows away.
@@ -105,8 +121,9 @@ static func _wizard(a, arena, delta: float) -> void:
 				var gap: Vector2 = leader.pos - a.pos
 				a.move = gap.normalized() if gap.length() > 130.0 else Vector2.ZERO
 			return
-		a.move = -a.pos.limit_length(1.0)
+		a.move = _search(a) if arena.adventure else -a.pos.limit_length(1.0)
 		return
+	a.seen = t.pos
 	var to: Vector2 = t.pos - a.pos
 	var dist := to.length()
 	var dir := to.normalized()
@@ -290,8 +307,9 @@ static func _monster(a, arena, delta: float) -> void:
 	var t = nearest_foe(a, arena)
 	if t == null:
 		# Everyone is hiding: prowl about until something turns up.
-		a.move = Vector2.from_angle(a.anim * 0.7 + a.strafe * 2.0) * 0.5 - a.pos / 600.0
+		a.move = _search(a) if arena.adventure else Vector2.from_angle(a.anim * 0.7 + a.strafe * 2.0) * 0.5 - a.pos / 600.0
 		return
+	a.seen = t.pos
 	var to: Vector2 = t.pos - a.pos
 	var dist := to.length()
 	var dir := to.normalized()

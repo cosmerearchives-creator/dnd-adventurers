@@ -2240,13 +2240,16 @@ func _keep_in_area(a) -> void:
 
 
 ## Who a computer player is trying to reach: a waking foe near by, or else (for your allies) you.
+## A foe that has lost sight of you makes for where it last saw you.
 func _goal_of(a):
 	var foe = Brain.nearest_foe(a, self)
 	if not adventure or a == me:
 		return foe
 	if foe != null and foe.awake and a.pos.distance_to(foe.pos) < 520.0:
 		return foe
-	return me if a.team == 0 else null
+	if a.team == 0:
+		return me
+	return {"pos": Brain.search_spot(a)} if foe == null else null
 
 
 func _camera_spot() -> Vector2:
@@ -2488,10 +2491,12 @@ func _end_egg() -> void:
 func wake(a) -> void:
 	a.awake = true
 	a.going_home = false
+	a.seen = Vector2.INF
 	for o in actors:
 		if o.alive and o.team == a.team and not o.awake and o.pos.distance_to(a.pos) < 260.0:
 			o.awake = true
 			o.going_home = false
+			o.seen = Vector2.INF
 
 
 ## Curl up and molt, if your shell is ready and nothing is after you.

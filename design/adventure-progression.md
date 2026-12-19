@@ -6,6 +6,7 @@ Status: **the opening and the first large world, the Bloom, are built** (2026-12
 - 2026-12-18: Adventure is **single player**. No ally bugs; you play one bug alone. (Arena keeps its allies.)
 - 2026-12-18: **Beetle, Mantis and Pill Bug** are available from the start (the owner said "probably"); you choose one for the run. This replaces the earlier idea of only the Beetle. Spider and Dragonfly are unlocked later.
 - 2026-12-18: You begin with **only your starting ability** (taken to be your bug's primary); everything else is gained during the Adventure.
+  - Since 2026-12-19 (version 1.8.1) the Beetle and the Mantis have new kits: Dung Pellet (a heavy shove) and Scythe Flick (goes through foes, no healing). None of the three starters heals by its own abilities now. The two notes below are about the old kits.
   - Balance note, worked out from `data.gd` and not playtested: Ember Dart alone, if every shot lands, is about 5.5 damage a second (10.4 + 9 burn every 3.5 s). That is about a third of a full level 1 Beetle kit, so about a ninth of the old team of three. A Cinder Tick (20 HP) just survives one dart, a Slag Stag takes 5 and the Magma Scorpion 24.
   - The other two, worked out the same way with their damage stat: Thorn Shot (Mantis) about 5.0 a second and heals 2 a hit; Pebble Flick (Pill Bug) about 3.3 a second, the slowest opening, with 130 HP to make up for it.
 - 2026-12-18: The opening is **slow on purpose**: a training ground where you learn one ability. Do not speed up Ember Dart or soften the Cinder Ticks to hurry it.
@@ -58,6 +59,7 @@ Status: **the opening and the first large world, the Bloom, are built** (2026-12
 - The webs round the start are gone: you may go anywhere from the beginning.
 - The map uncovers as you explore; major sites and the den show on it from the start.
 - Foes give up a chase 900 from home. Camps you leave far behind rest and heal.
+- Hiding (the Mantis's Leaf Mimic, 2026-12-19): sleeping foes do not wake for a leaf until it is within 95, and foes that were after you go and search where they last saw you (`Actor.seen`, `Brain.search_spot`). Leaves on the ground hide you from waking foes the same way, but do not stop sleepers from waking.
 - Static Flats, Broken Circuit and Cinder Pass are kept in `SITES` for later worlds and are not in the game at the moment.
 - Saved in `Game.data.adventure` with `v: 4`. Runs from before the random sites are not continued.
 - `Data.xp_to_next(level) = 65 * level - 20`: an early first molt (45 XP), then a long wait (110, 175, ...). A flat slower pace was tried first (60, 90, ...) and the computer-played Mantis and Pill Bug then cleared the Low Meadow 0 times in 4. Everything in the Bloom is worth about 600 to 700 XP, so 4 molts; three such worlds would reach the 10 to 12 aimed for only if later worlds give more.
@@ -74,14 +76,14 @@ The Burrow Warren (2026-12-18, the owner found it far too easy for its reward): 
 Known gaps:
 - The camps beyond the Low Meadow were sized for one bug by judgement only; nobody has played them through yet.
 - Computer-played Low Meadow (`--openingtest`, 12 runs each, never stopping to heal): in the large world Beetle clears it 12 times, Mantis 11, Pill Bug 8. A Mantis thorn does 19.5 to a Tick's 20 health.
+- With the 1.8.1 kits, fewer runs: Beetle 9 of 10, Mantis 14 of 16, Pill Bug 13 of 22. The Pill Bug is still the hardest start.
 
 ## Questions to settle
-- What unlocks the Spider and the Dragonfly?
+- What unlocks the other eight bugs (Moth, Cicada, Spider, Dragonfly, Firefly, Ant, Crab, Wasp)?
 - Besides the Molting Stone, which special events can change a locked part?
 - A molt cannot grow the defensive, because it has no body part of its own. Should it, and as what?
-- Errand Ant needs a melee part, so in Adventure it does nothing until you have one. Settle this before the Ant is unlocked.
 - Does a run visit three of the five worlds, and in a random or chosen order?
-- Should the Mantis's opening be eased?
+- Should the Pill Bug's opening be eased?
 
 ## Constraints
 - Tests: `--headless -- --adventuretest` must keep passing; update it with any change to saved data.
