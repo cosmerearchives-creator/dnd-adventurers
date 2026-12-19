@@ -14,6 +14,7 @@ var ui_layer: CanvasLayer
 var screen: Control
 var updater: Node  # Windows self-update, once the game has started
 var update_button: Button
+var title_scenes: Array = []  # the cave behind the title menu, kept while the menu is rebuilt
 var back_action := Callable()  # what B / Escape does on the current screen
 var arena: Node2D
 var rng := RandomNumberGenerator.new()
@@ -41,7 +42,7 @@ var draft_cards := {}
 var draft_log: Label
 
 # The duel: you against one rival, best of three, drafting two slots before each round.
-const DUEL_SLOTS := [[0, 1], [2, 3], [4, 5]]
+const DUEL_SLOTS := [[0, 1, 6], [2, 3], [4, 5]]  # all seven are drafted, the defensive too
 const DUEL_WINS := 2
 var duel := {}  # empty unless a duel is on: score, round, first, kits, bases, maps, turns
 var duel_test := 0  # duels still to be played by the computer (testing)
@@ -194,6 +195,8 @@ func _ready() -> void:
 		add_child(updater)
 		updater.changed.connect(_update_changed)
 		updater.check()
+	if can_fullscreen() and Game.data.get("fullscreen", false):
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	show_title()
 
 
@@ -234,9 +237,18 @@ func _narrow_box(parent: Control) -> VBoxContainer:
 
 func show_title(on_sound: bool = false, on_difficulty: bool = false, on_race: bool = false) -> void:
 	duel = {}
+	# A setting button rebuilds this screen; the cave behind it carries on instead of starting over.
+	var kept: Array = []
+	for s in title_scenes:
+		if is_instance_valid(s) and s.get_parent() == screen and screen != null:
+			screen.remove_child(s)
+			kept.append(s)
+	title_scenes = kept
 	var v := _new_screen()
-	for live in [true, false]:
-		var scene: Control = preload("res://titlescene.gd").new(live)
+	if title_scenes.is_empty():
+		for live in [true, false]:
+			title_scenes.append(preload("res://titlescene.gd").new(live))
+	for scene in title_scenes:
 		screen.add_child(scene)
 		screen.move_child(scene, 1)
 	var logo := Control.new()
@@ -285,14 +297,18 @@ func show_title(on_sound: bool = false, on_difficulty: bool = false, on_race: bo
 	race.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	settings.add_child(race)
 	var knobs: Array = [tough, sound, race]
+	var settings_more := HBoxContainer.new()
+	settings_more.add_theme_constant_override("separation", 6)
 	if DisplayServer.is_touchscreen_available():
 		var gyro := UI.button("Tilt to bend: On" if Game.data.get("gyro", false) else "Tilt to bend: Off", func():
 			Game.data.gyro = not Game.data.get("gyro", false)
 			Game.save()
 			show_title(), 46)
 		gyro.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		settings.add_child(gyro)
+		settings_more.add_child(gyro)
 		knobs.append(gyro)
+	if settings_more.get_child_count() > 0:
+		box.add_child(settings_more)
 	for b in knobs:
 		b.add_theme_font_size_override("font_size", 21)
 	if OS.has_feature("web"):
@@ -308,7 +324,19 @@ func show_title(on_sound: bool = false, on_difficulty: bool = false, on_race: bo
 		_update_changed()
 		var quit := UI.button("Quit", func(): get_tree().quit(), 40)
 		quit.add_theme_font_size_override("font_size", 22)
-		box.add_child(quit)
+		quit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var tail := HBoxContainer.new()
+		tail.add_theme_constant_override("separation", 6)
+		box.add_child(tail)
+		if can_fullscreen():
+			var full := UI.button("", func():
+				set_fullscreen(not Game.data.get("fullscreen", false))
+				show_title(), 40)
+			full.text = "Full screen: On" if Game.data.get("fullscreen", false) else "Full screen: Off"
+			full.add_theme_font_size_override("font_size", 22)
+			full.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			tail.add_child(full)
+		tail.add_child(quit)
 	var note := "Version %s" % ProjectSettings.get_setting("application/config/version", "?")
 	if int(Game.data.best_round) > 0:
 		note += "   |   Best: round %d/%d   |   Victories: %d" % [int(Game.data.best_round), Data.ROUNDS.size(), int(Game.data.wins)]
@@ -334,7 +362,7 @@ func _update_changed() -> void:
 func show_help() -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("How to Play", 44, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Beetle: a heavy bruiser. Spider: quick, webs and drains. Moth: burns. Cicada: wild damage. Mantis: hits harder. Firefly: heals and lights the way. Dragonfly: fastest, frailest. Pill Bug: slow, tough. Ant: fast and fragile, its helpers do the work. Crab: sturdy, grabs and counters. Wasp: fast and fragile, stacks poison. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Ember (burning), Static (wild damage), Charge (heavy shoves), Silk (webs), Ambush (hits hard), Glow (heals), Gale (shoves), Burrow (tough), Swarm (ants that bite), Tide (grabs and counters) and Venom (stacking poison). You pick a bug, then abilities that rebuild its parts, racing your allies unless the race is off: primary and movement before round 1, then one more before each of rounds 2 to 6 (secondary, melee, utility, defensive, ultimate).\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Gales carry you and your shots, which then hurt anyone.\nAdventure: alone, as one bug with one ability. Beat rival bugs to win parts: you pick one of three and keep it for the whole run. When your shell cracks, molt (R, D-pad down or the Molt button) and choose which of three parts grows: the first molt in a part counts most, the third brings something new, and there is no limit. Royal jelly offers three others. Foes thrown against rocks and walls are hurt. A spare shell saves you once. Win three petals from the great sites to open the Orchid Bower, then beat the Orchid Mantis. Her cocoon changes one of your abilities and takes you on. Two more worlds follow, drawn from four: the Cinderlands, the Hollows, the Windshelf and the Humming Yard, each with its own ground, foe and boss. Every run starts fresh.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield. The two round buttons bend your attacks left or right: tap one to switch it on, tap it again for straight. Tilting the phone can bend too (title screen setting).\nPC: WASD walks. Left click attack, E slow attack, right click melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z (left) or C (right) as you attack to bend it, shots and dashes alike: it keeps that bend all the way, and some attacks bend more than others. Hold Ctrl with the movement keys to turn slowly without walking, for fine aim.\nController: left stick walks, A attack, X slow attack, B melee, LB movement, D-pad up utility, Y ultimate, RB shield. Hold a trigger as you attack to bend it left or right.\nComputers: Easy plays as the computer always has. Medium chooses its targets, stands where its kit works and runs to heal. Hard also bends its shots round walls and with the wind, and plays the field. It affects your allies too.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
+	v.add_child(UI.label("Beetle: a heavy bruiser. Spider: quick, webs and drains. Moth: burns. Cicada: wild damage. Mantis: hits harder. Firefly: heals and lights the way. Dragonfly: fastest, frailest. Pill Bug: slow, tough. Ant: fast and fragile, its helpers do the work. Crab: sturdy, grabs and counters. Wasp: fast and fragile, stacks poison. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Ember (burning), Static (wild damage), Charge (heavy shoves), Silk (webs), Ambush (hits hard), Glow (heals), Gale (shoves), Burrow (tough), Swarm (ants that bite), Tide (grabs and counters) and Venom (stacking poison). You pick a bug, then abilities that rebuild its parts, racing your allies unless the race is off: primary and movement before round 1, then one more before each of rounds 2 to 6 (secondary, melee, utility, defensive, ultimate).\nDuel: one on one against a rival, best of three. Before each round you take turns drafting abilities (all seven slots over the three rounds, the defensive included), and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Gales carry you and your shots, which then hurt anyone.\nAdventure: alone, as one bug with one ability. Beat rival bugs to win parts: you pick one of three and keep it for the whole run. When your shell cracks, molt (R, D-pad down or the Molt button) and choose which of three parts grows: the first molt in a part counts most, the third brings something new, and there is no limit. Royal jelly offers three others. Foes thrown against rocks and walls are hurt. A spare shell saves you once. Win three petals from the great sites to open the Orchid Bower, then beat the Orchid Mantis. Her cocoon changes one of your abilities and takes you on. Two more worlds follow, drawn from four: the Cinderlands, the Hollows, the Windshelf and the Humming Yard, each with its own ground, foe and boss. Every run starts fresh.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield. The two round buttons bend your attacks left or right: tap one to switch it on, tap it again for straight. Tilting the phone can bend too (title screen setting).\nPC: WASD walks. Left click attack, E slow attack, right click melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z (left) or C (right) as you attack to bend it, shots and dashes alike: it keeps that bend all the way, and some attacks bend more than others. Hold Ctrl with the movement keys to turn slowly without walking, for fine aim.\nController: left stick walks, A attack, X slow attack, B melee, LB movement, D-pad up utility, Y ultimate, RB shield. Hold a trigger as you attack to bend it left or right.\nComputers: Easy plays as the computer always has. Medium chooses its targets, stands where its kit works and runs to heal. Hard also bends its shots round walls and with the wind, and plays the field. It affects your allies too.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
 	back_action = show_title
 	v.add_child(UI.button("Back", show_title, 56))
 
@@ -575,7 +603,26 @@ func _ai_pick(member: int) -> void:
 	_claim(member, pick)
 
 
+## Full screen on a computer (the title screen button, or F11 anywhere); remembered between runs.
+func can_fullscreen() -> bool:
+	return not OS.has_feature("mobile") and not OS.has_feature("web")
+
+
+func set_fullscreen(on: bool) -> void:
+	if not can_fullscreen():
+		return
+	Game.data.fullscreen = on
+	Game.save()
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if on else DisplayServer.WINDOW_MODE_WINDOWED)
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F11 and can_fullscreen():
+		get_viewport().set_input_as_handled()
+		set_fullscreen(not Game.data.get("fullscreen", false))
+		if screen and title_scenes.size() > 0 and title_scenes[0].get_parent() == screen:
+			show_title()
+		return
 	if screen and back_action.is_valid() and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		back_action.call()
@@ -4399,7 +4446,7 @@ func _hazard_test() -> void:
 func start_duel() -> void:
 	arena = null
 	duel = {"score": [0, 0], "round": 0, "first": rng.randi() % 2, "bases": ["", ""], "maps": Maps.run_order(3), "pool": Data.draw_pool(rng),
-		"kits": [["", "", "", "", "", "", "ward"], ["", "", "", "", "", "", "ward"]], "turns": [], "wait": 0.0, "slot": -9}
+		"kits": [["", "", "", "", "", "", ""], ["", "", "", "", "", "", ""]], "turns": [], "wait": 0.0, "slot": -9}
 	_start_duel_draft()
 
 
@@ -4464,7 +4511,7 @@ func _duel_screen() -> void:
 		draft_cards[id] = card
 	for side in 2:
 		var have: Array = []
-		for slot in Data.SLOTS - 1:
+		for slot in Data.SLOTS:
 			if duel.kits[side][slot] != "":
 				have.append(Data.ABILITIES[duel.kits[side][slot]].name)
 		var who := "Your" if side == 0 else "Rival's"
@@ -4566,7 +4613,7 @@ func _on_duel_round_finished(result: String) -> void:
 	duel.score[winner] += 1
 	if duel_test > 0:
 		print("DUELTEST round %d on %s: %s after %.0fs, score %d-%d, kits %s / %s" % [duel.round + 1, map_id, result, seconds,
-			duel.score[0], duel.score[1], str(duel.kits[0].slice(0, 6)), str(duel.kits[1].slice(0, 6))])
+			duel.score[0], duel.score[1], str(duel.kits[0]), str(duel.kits[1])])
 	if duel.score[winner] >= DUEL_WINS:
 		if duel_test > 0:
 			duel_test -= 1
@@ -4612,7 +4659,7 @@ func _duel_shots() -> void:
 	duel.score = [0, 1]
 	duel.round = 1
 	duel.first = 0
-	duel.kits = [["ember_dart", "plasma_orb", "", "", "", "", "ward"], ["arc_bolt", "fireball", "", "", "", "", "ward"]]
+	duel.kits = [["ember_dart", "plasma_orb", "", "", "", "", ""], ["arc_bolt", "fireball", "", "", "", "", ""]]
 	_start_duel_draft()
 	await _shot("duel_draft")
 	_start_duel_round()
