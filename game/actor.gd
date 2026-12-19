@@ -4,7 +4,10 @@ extends RefCounted
 
 var kind := "wizard"  # "wizard" or a key of Data.FOES
 var team := 0         # 0 players, 1 enemies
-var control := "ai"   # "local" or "ai"
+var control := "ai"   # "local", "ai" or "net" (a friend over the network)
+var net_peer := 0     # the friend driving it, when control is "net"
+var nid := 0          # online: the same number on the host and on every friend's screen
+var net_pos := Vector2.ZERO  # online, on a friend's screen: where the host says it is; it glides there
 var title := ""
 var color := Color.WHITE
 var element := ""

@@ -5,6 +5,11 @@ extends Node
 ## so its RPC path is the same on every machine.
 
 signal changed
+signal round_started(info: Dictionary)  # the host began a round: friends, build the arena
+signal round_ended(result: String)
+signal waiting(text: String)            # the host is choosing things: show this
+signal back_to_title                    # the host is at the title screen again
+signal snapshot_in(data: Dictionary)
 
 const PORT := 24680
 const MAX_PLAYERS := 3
@@ -15,6 +20,8 @@ var players: Array = []  # [{id, name}], the host first
 var my_id := 1
 var settings := {}       # the host's choices, shown to friends
 var address := ""        # where friends can reach the host, when UPnP found out
+var inputs := {}      # host: each friend's latest {move, turn, curve}
+var cast_queue := {}  # host: slots each friend has pressed since the last tick
 var _upnp: UPNP = null
 var _thread: Thread = null
 
@@ -181,9 +188,97 @@ func _left(id: int) -> void:
 		return
 	var gone := name_of(id)
 	players = players.filter(func(p): return p.id != id)
+	inputs.erase(id)
+	cast_queue.erase(id)
 	_lobby.rpc(players, settings)
 	status = "%s left." % gone if gone != "" else status
 	changed.emit()
+
+
+# ---------------------------------------------------------------- a game in progress
+# The host sends the story (a round began, ended, it is choosing) and, many times a second, a
+# snapshot of the round. A friend sends what its controls say: movement now and then, and each
+# press of an ability, which must not be lost.
+
+func send_round(info: Dictionary) -> void:
+	if mode == "host" and players.size() > 1:
+		_round.rpc(info)
+
+
+func send_end(result: String) -> void:
+	if mode == "host" and players.size() > 1:
+		_end.rpc(result)
+
+
+func send_waiting(text: String) -> void:
+	if mode == "host" and players.size() > 1:
+		_wait.rpc(text)
+
+
+func send_back() -> void:
+	if mode == "host" and players.size() > 1:
+		_back.rpc()
+
+
+## Snapshots go out squeezed: one packet is about 1400 bytes, and a busy round is several times that.
+func send_snapshot(data: Dictionary) -> void:
+	if mode == "host" and players.size() > 1:
+		var raw := var_to_bytes(data)
+		_snap.rpc(raw.compress(FileAccess.COMPRESSION_DEFLATE), raw.size())
+
+
+func send_input(move: Vector2, turn: Vector2, curve: float) -> void:
+	if mode == "client":
+		_ctl.rpc_id(1, move, turn, curve)
+
+
+func send_cast(slot: int) -> void:
+	if mode == "client":
+		_cast.rpc_id(1, slot)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _round(info: Dictionary) -> void:
+	round_started.emit(info)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _end(result: String) -> void:
+	round_ended.emit(result)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _wait(text: String) -> void:
+	waiting.emit(text)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _back() -> void:
+	back_to_title.emit()
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _snap(packed: PackedByteArray, size: int) -> void:
+	var data = bytes_to_var(packed.decompress(size, FileAccess.COMPRESSION_DEFLATE))
+	if data is Dictionary:
+		snapshot_in.emit(data)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _ctl(move: Vector2, turn: Vector2, curve: float) -> void:
+	if mode == "host":
+		inputs[multiplayer.get_remote_sender_id()] = {"move": move, "turn": turn, "curve": curve}
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _cast(slot: int) -> void:
+	if mode != "host":
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not cast_queue.has(id):
+		cast_queue[id] = []
+	if cast_queue[id].size() < 8:
+		cast_queue[id].append(slot)
 
 
 # ---------------------------------------------------------------- leaving
@@ -203,6 +298,8 @@ func leave(why: String = "") -> void:
 	mode = "off"
 	players = []
 	settings = {}
+	inputs = {}
+	cast_queue = {}
 	address = ""
 	status = why
 	if was != "off" or why != "":

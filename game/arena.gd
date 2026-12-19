@@ -105,6 +105,14 @@ var drawn_radius := 0.0
 var hud: Control
 var pause_layer: CanvasLayer
 var me = null  # the actor this device controls
+var net := ""          # online: "host" (runs the round for friends), "client" (shows the host's round) or ""
+var online = null      # the lobby (online.gd), when net is set
+var net_t := 0.0
+var net_tick := 0
+var net_next := 1
+var net_known := {}    # host: which actors have had their fixed details sent
+var nets := {}         # client: the actors it has been told about, by nid
+var net_send_t := 0.0
 
 # Touch controls: left stick walks, the big button attacks (tap = primary,
 # hold and swipe = the others), and two small buttons for movement and shield.
@@ -131,13 +139,18 @@ func _ready() -> void:
 	touch_mode = DisplayServer.is_touchscreen_available()
 	if adventure:
 		intro_t = 0.0
-	_spawn_team()
-	if practice:
-		intro_t = 0.0
-		_spawn_dummies()
-	elif not adventure:
-		_spawn_enemies()
+	if net == "client":
+		me = Actor.new()   # until the host says which wizard is yours
+	else:
+		_spawn_team()
+		if practice:
+			intro_t = 0.0
+			_spawn_dummies()
+		elif not adventure:
+			_spawn_enemies()
 	_load_map(map_id)
+	if net == "host":
+		_net_claim()
 	# Slow-changing scenery sits behind the actors and is only repainted now and then.
 	lava_layer = Layer.new()
 	lava_layer.show_behind_parent = true
@@ -386,6 +399,15 @@ func _process(delta: float) -> void:
 		platform_age = 0.0
 		drawn_radius = radius
 		platform_layer.queue_redraw()
+	if net == "client":
+		_client_step(delta)
+		return
+	if net == "host":
+		net_t -= delta
+		if net_t <= 0.0:
+			net_t = NET_STEP
+			net_tick += 1
+			online.send_snapshot(_net_pack())
 	if paused:
 		return
 	if radial_id >= 0:
@@ -409,6 +431,8 @@ func _process(delta: float) -> void:
 		_turn(me, delta)
 	for a in actors:
 		if a.alive:
+			if a.control == "net":
+				_net_drive(a, delta)
 			if a.control == "ai":
 				a.move = Vector2.ZERO
 				if a.stun_t <= 0.0:
@@ -3122,3 +3146,224 @@ func practice_spawn(kind: String) -> void:
 		a.max_hp = a.hp
 		a.facing = Vector2.LEFT
 		actors.append(a)
+
+
+# ---------------------------------------------------------------- online (online.gd)
+# The host runs the round. A friend takes over an ally wizard: its controls only write that actor's
+# move, turn_only, curve_in and casts. Every NET_STEP seconds the host sends a snapshot; a friend's
+# arena (net "client") runs no simulation: it keeps the actors, shots and zones the snapshots
+# describe, glides them between snapshots, and sends its own controls back.
+
+const NET_STEP := 0.05
+# What an actor looks like on a friend's screen. The fixed ones go out when it first appears and
+# about once a second; the rest every snapshot, and only when they differ from a fresh actor.
+const NET_FIXED := ["kind", "team", "title", "color", "element", "base", "spells", "levels", "radius", "growth"]
+const NET_LIVE := ["hp", "max_hp", "alive", "cds", "act_slot", "act_t", "aura_r", "aura_t", "buried", "burn_t", "burrow_t",
+	"cloak_t", "counter_hold", "counter_used", "counter_wind", "counter_window", "crippled", "dodge_t", "field_r", "field_t",
+	"guard_t", "haste_t", "hurt_t", "lift", "marked_t", "move", "reborn_t", "ring", "ring_t", "root_t", "shield_hp", "shield_t",
+	"slow_t", "stun_t", "under", "venom", "venom_t", "windup", "wrap_t", "hidden", "level", "attack_t", "rush_t", "web_guard",
+	"curve_in", "swarm_t", "burn_dps"]
+const NET_SHOT := ["pos", "vel", "r", "color", "blast", "wave", "ant"]
+const NET_FLOOR := ["wait", "flash"]
+static var _fresh = null
+
+
+static func _plain(v) -> bool:
+	match typeof(v):
+		TYPE_BOOL, TYPE_INT, TYPE_FLOAT, TYPE_STRING, TYPE_STRING_NAME, TYPE_VECTOR2, TYPE_COLOR, TYPE_RECT2:
+			return true
+		TYPE_ARRAY:
+			for x in v:
+				if not _plain(x):
+					return false
+			return true
+	return false
+
+
+## The parts of a dictionary that can be sent: no actors, no functions.
+static func _flat(d: Dictionary) -> Dictionary:
+	var out := {}
+	for k in d:
+		if _plain(d[k]):
+			out[k] = d[k]
+	return out
+
+
+func _net_claim() -> void:
+	var allies: Array = actors.filter(func(a): return a.team == 0 and a.kind == "wizard" and a != me)
+	for i in range(1, online.players.size()):
+		if i - 1 < allies.size():
+			var a = allies[i - 1]
+			a.control = "net"
+			a.net_peer = online.players[i].id
+			a.title = online.players[i].name
+
+
+## A friend's controls become this wizard's. If the friend has gone, the computer takes it back.
+func _net_drive(a, delta: float) -> void:
+	if not online.players.any(func(p): return p.id == a.net_peer):
+		a.control = "ai"
+		return
+	var inp: Dictionary = online.inputs.get(a.net_peer, {})
+	a.move = Vector2(inp.get("move", Vector2.ZERO)).limit_length(1.0)
+	a.turn_only = Vector2(inp.get("turn", Vector2.ZERO)).limit_length(1.0)
+	a.curve_in = clampf(float(inp.get("curve", 0.0)), -1.0, 1.0)
+	var queue: Array = online.cast_queue.get(a.net_peer, [])
+	for slot in queue:
+		if int(slot) >= 0 and int(slot) < Data.SLOTS:
+			a.casts.append([int(slot), a.pos + a.facing * 100.0])
+	queue.clear()
+	_turn(a, delta)
+
+
+func _net_pack() -> Dictionary:
+	if _fresh == null:
+		_fresh = Actor.new()
+	var list: Array = []
+	var claims := {}
+	for a in actors:
+		if a.nid == 0:
+			a.nid = net_next
+			net_next += 1
+		var d := {"n": a.nid, "pos": a.pos, "face": a.facing}
+		if not net_known.has(a.nid) or net_tick % 20 == 0:
+			net_known[a.nid] = true
+			var fixed := {}
+			for f in NET_FIXED:
+				fixed[f] = a.get(f)
+			d["fx"] = fixed
+		for f in NET_LIVE:
+			var v = a.get(f)
+			if v != _fresh.get(f):
+				d[f] = v
+		list.append(d)
+		if a.control == "net":
+			claims[a.net_peer] = a.nid
+		elif a == me:
+			claims[1] = a.nid
+	var sh: Array = []
+	for p in shots:
+		var s := {}
+		for k in NET_SHOT:
+			if p.has(k):
+				s[k] = p[k]
+		sh.append(s)
+	var zs: Array = zones.map(func(z): return _flat(z))
+	var fxs: Array = fx.map(func(f): return _flat(f))
+	var ns: Array = nums.map(func(n): return _flat(n))
+	var feats: Array = []
+	for f in map.features:
+		var d := {}
+		for k in NET_FLOOR:
+			if f.has(k) and f[k] != 0.0 and f[k] != -9.0:
+				d[k] = f[k]
+		if f.t == "weaver" and f.has("ang"):
+			d["wv"] = {"p": f.p, "look": f.look, "mode": f.mode, "timer": f.timer, "aim": f.aim_at != null,
+				"grabs": f.grabs.map(func(g): return {"spot": g.spot, "t": g.t}),
+				"landed": f.landed.map(func(l): return {"pos": l.pos, "t": l.t, "took": l.took}),
+				"spits": f.spits.map(func(s): return {"pos": s.pos})}
+		feats.append(d)
+	return {"t": time, "i": intro_t, "e": end_t, "r": result, "rad": radius, "mt": map.time, "tk": map.taken,
+		"a": list, "claims": claims, "sh": sh, "z": zs, "fx": fxs, "nums": ns, "f": feats,
+		"fruit": map.fruits.map(func(f): return {"pos": f.pos, "t": f.t})}
+
+
+## A friend's screen takes in what the host says.
+func net_apply(s: Dictionary) -> void:
+	if _fresh == null:
+		_fresh = Actor.new()
+	time = s.t
+	intro_t = s.i
+	end_t = s.e
+	result = s.r
+	radius = s.rad
+	map.radius = radius
+	map.time = s.mt
+	map.taken = s.tk
+	var seen := {}
+	for d in s.a:
+		var a = nets.get(d.n)
+		if a == null:
+			a = Actor.new()
+			a.nid = d.n
+			a.pos = d.pos
+			a.net_pos = d.pos
+			nets[d.n] = a
+			actors.append(a)
+		seen[d.n] = true
+		if d.has("fx"):
+			for f in d.fx:
+				a.set(f, d.fx[f])
+		for f in NET_LIVE:
+			if f == "move" and a == me:
+				continue
+			a.set(f, d[f] if d.has(f) else _fresh.get(f))
+		a.net_pos = d.pos
+		a.facing = d.face
+	for nid in nets.keys():
+		if not seen.has(nid):
+			actors.erase(nets[nid])
+			nets.erase(nid)
+	var mine = s.claims.get(online.my_id)
+	if mine != null and nets.has(mine) and me != nets[mine]:
+		me = nets[mine]
+		me.control = "local"
+	shots = s.sh.map(func(p): return p.duplicate())
+	zones = s.z
+	fx = s.fx
+	nums = s.nums
+	for i in mini(map.features.size(), s.f.size()):
+		var f: Dictionary = map.features[i]
+		var d: Dictionary = s.f[i]
+		for k in NET_FLOOR:
+			if f.has(k):
+				f[k] = d.get(k, 0.0)
+		if d.has("wv"):
+			var w: Dictionary = d.wv
+			f.ang = 0.0
+			f.p = w.p
+			f.look = w.look
+			f.mode = w.mode
+			f.timer = w.timer
+			f.aim_at = true if w.aim else null
+			f.grabs = w.grabs
+			f.landed = w.landed
+			f.spits = w.spits
+	map.fruits = s.fruit.duplicate()
+
+
+## What a friend's arena does each frame in place of the simulation.
+func _client_step(delta: float) -> void:
+	_turn_looks(delta)
+	if paused:
+		queue_redraw()
+		return
+	if intro_t > 0.0:
+		intro_t -= delta
+	else:
+		time += delta
+	map.time += delta
+	for p in shots:
+		p.pos += p.vel * delta
+	for z in zones:
+		z.delay = float(z.get("delay", 0.0)) - delta
+	for f in fx:
+		f.t -= delta
+	for n in nums:
+		n.t -= delta
+		n.pos.y -= 40.0 * delta
+	var glide: float = 1.0 - exp(-20.0 * delta)
+	for a in actors:
+		a.anim += delta
+		a.hurt_t = maxf(0.0, a.hurt_t - delta)
+		a.pos = a.net_pos if a.pos.distance_to(a.net_pos) > 160.0 else a.pos.lerp(a.net_pos, glide)
+	if me.alive and end_t < 0.0 and intro_t <= 0.0:
+		_read_local()
+		net_send_t -= delta
+		if net_send_t <= 0.0:
+			net_send_t = 1.0 / 30.0
+			online.send_input(me.move, me.turn_only, me.curve_in)
+		for c in me.casts:
+			online.send_cast(int(c[0]))
+	me.casts.clear()
+	queue_redraw()

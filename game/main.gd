@@ -65,6 +65,11 @@ func _ready() -> void:
 	online.name = "Online"
 	add_child(online)
 	online.changed.connect(_online_changed)
+	online.round_started.connect(_net_round_started)
+	online.round_ended.connect(_net_round_ended)
+	online.waiting.connect(_net_wait)
+	online.back_to_title.connect(_net_back)
+	online.snapshot_in.connect(func(s): if arena != null and arena.net == "client": arena.net_apply(s))
 	var args := OS.get_cmdline_user_args()
 	if args.has("--autotest"):
 		autotest = true
@@ -174,6 +179,10 @@ func _ready() -> void:
 	if args.has("--mantistest"):
 		_mantis_test.call_deferred()
 		return
+	if args.has("--nettest"):
+		Game.persist = false
+		_net_test.call_deferred(args.has("client"))
+		return
 	if args.has("--onlinetest"):
 		Game.persist = false
 		_online_test.call_deferred(args.has("client"))
@@ -252,6 +261,7 @@ func _narrow_box(parent: Control) -> VBoxContainer:
 
 func show_title(on_sound: bool = false, on_difficulty: bool = false, on_race: bool = false) -> void:
 	duel = {}
+	online.send_back()
 	var guest: bool = online.mode == "client"
 	# A setting button rebuilds this screen; the cave behind it carries on instead of starting over.
 	var kept: Array = []
@@ -372,7 +382,63 @@ func show_title(on_sound: bool = false, on_difficulty: bool = false, on_race: bo
 		v.add_child(UI.label(lobby, 20, Color(1.0, 0.85, 0.45), true))
 
 
+## A friend's side of a round: the host starts it, and this screen shows it.
+func _net_round_started(info: Dictionary) -> void:
+	if arena != null:
+		arena.queue_free()
+		arena = null
+	_clear_screen()
+	screen_kind = "round"
+	arena = Arena.new()
+	arena.net = "client"
+	arena.online = online
+	arena.round_index = int(info.round)
+	arena.map_id = info.map
+	arena.finished.connect(func(_r):   # Give Up: leave the lobby
+		online.leave()
+		_net_back())
+	add_child(arena)
+
+
+func _net_round_ended(result: String) -> void:
+	if arena != null and arena.net == "client":
+		arena.queue_free()
+		arena = null
+		_net_wait("The round is over (%s). Waiting for the host..." % result)
+
+
+func _net_wait(text: String) -> void:
+	if online.mode != "client":
+		return
+	if arena != null and arena.net == "client":
+		arena.queue_free()
+		arena = null
+	var v := _new_screen()
+	screen_kind = "waiting"
+	v.add_child(UI.label("Online", 44, Color(1.0, 0.62, 0.25), true))
+	v.add_child(UI.label(text, 28, Color(0.93, 0.94, 0.98), true))
+	var box := _narrow_box(v)
+	box.add_child(UI.button("Leave the lobby", func():
+		online.leave()
+		show_title(), 50))
+
+
+func _net_back() -> void:
+	if online.mode == "client" and screen_kind in ["title", "online"]:
+		return
+	if arena != null and arena.net == "client":
+		arena.queue_free()
+		arena = null
+	show_title()
+
+
 func _online_changed() -> void:
+	if not online.active() and (screen_kind in ["waiting", "round"]):
+		if arena != null and arena.net == "client":
+			arena.queue_free()
+			arena = null
+		show_title()
+		return
 	if screen_kind == "online":
 		show_online()
 	elif screen_kind == "title":
@@ -443,6 +509,7 @@ func show_help() -> void:
 
 
 func start_run() -> void:
+	online.send_waiting("The host is picking a bug...")
 	round_index = 0
 	run_maps = Maps.run_order(Data.ROUNDS.size())
 	kits = [["", "", "", "", "", "", ""], ["", "", "", "", "", "", ""], ["", "", "", "", "", "", ""]]
@@ -563,6 +630,7 @@ func _changes(slot: int) -> String:
 
 
 func _begin_slot() -> void:
+	online.send_waiting("The host is choosing abilities (round %d)..." % (round_index + 1))
 	draft_claims.clear()
 	draft_cards.clear()
 	draft_time = 0.0
@@ -777,10 +845,16 @@ func start_round() -> void:
 	arena.levels = levels
 	arena.autoplay = autotest or shots
 	arena.finished.connect(_on_round_finished)
+	if online.is_host() and online.players.size() > 1 and duel.is_empty():
+		arena.net = "host"
+		arena.online = online
+		online.send_round({"map": arena.map_id, "round": round_index})
 	add_child(arena)
 
 
 func _on_round_finished(result: String) -> void:
+	if arena != null and arena.net == "host":
+		online.send_end(result)
 	if not duel.is_empty():
 		_on_duel_round_finished(result)
 		return
@@ -5156,4 +5230,85 @@ func _online_test(as_client: bool) -> void:
 	report.call("the lobby shrinks when the friend leaves", online.players.size() == 1)
 	online.leave()
 	report.call("leaving goes back to offline", online.mode == "off" and online.players.is_empty())
+	get_tree().quit()
+
+
+## godot --headless --path game -- --nettest   a round hosted for a friend: the friend's controls drive an ally on the host and the friend's screen follows the host.
+func _net_test(as_client: bool) -> void:
+	var report := func(what: String, ok: bool): print("NETTEST %s %s: %s" % ["friend" if as_client else "host", what, "ok" if ok else "FAIL"])
+	var file := "user://net_client.txt"
+	if as_client:
+		online.join("127.0.0.1")
+		var waited := 0.0
+		while waited < 15.0 and not (arena != null and arena.net == "client" and arena.me.nid > 0):
+			await _wait(0.1)
+			waited += 0.1
+		if arena == null or arena.net != "client" or arena.me.nid == 0:
+			FileAccess.open(file, FileAccess.WRITE).store_string("nothing")
+			get_tree().quit()
+			return
+		var start: Vector2 = arena.me.pos
+		await _wait(2.4)   # the round opens with a moment of waiting
+		if OS.get_cmdline_user_args().has("--render"):
+			await _shot("net_friend")
+		var key := InputEventKey.new()
+		key.physical_keycode = KEY_D
+		key.keycode = KEY_D
+		key.pressed = true
+		Input.parse_input_event(key)
+		await _wait(1.6)
+		key.pressed = false
+		Input.parse_input_event(key)
+		online.send_cast(Data.PRIMARY)
+		await _wait(0.8)
+		var out := FileAccess.open(file, FileAccess.WRITE)
+		out.store_string(JSON.stringify({"actors": arena.actors.size(), "moved": arena.me.pos.x - start.x, "me": [arena.me.pos.x, arena.me.pos.y], "nid": arena.me.nid, "title": arena.me.title}))
+		out.close()
+		await _wait(1.5)
+		online.leave()
+		get_tree().quit()
+		return
+	if FileAccess.file_exists(file):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+	online.host()
+	if OS.get_cmdline_user_args().has("--render"):
+		OS.create_process(OS.get_executable_path(), ["--path", ProjectSettings.globalize_path("res://"), "--resolution", "1280x720", "--", "--nettest", "client", "--render"])
+	else:
+		OS.create_process(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "--", "--nettest", "client"])
+	var waited := 0.0
+	while waited < 20.0 and online.players.size() < 2:
+		await _wait(0.1)
+		waited += 0.1
+	report.call("friend in the lobby", online.players.size() == 2)
+	round_index = 0
+	kits = [Data.kit("fire"), Data.kit("grass"), Data.kit("earth")]
+	bases = ["fire", "grass", "earth"]
+	levels = [[1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1]]
+	pool = Data.draw_pool(rng)
+	start_round()
+	var ally = null
+	for a in arena.actors:
+		if a.control == "net":
+			ally = a
+	report.call("the friend's wizard is an ally of the host", ally != null and ally.net_peer == online.players[1].id)
+	var from: Vector2 = ally.pos
+	var casts_seen := false
+	waited = 0.0
+	while waited < 9.0 and not FileAccess.file_exists(file):
+		await _wait(0.05)
+		waited += 0.05
+		casts_seen = casts_seen or ally.cds[Data.PRIMARY] > 0.0
+	var said := {}
+	if FileAccess.file_exists(file):
+		said = JSON.parse_string(FileAccess.get_file_as_string(file))
+	report.call("the friend's screen has the host's actors (%s)" % str(said), said.has("actors") and int(said.actors) >= arena.actors.size() - 3 and int(said.actors) >= 5)
+	report.call("the friend's keys moved their wizard on the host (%.0f px)" % (ally.pos.x - from.x), ally.pos.x - from.x > 80.0)
+	report.call("and on their own screen (%.0f px)" % float(said.get("moved", 0.0)), float(said.get("moved", 0.0)) > 80.0)
+	report.call("the friend's ability press was cast", casts_seen)
+	var there := Vector2(said.get("me", [0, 0])[0], said.get("me", [0, 0])[1])
+	report.call("both screens agree where it is (%.0f px apart)" % there.distance_to(ally.pos), there.distance_to(ally.pos) < 90.0)
+	report.call("the friend is named", String(said.get("title", "")) == "Friend 2")
+	online.leave()
+	await _wait(0.3)
+	report.call("when the friend is gone the computer takes the wizard back", ally.control == "ai")
 	get_tree().quit()
