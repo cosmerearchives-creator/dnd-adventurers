@@ -12,6 +12,7 @@ Status: **being decided, nothing built yet.** This note records what has been de
 - 2026-12-18: The kind of world to aim for is Ravenswatch's: open areas to explore, with **points of interest that spawn at random**. **No timer.** (A reference for structure only; names, art, enemies and layouts stay our own.)
 - 2026-12-18: **Every run starts fresh**, won or lost. No power carries over.
 - 2026-12-18: The Beetle is the first starting bug; the others are **unlocked by things you do elsewhere in the game**. Which deeds unlock which bug is not decided.
+- 2026-12-18: Each level offers **a pick of one from three**, but **not shown as cards**: it must be something that fits a game about bugs. The form is not decided.
 
 ## How it works today
 - Kills give XP (`Data` table by foe kind; rival wizards count as "wizard"). Needed XP per level is `Data.xp_to_next(level) = 30 + 20 * level`.
