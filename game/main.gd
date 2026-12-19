@@ -1087,6 +1087,15 @@ func _run_test() -> void:
 				stray += 1
 	print("RUN drops: %d%% of the rival's kind, %d%% of those upgraded" % [100.0 * own / all, 100.0 * upgraded / own])
 	_check("only its own kind comes upgraded", stray == 0 and upgraded > 0 and own > all * 0.4)
+	# Everything in the meadow and the warren together is worth one molt.
+	var lower := 0
+	for key in ["0,1", "0,2", "0,2u"]:
+		for camp in Arena.World.AREAS[key].camps:
+			for kind in camp[2]:
+				lower += int(Data.XP["wizard" if kind in ["rival", "novice"] else kind]) * int(camp[2][kind])
+		if Arena.World.AREAS[key].get("chest", [0, 0, ""])[2] == "xp":
+			lower += 30
+	_check("the lower area (%d xp) gives one molt" % lower, lower >= Data.xp_to_next(1) and lower < Data.xp_to_next(1) + Data.xp_to_next(2))
 	# Molting.
 	arena.actors = arena.actors.filter(func(a): return a.team == 0)
 	arena._add_xp(Data.xp_to_next(int(adv.level)))
@@ -1349,7 +1358,7 @@ func _adv_shots() -> void:
 	d.opts = [{"id": "vine_whip", "lv": 2}, {"id": "roll", "lv": 1}, {"id": "fireball", "lv": 1}]
 	arena.me.pos = Vector2(d.x, d.y - 120)
 	await get_tree().create_timer(1.0).timeout
-	arena._add_xp(30)
+	arena._add_xp(Data.xp_to_next(int(arena.adv.level)))
 	await get_tree().create_timer(0.5).timeout
 	await _shot("adv_drop")
 	arena.me.pos = Vector2(d.x, d.y)
@@ -1481,7 +1490,7 @@ func _adv_pad_test() -> void:
 	_report("right")
 	await _pad(JOY_BUTTON_A)
 	print("PADTEST parts owned %d, paused %s" % [Run.owned(arena.adv), arena.paused])
-	arena._add_xp(30)
+	arena._add_xp(Data.xp_to_next(int(arena.adv.level)))
 	await _wait(0.2)
 	await _pad(JOY_BUTTON_DPAD_DOWN)
 	await _wait(0.8)

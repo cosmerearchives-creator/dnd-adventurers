@@ -219,6 +219,6 @@ static func cd_mult(level: int) -> float:
 
 ## Experience needed to go from this adventure level to the next.
 static func xp_to_next(level: int) -> int:
-	return 12 + 10 * level
+	return 65 * level - 20  # an early first molt, then a long wait
 
 

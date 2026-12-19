@@ -22,8 +22,19 @@ Status: **the opening is built** (2026-12-18, branch `adventure-progression`): b
 - 2026-12-18: Beating a rival offers **three parts; you pick one**. They can be of **any bug type you have unlocked**. Adventure has no limit of three types per run (`Data.draw_pool` stays for Arena and Duel).
 - 2026-12-18: **Limited second chances.** When you would die, you burst out of your shell: the husk drops and you crawl out with half your health. You start a run with one spare shell and can find another as a rare reward. With none left, the run ends.
 - 2026-12-18: The first two region bosses each give a **cocoon**: after the fight you spin one and choose one of three **twists**, each changing how an ability you own works.
+- 2026-12-18: **Large open worlds replace the linked square areas.** A run goes through **three worlds, one per stage**, each a single large map you explore freely. Places like today's square areas become **points of interest** inside it. This replaces the earlier screen-by-screen layout.
+- 2026-12-18: The ideal is **a world for each bug type** (Ember, Static, Bloom, Gale, Burrow). Read as: five worlds exist and a run visits three; the owner has not confirmed that reading.
+- 2026-12-18: **Molting was too quick** (three molts in the lower area). The Low Meadow and the Warren together now give one.
 
 ## Suggested, not decided
+- World size: 7200 x 4800 to start, 16 of today's areas. Crossing it takes about 45 s on foot (an area is about 11 s). About 20 minutes a world.
+- Each world: a fixed start, a boss lair, one landmark of its own, and about 12 sites of which each run fills 8 or 9 at random from a pool. Small wandering camps between them. The map uncovers as you explore.
+- The boss lair opens after a few major points of interest, in any order, instead of after two keys.
+- The first world of a run is always gentle, whichever it is: foes scale with the stage, not the world.
+- Points of interest for any world: Rival's Nest (rival, three parts), Old Husk (a giant shed shell; a little XP or a rare spare shell, sometimes something living in it), Nectar Well (heals once), Sealed Egg (defend it through waves, then it hatches a reward), Molting Stone (swap one locked part: a special event), Wandering Trader Snail (give health for a part or growth), Burrow (a hazard course with guards, like the Warren), Swarm Mound (keeps making Ticks until broken).
+- One landmark per world: Bloom, a carnivorous flower garden; Ember, a lava flow that rises and falls; Static, a storm pylon field to switch on in order; Gale, wind bridges between floating rocks; Burrow, the Warren.
+- Build order for this: (1) one large world that scrolls, with routes, minimap and saving, using today's areas as its sites; (2) random sites and the new points of interest; (3) a boss and the passage to a second world; (4) the remaining worlds.
+- What has to change: `world.gd` `HALF`, doors and area keys; the route grid in `maps.gd` (`extent` 27 x 17 cells, rebuilt over every feature) must be built in pieces; drawing and foes far from the player must be skipped; the minimap and saved progress go from areas to sites.
 - Odds to start from: half the drops match the bug you beat, the other half are split evenly between the other unlocked kinds; a matching part is upgraded one time in four.
 - Upgraded parts arrive at level 2 instead of 1.
 - Drops are only for slots that are still empty. Once every slot is full, rivals give growth instead of parts.
@@ -38,7 +49,7 @@ Status: **the opening is built** (2026-12-18, branch `adventure-progression`): b
 - `game/run.gd`: the run itself (fresh start, drops, molting, spare shell, saving). `game/molt.gd`: the molt screen. `game/partpicker.gd`: the choice of three parts.
 - Opening: Crossroads, then Low Meadow with small camps and a "novice" rival with only its primary, never your own kind. Webs shut the Crossroads' other ways until you own a second part.
 - Saved in `Game.data.adventure` with `v: 2`. Saves from before the overhaul are not continued.
-- `Data.xp_to_next(level) = 12 + 10 * level`, so clearing today's whole world is about 10 molts.
+- `Data.xp_to_next(level) = 65 * level - 20`: an early first molt (45 XP), then a long wait (110, 175, ...). A flat slower pace was tried first (60, 90, ...) and the computer-played Mantis and Pill Bug then cleared the Low Meadow 0 times in 4. To be retuned for the large worlds: at today's XP this gives far fewer than the 10 to 12 molts an hour aimed for.
 
 Chosen while building, easy to change:
 - The ultimate is only offered once you own 4 abilities. Every slot full: a rival is worth 40 XP instead.
@@ -51,12 +62,13 @@ The Burrow Warren (2026-12-18, the owner found it far too easy for its reward): 
 
 Known gaps:
 - Only the opening is sized for one bug. Every other area still has camps made for three.
-- Computer-played Low Meadow (`--openingtest`, 10 runs each, never stopping to heal): Beetle clears it 10 times, Pill Bug 7, Mantis 4. A Mantis thorn does 19.5 to a Tick's 20 health.
+- Computer-played Low Meadow (`--openingtest`, 12 runs each, never stopping to heal): Beetle clears it 11 times, Pill Bug 5, Mantis 3. A Mantis thorn does 19.5 to a Tick's 20 health.
 
 ## Questions to settle
 - What unlocks the Spider and the Dragonfly?
 - Which special events can change a locked part?
-- Which points of interest are there, and how many does each run get?
+- Which of the suggested points of interest stay, and how many does each run get?
+- Does a run visit three of the five worlds, and in a random or chosen order?
 - Should the Mantis's opening be eased?
 
 ## Constraints
