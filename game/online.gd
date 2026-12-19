@@ -10,6 +10,9 @@ signal round_ended(result: String)
 signal waiting(text: String)            # the host is choosing things: show this
 signal back_to_title                    # the host is at the title screen again
 signal snapshot_in(data: Dictionary)
+signal draft_in(info: Dictionary)       # the host is racing for a slot: here is what is on offer, for you
+signal claims_in(claims: Dictionary, names: Array)  # who has taken what so far
+signal picked(peer: int, id: String)    # host: a friend tapped a card
 
 const PORT := 24680
 const MAX_PLAYERS := 3
@@ -221,6 +224,22 @@ func send_back() -> void:
 
 
 ## Snapshots go out squeezed: one packet is about 1400 bytes, and a busy round is several times that.
+## One friend's view of the race on screen: what is on offer, what they have, what is taken.
+func send_draft(peer: int, info: Dictionary) -> void:
+	if mode == "host":
+		_draft.rpc_id(peer, info)
+
+
+func send_claims(claims: Dictionary, names: Array) -> void:
+	if mode == "host" and players.size() > 1:
+		_claims.rpc(claims, names)
+
+
+func send_pick(id: String) -> void:
+	if mode == "client":
+		_pick.rpc_id(1, id)
+
+
 func send_snapshot(data: Dictionary) -> void:
 	if mode == "host" and players.size() > 1:
 		var raw := var_to_bytes(data)
@@ -250,6 +269,22 @@ func _end(result: String) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _wait(text: String) -> void:
 	waiting.emit(text)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _draft(info: Dictionary) -> void:
+	draft_in.emit(info)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _claims(claims: Dictionary, names: Array) -> void:
+	claims_in.emit(claims, names)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _pick(id: String) -> void:
+	if mode == "host":
+		picked.emit(multiplayer.get_remote_sender_id(), id)
 
 
 @rpc("authority", "call_remote", "reliable")

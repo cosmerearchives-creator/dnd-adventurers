@@ -69,6 +69,9 @@ func _ready() -> void:
 	online.round_ended.connect(_net_round_ended)
 	online.waiting.connect(_net_wait)
 	online.back_to_title.connect(_net_back)
+	online.draft_in.connect(_net_draft_screen)
+	online.claims_in.connect(_net_claims)
+	online.picked.connect(_net_picked)
 	online.snapshot_in.connect(func(s): if arena != null and arena.net == "client": arena.net_apply(s))
 	var args := OS.get_cmdline_user_args()
 	if args.has("--autotest"):
@@ -181,7 +184,10 @@ func _ready() -> void:
 		return
 	if args.has("--nettest"):
 		Game.persist = false
-		_net_test.call_deferred(args.has("client"))
+		if args.has("draft"):
+			_net_draft_test.call_deferred(args.has("client"))
+		else:
+			_net_test.call_deferred(args.has("client"))
 		return
 	if args.has("--onlinetest"):
 		Game.persist = false
@@ -407,6 +413,114 @@ func _net_round_ended(result: String) -> void:
 		_net_wait("The round is over (%s). Waiting for the host..." % result)
 
 
+var net_draft := {}      # a friend's screen: what the host sent
+var net_marked := {}     # ids already shown as taken
+var net_chosen := false  # this friend has tapped a card for this slot
+
+
+## A friend's side of the race: the cards on offer, for their own bug. Taps go to the host.
+func _net_draft_screen(info: Dictionary) -> void:
+	if online.mode != "client":
+		return
+	if arena != null and arena.net == "client":
+		arena.queue_free()
+		arena = null
+	net_draft = info
+	net_marked = {}
+	net_chosen = false
+	draft_cards = {}
+	var slot: int = int(info.slot)
+	var v := _new_screen()
+	screen_kind = "draft"
+	v.add_child(UI.label("Pick your bug" if slot < 0 else "Pick your %s" % Data.SLOT_NAMES[slot], 48, Color(1.0, 0.62, 0.25), true))
+	if slot < 0:
+		v.add_child(UI.label("This game: %s. Each ability you take swaps in its own part." % Data.pool_names(info.pool), 24, Color(0.9, 0.82, 0.8), true))
+	else:
+		var round_name: String = "%s on %s" % [Data.ROUNDS[int(info.round)].name, Maps.make(info.map).title]
+		v.add_child(UI.label("Round %d of %d, %s. %s." % [int(info.round) + 1, Data.ROUNDS.size(), round_name, _changes(slot)], 24, Color(0.9, 0.82, 0.8), true))
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(row)
+	var kit: Array = info.kit
+	var levs: Array = info.levels
+	for id in info.options:
+		var title: String
+		var body: String
+		var spells: Array = ["", "", "", "", "", "", ""] if slot < 0 else kit.duplicate()
+		if slot >= 0:
+			spells[slot] = id
+		if slot < 0:
+			title = Data.BUGS[id]
+			body = "%s. %s" % [Data.ELEMENTS[id].name, Data.ELEMENTS[id].tag]
+		else:
+			var note := ""
+			if kit[slot] == id:
+				var next_level: int = mini(int(levs[slot]) + 1, Data.MAX_LEVEL_ARENA)
+				note = "You have this: it becomes level %d.\n" % next_level if next_level > int(levs[slot]) else "You have this at the top level.\n"
+			title = Data.ABILITIES[id].name
+			body = "%s%s" % [note, Data.ABILITIES[id].desc]
+		var card := UI.card(title, body, Data.element_color(id if slot < 0 else Data.ABILITIES[id].el), 440 if slot < 0 else 340, _net_grab.bind(id))
+		card.custom_minimum_size.x = 350
+		row.add_child(card)
+		var column: VBoxContainer = card.get_meta("content").get_child(0)
+		var parts: Dictionary = Bugs.build(spells, id if slot < 0 else info.base)
+		var pic: Control = _preview(parts) if slot < 0 else _demo(id, parts)
+		column.add_child(pic)
+		column.move_child(pic, 1)
+		if slot < 0:
+			var numbers := UI.label(Bugs.stat_line(spells, id), 20, Color(1.0, 0.9, 0.55), true)
+			column.add_child(numbers)
+			column.move_child(numbers, 2)
+		draft_cards[id] = card
+	draft_log = UI.label("", 24, Color(0.85, 0.8, 0.8), true)
+	v.add_child(draft_log)
+	if slot >= 0:
+		var have: Array = []
+		for s in Data.SLOTS:
+			if kit[s] != "":
+				have.append("%s %s" % [Data.ABILITIES[kit[s]].name, "*".repeat(int(levs[s]))])
+		v.add_child(UI.label("Your abilities: " + (", ".join(have) if not have.is_empty() else "none yet"), 22, Color(0.75, 0.68, 0.7), true))
+	_net_claims(info.claims, info.names)
+
+
+func _net_grab(id: String) -> void:
+	if net_chosen or net_marked.has(id):
+		return
+	net_chosen = true
+	online.send_pick(id)
+
+
+## Shows who has taken what, on a friend's screen.
+func _net_claims(claims: Dictionary, names: Array) -> void:
+	if screen_kind != "draft" or net_draft.is_empty():
+		return
+	var told: Array = []
+	for id in claims:
+		var member: int = int(claims[id])
+		if not draft_cards.has(id) or not is_instance_valid(draft_cards[id]):
+			continue
+		if not net_marked.has(id):
+			net_marked[id] = member
+			var card: Button = draft_cards[id]
+			var had_focus := card.has_focus()
+			card.disabled = true
+			if had_focus:
+				UI.focus_first(screen)
+			var mine: bool = member == int(net_draft.you)
+			var column: VBoxContainer = card.get_meta("content").get_child(0)
+			column.add_child(UI.label("YOURS" if mine else "Taken by %s" % names[member], 26, Color(1.0, 0.85, 0.4) if mine else Color(0.9, 0.5, 0.5)))
+			if not mine:
+				card.modulate = Color(1, 1, 1, 0.45)
+			else:
+				net_chosen = true
+			Game.sfx("pick")
+		if member != int(net_draft.you):
+			var what: String = "the %s" % Data.BUGS[id] if int(net_draft.slot) < 0 else Data.ABILITIES[id].name
+			told.append("%s took %s." % [names[member], what])
+	if is_instance_valid(draft_log):
+		draft_log.text = "  ".join(told)
+
+
 func _net_wait(text: String) -> void:
 	if online.mode != "client":
 		return
@@ -433,12 +547,14 @@ func _net_back() -> void:
 
 
 func _online_changed() -> void:
-	if not online.active() and (screen_kind in ["waiting", "round"]):
+	if not online.active() and (screen_kind in ["waiting", "round", "draft"]):
 		if arena != null and arena.net == "client":
 			arena.queue_free()
 			arena = null
 		show_title()
 		return
+	if drafting and online.is_host() and duel.is_empty():
+		_net_send_draft()   # someone joined or left: the race on their screen must match
 	if screen_kind == "online":
 		show_online()
 	elif screen_kind == "title":
@@ -629,8 +745,53 @@ func _changes(slot: int) -> String:
 	return "A shield that works with your body" if slot == 6 else "Changes your %s" % Data.PART_NAMES[slot]
 
 
+## Is this team member a person (the host, or a friend in the lobby) and not the computer?
+func _human(member: int) -> bool:
+	return member == 0 or (duel.is_empty() and online.is_host() and member < online.players.size())
+
+
+func _humans_done() -> bool:
+	for m in 3:
+		if _human(m) and not _has_pick(m):
+			return false
+	return true
+
+
+func _member_name(member: int) -> String:
+	if member > 0 and _human(member):
+		return online.players[member].name
+	return Data.TEAM_NAMES[member]
+
+
+## Who is who, from the host's side, for the friends' screens.
+func _net_names() -> Array:
+	var out: Array = []
+	for m in 3:
+		out.append("Host" if m == 0 else _member_name(m))
+	return out
+
+
+## Sends every friend the race that is on screen, with their own abilities for the previews.
+func _net_send_draft() -> void:
+	if not online.is_host() or online.players.size() < 2 or not drafting:
+		return
+	for m in range(1, mini(3, online.players.size())):
+		online.send_draft(online.players[m].id, {"slot": draft_slot, "mode": draft_mode, "round": round_index,
+			"map": _round_map() if draft_mode == "arena" else "", "pool": pool, "you": m, "options": _options(),
+			"claims": draft_claims.duplicate(), "names": _net_names(), "kit": kits[m] if kits.size() > m else ["", "", "", "", "", "", ""],
+			"levels": levels[m] if levels.size() > m else [1, 1, 1, 1, 1, 1, 1], "base": bases[m] if draft_mode == "arena" else ""})
+
+
+func _net_picked(peer: int, id: String) -> void:
+	if not drafting or draft_next_t >= 0.0 or not duel.is_empty():
+		return
+	for m in range(1, mini(3, online.players.size())):
+		if online.players[m].id == peer and not _has_pick(m) and not draft_claims.has(id) and _options().has(id):
+			_claim(m, id)
+			return
+
+
 func _begin_slot() -> void:
-	online.send_waiting("The host is choosing abilities (round %d)..." % (round_index + 1))
 	draft_claims.clear()
 	draft_cards.clear()
 	draft_time = 0.0
@@ -680,6 +841,7 @@ func _begin_slot() -> void:
 	v.add_child(draft_log)
 	var have: Array = []
 	if draft_slot < 0:
+		_net_send_draft()
 		return
 	if draft_mode == "arena":
 		for slot in Data.SLOTS:
@@ -689,6 +851,7 @@ func _begin_slot() -> void:
 		for id in draft_picks[0]:
 			have.append(Data.ABILITIES[id].name)
 	v.add_child(UI.label("Your abilities: " + (", ".join(have) if not have.is_empty() else "none yet"), 22, Color(0.75, 0.68, 0.7), true))
+	_net_send_draft()
 
 
 ## The player taps a card.
@@ -710,18 +873,21 @@ func _claim(member: int, id: String) -> void:
 	if had_focus:
 		UI.focus_first(screen)
 	var column: VBoxContainer = card.get_meta("content").get_child(0)
-	column.add_child(UI.label("YOURS" if member == 0 else "Taken by %s" % Data.TEAM_NAMES[member], 26, Color(1.0, 0.85, 0.4) if member == 0 else Color(0.9, 0.5, 0.5)))
+	column.add_child(UI.label("YOURS" if member == 0 else "Taken by %s" % _member_name(member), 26, Color(1.0, 0.85, 0.4) if member == 0 else Color(0.9, 0.5, 0.5)))
 	if member != 0:
 		card.modulate = Color(1, 1, 1, 0.45)
 	Game.sfx("pick")
+	online.send_claims(draft_claims, _net_names())
 	# The last one left goes to whoever has not picked.
-	# With the race off there is no hurry: once you have chosen, your allies share the rest.
-	if member == 0 and not Game.data.race:
-		for m in [1, 2]:
-			if not _has_pick(m):
-				_ai_pick(m)
-		return
-	if draft_claims.size() == 2:
+	# With the race off there is no hurry: once every person has chosen, the computer allies share the rest.
+	if not Game.data.race and _human(member):
+		if _humans_done():
+			for m in 3:
+				if not _human(m) and not _has_pick(m):
+					_ai_pick(m)
+		else:
+			return
+	if draft_claims.size() == 2 and (Game.data.race or _humans_done()):
 		for id2 in _options():
 			if not draft_claims.has(id2):
 				for m in 3:
@@ -791,15 +957,18 @@ func _process(delta: float) -> void:
 		return
 	draft_time += delta
 	for m in [1, 2]:
-		if not _has_pick(m) and draft_time >= draft_ai_t[m]:
+		if not _human(m) and not _has_pick(m) and draft_time >= draft_ai_t[m]:
 			_ai_pick(m)
 			if draft_next_t >= 0.0:
 				return
 	# Someone who dithers gets whatever is left.
-	if draft_time > DRAFT_LIMIT and not _has_pick(0):
-		var left: Array = _options().filter(func(id): return not draft_claims.has(id))
-		if not left.is_empty():
-			_claim(0, left[rng.randi() % left.size()])
+	for m in 3:
+		if draft_time > DRAFT_LIMIT and _human(m) and not _has_pick(m):
+			var left: Array = _options().filter(func(id): return not draft_claims.has(id))
+			if not left.is_empty():
+				_claim(m, left[rng.randi() % left.size()])
+				if draft_next_t >= 0.0:
+					return
 	if is_instance_valid(draft_log):
 		draft_log.text = _who_picked()
 
@@ -808,7 +977,7 @@ func _who_picked() -> String:
 	var lines: Array = []
 	for id in draft_claims:
 		if draft_claims[id] != 0:
-			lines.append("%s took %s." % [Data.TEAM_NAMES[draft_claims[id]], _name_of(id)])
+			lines.append("%s took %s." % [_member_name(draft_claims[id]), _name_of(id)])
 	return "  ".join(lines)
 
 
@@ -5311,4 +5480,66 @@ func _net_test(as_client: bool) -> void:
 	online.leave()
 	await _wait(0.3)
 	report.call("when the friend is gone the computer takes the wizard back", ally.control == "ai")
+	get_tree().quit()
+
+
+## godot --headless --path game -- --nettest draft   a friend picks their own bug and abilities in the race.
+func _net_draft_test(as_client: bool) -> void:
+	var report := func(what: String, ok: bool): print("NETTEST draft %s %s: %s" % ["friend" if as_client else "host", what, "ok" if ok else "FAIL"])
+	var file := "user://net_draft.txt"
+	if as_client:
+		online.join("127.0.0.1")
+		var picks: Array = []
+		var waited := 0.0
+		var last_slot := -99
+		while waited < 40.0 and not (arena != null and arena.net == "client"):
+			await _wait(0.1)
+			waited += 0.1
+			if screen_kind == "draft" and not net_chosen:
+				var take := ""
+				for id in draft_cards:
+					if not net_marked.has(id) and take == "":
+						take = id
+				if take != "":
+					picks.append(take)
+					_net_grab(take)
+		var out := FileAccess.open(file, FileAccess.WRITE)
+		out.store_string(JSON.stringify({"picks": picks, "arena": arena != null}))
+		out.close()
+		await _wait(1.0)
+		online.leave()
+		get_tree().quit()
+		return
+	if FileAccess.file_exists(file):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+	online.host()
+	OS.create_process(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "--", "--nettest", "draft", "client"])
+	var waited := 0.0
+	while waited < 20.0 and online.players.size() < 2:
+		await _wait(0.1)
+		waited += 0.1
+	start_run()
+	waited = 0.0
+	while waited < 45.0 and arena == null:
+		await _wait(0.1)
+		waited += 0.1
+		if drafting and draft_next_t < 0.0 and draft_cards.size() > 0 and not _has_pick(0):
+			for id in draft_cards:
+				if not draft_claims.has(id):
+					_grab(id)
+					break
+	report.call("the race finished and the round began (%.0f s)" % waited, arena != null and arena.net == "host")
+	waited = 0.0
+	while waited < 10.0 and not FileAccess.file_exists(file):
+		await _wait(0.1)
+		waited += 0.1
+	var said := {}
+	if FileAccess.file_exists(file):
+		said = JSON.parse_string(FileAccess.get_file_as_string(file))
+	var theirs: Array = said.get("picks", [])
+	report.call("the friend saw %d cards to pick from: %s" % [theirs.size(), str(theirs)], theirs.size() == 3 and said.get("arena", false))
+	report.call("the friend's bug is the one they picked", theirs.size() > 0 and bases[1] == theirs[0])
+	report.call("and their abilities are theirs: %s" % str(kits[1]), theirs.size() == 3 and kits[1].has(theirs[1]) and kits[1].has(theirs[2]))
+	report.call("the host's and the friend's picks differ", bases[0] != bases[1] and kits[0] != kits[1])
+	online.leave()
 	get_tree().quit()
