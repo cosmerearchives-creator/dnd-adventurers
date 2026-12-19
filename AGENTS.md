@@ -26,7 +26,7 @@ It replaced Stickman Swordsman, Shooter & Sorcerer (history up to v0.3.1). It is
 - Topic chats (maps, adventure, art, ...) each work on their own branch (own worktree if they run at the same time), commit there, and report: branch name, what changed, which tests ran.
 - A topic chat never bumps the version, never pushes to `main`, never publishes. One release chat merges the branches the user names into `cinder-circle`, runs the tests, bumps the version, pushes and checks the build.
 - Merging branches and publishing each need the user's say-so.
-- Design notes for later work (for example the planned Adventure progression overhaul) go in `design/` in the repo, so any chat can read the intent.
+- Design notes for later work (for example the planned Adventure progression overhaul) go in `design/` in the repo, so any chat can read the intent: see `design/adventure-progression.md`.
 
 ## Title, logo and icons
 - `game/logo.gd` draws the title logo in code (KICKIN' / CHITIN, a millipede curling out of the C's tail as an S; `icon_mode` draws just the C and millipede). `game/titlescene.gd` is the animated cave behind the title menu: a still layer painted once and a living layer (embers, wind, fireflies, parade of bugs, monsters, plus a code-drawn ant, wasp and crab). The live layer must sit above the still one.
