@@ -425,11 +425,13 @@ func _process(delta: float) -> void:
 		if net_t <= 0.0:
 			net_t = NET_STEP
 			net_tick += 1
+			Game.tapping = true
 			if adventure:
 				for i in range(1, online.players.size()):
 					online.send_snapshot_to(online.players[i].id, _net_pack(online.players[i].id))
 			else:
 				online.send_snapshot(_net_pack())
+			Game.tap.clear()
 	if paused and not _live_pause():
 		return
 	if radial_id >= 0:
@@ -2123,6 +2125,20 @@ func toggle_pause() -> void:
 	open_menu()
 
 
+## A friend's menu: the host's game goes on while it is open.
+func _client_menu(v: VBoxContainer) -> void:
+	v.custom_minimum_size.x = 460
+	v.add_child(UI.label("Menu", 56, Color.WHITE, true))
+	v.add_child(UI.label("The game goes on without a pause.", 24, Color(0.85, 0.8, 0.8), true))
+	v.add_child(UI.button("Resume", toggle_pause))
+	var snd := UI.button("Sound: %s" % ("on" if Game.data.sound else "off"), func():
+		Game.data.sound = not Game.data.sound
+		Game.save()
+		open_menu())
+	v.add_child(snd)
+	v.add_child(UI.button("Leave the game", func(): finished.emit("quit")))
+
+
 ## The pause menu, or whichever Adventure screen is up. The practice range's version also lets you change element.
 func open_menu() -> void:
 	var keep := -1
@@ -2150,6 +2166,9 @@ func open_menu() -> void:
 	var v := VBoxContainer.new()
 	center.add_child(v)
 	UI.focus_first.call_deferred(root, keep)
+	if net == "client":
+		_client_menu(v)
+		return
 	if practice:
 		Practice.fill(self, v)
 		return
@@ -3364,7 +3383,7 @@ func _net_pack(peer: int = 0) -> Dictionary:
 				"spits": f.spits.map(func(s): return {"pos": s.pos})}
 		feats.append(d)
 	var out := {"t": time, "i": intro_t, "e": end_t, "r": result, "rad": radius, "mt": map.time, "tk": map.taken,
-		"a": list, "claims": claims, "sh": sh, "z": zs, "fx": fxs, "nums": ns, "f": feats,
+		"snd": Game.tap.duplicate(), "a": list, "claims": claims, "sh": sh, "z": zs, "fx": fxs, "nums": ns, "f": feats,
 		"fruit": map.fruits.map(func(f): return {"pos": f.pos, "t": f.t})}
 	if focus != null:
 		out["ad"] = _net_adventure(peer, focus)
@@ -3385,6 +3404,9 @@ func _net_adventure(peer: int, focus) -> Dictionary:
 
 ## A friend's screen takes in what the host says.
 func net_apply(s: Dictionary) -> void:
+	for snd in s.get("snd", []):
+		if Game._sounds.has(snd):
+			Game.sfx(snd)
 	if _fresh == null:
 		_fresh = Actor.new()
 	time = s.t
@@ -3498,9 +3520,6 @@ func _net_adv_apply(ad: Dictionary) -> void:
 ## What a friend's arena does each frame in place of the simulation.
 func _client_step(delta: float) -> void:
 	_turn_looks(delta)
-	if paused:
-		queue_redraw()
-		return
 	if intro_t > 0.0:
 		intro_t -= delta
 	else:
@@ -3527,7 +3546,7 @@ func _client_step(delta: float) -> void:
 		a.pos = a.net_pos if a.pos.distance_to(a.net_pos) > 160.0 else a.pos.lerp(a.net_pos, glide)
 	if adventure and me.alive and net_area != "":
 		cam.position = cam.position.lerp(_camera_spot(), 1.0 - exp(-9.0 * delta))
-	if net_prompt_layer != null:
+	if net_prompt_layer != null or paused:
 		me.move = Vector2.ZERO
 		me.turn_only = Vector2.ZERO
 		online.send_input(Vector2.ZERO, Vector2.ZERO, 0.0)

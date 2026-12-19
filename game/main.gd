@@ -5593,6 +5593,12 @@ func _net_adventure_test(as_client: bool) -> void:
 					log.moved = arena.me.pos.x - start.x
 					if held > 1.5:
 						held = -1.0
+						arena.toggle_pause()
+						await _wait(0.3)
+						log["menu"] = arena.paused and arena.pause_layer != null and arena.net_area != ""
+						await _wait(0.5)
+						log["live"] = arena.net_area != "" and arena.nets.size() > 0
+						arena.toggle_pause()
 						key.pressed = false
 						Input.parse_input_event(key)
 						if OS.get_cmdline_user_args().has("--render"):
@@ -5694,6 +5700,8 @@ func _net_adventure_test(as_client: bool) -> void:
 		if tw != "":
 			host_twists += 1
 	report.call("at the cocoon the friend chose a twist of their own (%d), the world stays (stage %d, leaving %s, host twists %d)" % [twisted, int(arena.adv.stage), str(arena.leaving), host_twists], twisted == 1 and not arena.leaving and host_twists == 0)
+	Game.sfx("boom")
+	report.call("sounds the host plays are passed to the friend", arena._net_pack(peer).get("snd", []).has("boom"))
 	var saved: Dictionary = Run.saved()
 	report.call("the friend's run is in the save", saved.has("friends") and saved.friends.has("Friend 2"))
 	# Doors take the whole party, and only when it is together.
@@ -5731,6 +5739,7 @@ func _net_adventure_test(as_client: bool) -> void:
 	if FileAccess.file_exists(file):
 		said = JSON.parse_string(FileAccess.get_file_as_string(file))
 	report.call("the friend's screen showed the same area (%s) with the host's actors (%s)" % [str(said.get("area", "")), str(said.get("actors", 0))], String(said.get("area", "")) == arena.area and int(said.get("actors", 0)) >= 2)
+	report.call("the friend's menu opened with the game going on", bool(said.get("menu", false)) and bool(said.get("live", false)))
 	report.call("they were asked starter, molt, parts, snail, stone, cocoon: %s" % str(said.get("prompts", [])), said.get("prompts", []) == ["starter", "molt", "parts", "snail", "stone", "stone2", "cocoon"])
 	online.leave()
 	get_tree().quit()

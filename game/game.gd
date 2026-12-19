@@ -78,7 +78,13 @@ func _tone(from: float, to: float, length: float, noise: float, volume: float) -
 	return wav
 
 
+var tapping := false
+var tap: Array = []
+
+
 func sfx(sound: String) -> void:
+	if tapping and tap.size() < 40 and not sound in tap:
+		tap.append(sound)  # an online host passes what it plays on to its friends
 	if not data.sound or not persist:
 		return
 	var now := Time.get_ticks_msec()
