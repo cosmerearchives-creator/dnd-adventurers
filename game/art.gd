@@ -79,6 +79,13 @@ static func zone(c: CanvasItem, z: Dictionary) -> void:
 		var life: float = clampf(z.delay / z.max, 0.0, 1.0)
 		c.draw_circle(z.pos, z.r, Color(1.0, 0.4, 0.1, 0.3 * life))
 		c.draw_circle(z.pos + Vector2(sin(z.delay * 9.0 + z.pos.x) * 5.0, -6.0), z.r * 0.5, Color(1.0, 0.75, 0.2, 0.6 * life))
+	elif z.kind == "tide":
+		var life: float = clampf(z.delay / z.max, 0.0, 1.0)
+		c.draw_circle(z.pos, z.r, Color(0.2, 0.45, 0.85, 0.28 * minf(1.0, life * 4.0)))
+		for i in 3:
+			var ripple: float = fposmod(Time.get_ticks_msec() * 0.0007 + i / 3.0, 1.0)
+			c.draw_arc(z.pos, z.r * (0.3 + 0.7 * ripple), 0, TAU, 40, Color(0.7, 0.9, 1.0, 0.55 * (1.0 - ripple)), 2.5, true)
+		c.draw_arc(z.pos, z.r, 0, TAU, 48, Color(0.5, 0.8, 1.0, 0.8), 3.0, true)
 	elif z.kind == "twister":
 		var spin: float = -z.delay * 9.0
 		c.draw_circle(z.pos, z.r, Color(z.color, 0.12))
@@ -113,6 +120,12 @@ static func ant_glyph(c: CanvasItem, at: Vector2, dir: Vector2, size: float, pha
 
 
 static func shot(c: CanvasItem, p: Dictionary) -> void:
+	if p.get("wave", false):
+		var face: float = p.vel.angle()
+		for i in 3:
+			c.draw_arc(p.pos - p.vel.normalized() * i * 14.0, p.r * (1.0 - i * 0.12), face - 1.1, face + 1.1, 20, Color(0.7, 0.9, 1.0, 0.85 - i * 0.25), 8.0 - i * 2.0, true)
+		c.draw_circle(p.pos, p.r * 0.8, Color(0.3, 0.55, 1.0, 0.18))
+		return
 	if p.get("ant", false):
 		ant_glyph(c, p.pos, p.vel.normalized(), 7.5, p.pos.x * 0.05 + p.pos.y * 0.03)
 		return
@@ -182,6 +195,14 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 	if a.shield_hp > 0.0:
 		c.draw_circle(p, r + 14.0, Color(0.7, 0.9, 1.0, 0.14))
 		c.draw_arc(p, r + 14.0, 0, TAU, 40, Color(0.8, 0.95, 1.0, 0.4 + 0.5 * clampf(a.shield_t / 3.0, 0.0, 1.0)), 4.0, true)
+	if a.counter_wind > 0.0 or (a.counter_hold > 0.0 and not a.counter_used):
+		# Claws up: gold while the perfect window is open, then blue until the hold dissipates.
+		var up: float = 1.0 - clampf(a.counter_wind / 0.25, 0.0, 1.0) if a.counter_wind > 0.0 else 1.0
+		var gold: bool = a.counter_window > 0.0
+		var tone := Color(1.0, 0.9, 0.3, 0.95) if gold else Color(0.55, 0.85, 1.0, 0.8 * up)
+		var face: float = a.look.angle()
+		c.draw_arc(p, r + 14.0, face - 0.9, face + 0.9, 18, tone, 5.0 if gold else 3.5, true)
+		c.draw_arc(p, r + 22.0, face - 0.6, face + 0.6, 14, Color(tone, tone.a * 0.6), 3.0, true)
 	if a.ring_t > 0.0 and not a.ring.is_empty():
 		# Each live ant of an ant ring circles the bug; a gap is where one has fallen.
 		for i in a.ring.size():

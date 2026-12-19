@@ -48,3 +48,10 @@ Identity: swarm tactics, many small helpers. Code key `ant`, shown as "Swarm" (n
 - Code: `Arena._errand`, `Arena.burrow`, `Brain._errand`, `Bugs.errand_parts`, art case `errand`, demo case in `abilitydemo.gd`; `--headless -- --errandtest` checks it.
 
 Still to do for the ant: the other six abilities (primary, secondary, melee, movement, defensive, ultimate), ant stats balance, adding it to the draw pool, and its picker/bug drawing as a player bug.
+
+## Idea for the Adventure progression chat (from the owner)
+A build around a high-damage ultimate: a modifier that raises the ultimate's damage but also its cooldown ("glass cannon ultimate"). Raised Claws' boss-counter cap is the damage of your ultimate, so this build also raises what a crab can throw back.
+
+## Crab (built on `creatures`)
+Element Tide (key `crab`). Identity: control and counter. Kit and rules are in AGENTS.md. Decisions from the owner for Raised Claws: one catch per cast; perfect window as proposed (0.17 s after a 0.25 s windup); everything can be negated, but strong boss attacks only hurt back on a perfect counter, capped at the catcher's ultimate damage.
+Not done: the wasp; balance for all of ant and crab; Duel does not draft defensives yet; no phone performance check for The Swarm.

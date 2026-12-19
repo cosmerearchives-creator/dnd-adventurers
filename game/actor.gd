@@ -57,6 +57,13 @@ var swarm_acc := 0.0
 var swarm_ab := {}
 var swarm_pow := 1.0
 var marked_t := 0.0   # marked by a Pincer Snap: ants chase it, and it takes more damage
+# Crab: a held-claws counter (windup, then a short perfect window, then the rest of the hold), and a root.
+var counter_wind := 0.0
+var counter_window := 0.0
+var counter_hold := 0.0
+var counter_used := false
+var counter_ab := {}
+var root_t := 0.0
 var shield_thorns := 0.0   # what a defensive hurts whoever strikes it for
 var aura_t := 0.0
 var aura_r := 0.0

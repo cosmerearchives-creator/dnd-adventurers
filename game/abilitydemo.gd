@@ -72,7 +72,7 @@ func _draw() -> void:
 	var caster_alpha := 1.0
 	var acting := -1
 	var kb: float = float(ab.get("kb", 0.0))
-	push = clampf(kb / 11.0, 10.0, 64.0)
+	push = (-1.0 if kb < 0.0 else 1.0) * clampf(absf(kb) / 11.0, 10.0, 64.0)
 	var fade: float = 1.0 - clampf((t - (LOOP - 0.5)) / 0.4, 0.0, 1.0)  # everything softens before the loop restarts
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	draw_line(Vector2(8, origin.y + 26), Vector2(size.x - 8, origin.y + 26), Color(1, 1, 1, 0.07), 2.0)
@@ -95,6 +95,16 @@ func _draw() -> void:
 						var off := Vector2(-float(i) * 14.0, 0.0) if lined else Vector2(-6.0 * absf(i - (n - 1) * 0.5), (i - (n - 1) * 0.5) * 12.0 * (1.0 - k))
 						Art.ant_glyph(self, at + off, Vector2.RIGHT, 6.0, time + i)
 					rr = 0.0
+				if ab.has("fan"):
+					for i in int(ab.fan):
+						var spread: float = (i - (int(ab.fan) - 1) * 0.5) * 16.0 * k
+						draw_circle(at + Vector2(0, spread), 4.5, INK)
+						draw_circle(at + Vector2(0, spread), 3.2, col.lightened(0.3))
+					rr = 0.0
+				if ab.get("wave", false):
+					for i in 3:
+						draw_arc(at - Vector2(i * 12.0, 0), 40.0 * (1.0 - i * 0.12), -1.1, 1.1, 18, Color(0.7, 0.9, 1.0, 0.9 - i * 0.25), 7.0 - i * 2.0, true)
+					rr = 0.0
 				for i in 6 if rr > 0.0 else 0:
 					var back: float = clampf(k - i * 0.035, 0.0, 1.0)
 					draw_circle(origin + Vector2(26.0 + (gap - 26.0) * back, 0), rr * (1.0 - i * 0.14), Color(col, 0.5 - i * 0.07))
@@ -116,31 +126,41 @@ func _draw() -> void:
 				for w in 3:
 					draw_arc(origin, reach - w * 9.0, -0.95 + 1.9 * k - 0.5, -0.95 + 1.9 * k + 0.1, 14, Color(col.lightened(0.3 - w * 0.1), 0.85 - w * 0.25), 7.0 - w * 2.0, true)
 		"dash":
-			var go := 0.5
-			var run := 0.32
-			var k: float = clampf((t - go) / run, 0.0, 1.0)
-			var stop: float = gap - 30.0 if ab.has("ram") else gap - 42.0
-			caster = origin + Vector2(stop * k * k * (3.0 - 2.0 * k), 0)
-			if t > go + run + 0.5:
-				caster = origin + Vector2(stop, 0).lerp(Vector2.ZERO, clampf((t - go - run - 0.5) / 0.5, 0.0, 1.0))
-			if ab.has("ram"):
-				hit = go + run
-			if k > 0.0 and k < 1.0 or t < go + run + 0.4 and t > go:
-				var tail_end: float = stop * k
-				for s in 5:
-					var y: float = -12.0 + s * 6.0
-					draw_line(origin + Vector2(maxf(tail_end - 70.0, 0.0), y), origin + Vector2(tail_end - 18.0, y), Color(col, 0.5 * (1.0 - s * 0.1)), 3.0, true)
-			if ab.has("leave") and t > go:
-				for i in int(ab.leave):
-					var kk: float = clampf((t - go) / 1.1, 0.0, 1.0)
-					var lane: float = (i - (int(ab.leave) - 1) * 0.5) * 16.0
-					if kk < 1.0:
-						Art.ant_glyph(self, origin + Vector2(kk * (gap - 20.0), lane * (1.0 - kk)), Vector2.RIGHT, 6.0, time + i)
-				hit = go + 1.1
-			if ab.get("trail", "") != "" and t > go:
-				for s in 6:
-					var x: float = stop * float(s) / 6.0 * k
-					draw_circle(origin + Vector2(x, 14.0 + sin(time * 9.0 + s) * 2.0), 7.0 * (1.0 - clampf((t - go) / 1.8, 0.0, 0.8)), Color(1.0, 0.5, 0.15, 0.8))
+			if ab.has("side"):
+				# A crab scuttles across, keeping its face to the dummy.
+				var go2 := 0.5
+				var kk: float = clampf((t - go2) / 0.3, 0.0, 1.0)
+				var home: float = clampf((t - 1.6) / 0.5, 0.0, 1.0)
+				caster = origin + Vector2(0, -52.0 * kk * kk * (3.0 - 2.0 * kk) * (1.0 - home))
+				if kk > 0.0 and kk < 1.0:
+					for sl in 4:
+						draw_line(origin + Vector2(-8.0 + sl * 6.0, 0), origin + Vector2(-8.0 + sl * 6.0, -52.0 * kk * 0.8), Color(col, 0.5 - sl * 0.1), 3.0, true)
+			else:
+				var go := 0.5
+				var run := 0.32
+				var k: float = clampf((t - go) / run, 0.0, 1.0)
+				var stop: float = gap - 30.0 if ab.has("ram") else gap - 42.0
+				caster = origin + Vector2(stop * k * k * (3.0 - 2.0 * k), 0)
+				if t > go + run + 0.5:
+					caster = origin + Vector2(stop, 0).lerp(Vector2.ZERO, clampf((t - go - run - 0.5) / 0.5, 0.0, 1.0))
+				if ab.has("ram"):
+					hit = go + run
+				if k > 0.0 and k < 1.0 or t < go + run + 0.4 and t > go:
+					var tail_end: float = stop * k
+					for s in 5:
+						var y: float = -12.0 + s * 6.0
+						draw_line(origin + Vector2(maxf(tail_end - 70.0, 0.0), y), origin + Vector2(tail_end - 18.0, y), Color(col, 0.5 * (1.0 - s * 0.1)), 3.0, true)
+				if ab.has("leave") and t > go:
+					for i in int(ab.leave):
+						var kk: float = clampf((t - go) / 1.1, 0.0, 1.0)
+						var lane: float = (i - (int(ab.leave) - 1) * 0.5) * 16.0
+						if kk < 1.0:
+							Art.ant_glyph(self, origin + Vector2(kk * (gap - 20.0), lane * (1.0 - kk)), Vector2.RIGHT, 6.0, time + i)
+					hit = go + 1.1
+				if ab.get("trail", "") != "" and t > go:
+					for s in 6:
+						var x: float = stop * float(s) / 6.0 * k
+						draw_circle(origin + Vector2(x, 14.0 + sin(time * 9.0 + s) * 2.0), 7.0 * (1.0 - clampf((t - go) / 1.8, 0.0, 0.8)), Color(1.0, 0.5, 0.15, 0.8))
 		"teleport":
 			var out := 0.5
 			caster_alpha = 1.0 - clampf((t - out) / 0.15, 0.0, 1.0)
@@ -175,6 +195,39 @@ func _draw() -> void:
 				var k2: float = (t - swing) / 0.25
 				draw_arc(ant_at, 40.0, -0.9 + 1.8 * k2 - 0.5, -0.9 + 1.8 * k2 + 0.1, 12, Color(col.lightened(0.3), 0.9 * (1.0 - k2)), 5.0, true)
 			caster_alpha = 1.0
+		"pool":
+			var spot_r: float = clampf(float(ab.get("r", 80.0)) * 0.6, 40.0, 70.0)
+			if t > 0.5 and t < 2.9:
+				var kp: float = clampf((t - 0.5) / 0.3, 0.0, 1.0)
+				draw_circle(spot, spot_r * kp, Color(0.2, 0.45, 0.85, 0.3))
+				for i in 3:
+					var ripple: float = fposmod(time * 0.8 + i / 3.0, 1.0)
+					draw_arc(spot, spot_r * kp * (0.3 + 0.7 * ripple), 0, TAU, 32, Color(0.7, 0.9, 1.0, 0.6 * (1.0 - ripple)), 2.5, true)
+				draw_arc(spot, spot_r * kp, 0, TAU, 40, Color(0.5, 0.8, 1.0, 0.85), 3.0, true)
+			hit = 99.0
+		"counter":
+			# Claws up, then the dummy's pebble lands just inside the gold window and is thrown straight back.
+			var raise := 0.4
+			var gold_from := raise + 0.25
+			var gold_to := gold_from + 0.17
+			var arrive := 0.72
+			var catch_at: Vector2 = origin + Vector2(38, 0)
+			if t > raise and t < 1.3:
+				var face := 0.0
+				var up: float = clampf((t - raise) / 0.25, 0.0, 1.0)
+				var golden: bool = t >= gold_from and t < gold_to
+				var tone := Color(1.0, 0.9, 0.3, 0.95) if golden else Color(0.55, 0.85, 1.0, 0.85 * up)
+				draw_arc(origin, 34.0, face - 0.9, face + 0.9, 18, tone, 5.0 if golden else 3.5, true)
+				draw_arc(origin, 42.0, face - 0.6, face + 0.6, 14, Color(tone, tone.a * 0.6), 3.0, true)
+			var throw_at := 0.45
+			if t > throw_at and t < arrive:
+				draw_circle(spot.lerp(catch_at, (t - throw_at) / (arrive - throw_at)), 5.0, Color(0.55, 0.45, 0.35))
+			if t >= arrive and t < arrive + 0.4:
+				draw_circle(catch_at.lerp(spot, (t - arrive) / 0.4), 6.0, Color(1.0, 0.9, 0.3))
+			if t > arrive and t < arrive + 0.9:
+				var fl: float = (t - arrive) / 0.9
+				draw_string(ThemeDB.fallback_font, origin + Vector2(-26, -44.0 - fl * 14.0), "PERFECT", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.9, 0.3, 1.0 - fl))
+			hit = arrive + 0.4
 		"swarm":
 			var start := 0.5
 			if t > start and t < 2.6:

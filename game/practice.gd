@@ -72,22 +72,23 @@ static func fill(arena, v: VBoxContainer) -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 8)
 	v.add_child(row)
-	var kit_label := UI.label("Whole kit:", 22, Color(0.8, 0.72, 0.7))
+	var kit_label := UI.label("Whole kit:", 20, Color(0.8, 0.72, 0.7))
 	kit_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	row.add_child(kit_label)
 	for el in Data.ELEMENT_ORDER:
 		var b := _small(Data.ELEMENTS[el].name, _pick.bind(arena, el), 40.0, Data.element_color(el))
-		b.custom_minimum_size.x = 84
+		b.custom_minimum_size.x = 70
+		b.add_theme_font_size_override("font_size", 19)
 		row.add_child(b)
 		if el == Data.ELEMENT_ORDER[0]:
 			b.set_meta("default_focus", true)
-	var lv_label := UI.label("   Ability level:", 22, Color(0.8, 0.72, 0.7))
+	var lv_label := UI.label("  Level:", 20, Color(0.8, 0.72, 0.7))
 	lv_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	row.add_child(lv_label)
 	for lv in range(1, Data.MAX_LEVEL_ADVENTURE + 1):
 		var chosen: bool = arena.practice_level == lv
 		var lb := _small(("[%d]" if chosen else "%d") % lv, _level.bind(arena, lv), 40.0, Color(1.0, 0.85, 0.4) if chosen else Color(0.85, 0.8, 0.8))
-		lb.custom_minimum_size.x = 44
+		lb.custom_minimum_size.x = 38
 		row.add_child(lb)
 
 	# The kit as it sits on the in-game bar: pick a spot, then choose what goes in it.
@@ -103,7 +104,7 @@ static func fill(arena, v: VBoxContainer) -> void:
 		var color: Color = Data.element_color(Data.ABILITIES[held].el) if held != "" and Data.ABILITIES[held].el != "" else Color(0.85, 0.8, 0.8)
 		var sb_btn := _small("%s\n%s" % [Data.SLOT_NAMES[slot], ab_name], _open.bind(arena, slot), 64.0, color)
 		sb_btn.add_theme_font_size_override("font_size", 19)
-		sb_btn.custom_minimum_size.x = 160
+		sb_btn.custom_minimum_size.x = 150
 		if chosen:
 			for state in ["normal", "hover", "pressed", "focus"]:
 				var sbx: StyleBox = sb_btn.get_theme_stylebox(state)
@@ -166,7 +167,9 @@ static func fill(arena, v: VBoxContainer) -> void:
 		var oab: Dictionary = Data.ABILITIES[id]
 		var equipped: bool = arena.me.spells[open_slot] == id
 		var ob := _small(("> " if equipped else "") + oab.name, _equip.bind(arena, open_slot, id), 44.0, Data.element_color(oab.el) if oab.el != "" else Color(0.8, 0.95, 1.0))
-		ob.add_theme_font_size_override("font_size", 20)
+		ob.add_theme_font_size_override("font_size", 17)
+		ob.custom_minimum_size.x = 100
+		ob.clip_text = true
 		ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ob.focus_entered.connect(show.bind(id))
 		ob.mouse_entered.connect(show.bind(id))

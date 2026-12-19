@@ -488,6 +488,17 @@ func _update_actor(a, delta: float) -> void:
 			return
 	a.slow_t = maxf(0.0, a.slow_t - delta)
 	a.marked_t = maxf(0.0, a.marked_t - delta)
+	a.root_t = maxf(0.0, a.root_t - delta)
+	if a.counter_wind > 0.0:
+		a.counter_wind -= delta
+		if a.counter_wind <= 0.0:
+			a.counter_window = a.counter_ab.window
+			a.counter_hold = a.counter_ab.window + a.counter_ab.hold
+	elif a.counter_hold > 0.0:
+		a.counter_hold -= delta
+		a.counter_window = maxf(0.0, a.counter_window - delta)
+		if a.counter_hold <= 0.0:
+			a.counter_used = false
 	if a.ring_t > 0.0:
 		a.ring_t -= delta
 		if a.ring_t <= 0.0:
@@ -526,6 +537,8 @@ func _update_actor(a, delta: float) -> void:
 	if not a.alive:
 		return
 	var walk: Vector2 = a.move * a.speed * (0.45 if a.slow_t > 0.0 else 1.0) * (1.45 if a.haste_t > 0.0 else 1.0)
+	if a.root_t > 0.0:
+		walk = Vector2.ZERO
 	if a.rush_t > 0.0:
 		a.rush_t -= delta
 		walk = a.rush_dir * DASH_SPEED
@@ -702,12 +715,84 @@ func _separate() -> void:
 				b.pos += push
 
 
+## Raised Claws. A strong boss attack is only sent back by a perfect catch, and then no harder than
+## the catcher's own ultimate.
+func _strong(from) -> bool:
+	return from != null and (from.kind == "warden" or from.title == "Ember Queen")
+
+
+func _counter_cap(a) -> float:
+	var id: String = a.spells[Data.ULTIMATE]
+	if id == "" or not Data.ABILITIES[id].has("hi"):
+		return 30.0
+	return Data.ABILITIES[id].hi * Data.PACE_DAMAGE.get(Data.ULTIMATE, 1.0) * a.power * a.might * Data.level_mult(a.levels[Data.ULTIMATE])
+
+
+## Marks the catch: one per cast, a perfect one (inside the window) gives the recharge back.
+func _counted(a) -> bool:
+	a.counter_used = true
+	var perfect: bool = a.counter_window > 0.0
+	if perfect:
+		a.cds[Data.SHIELD] = 0.0
+		say(a.pos, "PERFECT", Color(1.0, 0.9, 0.3))
+		shake = maxf(shake, 8.0)
+		_ring(a.pos, a.radius + 34.0, Color(1.0, 0.9, 0.3))
+		Game.sfx("win")
+	else:
+		say(a.pos, "CAUGHT", Color(0.7, 0.9, 1.0))
+		_ring(a.pos, a.radius + 26.0, Color(0.6, 0.85, 1.0))
+		Game.sfx("hit")
+	return perfect
+
+
+## A blow that is not a shot (a bite, a blast, a slam): the damage goes back to whoever dealt it.
+func _catch_hit(a, dmg: float, kb: Vector2, from) -> void:
+	var perfect := _counted(a)
+	var back: float = dmg * (1.5 if perfect else 1.0)
+	if _strong(from):
+		back = minf(back, _counter_cap(a)) if perfect else 0.0
+	if back > 0.0 and from.alive:
+		var away: Vector2 = (from.pos - a.pos).normalized()
+		if away == Vector2.ZERO:
+			away = Vector2.RIGHT
+		hit(from, back, away * maxf(kb.length(), 260.0), a)
+
+
+## A shot is turned round in the air and sent back. Returns true when it is simply stopped.
+func _catch_shot(a, p: Dictionary) -> bool:
+	var perfect := _counted(a)
+	var strong: bool = _strong(p.from)
+	if strong and not perfect:
+		return true
+	var boost: float = 1.5 if perfect else 1.0
+	if strong:
+		boost = minf(boost, _counter_cap(a) / maxf(float(p.hi), 0.1))
+	p.lo *= boost
+	p.hi *= boost
+	var back: Vector2 = -p.vel.normalized()
+	if p.from != null and p.from.alive:
+		back = (p.from.pos - p.pos).normalized()
+	p.vel = back * p.vel.length() * 1.2
+	p.team = a.team
+	p.from = a
+	p.hit = {}
+	p["wild"] = false
+	p.steer = false
+	p.life = maxf(p.life, 1.0)
+	if perfect:
+		p.color = Color(1.0, 0.9, 0.3)
+	return false
+
+
 func hit(a, dmg: float, kb: Vector2, _from) -> void:
 	if not a.alive or end_t >= 0.0:
 		return
 	if a.kind == "errand":
 		a.knock += kb * (1.0 - a.resist)
 		a.hurt_t = 0.18
+		return
+	if a.counter_hold > 0.0 and not a.counter_used and _from != null and _from != a and _from.team != a.team:
+		_catch_hit(a, dmg, kb, _from)
 		return
 	if adventure and a.team == 1 and not a.awake:
 		wake(a)
@@ -889,15 +974,23 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 	var dir: Vector2 = (aim - a.pos).normalized()
 	if dir == Vector2.ZERO:
 		dir = a.facing
+	var keep_facing: Vector2 = a.facing
+	var sideways: bool = slot == Data.MOVEMENT and ab.get("side", false)
+	if sideways:
+		# Scuttle to one side of where the body faces, whichever way is being pushed.
+		var across: Vector2 = a.facing.orthogonal()
+		dir = -across if a.move != Vector2.ZERO and a.move.dot(across) < 0.0 else across
 	# A step taken from the lava's rim never goes further into it.
 	# Jumping a gap is fine; leaping out over open lava is turned back.
 	if slot == Data.MOVEMENT and not map.on_floor(a.pos + dir * 60.0) and not map.on_floor(a.pos + dir * ab.get("dist", 150.0)):
 		var back: Vector2 = map.edge_push(a.pos, 60.0)
 		dir = back if back != Vector2.ZERO else (map.nearest_floor(a.pos) - a.pos).normalized()
-	a.facing = dir
+	a.facing = keep_facing if sideways else dir
 	match ab.kind:
 		"shot":
-			if ab.has("ants"):
+			if ab.has("fan"):
+				_fan_shots(a, id, ab, dir)
+			elif ab.has("ants"):
 				_ant_shots(a, id, ab, dir)
 			else:
 				_shoot(a, id, ab, dir)
@@ -940,6 +1033,19 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 		"twister":
 			zones.append({"kind": "twister", "pos": a.pos + dir * 70.0, "vel": dir * ab.speed, "r": ab.range, "delay": ab.time, "max": ab.time,
 				"team": a.team, "from": a, "power": cast_pow, "level": a.level, "tick": 0.0, "color": Data.element_color(ab.el)})
+		"pool":
+			var spot: Vector2 = a.pos + dir * ab.range
+			if not map.on_floor(spot):
+				spot = a.pos
+			zones.append({"kind": "tide", "pos": spot, "r": ab.r, "delay": ab.time, "max": ab.time, "team": a.team, "from": a,
+				"level": a.level, "color": Data.element_color(ab.el)})
+			_ring(spot, ab.r, Data.element_color(ab.el))
+		"counter":
+			a.counter_wind = ab.wind
+			a.counter_window = 0.0
+			a.counter_hold = 0.0
+			a.counter_used = false
+			a.counter_ab = ab
 		"swarm":
 			a.swarm_t = ab.time
 			a.swarm_acc = 0.0
@@ -1019,6 +1125,13 @@ func _make_ant(p: Dictionary, ab: Dictionary) -> void:
 	p["steer"] = false
 
 
+## Droplets in a short fan.
+func _fan_shots(a, id: String, ab: Dictionary, dir: Vector2) -> void:
+	var n: int = ab.fan
+	for i in n:
+		_shoot(a, id, ab, dir.rotated((i - (n - 1) * 0.5) * 0.2))
+
+
 ## A volley of ants: spread side by side, or lined up one behind the other for a column.
 func _ant_shots(a, id: String, ab: Dictionary, dir: Vector2) -> void:
 	var n: int = ab.ants
@@ -1052,7 +1165,7 @@ func _shoot(a, id: String, ab: Dictionary, dir: Vector2) -> Dictionary:
 		"lo": ab.lo * cast_pow, "hi": ab.hi * cast_pow, "kb": ab.kb, "r": ab.r, "life": ab.range / ab.speed,
 		"color": Data.element_color(ab.el), "burn": _burn_of(ab, a), "heal_self": ab.get("heal_self", 0.0) * cast_heal, "h": a.level,
 		"blast": ab.get("blast", 0.0), "seed": ab.get("seed", 0.0), "steer": a.control == "local", "hit": {},
-		"pow": cast_pow, "heal": cast_heal}
+		"pow": cast_pow, "heal": cast_heal, "slow": ab.get("slow", 0.0), "pierce": ab.get("pierce", false), "wave": ab.get("wave", false)}
 	shots.append(p)
 	return p
 
@@ -1108,7 +1221,14 @@ func _melee(a, ab: Dictionary, dir: Vector2) -> void:
 			if o.team == a.team:
 				shove(o, to.normalized() * ab.kb)
 				continue
+			if ab.has("crack") and o.team != a.team:
+				o.shield_hp = 0.0
+				o.shield_t = 0.0
+				o.ring = []
+				o.ring_t = 0.0
 			_strike(o, ab.lo * cast_pow, ab.hi * cast_pow, to.normalized() * ab.kb, a, _burn_of(ab, a), ab.get("heal_self", 0.0) * cast_heal)
+			if ab.has("root") and o.alive and o.team != a.team:
+				o.root_t = ab.root
 			if ab.has("mark") and o.alive and o.team != a.team:
 				o.marked_t = ab.mark
 
@@ -1289,11 +1409,18 @@ func _update_shots(delta: float) -> void:
 			elif p.seed > 0.0:
 				_plant(p)
 			continue
+		var stopped := false
+		for o in actors:
+			if o.alive and o.counter_hold > 0.0 and not o.counter_used and o.team != p.team and p.pos.distance_to(o.pos) <= p.r + o.radius + 14.0:
+				stopped = _catch_shot(o, p)
+				break
+		if stopped:
+			continue
 		for o in actors:
 			if not o.alive or p.hit.has(o) or o.level > p.h + Maps.STEP or (not wild and o.team == p.team and not teammate(o, p.team, p.from)) or p.pos.distance_to(o.pos) > p.r + o.radius:
 				continue
 			p.hit[o] = true
-			gone = true
+			gone = not p.get("pierce", false)
 			_ring(p.pos, p.r * 2.2, p.color)
 			if p.blast > 0.0:
 				_blast(p.pos, p.blast, p.team, p.lo, p.hi, p.kb, p.from, p.color, p.burn, p.heal_self, wild)
@@ -1303,9 +1430,12 @@ func _update_shots(delta: float) -> void:
 					_plant(p)
 			else:
 				_strike(o, p.lo, p.hi, p.vel.normalized() * p.kb, p.from, p.burn, 0.0 if o.team == p.team else p.heal_self)
+				if p.get("slow", 0.0) > 0.0 and o.alive:
+					o.slow_t = maxf(o.slow_t, p.slow)
 				if p.seed > 0.0:
 					_plant(p)
-			break
+			if gone:
+				break
 		if not gone and p.life > 0.0:
 			keep.append(p)
 		elif not gone and p.seed > 0.0:
@@ -1346,6 +1476,13 @@ func _update_zones(delta: float) -> void:
 			for o in actors:
 				if o.alive and o.team != z.team and absf(o.level - map.height(z.pos)) <= 0.6 and z.pos.distance_to(o.pos) <= z.r + o.radius:
 					ignite(o, 3.0 * z.power, 1.0, z.from)
+		elif z.kind == "tide":
+			for o in actors:
+				if o.alive and absf(o.level - map.height(z.pos)) <= 0.6 and z.pos.distance_to(o.pos) <= z.r + o.radius * 0.5:
+					if o.team == z.team:
+						o.haste_t = maxf(o.haste_t, 0.3)
+					else:
+						o.slow_t = maxf(o.slow_t, 0.3)
 		elif z.kind == "twister":
 			_spin(z, delta)
 		elif z.delay <= 0.0:
@@ -2045,6 +2182,10 @@ func practice_reset() -> void:
 			a.cds[i] = 0.0
 		a.shield_t = 0.0
 		a.swarm_t = 0.0
+		a.counter_wind = 0.0
+		a.counter_hold = 0.0
+		a.counter_used = false
+		a.root_t = 0.0
 		a.ring_t = 0.0
 		a.ring = []
 		a.marked_t = 0.0

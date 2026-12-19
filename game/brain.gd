@@ -133,6 +133,15 @@ static func _wizard(a, arena, delta: float) -> void:
 	if _ready_spell(a, Data.SHIELD):
 		var sb: Dictionary = Data.ABILITIES[a.spells[Data.SHIELD]]
 		var wanted: bool = (threat != null and randf() < a.skill * 0.25) or (a.hp < a.max_hp * 0.35 and dist < 170.0 and randf() < 0.05)
+		if sb.kind == "counter":
+			# Raise the claws so the window opens just as the blow lands: better players time it better.
+			wanted = false
+			if threat != null and threat.vel.length() > 1.0:
+				var arrives: float = a.pos.distance_to(threat.pos) / threat.vel.length()
+				var lead: float = sb.wind + sb.window * 0.5
+				wanted = absf(arrives - lead) < 0.1 + (1.0 - a.skill) * 0.25 and randf() < 0.5
+			elif dist < 90.0 and randf() < 0.02 * a.skill:
+				wanted = true
 		# A push is for foes close by; a mending cloak for when hurt.
 		if sb.has("push") and dist < sb.push[0] and randf() < 0.1:
 			wanted = true

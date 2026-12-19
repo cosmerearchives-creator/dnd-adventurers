@@ -129,6 +129,9 @@ func _ready() -> void:
 	if args.has("--adventuretest"):
 		_adventure_test.call_deferred()
 		return
+	if args.has("--countertest"):
+		_counter_test.call_deferred()
+		return
 	if args.has("--errandtest"):
 		_errand_test.call_deferred()
 		return
@@ -780,7 +783,9 @@ func _demo_shots() -> void:
 		["overgrowth", "phase_step", "plasma_lance", "tornado", "roll", "harden"],
 		["quake", "bloom", "wing_storm", "boulder_toss", "static_slash", "slipstream"],
 		["scorch_shell", "spore_cloak", "static_veil", "gust_veil", "curl_up", "errand_ant"],
-		["scout_ants", "marching_column", "pincer_snap", "scatter", "the_swarm", "ant_ring"]]
+		["scout_ants", "marching_column", "pincer_snap", "scatter", "the_swarm", "ant_ring"],
+		["brine_spray", "clamp_throw", "crushing_pinch", "sidestep", "tide_pool", "tidal_surge"],
+		["raised_claws"]]
 	var moments := [0.55, 0.75, 0.95, 1.15, 1.4, 1.8]
 	for n in sheets.size():
 		var v := _new_screen()
@@ -901,6 +906,95 @@ func _spell_test() -> void:
 					if d.kind == "dummy":
 						hp.append(snappedf(d.hp, 0.1))
 				print("SPELLTEST %s %s facing %s dummies %s me %.1f zones %d" % [el, Data.SLOT_NAMES[slot], aim_dir, hp, me.hp, arena.zones.size()])
+	get_tree().quit()
+
+
+## godot --path game -- --countertest   Raised Claws: windup, perfect window, one catch per cast, boss rules.
+func _counter_test() -> void:
+	Game.persist = false
+	start_practice()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	arena.practice_reset()
+	arena.practice = false
+	arena.practice_element("crab")
+	var me = arena.me
+	me.pos = Vector2.ZERO
+	var foe = arena._make_foe("imp")
+	foe.team = 1
+	foe.pos = Vector2(60, 0)
+	foe.hp = 500.0
+	foe.max_hp = 500.0
+	arena.actors.append(foe)
+	var dt := 1.0 / 60.0
+	var report := func(what: String, ok: bool): print("COUNTERTEST %s: %s" % [what, "ok" if ok else "FAIL"])
+	var tick := func(n: int):
+		for i in n:
+			arena._update_actor(me, dt)
+	# 1. hit while the claws are still coming up: it lands
+	arena._cast(me, Data.SHIELD, Vector2(100, 0))
+	tick.call(5)
+	var hp0: float = me.hp
+	arena.hit(me, 20.0, Vector2(200, 0), foe)
+	report.call("a hit during the windup lands", me.hp < hp0)
+	# 2. a hit just inside the perfect window: caught, sent back at 1.5x, recharge back
+	me.hp = me.max_hp
+	me.cds[Data.SHIELD] = 99.0
+	tick.call(16)
+	report.call("the window is open after the windup", me.counter_window > 0.0)
+	var before: float = foe.hp
+	arena.hit(me, 20.0, Vector2(200, 0), foe)
+	report.call("a perfect catch takes no damage", me.hp == me.max_hp)
+	report.call("and returns 1.5 times the damage (%.0f)" % (before - foe.hp), absf((before - foe.hp) - 30.0) < 0.6)
+	report.call("and resets the recharge", me.cds[Data.SHIELD] == 0.0)
+	# 3. one catch per cast
+	hp0 = me.hp
+	arena.hit(me, 20.0, Vector2(200, 0), foe)
+	report.call("only one catch per cast", me.hp < hp0)
+	# 4. a late catch: negated, returned at 1x, no recharge
+	me.hp = me.max_hp
+	arena._cast(me, Data.SHIELD, Vector2(100, 0)) if me.cds[Data.SHIELD] <= 0.0 else null
+	tick.call(40)
+	report.call("the window has closed but the claws are still up", me.counter_window <= 0.0 and me.counter_hold > 0.0)
+	me.cds[Data.SHIELD] = 99.0
+	before = foe.hp
+	arena.hit(me, 20.0, Vector2(200, 0), foe)
+	report.call("a late catch is negated and sent back at 1x (%.0f)" % (before - foe.hp), me.hp == me.max_hp and absf((before - foe.hp) - 20.0) < 0.6)
+	report.call("and gives no recharge back", me.cds[Data.SHIELD] > 90.0)
+	# 5. a boss's blow: nothing sent back unless perfect, and then no more than the ultimate
+	var boss = arena._make_foe("warden")
+	boss.team = 1
+	boss.pos = Vector2(80, 0)
+	boss.hp = 1000.0
+	boss.max_hp = 1000.0
+	arena.actors.append(boss)
+	me.cds[Data.SHIELD] = 0.0
+	me.hp = me.max_hp
+	arena._cast(me, Data.SHIELD, Vector2(100, 0))
+	tick.call(24)
+	before = boss.hp
+	me.counter_window = 0.0
+	arena.hit(me, 60.0, Vector2(300, 0), boss)
+	report.call("a normal catch of a boss blow is negated and returns nothing", me.hp == me.max_hp and boss.hp == before)
+	me.cds[Data.SHIELD] = 0.0
+	arena._cast(me, Data.SHIELD, Vector2(100, 0))
+	tick.call(16)
+	var cap: float = arena._counter_cap(me)
+	arena.hit(me, 500.0, Vector2(300, 0), boss)
+	report.call("a perfect catch of a boss blow is capped at the ultimate (%.0f of %.0f)" % [before - boss.hp, cap], me.hp == me.max_hp and absf((before - boss.hp) - cap) < 0.6)
+	# 6. a shot is turned round
+	boss.alive = false
+	foe.pos = Vector2(200, 0)
+	me.cds[Data.SHIELD] = 0.0
+	arena._cast(me, Data.SHIELD, Vector2(100, 0))
+	tick.call(16)
+	arena.shots.clear()
+	var shot: Dictionary = arena._shoot(foe, "ember_dart", Data.ABILITIES.ember_dart, Vector2.LEFT)
+	me.pos = Vector2.ZERO
+	me.knock = Vector2.ZERO
+	shot.pos = Vector2(40, 0)
+	arena._update_shots(dt)
+	report.call("a shot is thrown back at its shooter", arena.shots.size() == 1 and arena.shots[0].team == me.team and arena.shots[0].vel.x > 0.0)
 	get_tree().quit()
 
 

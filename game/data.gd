@@ -21,12 +21,14 @@ const ELEMENTS := {
 		"kit": ["arc_bolt", "plasma_orb", "static_slash", "phase_step", "ion_burst", "plasma_lance", "static_veil"]},
 	"air": {"name": "Gale", "color": Color(0.45, 0.9, 0.95), "tag": "Little damage, big shoves. Puts things where it wants them.",
 		"kit": ["needle_gust", "cyclone", "wing_buffet", "slipstream", "wing_storm", "tornado", "gust_veil"]},
+	"crab": {"name": "Tide", "color": Color(0.3, 0.55, 1.0), "tag": "Grabs, holds and counters. Catches attacks and throws them back.",
+		"kit": ["brine_spray", "clamp_throw", "crushing_pinch", "sidestep", "tide_pool", "tidal_surge", "raised_claws"]},
 	"ant": {"name": "Swarm", "color": Color(0.85, 0.3, 0.22), "tag": "Many small helpers that run in, strike and are gone.",
 		"kit": ["scout_ants", "marching_column", "pincer_snap", "scatter", "errand_ant", "the_swarm", "ant_ring"]},
 	"earth": {"name": "Burrow", "color": Color(0.78, 0.62, 0.4), "tag": "Slow and tough. Hits like a landslide and will not be shoved around.",
 		"kit": ["pebble_flick", "boulder_toss", "shell_bash", "roll", "harden", "quake", "curl_up"]},
 }
-const ELEMENT_ORDER := ["fire", "plasma", "grass", "air", "earth", "ant"]
+const ELEMENT_ORDER := ["fire", "plasma", "grass", "air", "earth", "ant", "crab"]
 
 # lo/hi: damage range (a roll between them). burn: [damage per second, seconds].
 # Distances are in game units; the arena is 345 from the middle to the lava.
@@ -97,6 +99,21 @@ const ABILITIES := {
 	"quake": {"slot": 5, "el": "earth", "name": "Burrow Burst", "kind": "quake", "cd": 45.0, "lo": 14.0, "hi": 14.0, "kb": 620.0, "range": 330.0, "r": 80.0,
 		"desc": "The ground bursts in three rolling blows ahead of you, each one nearer the end of its warning."},
 	# ---- Everyone
+	# ---- Crab (Tide): grabs, holds, strafes and counters.
+	"brine_spray": {"slot": 0, "el": "crab", "name": "Brine Spray", "kind": "shot", "cd": 0.9, "lo": 3.0, "hi": 3.0, "kb": 100.0, "speed": 520.0, "range": 250.0, "r": 6.0, "fan": 3, "slow": 0.6,
+		"desc": "A short fan of three droplets that slow whoever they hit. Best up close."},
+	"clamp_throw": {"slot": 1, "el": "crab", "name": "Clamp Throw", "kind": "shot", "cd": 5.0, "lo": 6.0, "hi": 6.0, "kb": -650.0, "speed": 520.0, "range": 480.0, "r": 12.0,
+		"desc": "Hurls a claw that clamps the first foe and drags it to you."},
+	"crushing_pinch": {"slot": 2, "el": "crab", "name": "Crushing Pinch", "kind": "melee", "cd": 1.4, "lo": 11.0, "hi": 11.0, "kb": 120.0, "range": 85.0, "root": 0.8, "crack": true,
+		"desc": "A heavy bite that roots the foe and cracks shields and ant rings."},
+	"sidestep": {"slot": 3, "el": "crab", "name": "Sidestep", "kind": "dash", "cd": 5.0, "dist": 170.0, "side": true,
+		"desc": "Scuttle sideways, left or right as you push. You keep facing the same way."},
+	"tide_pool": {"slot": 4, "el": "crab", "name": "Tide Pool", "kind": "pool", "cd": 10.0, "time": 6.0, "range": 110.0, "r": 90.0,
+		"desc": "A pool that slows foes standing in it and speeds you and your allies up."},
+	"tidal_surge": {"slot": 5, "el": "crab", "name": "Tidal Surge", "kind": "shot", "cd": 45.0, "lo": 14.0, "hi": 14.0, "kb": 900.0, "speed": 400.0, "range": 620.0, "r": 70.0, "wave": true, "pierce": true,
+		"desc": "A wide wave rolls ahead and sweeps every foe along with it."},
+	"raised_claws": {"slot": 6, "el": "crab", "name": "Raised Claws", "kind": "counter", "cd": 10.0, "wind": 0.25, "window": 0.17, "hold": 1.2,
+		"desc": "Raise your claws, then catch the next attack and throw it back. Catch it right as the claws come up and the recharge resets."},
 	# ---- Ant. Most of its attacks are small ants that run (and curve) towards a foe and bite once.
 	"scout_ants": {"slot": 0, "el": "ant", "name": "Scout Ants", "kind": "shot", "cd": 0.9, "lo": 3.0, "hi": 3.0, "kb": 90.0, "speed": 300.0, "range": 420.0, "r": 7.0, "ants": 2, "home": 2.4,
 		"desc": "Sends two ants that run at the nearest foe and bite."},
@@ -151,11 +168,12 @@ const STATS := {
 	"grass": {"hp": 90.0, "speed": 175.0, "damage": 1.25},   # mantis: hits hard
 	"air": {"hp": 80.0, "speed": 220.0, "damage": 0.85},    # dragonfly: fastest, frailest
 	"earth": {"hp": 130.0, "speed": 150.0, "damage": 1.0},    # pill bug: tough and slow
+	"crab": {"hp": 115.0, "speed": 165.0, "damage": 1.05},   # crab: sturdy, hits hard up close
 	"ant": {"hp": 80.0, "speed": 200.0, "damage": 0.9},      # ant: fast and fragile, its helpers do the work
 }
 const BUG_RADIUS := 20.0
 ## The bug that goes with each element, and the body part each ability slot owns.
-const BUGS := {"fire": "Beetle", "plasma": "Spider", "grass": "Mantis", "air": "Dragonfly", "earth": "Pill Bug", "ant": "Ant"}
+const BUGS := {"fire": "Beetle", "plasma": "Spider", "grass": "Mantis", "air": "Dragonfly", "earth": "Pill Bug", "ant": "Ant", "crab": "Crab"}
 const PART_NAMES := ["right claw", "back gland", "left claw", "legs", "abdomen", "head", "shell"]
 const MAX_LEVEL_ARENA := 3
 const MAX_LEVEL_ADVENTURE := 5
