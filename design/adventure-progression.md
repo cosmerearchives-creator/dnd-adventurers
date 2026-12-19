@@ -20,6 +20,7 @@ Status: **being decided, nothing built yet.** This note records what has been de
 - 2026-12-18: Picking a part **locks that slot for the rest of the run**. Only **special events** let you change a part. What those events are is not decided.
 - 2026-12-18: Each bug will get **its own defensive ability** in place of the shared Ward. Designing them is **outside this topic** (another chat). For Adventure it means the defensive slot is a real pick like the others: six picks after the starting ability. Until those abilities exist, the Ward stands in.
 - 2026-12-18: Beating a rival offers **three parts; you pick one**. They can be of **any bug type you have unlocked**. Adventure has no limit of three types per run (`Data.draw_pool` stays for Arena and Duel).
+- 2026-12-18: **Limited second chances.** When you would die, you burst out of your shell: the husk drops and you crawl out with half your health. You start a run with one spare shell and can find another as a rare reward. With none left, the run ends.
 
 ## Suggested, not decided
 - Odds to start from: half the drops match the bug you beat, the other half are split evenly between the other unlocked kinds; a matching part is upgraded one time in four.
@@ -51,7 +52,6 @@ Status: **being decided, nothing built yet.** This note records what has been de
 - Do you stay a Beetle and change part by part, or also unlock whole other bugs?
 - How big should the first camps be for one bug with one ability, given that the opening should stay slow?
 - What unlocks the Spider and the Dragonfly?
-- Does being knocked out end the run at once, or do you get a limited number of second chances?
 - Which points of interest are there, and how many does each run get?
 - Should there be more than one boss, and does the Warren or other areas hold rewards?
 - Does the saved format need to change, and what happens to existing saves (`Game.data.adventure`)?
