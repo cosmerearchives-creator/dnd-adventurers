@@ -301,7 +301,7 @@ func _minimap(a, at: Vector2) -> void:
 		var chest_id: String = site.get("to", site.id)
 		var done: bool = w.chests.has(chest_id) or w.used.has(site.id)
 		if site.major:
-			_draw_petal(p, Color(0.5, 0.5, 0.45) if done else Color(1.0, 0.55, 0.75, 1.0 if known.call(site.at) else 0.6))
+			_draw_goal(p, key, Color(0.5, 0.5, 0.45) if done else Color(GOAL_COLOR[key], 1.0 if known.call(site.at) else 0.6))
 		elif known.call(site.at):
 			World._blob(self, p, 4.0, Color(0.1, 0.1, 0.08))
 			World._blob(self, p, 2.6, Color(0.45, 0.45, 0.4) if done else (Color(1.0, 0.45, 0.35) if site.id.begins_with("nest") else (Color(0.4, 0.95, 1.0) if site.id.begins_with("pond") or site.id.begins_with("well") else Color(0.95, 0.9, 0.6))))
@@ -312,7 +312,21 @@ func _minimap(a, at: Vector2) -> void:
 	var way: Vector2 = a.me.look
 	draw_colored_polygon(PackedVector2Array([me_at + way * 10.0, me_at + way.rotated(2.4) * 8.0, me_at + way.rotated(-2.4) * 8.0]), Color.BLACK)
 	draw_colored_polygon(PackedVector2Array([me_at + way * 7.5, me_at + way.rotated(2.4) * 5.5, me_at + way.rotated(-2.4) * 5.5]), Color(0.45, 0.75, 1.0))
-	_text(at + Vector2(0, MAP_SIZE.y + 20), "%ss %d/%d" % [World.GOAL[key][0].capitalize(), w.petals, World.PETALS_NEEDED], 17, Color(1.0, 0.7, 0.85), MAP_SIZE.x)
+	_text(at + Vector2(0, MAP_SIZE.y + 20), "%ss %d/%d" % [World.GOAL[key][0].capitalize(), w.petals, World.PETALS_NEEDED], 17, GOAL_COLOR[key].lightened(0.3), MAP_SIZE.x)
+
+
+const GOAL_COLOR := {"bloom": Color(1.0, 0.55, 0.75), "ember": Color(1.0, 0.6, 0.25), "hollows": Color(0.45, 0.9, 0.8),
+	"windshelf": Color(0.8, 0.95, 1.0), "yard": Color(1.0, 0.95, 0.4)}
+
+
+## What marks a great site on the map: a flower in the Bloom, a cut gem in its world's colour elsewhere.
+func _draw_goal(p: Vector2, key: String, color: Color) -> void:
+	if key == "bloom":
+		_draw_petal(p, color)
+		return
+	for k in 2:
+		var r := 7.5 - k * 2.2
+		draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r), p + Vector2(r * 0.8, 0), p + Vector2(0, r), p + Vector2(-r * 0.8, 0)]), Color(0.1, 0.05, 0.08, color.a) if k == 0 else color)
 
 
 func _draw_petal(p: Vector2, color: Color) -> void:

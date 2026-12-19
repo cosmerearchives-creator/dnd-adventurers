@@ -70,6 +70,8 @@ var spot_left := false    # the same for a site
 var drop_left := false    # you turned them down: step away before they are offered again
 var full_radius := START_RADIUS
 var boss_ref = null
+var gust := Vector2.ZERO  # the Emperor Dragonfly's wind over its whole eyrie
+const Bosses = preload("res://bosses.gd")
 var level_pending := false
 var cast_id := ""
 var cast_pow := 1.0   # damage multiplier of the ability being cast
@@ -602,6 +604,8 @@ func _update_actor(a, delta: float) -> void:
 ## a pit only if something threw it there or a dash ran out over one.
 func _settle(a) -> void:
 	var h: float = map.height(a.pos)
+	if not a.hop.is_empty():
+		return  # in the air until the updraft sets it down
 	if a.flies():
 		a.level = maxf(h, 0.0)
 		a.placed = true
@@ -618,8 +622,8 @@ func _settle(a) -> void:
 	if h < 0.0:
 		if a.rush_t > 0.0:
 			a.over_pit = true
-		elif a.over_pit or a.blown or a.knock.length() > PIT_SHOVE or map.opening_at(a.pos):
-			_fall(a)
+		elif a.over_pit or a.blown or a.knock.length() > PIT_SHOVE or map.opening_at(a.pos) or (adventure and map.height(a.safe) < 0.0):
+			_fall(a)  # thrown in, or what held it up over the drop is gone
 		else:
 			_slide(a)
 		return
@@ -741,7 +745,7 @@ func _separate() -> void:
 			continue
 		for j in range(i + 1, actors.size()):
 			var b = actors[j]
-			if not b.alive or a.kind == "errand" or b.kind == "errand" or a.flies() != b.flies():
+			if not b.alive or a.kind == "errand" or b.kind == "errand" or a.flies() != b.flies() or a.under or b.under:
 				continue
 			var d: Vector2 = b.pos - a.pos
 			var overlap: float = a.radius + b.radius - d.length()
@@ -835,7 +839,7 @@ func _catch_shot(a, p: Dictionary) -> bool:
 
 
 func hit(a, dmg: float, kb: Vector2, _from) -> void:
-	if not a.alive or end_t >= 0.0 or a.reborn_t > 0.0:
+	if not a.alive or end_t >= 0.0 or a.reborn_t > 0.0 or a.under:
 		return
 	if a.kind == "errand":
 		a.knock += kb * (1.0 - a.resist)
@@ -850,8 +854,8 @@ func hit(a, dmg: float, kb: Vector2, _from) -> void:
 		wake(a)
 	if adventure and a.team == 0 and _from != null and _from.team == 1:
 		dmg *= Run.foe_damage(adv)
-	if a.kind == "orchid":
-		dmg *= Brain.Orchid.struck(a, self)
+	if a.boss():
+		dmg *= Bosses.struck(a, self)
 	if a.marked_t > 0.0 and _from != null and _from.team != a.team:
 		dmg *= 1.25
 	if a.ring_t > 0.0 and not a.ring.is_empty():
@@ -941,12 +945,12 @@ func shove(a, kb: Vector2) -> void:
 
 ## Damage over time: no flinch, no shove, no sound.
 func dot(a, amount: float, color: Color) -> void:
-	if not a.alive or end_t >= 0.0 or a.reborn_t > 0.0 or a.kind == "errand":
+	if not a.alive or end_t >= 0.0 or a.reborn_t > 0.0 or a.kind == "errand" or a.under:
 		return
 	if adventure and a.team == 1 and not a.awake:
 		wake(a)
-	if a.kind == "orchid":
-		amount *= Brain.Orchid.struck(a, self)
+	if a.boss():
+		amount *= Bosses.struck(a, self)
 	a.hp -= amount
 	a.since_hit = 0.0
 	if practice and a.team == 0:
@@ -991,8 +995,7 @@ func _die(a) -> void:
 		var w := world_state()
 		if a.boss():
 			w.boss = true
-			if a.kind == "orchid":
-				Brain.Orchid.finish(a, self)
+			Bosses.finish(a, self)
 			if not Run.last_world(adv):
 				banner = "A cocoon is left behind."
 				banner_t = 4.0
@@ -1667,6 +1670,9 @@ func _update_zones(delta: float) -> void:
 						o.slow_t = maxf(o.slow_t, 0.3)
 		elif z.kind == "twister":
 			_spin(z, delta)
+		elif z.kind == "stone":
+			if z.delay <= 0.0:
+				Maps.Works.land(self, z)
 		elif z.delay <= 0.0:
 			# A monster's slam is cancelled if it dies while winding up.
 			if z.from.alive or z.from.kind == "wizard":
@@ -1987,7 +1993,7 @@ func _draw() -> void:
 		if view.grow(z.r).has_point(z.pos):
 			Art.zone(self, z)
 	if boss_ref != null:
-		Brain.Orchid.draw_warning(self, boss_ref)
+		Bosses.draw_warning(self, boss_ref, map)
 	if me.alive and me.control == "local":
 		_draw_aim()
 	var order := actors.filter(func(a): return a.alive and view.has_point(a.pos))
@@ -2021,8 +2027,8 @@ func _draw() -> void:
 	for n in nums:
 		if not view.has_point(n.pos):
 			continue
-		draw_string_outline(font, n.pos - Vector2(30, 0), n.text, HORIZONTAL_ALIGNMENT_CENTER, 60, 19, 5, Color(0, 0, 0, 0.8))
-		draw_string(font, n.pos - Vector2(30, 0), n.text, HORIZONTAL_ALIGNMENT_CENTER, 60, 19, n.color)
+		draw_string_outline(font, n.pos - Vector2(80, 0), n.text, HORIZONTAL_ALIGNMENT_CENTER, 160, 19, 5, Color(0, 0, 0, 0.8))
+		draw_string(font, n.pos - Vector2(80, 0), n.text, HORIZONTAL_ALIGNMENT_CENTER, 160, 19, n.color)
 
 
 func _draw_aim() -> void:
@@ -2120,6 +2126,7 @@ func load_area(key: String, from_side: String, at: Vector2 = Vector2.INF, hurt: 
 	fx.clear()
 	nums.clear()
 	boss_ref = null
+	gust = Vector2.ZERO
 	map = World.make_map(key)
 	map.radius = radius
 	resting.clear()
@@ -2174,15 +2181,9 @@ func _spawn_area(key: String) -> void:
 			_spawn_camp(n)
 	if def.has("boss") and not w.boss:
 		var at := Vector2(def.boss[0], def.boss[1])
-		if def.get("boss_kind", "warden") == "orchid":
-			boss_ref = _make_foe("orchid")
-			_place_sleeper(boss_ref, at, 560.0)
-			Brain.Orchid.begin(boss_ref, self)
-			return
-		boss_ref = _make_foe("warden")
-		_place_sleeper(boss_ref, at, 360.0)
-		for k in 4:
-			_place_sleeper(_make_foe("imp"), at + Vector2.from_angle(TAU * k / 4.0 + 0.4) * 130.0, 360.0)
+		boss_ref = _make_foe(def.boss_kind)
+		_place_sleeper(boss_ref, at, 560.0)
+		Bosses.begin(boss_ref, self)
 
 
 ## Puts a camp's sleepers on the map, unless you have already beaten it.
@@ -2393,7 +2394,7 @@ func _win_petal() -> void:
 	if w.petals == World.PETALS_NEEDED:
 		banner = "The third %s! %s is open." % World.GOAL[Run.world_key(adv)]
 	elif w.petals < World.PETALS_NEEDED:
-		banner += "  And %s %s (%d of %d)." % ["an" if World.GOAL[Run.world_key(adv)][0] == "ember" else "a", World.GOAL[Run.world_key(adv)][0], w.petals, World.PETALS_NEEDED]
+		banner += "  And %s %s (%d of %d)." % ["an" if World.GOAL[Run.world_key(adv)][0][0] in "aeiou" else "a", World.GOAL[Run.world_key(adv)][0], w.petals, World.PETALS_NEEDED]
 	banner_t = 3.0
 
 
@@ -2402,7 +2403,7 @@ func use_spot(spot: Dictionary) -> void:
 	Run.save(self)
 
 
-const SPOT_REACH := {"well": 50.0, "husk": 80.0, "egg": 62.0, "snail": 80.0, "stone": 70.0, "flower": 150.0, "cocoon": 70.0}
+const SPOT_REACH := {"well": 50.0, "husk": 80.0, "egg": 62.0, "snail": 80.0, "stone": 70.0, "flower": 150.0, "pylons": 90.0, "cocoon": 70.0}
 
 
 ## Walking up to a site's well, husk, egg, snail or stone. Each works once.
@@ -2441,6 +2442,10 @@ func _visit() -> void:
 		"flower":
 			spot_left = true  # say it once each time you walk up
 			banner = "The great flower is hungry. Let the plants eat your foes (%d of %d)." % [int(world_state().fed), World.MEALS]
+			banner_t = 4.0
+		"pylons":
+			spot_left = true
+			banner = "They play a tune. Touch the pylons in the order they flash."
 			banner_t = 4.0
 		"cocoon":
 			if autoplay:

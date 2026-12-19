@@ -3,6 +3,7 @@ extends RefCounted
 
 const Data = preload("res://data.gd")
 const Orchid = preload("res://orchid.gd")
+const Bosses = preload("res://bosses.gd")
 const HIDDEN_SIGHT := 95.0  # how close you must be to notice a bug in hiding
 
 
@@ -145,7 +146,7 @@ static func _wizard(a, arena, delta: float) -> void:
 	else:
 		var close: Vector2 = arena.map.edge_push(a.pos, 30.0)
 		mv += close * 2.5 if close != Vector2.ZERO else arena.map.edge_push(a.pos, 80.0) * 1.2
-	mv += Orchid.dodge(a, arena.boss_ref)
+	mv += Bosses.dodge(a, arena.boss_ref, arena)
 	a.move = mv.limit_length(1.0)
 
 	# Abilities. Weaker wizards hesitate and aim worse.
@@ -329,12 +330,101 @@ static func _moth(a, arena, delta: float, dir: Vector2, dist: float) -> void:
 		a.move = Vector2.ZERO
 
 
+## The Mole Cricket digs towards you, out of reach, bursts up on a marked spot, and then has to walk
+## about in the open for a while before it can dig again.
+static func _cricket(a, arena, delta: float, t, dir: Vector2, dist: float) -> void:
+	var m: Dictionary = a.mind
+	m.t = m.get("t", 0.0) - delta
+	a.facing = dir
+	match m.get("state", "up"):
+		"up":
+			a.move = dir if dist > a.radius + t.radius + 4.0 else Vector2.ZERO
+			if dist < a.radius + t.radius + 8.0 and a.attack_t <= 0.0 and t.level <= a.level + 0.35:
+				a.attack_t = 1.4 * Data.PACE_MONSTER
+				arena.hit(t, 6.0, dir * 320.0, a)
+			if m.t <= 0.0 and dist < 480.0 and dist > 90.0 and absf(a.level - t.level) < 0.3:
+				m.state = "dig"
+				m.t = 2.6
+				a.under = true
+				arena._ring(a.pos, 44.0, Color(0.75, 0.6, 0.42))
+		"dig":
+			a.move = dir * 2.1
+			if dist < 46.0 or m.t <= 0.0:
+				m.state = "burst"
+				m.t = 0.6
+				arena.slam(a, a.pos, 72.0, 0.6, 11.0, 520.0)
+		"burst":
+			a.move = Vector2.ZERO
+			if m.t <= 0.0:
+				a.under = false
+				m.state = "up"
+				m.t = 4.5 + randf() * 1.5
+
+
+const FAN_REACH := 250.0
+const FAN_HALF := 0.55
+
+## The Gale Lacewing hurts little by itself, but the gust from its wings throws you a long way.
+static func _lacewing(a, arena, _delta: float, t, dir: Vector2, dist: float) -> void:
+	var m: Dictionary = a.mind
+	if m.get("ready", false):
+		m.ready = false
+		arena._ring(a.pos, 60.0, Color(0.8, 1.0, 0.95))
+		Game.sfx("hit")
+		for o in arena.actors:
+			var to: Vector2 = o.pos - a.pos
+			if o.alive and o.team != a.team and to.length() < FAN_REACH and absf(to.angle_to(m.dir)) < FAN_HALF and o.hop.is_empty():
+				arena.hit(o, 4.0, m.dir * 820.0, a)
+		return
+	a.facing = dir
+	a.move = ((dir if dist > 210.0 else (-dir if dist < 140.0 else Vector2.ZERO)) + dir.orthogonal() * a.strafe * 0.8).limit_length(1.0)
+	if a.attack_t <= 0.0 and dist < FAN_REACH * 0.85:
+		a.attack_t = (2.4 + randf()) * Data.PACE_MONSTER
+		a.windup = 0.8
+		m.ready = true
+		m.dir = dir
+		a.move = Vector2.ZERO
+
+
+## The Click Beetle snaps itself into the air and comes down on a marked spot, stunning whoever is there.
+static func _clicker(a, arena, delta: float, t, dir: Vector2, dist: float) -> void:
+	var m: Dictionary = a.mind
+	if m.get("fly", 0.0) > 0.0:
+		m.fly -= delta
+		var k: float = clampf(1.0 - m.fly / 0.6, 0.0, 1.0)
+		a.pos = m.from.lerp(m.to, k)
+		a.lift = sin(k * PI) * 95.0
+		a.placed = arena.map.height(a.pos) < 0.0
+		a.rush_t = 0.06
+		if m.fly <= 0.0:
+			a.rush_t = 0.0
+			a.placed = false
+			a.attack_t = (2.2 + randf()) * Data.PACE_MONSTER
+			if t.pos.distance_to(a.pos) < 66.0 + t.radius and t.dodge_t <= 0.0:
+				arena.map.stun(t, 0.8, arena)
+		return
+	if m.get("ready", false):
+		m.ready = false
+		m.fly = 0.6
+		m.from = a.pos
+		Game.sfx("hit")
+		return
+	a.facing = dir
+	a.move = dir if dist > 70.0 else dir.orthogonal() * a.strafe * 0.5
+	if a.attack_t <= 0.0 and dist < 330.0 and arena.map.height(t.pos) >= 0.0:
+		a.windup = 0.45
+		m.ready = true
+		m.to = t.pos
+		arena.slam(a, t.pos, 66.0, 1.05, 10.0, 380.0)
+		a.move = Vector2.ZERO
+
+
 static func _monster(a, arena, delta: float) -> void:
 	a.move = Vector2.ZERO
 	if a.kind == "dummy" or a.kind == "egg" or a.kind == "falseflower":
 		return
-	if a.kind == "orchid":
-		Orchid.think(a, arena, delta, nearest_foe(a, arena))
+	if Bosses.of(a) != null:
+		Bosses.of(a).think(a, arena, delta, nearest_foe(a, arena))
 		return
 	a.attack_t -= delta
 	if a.kind == "mound":
@@ -351,8 +441,17 @@ static func _monster(a, arena, delta: float) -> void:
 	var to: Vector2 = t.pos - a.pos
 	var dist := to.length()
 	var dir := to.normalized()
+	if a.kind == "cricket":
+		_cricket(a, arena, delta, t, dir, dist)
+		return
 	if a.windup > 0.0:
 		a.windup -= delta
+		return
+	if a.kind == "lacewing":
+		_lacewing(a, arena, delta, t, dir, dist)
+		return
+	if a.kind == "clicker":
+		_clicker(a, arena, delta, t, dir, dist)
 		return
 	if a.kind == "emoth":
 		_moth(a, arena, delta, dir, dist)

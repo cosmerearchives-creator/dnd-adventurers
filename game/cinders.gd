@@ -2,6 +2,7 @@ extends RefCounted
 ## What the Cinderlands' own sites are made of, as map features:
 ## `lake` (box) lava too wide to walk through, crossed on `isle` (p, r), dry ground in it, and
 ## `slab` (box), a piece of bridge that cracks when stepped on, sinks, and comes back up;
+## `flood` (box) lava that closes in on the Scorpion's den;
 ## `drift` (p, r) deep ash: slow to wade through, and Ticks sleep buried in it.
 
 const CRACK := 0.9   # from the first step on a slab until it sinks
@@ -25,6 +26,26 @@ static func burns(map, f: Dictionary, p: Vector2, whole: bool) -> bool:
 		if g.t == "slab" and g.box.has_point(p) and (whole or up(map, g)):
 			return false
 	return true
+
+
+## The Scorpion's den drains or floods to `dry` in so many seconds.
+static func flood(map, dry: Rect2, seconds: float) -> void:
+	for f in map.features:
+		if f.t == "flood":
+			f.from = dry if seconds <= 0.0 or not f.has("dry") else dry_now(map, f, false)
+			f.dry = dry
+			f.since = map.time
+			f.long = maxf(seconds, 0.01)
+
+
+## What is dry at this moment; `soon` also leaves out what is about to flood.
+static func dry_now(map, f: Dictionary, soon: bool) -> Rect2:
+	if not f.has("dry"):
+		return f.box
+	var k: float = clampf((map.time - f.since) / f.long, 0.0, 1.0)
+	if soon and f.dry.get_area() < f.from.get_area():
+		return f.dry
+	return Rect2(f.from.position.lerp(f.dry.position, k), f.from.size.lerp(f.dry.size, k))
 
 
 ## Too close to a lake to be put down there?
@@ -81,6 +102,20 @@ static func update(map, arena) -> void:
 
 static func draw(c: CanvasItem, map, view: Rect2) -> void:
 	var blobs = load("res://world.gd")
+	for f in map.features:
+		if f.t == "flood":
+			var dry := dry_now(map, f, false)
+			var all: Rect2 = f.box
+			for side in [Rect2(all.position, Vector2(all.size.x, dry.position.y - all.position.y)), Rect2(all.position.x, dry.end.y, all.size.x, all.end.y - dry.end.y),
+					Rect2(all.position.x, dry.position.y, dry.position.x - all.position.x, dry.size.y), Rect2(dry.end.x, dry.position.y, all.end.x - dry.end.x, dry.size.y)]:
+				if side.size.x > 1.0 and side.size.y > 1.0:
+					c.draw_rect(side, Color(0.78, 0.22, 0.05))
+					for i in int(side.get_area() / 9000.0):
+						var at: Vector2 = side.position + Vector2(fposmod(i * 197.0 + map.time * 14.0, side.size.x), fposmod(i * 83.0, side.size.y))
+						blobs._blob(c, at, (14.0 + 8.0 * (i % 3)) * (0.75 + 0.25 * sin(map.time * 1.7 + i)), Color(1.0, 0.52, 0.1, 0.65))
+			if dry != all:
+				c.draw_rect(dry.grow(6.0), Color(0.16, 0.09, 0.08), false, 12.0)
+				c.draw_rect(dry.grow(13.0), Color(1.0, 0.72, 0.2), false, 4.0)
 	for layer in ["lake", "isle", "slab", "drift"]:
 		for f in map.features:
 			if f.t == layer and map._seen(f, view):

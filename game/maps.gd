@@ -35,6 +35,7 @@ extends RefCounted
 const Garden = preload("res://garden.gd")
 const Tide = preload("res://tide.gd")
 const Cinders = preload("res://cinders.gd")
+const Works = preload("res://works.gd")
 
 const THEMES := {
 	"lava": {"name": "Ember", "floor": Color(0.34, 0.26, 0.27), "lines": Color(0.26, 0.19, 0.21)},
@@ -462,7 +463,7 @@ func _sort_into_squares() -> void:
 		elif f.has("a"):
 			box = Rect2(f.a, Vector2.ZERO).expand(f.b).grow(f.get("w", WALL_HALF))
 		else:
-			box = Rect2(f.p, Vector2.ZERO).grow(maxf(f.get("r", 40.0), f.get("canopy", 0.0)))
+			box = Rect2(f.p, Vector2.ZERO).expand(f.get("q", f.p)).grow(maxf(f.get("r", 40.0), f.get("canopy", 0.0)))
 		box = box.grow(80.0)  # the most any check looks beyond a feature's own edge
 		var lo := Vector2i((box.position / SQUARE).floor())
 		var hi := Vector2i((box.end / SQUARE).floor())
@@ -663,7 +664,7 @@ func height(p: Vector2) -> float:
 	for f in here(p):
 		match f.t:
 			"pit":
-				if f.box.has_point(p):
+				if f.box.has_point(p) and not Works.carried(self, p):
 					return -1.0
 			"ramp":
 				var box: Rect2 = f.box
@@ -740,7 +741,7 @@ func walled() -> bool:
 
 ## Sky maps hang over nothing: whatever goes down there is gone.
 func deadly() -> bool:
-	return theme == "sky"
+	return theme == "sky" and not id.begins_with("area")  # in the adventure a fall only hurts
 
 
 ## Can a step from `from` land on `to`? Down is always fine; a cliff or a pit is not.
@@ -786,6 +787,9 @@ func burning(p: Vector2, soon: bool = false, fixed_only: bool = false) -> bool:
 			"lake":
 				if Cinders.burns(self, f, p, fixed_only):
 					return true
+			"flood":
+				if not fixed_only and not Cinders.dry_now(self, f, soon).has_point(p):
+					return true
 			"pool":
 				if p.distance_to(f.p) < f.r - 4.0:
 					return true
@@ -821,7 +825,7 @@ func danger(p: Vector2, clever: bool) -> bool:
 	for f in here(p):
 		if f.t == "shift" and f.d < 0 and (shift_live(f) or shift_warn(f)) and f.box.grow(10.0).has_point(p):
 			return true
-		if Garden.danger(f, p, clever):
+		if Garden.danger(f, p, clever) or Works.danger(self, f, p):
 			return true
 	if not clever:
 		return false
@@ -967,7 +971,7 @@ func _free_cell(p: Vector2, on_foot := false) -> Vector2i:
 ## Which way the wind blows at `p`; zero where it is still.
 func wind_at(p: Vector2) -> Vector2:
 	for f in here(p):
-		if f.t == "gale" and f.box.has_point(p):
+		if f.t == "gale" and f.box.has_point(p) or f.t == "span" and f.box.has_point(p) and Works.blowing(self, f):
 			return f.dir
 	return Vector2.ZERO
 
@@ -1101,6 +1105,8 @@ func _bad_start(p: Vector2) -> bool:
 		if wind_at(p + d) != Vector2.ZERO:
 			return true
 	for f in here(p):
+		if Works.bad_start(f, p):
+			return true
 		match f.t:
 			"flytrap", "sundew", "pitcher":
 				if p.distance_to(f.p) < f.r + 44.0:
@@ -1209,6 +1215,7 @@ func update(delta: float, arena) -> void:
 	Garden.update(self, delta, arena)
 	Tide.update(self, arena)
 	Cinders.update(self, arena)
+	Works.update(self, delta, arena)
 	for a in arena.actors:
 		if a.alive:
 			_touch(a, delta, arena)
@@ -1237,13 +1244,18 @@ func _touch(a, delta: float, arena) -> void:
 	a.last_pos = a.pos
 	if a.kind == "dummy":
 		return
+	if a.under or not a.hop.is_empty():
+		return
 	var wind: Vector2 = wind_at(a.pos)
 	a.blown = wind != Vector2.ZERO
+	if arena.gust != Vector2.ZERO and a.team == 0 and not arena.Bosses.SCRIPTS.emperor.sheltered(self, a.pos, arena.gust.normalized()):
+		a.blown = true
+		a.pos += arena.gust * delta
 	if a.blown:
 		a.pos += wind * GALE_PUSH * delta * (1.0 - a.resist * 0.7)
 	a.hidden = covered(a.pos) and a.reveal_t <= 0.0
 
-	if not a.flies() and burning(a.pos):
+	if not a.flies() and not (a.boss() and not a.mind.is_empty()) and burning(a.pos):
 		a.env_acc += LAVA_DPS * delta * (0.4 if a.kind == "warden" else 1.0)
 		if a.env_acc >= 6.0:
 			arena.dot(a, a.env_acc, Color(1.0, 0.6, 0.2))
@@ -1339,7 +1351,7 @@ func _random_effect(a, f: Dictionary, arena) -> void:
 			arena.dot(a, 14.0, Color(1.0, 0.95, 0.5))
 		4:
 			arena.say(a.pos, "WARP", Color(0.8, 0.7, 1.0))
-			a.pos = safe_spot(nearest_floor(Vector2(randf_range(-450.0, 450.0), randf_range(-260.0, 260.0)) * (radius / 345.0)))
+			a.pos = safe_spot(nearest_floor((f.p if not everything.is_empty() else Vector2.ZERO) + Vector2(randf_range(-450.0, 450.0), randf_range(-260.0, 260.0)) * (radius / 345.0)))
 			a.placed = false
 			a.knock = Vector2.ZERO
 			arena._ring(a.pos, 30.0, Color(0.75, 0.6, 1.0))
@@ -1498,10 +1510,29 @@ func _draw_terrain(c: CanvasItem, view: Rect2) -> void:
 					c.draw_line(foot + wide * side, foot + wide * side + up * long, ground.darkened(0.6), 5.0)
 			else:
 				c.draw_rect(box.grow(7.0), ground.darkened(0.55))
+				if theme == "sky" and id.begins_with("area"):
+					_draw_drop(c, box, ground)
+					continue
 				c.draw_rect(box, Color(0.035, 0.02, 0.045))
 				c.draw_rect(Rect2(box.position, Vector2(box.size.x, minf(22.0, box.size.y * 0.3))), ground.darkened(0.72))
 				c.draw_rect(box.grow(-18.0), Color(0, 0, 0, 0.5))
 				c.draw_rect(box.grow(7.0), Color(1.0, 0.75, 0.3, 0.7), false, 3.0)
+
+
+## The open sky below the Windshelf: cloud drifting by, far down.
+func _draw_drop(c: CanvasItem, box: Rect2, ground: Color) -> void:
+	c.draw_rect(box, Color(0.17, 0.27, 0.42))
+	c.draw_rect(Rect2(box.position, Vector2(box.size.x, minf(26.0, box.size.y * 0.3))), ground.darkened(0.62))
+	var room := box.grow(-34.0)
+	if room.size.x > 20.0 and room.size.y > 20.0:
+		for i in mini(14, int(box.get_area() / 14000.0) + 2):
+			var at := room.position + Vector2(fposmod(i * 137.0 + time * (6.0 + i % 3), room.size.x), 14.0 + fposmod(i * 71.0, maxf(room.size.y - 14.0, 1.0)))
+			_cloud(c, at, 18.0 + 6.0 * (i % 3), Color(0.62, 0.75, 0.88, 0.3))
+	c.draw_rect(box, Color(0.93, 0.98, 1.0, 0.75), false, 3.0)
+
+
+func _cloud(c: CanvasItem, p: Vector2, r: float, color: Color) -> void:
+	load("res://world.gd")._blob(c, p, r, color)
 
 
 func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
@@ -1516,6 +1547,7 @@ func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 	for f in features:
 		if f.t == "shift" and _seen(f, view):
 			_draw_shift(c, f)
+	Works.draw(c, self, view)
 	for f in features:
 		if f.t == "gale" and _seen(f, view):
 			_draw_gale(c, f)

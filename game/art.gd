@@ -2,6 +2,7 @@ extends RefCounted
 ## All artwork, drawn in code.
 
 const Orchid = preload("res://orchid.gd")
+const Bosses = preload("res://bosses.gd")
 const Data = preload("res://data.gd")
 const Bugs = preload("res://bugs.gd")
 
@@ -19,7 +20,10 @@ static func tint(a) -> Color:
 		"spitter": return Bugs.MONSTER_COLORS["spitter"]
 		"brute": return Bugs.MONSTER_COLORS["brute"]
 		"warden": return Bugs.MONSTER_COLORS["warden"]
-		"emoth": return Bugs.MONSTER_COLORS["emoth"]
+		"emoth", "cricket", "lacewing", "clicker": return Bugs.MONSTER_COLORS[a.kind]
+		"antlion": return Color(0.8, 0.6, 0.36)
+		"emperor": return Color(0.3, 0.75, 0.9)
+		"cicada": return Color(1.0, 0.9, 0.35)
 		"dummy": return Color(0.75, 0.6, 0.38)
 		"mound": return Color(0.5, 0.36, 0.24)
 		"orchid", "falseflower": return Color(1.0, 0.6, 0.78)
@@ -84,6 +88,8 @@ static func zone(c: CanvasItem, z: Dictionary) -> void:
 		var life: float = clampf(z.delay / z.max, 0.0, 1.0)
 		c.draw_circle(z.pos, z.r, Color(1.0, 0.4, 0.1, 0.3 * life))
 		c.draw_circle(z.pos + Vector2(sin(z.delay * 9.0 + z.pos.x) * 5.0, -6.0), z.r * 0.5, Color(1.0, 0.75, 0.2, 0.6 * life))
+	elif z.kind == "stone":
+		load("res://works.gd").draw_stone(c, z)
 	elif z.kind == "dust":
 		# It drifts down as sparks, then lies there burning.
 		var age: float = z.max - z.delay
@@ -199,11 +205,14 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 	if a.kind == "falseflower" or Orchid.hiding(a):
 		Orchid.draw_flower(c, a.pos, a.anim, a.kind == "orchid", a.kind == "falseflower" and a.attack_t > 1.4)
 		return
+	if a.under:
+		load("res://works.gd").draw_under(c, a)
+		return
 	if a.buried:
 		load("res://cinders.gd").draw_buried(c, a)
 		return
 	var p: Vector2 = a.pos - Vector2(0, a.lift)
-	if a.flies():
+	if a.flies() and not a.boss():
 		# It hovers above its shadow, and dips when it swoops.
 		p.y -= (12.0 if a.mind.get("swoop", 0.0) > 0.0 else 22.0) + 3.0 * sin(a.anim * 4.0)
 	var r: float = a.radius
@@ -233,12 +242,26 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 			if a.burrow_t > 0.0:
 				c.draw_circle(p + Vector2(0, 6), 10.0 + (1.0 - grow) * 6.0, Color(0.45, 0.33, 0.22, 0.6 * grow))
 			return
+		"lacewing":
+			if a.windup > 0.0:
+				# Where its gust will blow.
+				var mid: float = a.mind.dir.angle()
+				var cone := PackedVector2Array([p])
+				for i in 13:
+					cone.append(p + Vector2.from_angle(mid - 0.55 + 1.1 * i / 12.0) * 250.0)
+				c.draw_colored_polygon(cone, Color(0.75, 1.0, 0.95, 0.2))
+				c.draw_arc(p, 250.0, mid - 0.55, mid + 0.55, 16, Color(0.8, 1.0, 0.95, 0.8), 3.0, true)
+			Bugs.draw_monster(c, a.kind, p, a.look.angle(), r, body, sin(a.anim * (70.0 if a.windup > 0.0 else 30.0)), a.windup > 0.0, false, a.hurt_t > 0.0)
 		"emoth":
 			Bugs.draw_monster(c, a.kind, p, a.look.angle(), r, body, sin(a.anim * 24.0), a.windup > 0.0 or a.mind.get("swoop", 0.0) > 0.0, false, a.hurt_t > 0.0)
-		"imp", "spitter", "brute", "warden":
+		"antlion", "emperor", "cicada":
+			Bosses.of(a).draw(c, a)
+		"imp", "spitter", "brute", "warden", "cricket", "clicker":
 			var walk: float = sin(a.anim * 15.0) if a.move != Vector2.ZERO else 0.0
 			Bugs.draw_monster(c, a.kind, p, a.look.angle(), r, body,
 				walk, a.windup > 0.0, a.attack_t < 0.3, a.hurt_t > 0.0)
+			if a.kind == "warden" and Bosses.of(a) != null:
+				Bosses.of(a).draw(c, a)
 		"orchid":
 			Orchid.draw(c, a)
 		"mound":

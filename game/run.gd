@@ -21,17 +21,28 @@ const MOLT_HEAL := 0.2
 const SAFE_DISTANCE := 520.0  # no molting with a waking foe nearer than this
 const TOLL := 0.1             # the share of your full health the Trader Snail keeps
 ## The worlds of a run in order, and how much tougher foes are in each.
-const WORLDS := ["bloom", "ember"]
-const FOE_HEALTH := [1.0, 1.4]
-const FOE_DAMAGE := [1.0, 1.2]
+## A run starts in the Bloom and goes on through two of the others, drawn when it begins.
+const WORLDS := ["ember", "hollows", "windshelf", "yard"]
+const FOE_HEALTH := [1.0, 1.4, 1.8]
+const FOE_DAMAGE := [1.0, 1.2, 1.35]
 const REACH := 46.0           # how close you stand to a part to look at it
 
 
 static func fresh(base: String, seed_value: int) -> Dictionary:
-	return {"v": VERSION, "seed": seed_value, "bases": [base], "kits": [[Data.ELEMENTS[base].kit[Data.PRIMARY], "", "", "", "", "", ""]],
+	return {"v": VERSION, "seed": seed_value, "worlds": draw_worlds(seed_value), "bases": [base], "kits": [[Data.ELEMENTS[base].kit[Data.PRIMARY], "", "", "", "", "", ""]],
 		"levels": [[1, 1, 1, 1, 1, 1, 1]], "body": {"shell": 0, "legs": 0, "toll": 0}, "gifts": 0, "shells": 1, "hp": 1.0,
 		"level": 1, "xp": 0, "points": 0, "molt": [], "world": {},
 		"stage": 1, "twists": ["", "", "", "", "", "", ""], "cocoon": []}
+
+
+static func draw_worlds(seed_value: int) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("worlds %d" % seed_value)
+	var left := WORLDS.duplicate()
+	var out := ["bloom"]
+	for i in 2:
+		out.append(left.pop_at(rng.randi() % left.size()))
+	return out
 
 
 ## The saved run, with the numbers the save file turned into decimals put back. Empty if there is none.
@@ -42,6 +53,9 @@ static func saved() -> Dictionary:
 	if not adv.has("stage"):
 		# Begun before there was a second world.
 		adv.merge({"stage": 1, "twists": ["", "", "", "", "", "", ""], "cocoon": []})
+	if not adv.has("worlds"):
+		# Begun when the Cinderlands were the only other world.
+		adv.worlds = ["bloom", "ember", "hollows"]
 	for key in ["stage", "seed", "shells", "level", "xp", "points", "gifts"]:
 		adv[key] = int(adv[key])
 	for key in adv.body:
@@ -58,11 +72,11 @@ static func unlocked() -> Array:
 
 
 static func world_key(adv: Dictionary) -> String:
-	return WORLDS[int(adv.get("stage", 1)) - 1]
+	return adv.worlds[int(adv.get("stage", 1)) - 1]
 
 
 static func last_world(adv: Dictionary) -> bool:
-	return int(adv.get("stage", 1)) >= WORLDS.size()
+	return int(adv.get("stage", 1)) >= adv.worlds.size()
 
 
 static func foe_health(adv: Dictionary) -> float:

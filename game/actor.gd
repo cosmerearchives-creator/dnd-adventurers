@@ -116,6 +116,8 @@ var placed := false    # false after a spawn or a jump across the map: take the 
 var over_pit := false  # mid-dash over a hole
 var lift := 0.0        # how far above the ground you are drawn while dropping
 # Wind.
+var under := false     # below the ground, out of reach (Mole Cricket, Antlion)
+var hop := {}          # thrown by an updraft: from, to, t (works.gd)
 var wade := 1.0        # how fast the ground lets you walk: deep ash slows you
 var buried := false    # a Tick asleep under the ash (cinders.gd)
 var blown := false     # a gale is carrying you: it can sweep you into a pit
@@ -160,8 +162,8 @@ var camp := ""  # which camp it belongs to, so a cleared one stays cleared
 
 ## In the air: lava, pits, cliffs and rocks are nothing to it.
 func flies() -> bool:
-	return kind == "emoth"
+	return kind == "emoth" or kind == "lacewing" or kind == "emperor"
 
 
 func boss() -> bool:
-	return kind == "warden" or kind == "orchid"
+	return kind in ["warden", "orchid", "antlion", "emperor", "cicada"]

@@ -103,9 +103,22 @@ Built 2026-12-19, the Cinderlands' own sites. All are major (an ember each) and 
 - The Broken Bridge: an island in a lava river too wide to wade. The south bridge is three slabs, each of which cracks when stepped on, sinks after 0.9 s and is back 4 s later: keep walking. The north bridge has lost its middle and costs some health, or a dash. Bile Bugs spit from the island. Gives a part.
 - The Ash Drift: looks deserted. Four Ticks lie buried round the chest and eight more in three of the six other drifts, different ones each run. Twitching feelers give them away; come within 125 and they burst out together. Ash slows everyone but Ticks. Gives experience.
 
-Agreed next, 2026-12-19:
-- The Magma Scorpion's new fight: its den floods in stages, and its tail sticks in the ground when it misses. It is too easy as it stands.
-- World order: always Bloom, then Ember, until there are more worlds.
+Built 2026-12-19, the rest of the worlds. A run is now three worlds long: the Bloom, then two of the Cinderlands, the Hollows, the Windshelf and the Humming Yard, drawn by the run's seed (`Run.draw_worlds`). Claude chose this order, the owner has not confirmed it. Foes have 1.4 and then 1.8 times their health, and hit 1.2 and 1.35 times as hard. The first two bosses leave cocoons; beating the third wins.
+
+Every boss has an opening, when blows land 1.5 times as hard, and changes at about 65% and 30% health:
+- The Magma Scorpion (Cinderlands, `scorpion.gd`): her tail stabs a marked spot. If it misses, it sticks for 2.8 s. Later she stabs two and three times running and only the last sticks, and the ground splits from her claws. Her den floods from the edges at each change.
+- The Antlion (Hollows, `antlion.gd`): dives, hunts you as a ripple, bursts up under you. Near a stone pillar it falls on her and dazes her. Then a funnel that drags you in, and at the end a falling roof.
+- The Emperor Dragonfly (Windshelf, `emperor.gd`): dashes along marked lines and blows a gale towards the drop; stand behind a stone. Each bout ends with it landing to rest.
+- The Thunder Cicada (Humming Yard, `cicada.gd`): lit pylons feed it and blows barely count. Touch every lit pylon and it falls silent for 6 s. Two pylons, then three, then four joined by lightning. Its song is a ring with one gap.
+
+The Hollows (Burrow; world `hollows`, geodes). Landmark: the Breathing Hall, whose raised middle has no ramp: stand on a stone and be lifted. Not the Warren, which already belongs to the Bloom. Also the Falling Roof (stones fall where you are, on your foes too), the Splitting Floor (strips open in turn) and Boulder Run. Foe: the Mole Cricket, out of reach while it digs.
+The Windshelf (Gale; `windshelf`, feathers). Landmark: the Wind Bridges, which carry you over the drop and stop now and then. Also the Narrow Way, the Updrafts and Whirlwind Court. Foe: the Gale Lacewing, whose gust hurts little and throws far. Falls cost health here; they do not kill as on the Arena's sky maps.
+The Humming Yard (Static; `yard`, sparks). Landmark: the Pylon Choir, four pylons to touch in the order they flash. Also Static Flats, Broken Circuit and the Coil Garden. Foe: the Click Beetle, which leaps and stuns.
+Each shares the Bloom's smaller sites and draws three of its big ones.
+
+The computer, as a Beetle with five parts, wins 6 of 6 against the Orchid Mantis, 5 of 6 against the Emperor, 3 of 6 against the Scorpion and against the Antlion, and 3 of 9 against the Cicada, where it is slow to reach the pylons. No person has played these yet.
+
+Still to come:
 - Beating the Scorpion for the first time unlocks the Moth as a starting bug. Not built yet.
 
 
@@ -113,7 +126,7 @@ Agreed next, 2026-12-19:
 - What unlocks the other eight bugs (Moth, Cicada, Spider, Dragonfly, Firefly, Ant, Crab, Wasp)?
 - Besides the Molting Stone, which special events can change a locked part?
 - A molt cannot grow the defensive, because it has no body part of its own. Should it, and as what?
-- Does a run visit three of the five worlds, and in a random or chosen order?
+- Is it right that the Bloom always comes first and the next two are drawn at random, or should you choose which way to go?
 - Should the Pill Bug's opening be eased?
 
 ## Constraints

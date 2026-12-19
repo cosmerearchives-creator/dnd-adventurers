@@ -720,7 +720,7 @@ static func draw_monster(c: CanvasItem, kind: String, center: Vector2, angle: fl
 	var turn := angle + PI / 2.0
 	# Legs swing on their own layer under the body.
 	var legs := Transform2D(turn + walk * 0.14, Vector2(size, size), 0.0, center)
-	if kind == "emoth":
+	if kind == "emoth" or kind == "lacewing":
 		legs = Transform2D(turn, Vector2(size * (0.8 + 0.2 * walk), size), 0.0, center)  # wings, beating
 	var body := Transform2D(turn, Vector2(size, size), 0.0, center)
 	if atlas != null:
@@ -742,6 +742,17 @@ static func _monster_legs(c: CanvasItem, kind: String, color: Color) -> void:
 	match kind:
 		"emoth":
 			_moth_wings(c, color)
+		"lacewing":
+			# Long clear wings, veined in green.
+			_both(c, [4, 2, 20, 10, 27, 30, 18, 38, 8, 26], Color(0.8, 1.0, 0.92, 0.8))
+			_both(c, [4, -8, 22, -24, 46, -26, 47, -16, 28, -2, 6, 3], Color(0.86, 1.0, 0.95, 0.85))
+			for s in [-1.0, 1.0]:
+				c.draw_line(Vector2(s * 6, -4), Vector2(s * 44, -21), color, 2.0, true)
+				c.draw_line(Vector2(s * 6, 5), Vector2(s * 20, 32), color, 2.0, true)
+		"cricket":
+			_legs(c, [[11, 2, 24, 0, 30, 8], [10, 10, 25, 14, 22, 34]], 5.0, dark)
+		"clicker":
+			_legs(c, [[10, -8, 21, -14, 25, -23], [11, 3, 24, 4, 28, 13], [9, 14, 19, 22, 20, 32]], 3.5, dark)
 		"imp":
 			_legs(c, [[10, -4, 22, -12, 26, -22], [11, 3, 24, 4, 29, 12], [9, 10, 18, 18, 20, 29]], 3.0, dark)
 		"spitter":
@@ -767,6 +778,34 @@ static func _monster_body(c: CanvasItem, kind: String, base: Transform2D, color:
 			_scorpion(c, color, windup)
 		"emoth":
 			_moth_body(c, windup)
+		"lacewing":
+			_disc(c, Vector2(0, 14), 5.0, 18.0, color)
+			_disc(c, Vector2(0, -6), 7.0, 9.0, color.lightened(0.1))
+			_disc(c, Vector2(0, -17), 7.0, 5.5, color.darkened(0.1))
+			for s in [-1.0, 1.0]:
+				_disc(c, Vector2(s * 6, -18), 4.0, 4.0, Color(1.0, 0.85, 0.3))
+				c.draw_polyline(PackedVector2Array([Vector2(s * 3, -21), Vector2(s * 10, -32), Vector2(s * 20, -36)]), OUTLINE, 2.0, true)
+		"cricket":
+			_disc(c, Vector2(0, 15), 12.0, 20.0, color)
+			for y in [8, 16, 24]:
+				c.draw_line(Vector2(-10, y), Vector2(10, y), OUTLINE, 2.0)
+			_disc(c, Vector2(0, -8), 14.0, 12.0, color.lightened(0.1))
+			# Shovels for hands.
+			_both(c, [8, -14, 20, -18, 27, -28, 24, -36, 18, -30, 14, -37, 11, -29, 6, -33, 5, -22], color.lightened(0.2))
+			_disc(c, Vector2(0, -21), 8.0, 7.0, color.darkened(0.1))
+			for s in [-1.0, 1.0]:
+				c.draw_circle(Vector2(s * 4.0, -23), 2.4, Color(1.0, 0.8, 0.35))
+		"clicker":
+			_disc(c, Vector2(0, 12), 12.0, 24.0, color)
+			c.draw_line(Vector2(0, -8), Vector2(0, 35), OUTLINE, 2.0, true)
+			for s in [-1.0, 1.0]:
+				for y in [4, 14, 24]:
+					c.draw_line(Vector2(s * 4, y), Vector2(s * 8, y + 5), Color(1.0, 0.9, 0.35), 2.5, true)
+			_poly(c, _pts([-12, -10, -11, -22, 11, -22, 12, -10, 15, -4, -15, -4]), color.lightened(0.12))
+			for s in [-1.0, 1.0]:
+				# Two false eyes that light up before it clicks.
+				_disc(c, Vector2(s * 5.5, -14), 3.8, 3.8, Color(1.0, 1.0, 0.75) if windup else Color(1.0, 0.8, 0.2))
+			_disc(c, Vector2(0, -26), 7.5, 5.5, color.darkened(0.15))
 
 
 ## The Ember Moth's wings: broad, scorched at the edges, each with an eye that glows like a coal.
@@ -909,7 +948,8 @@ static func _legs(c: CanvasItem, legs: Array, width: float, color: Color) -> voi
 # the renderer can batch a whole bug. The PC keeps drawing the shapes themselves.
 
 const MONSTER_COLORS := {"imp": Color(0.8, 0.2, 0.2), "spitter": Color(0.68, 0.62, 0.18),
-	"brute": Color(0.45, 0.28, 0.2), "warden": Color(0.42, 0.15, 0.14), "emoth": Color(0.82, 0.4, 0.18)}
+	"brute": Color(0.45, 0.28, 0.2), "warden": Color(0.42, 0.15, 0.14), "emoth": Color(0.82, 0.4, 0.18),
+	"cricket": Color(0.5, 0.34, 0.2), "lacewing": Color(0.45, 0.8, 0.55), "clicker": Color(0.25, 0.3, 0.5)}
 const FLASH_LIGHT := Color(1.8, 1.8, 1.8)
 const PART_RES := 2.5  # image pixels per drawing unit
 const ATLAS_WIDTH := 2048

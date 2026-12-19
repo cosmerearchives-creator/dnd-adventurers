@@ -254,7 +254,7 @@ const STARTERS := ["beetle", "grass", "earth"]  # the bugs Adventure offers befo
 ## round up to the ultimate, and the last rounds pick nothing.
 const ARENA_PICKS := [[0, 3], [1], [2], [4], [6], [5], [], [], []]
 ## Experience for a kill, by foe kind ("wizard" for rival wizards).
-const XP := {"imp": 4, "spitter": 7, "brute": 18, "warden": 120, "wizard": 25, "mound": 24, "orchid": 120, "falseflower": 0, "emoth": 9}
+const XP := {"imp": 4, "spitter": 7, "brute": 18, "warden": 120, "wizard": 25, "mound": 24, "orchid": 120, "falseflower": 0, "emoth": 9, "cricket": 10, "lacewing": 8, "clicker": 10, "antlion": 120, "emperor": 120, "cicada": 120}
 const TEAM_NAMES := ["You", "Wren", "Bram"]
 const TEAM_COLORS := [Color(0.3, 0.6, 1.0), Color(0.35, 0.85, 0.45), Color(1.0, 0.75, 0.25)]
 ## The ultimate starts this many seconds from ready, so it is not available on the first frame.
@@ -282,6 +282,12 @@ const FOES := {
 	"warden": {"name": "Magma Scorpion", "hp": 460.0, "speed": 58.0, "r": 46.0, "resist": 0.85},
 	"orchid": {"name": "Orchid Mantis", "hp": 460.0, "speed": 95.0, "r": 36.0, "resist": 0.9},
 	"emoth": {"name": "Ember Moth", "hp": 26.0, "speed": 120.0, "r": 15.0, "resist": 0.0},
+	"cricket": {"name": "Mole Cricket", "hp": 44.0, "speed": 85.0, "r": 19.0, "resist": 0.25},
+	"lacewing": {"name": "Gale Lacewing", "hp": 24.0, "speed": 125.0, "r": 15.0, "resist": 0.0},
+	"clicker": {"name": "Click Beetle", "hp": 40.0, "speed": 78.0, "r": 18.0, "resist": 0.2},
+	"antlion": {"name": "The Antlion", "hp": 460.0, "speed": 85.0, "r": 42.0, "resist": 0.9},
+	"emperor": {"name": "Emperor Dragonfly", "hp": 420.0, "speed": 120.0, "r": 38.0, "resist": 0.85},
+	"cicada": {"name": "Thunder Cicada", "hp": 290.0, "speed": 80.0, "r": 40.0, "resist": 0.9},
 	"falseflower": {"name": "False Flower", "hp": 1.0, "speed": 0.0, "r": 36.0, "resist": 1.0},
 }
 
