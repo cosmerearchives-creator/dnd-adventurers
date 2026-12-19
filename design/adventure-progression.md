@@ -1,6 +1,6 @@
-# Adventure progression (overhaul planned, not started)
+# Adventure progression (overhaul under way)
 
-Status: **being decided, nothing built yet.** This note records what has been decided, how it works today and the questions still open.
+Status: **the opening is built** (2026-12-18, branch `adventure-progression`): build order step 1. The rest is still to come. Rules live in `game/run.gd`.
 
 ## Decided
 - 2026-12-18: Adventure is **single player**. No ally bugs; you play one bug alone. (Arena keeps its allies.)
@@ -34,32 +34,30 @@ Status: **being decided, nothing built yet.** This note records what has been de
 - Build order: (1) a playable opening: choose one of three bugs, alone, primary only, empty slots, small camps in the Crossroads and Low Meadow, rivals that offer three parts, molting, the spare shell, the end of a run; (2) random points of interest; (3) regions, bosses and cocoons; (4) unlocks and special events.
 - About 10 to 12 molts in an hour, enough to max two or three abilities but not all.
 
-## How it works today
-- Kills give XP (`Data` table by foe kind; rival wizards count as "wizard"). Needed XP per level is `Data.xp_to_next(level) = 30 + 20 * level`.
-- Each level gives **one ability point**; the Magma Scorpion gives 2.
-- Points are spent in the pause menu (`arena._adventure_menu`, `arena._spend`) to raise one of the six ability slots. Max ability level is `Data.MAX_LEVEL_ADVENTURE` = 5.
-- A level above 1 gives +20% damage/healing and -6% recharge per level.
-- Kits are fixed at the start of the run (the three-element draft). There is no way to change an ability during an Adventure.
-- Saved in `Game.data.adventure`: `kits`, `levels`, `level`, `xp`, `points`, `pool`, `bases`, `world`.
-- The pause menu shows a description and demonstration of the highlighted ability (`abilitydemo.gd`).
+## Built so far
+- `game/run.gd`: the run itself (fresh start, drops, molting, spare shell, saving). `game/molt.gd`: the molt screen. `game/partpicker.gd`: the choice of three parts.
+- Opening: Crossroads, then Low Meadow with small camps and a "novice" rival with only its primary, never your own kind. Webs shut the Crossroads' other ways until you own a second part.
+- Saved in `Game.data.adventure` with `v: 2`. Saves from before the overhaul are not continued.
+- `Data.xp_to_next(level) = 12 + 10 * level`, so clearing today's whole world is about 10 molts.
 
-## Goals (to be filled in by the owner)
-- What should feel different? (pace of power growth, choice, reward for exploring, ...)
-- 
+Chosen while building, easy to change:
+- The ultimate is only offered once you own 4 abilities. Every slot full: a rival is worth 40 XP instead.
+- Molting heals 20% and needs no waking foe within 520. The part choices do not change if you back out.
+- Growing the shell gives 12% health; growing legs before you own a movement ability gives 6% walking speed (each up to 5 times). The Ward cannot be grown; it has no body part.
+- Two old ability point chests (Static Flats, the Warren) now hold a choice of parts; the one in Cinder Pass holds a spare shell.
+- Health is saved, so leaving and coming back does not heal you.
+
+Known gaps:
+- Only the opening is sized for one bug. Every other area still has camps made for three.
+- Computer-played Low Meadow (`--openingtest`, 10 runs each, never stopping to heal): Beetle clears it 10 times, Pill Bug 7, Mantis 4. A Mantis thorn does 19.5 to a Tick's 20 health.
 
 ## Questions to settle
-- Should progress come from more than kills (chests, camps cleared, areas found, the Burrow Warren)?
-- Should points go to more than "+1 level on an ability" (new abilities, stat boosts, bug parts, passives)?
-- Should you be able to swap or add abilities during the run, for example from chests or bosses?
-- How do you get the rest of your abilities: found in the world, chosen on level up, or both?
-- Do you stay a Beetle and change part by part, or also unlock whole other bugs?
-- How big should the first camps be for one bug with one ability, given that the opening should stay slow?
 - What unlocks the Spider and the Dragonfly?
+- Which special events can change a locked part?
 - Which points of interest are there, and how many does each run get?
-- Should there be more than one boss, and does the Warren or other areas hold rewards?
-- Does the saved format need to change, and what happens to existing saves (`Game.data.adventure`)?
+- Should the Mantis's opening be eased?
 
 ## Constraints
 - Tests: `--headless -- --adventuretest` must keep passing; update it with any change to saved data.
-- The level-up menu is also used by controllers: every choice needs controller focus.
+- The molt and part screens are also used by controllers: every choice needs controller focus.
 - Pace numbers live in `Data.PACE_*`; retune there, not per ability.

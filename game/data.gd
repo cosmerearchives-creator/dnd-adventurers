@@ -128,6 +128,7 @@ const MAX_LEVEL_ARENA := 3
 const MAX_LEVEL_ADVENTURE := 5
 ## Which slot is raced for before each arena round. Round 1 starts with only a primary.
 const ARENA_PICKS := [0, 1, 2, 3, 4, 5, 0, 1, 2]
+const STARTERS := ["fire", "grass", "earth"]  # the bugs Adventure offers before any are unlocked
 ## Experience for a kill, by foe kind ("wizard" for rival wizards).
 const XP := {"imp": 4, "spitter": 7, "brute": 18, "warden": 120, "wizard": 25}
 const TEAM_NAMES := ["You", "Wren", "Bram"]
@@ -218,6 +219,6 @@ static func cd_mult(level: int) -> float:
 
 ## Experience needed to go from this adventure level to the next.
 static func xp_to_next(level: int) -> int:
-	return 30 + 20 * level
+	return 12 + 10 * level
 
 

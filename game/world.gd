@@ -13,9 +13,11 @@ const SIDES := {"n": Vector2i(0, -1), "s": Vector2i(0, 1), "e": Vector2i(1, 0), 
 const OPPOSITE := {"n": "s", "s": "n", "e": "w", "w": "e"}
 
 ## exits: which edges open. seal: an edge that stays shut until you hold the keys.
-## camps: [x, y, {monster: count}] where "rival" is a rival bug. chest: [x, y, reward].
+## webbed: edges shut until you have won a second part (the training ground).
+## camps: [x, y, {monster: count}] where "rival" is a rival bug and "novice" one with a single
+## ability. chest: [x, y, reward]: "key", "xp", "part" (three to choose from) or "shell" (a spare).
 static var AREAS := {
-	"0,0": {"name": "The Crossroads", "theme": "meadow", "exits": "nsew", "camps": [], "f": [
+	"0,0": {"name": "The Crossroads", "theme": "meadow", "exits": "nsew", "webbed": "new", "camps": [], "f": [
 		{"t": "high", "box": Rect2(-760, -500, 380, 250), "h": 1},
 		{"t": "ramp", "box": Rect2(-640, -250, 140, 130), "up": Vector2(0, -1), "h": 1},
 		{"t": "pit", "box": Rect2(180, -450, 220, 150)},
@@ -26,12 +28,13 @@ static var AREAS := {
 		{"t": "rock", "p": Vector2(540, 300), "r": 60.0},
 		{"t": "leaves", "p": Vector2(520, -350), "r": 90.0}, {"t": "leaves", "p": Vector2(-540, 340), "r": 90.0},
 		{"t": "wall", "a": Vector2(420, 120), "b": Vector2(640, 120)}]},
-	"0,1": {"name": "Low Meadow", "theme": "meadow", "exits": "ns", "chest": [0, 420, "point"],
-		"camps": [[-430, -150, {"imp": 3}], [420, 0, {"imp": 4}], [-200, 330, {"imp": 2, "spitter": 1}]], "f": [
+	"0,1": {"name": "Low Meadow", "theme": "meadow", "exits": "ns", "chest": [0, 520, "xp"],
+		# The training ground: sized for one bug with one ability, ending in a rival with one of its own.
+		"camps": [[-320, 90, {"imp": 1}], [380, 60, {"imp": 1}], [680, -120, {"spitter": 1}], [-480, 420, {"imp": 2}], [0, 430, {"novice": 1}]], "f": [
 		{"t": "high", "box": Rect2(-820, -90, 260, 260), "h": 1},
 		{"t": "ramp", "box": Rect2(-560, -20, 140, 120), "up": Vector2(-1, 0), "h": 1},
 		{"t": "pit", "box": Rect2(-660, -350, 200, 140)},
-		{"t": "gale", "box": Rect2(-380, -270, 760, 100), "dir": Vector2(-1, 0)},
+		{"t": "gale", "box": Rect2(-380, -270, 760, 100), "dir": Vector2(1, 0)},
 		{"t": "pit", "box": Rect2(500, 260, 220, 140)},
 		{"t": "leaves", "p": Vector2(-150, -60), "r": 100.0}, {"t": "leaves", "p": Vector2(170, 180), "r": 100.0},
 		{"t": "leaves", "p": Vector2(620, -330), "r": 110.0}, {"t": "bloom", "p": Vector2(0, 40)},
@@ -58,7 +61,7 @@ static var AREAS := {
 		{"t": "leaves", "p": Vector2(-300, 400), "r": 100.0}, {"t": "leaves", "p": Vector2(320, 420), "r": 100.0},
 		{"t": "bloom", "p": Vector2(-260, -20)}, {"t": "bloom", "p": Vector2(260, -20)},
 		{"t": "rock", "p": Vector2(-650, 380), "r": 60.0}, {"t": "rock", "p": Vector2(660, 360), "r": 50.0}]},
-	"1,0": {"name": "Static Flats", "theme": "trap", "exits": "wn", "chest": [720, 420, "point"],
+	"1,0": {"name": "Static Flats", "theme": "trap", "exits": "wn", "chest": [720, 420, "part"],
 		"camps": [[-200, 280, {"imp": 5}], [380, -220, {"spitter": 3}], [520, 280, {"rival": 1, "imp": 2}]], "f": [
 		{"t": "pit", "box": Rect2(-430, -450, 230, 160)},
 		{"t": "pit", "box": Rect2(280, 340, 200, 140)},
@@ -81,7 +84,7 @@ static var AREAS := {
 		{"t": "stun", "p": Vector2(-190, -300)}, {"t": "stun", "p": Vector2(190, -300)}, {"t": "node", "p": Vector2(0, -60)},
 		{"t": "arc", "a": Vector2(-640, -200), "b": Vector2(-360, -360), "period": 4.5, "phase": 0.0},
 		{"t": "arc", "a": Vector2(640, -200), "b": Vector2(360, -360), "period": 4.5, "phase": 2.0}]},
-	"0,-1": {"name": "Cinder Pass", "theme": "lava", "exits": "sn", "seal": "n", "chest": [-740, -400, "xp"],
+	"0,-1": {"name": "Cinder Pass", "theme": "lava", "exits": "sn", "seal": "n", "chest": [-740, -400, "shell"],
 		"camps": [[-430, 100, {"imp": 4, "spitter": 1}], [430, -120, {"brute": 2}], [-350, -350, {"spitter": 3}], [400, 320, {"brute": 1, "imp": 3}]], "f": [
 		{"t": "high", "box": Rect2(-520, -500, 260, 240), "h": 1},
 		{"t": "ramp", "box": Rect2(-440, -260, 140, 110), "up": Vector2(0, -1), "h": 1},
@@ -102,7 +105,7 @@ static var AREAS := {
 		{"t": "rock", "p": Vector2(-240, 80), "r": 55.0}, {"t": "rock", "p": Vector2(240, 80), "r": 55.0},
 		{"t": "vent", "p": Vector2(-300, -250), "r": 80.0, "period": 5.0, "phase": 0.0},
 		{"t": "vent", "p": Vector2(300, -250), "r": 80.0, "period": 5.0, "phase": 2.5}]},
-	"0,2": {"name": "The Burrow Warren", "theme": "earth", "exits": "n", "chest": [0, 0, "point"],
+	"0,2": {"name": "The Burrow Warren", "theme": "earth", "exits": "n", "chest": [0, 0, "part"],
 		"start": Vector2(0, -480), "camps": [], "f": _maze(),
 		"links": [
 			{"kind": "hole", "box": Rect2(-340, -545, 110, 110), "to": "0,2u", "at": Vector2(-700, -300), "hurt": 0.18, "msg": "You fell! Find the stairs back up."},
@@ -238,7 +241,7 @@ static func draw_ground(c: CanvasItem, key: String) -> void:
 
 
 ## The chest, open or shut, and the barrier over a sealed way. Drawn every frame.
-static func draw_things(c: CanvasItem, key: String, opened: bool, keys: int, t: float) -> void:
+static func draw_things(c: CanvasItem, key: String, opened: bool, keys: int, t: float, webs: bool = false) -> void:
 	var area: Dictionary = AREAS[key]
 	if area.has("chest"):
 		var p := Vector2(area.chest[0], area.chest[1])
@@ -269,9 +272,28 @@ static func draw_things(c: CanvasItem, key: String, opened: bool, keys: int, t: 
 				c.draw_line(step.position, step.position + Vector2(step.size.x, 0), Color(0.1, 0.07, 0.05), 3.0)
 			c.draw_rect(box, Color(0.1, 0.07, 0.05), false, 4.0)
 			c.draw_rect(box.grow(10.0), Color(1.0, 0.95, 0.6, 0.35 + 0.2 * sin(t * 3.0)), false, 3.0)
+	if webs:
+		for side in area.get("webbed", ""):
+			_web(c, door(side))
 	if area.has("seal") and keys < KEYS_NEEDED:
 		var mouth := door(area.seal)
 		var wide := Vector2(DOOR, 0) if area.seal in ["n", "s"] else Vector2(0, DOOR)
 		for i in 3:
 			var lift := -mouth.normalized() * (6.0 + i * 12.0)
 			c.draw_line(mouth - wide + lift, mouth + wide + lift, Color(1.0, 0.45, 0.15, 0.85 - i * 0.22 + 0.12 * sin(t * 5.0 + i)), 7.0, true)
+
+
+## A web across an opening.
+static func _web(c: CanvasItem, mouth: Vector2) -> void:
+	var out := mouth.normalized()
+	var along := out.orthogonal()
+	var silk := Color(0.93, 0.95, 1.0, 0.7)
+	for i in 7:
+		c.draw_line(mouth - out * 8.0, mouth - out * 62.0 + along * DOOR * (i - 3) / 3.0, silk, 2.0, true)
+	for ring in 4:
+		var pts := PackedVector2Array()
+		var far := 0.3 + 0.23 * ring
+		for i in 7:
+			pts.append(mouth - out * (8.0 + 54.0 * far) + along * DOOR * far * (i - 3) / 3.0 + out * (6.0 if i % 2 else 0.0))
+		c.draw_polyline(pts, silk, 2.0, true)
+	c.draw_line(mouth - along * DOOR, mouth + along * DOOR, silk, 4.0, true)

@@ -132,7 +132,7 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 		"wizard":
 			var parts: Dictionary = Bugs.build(a.spells, a.base if a.base != "" else a.element)
 			var walk: float = sin(a.anim * 16.0) if a.move != Vector2.ZERO else 0.0
-			Bugs.draw(c, parts, p, a.look.angle(), BUG_SIZE, a.color, walk, a.act_slot if a.act_t > 0.0 else -1, a.hurt_t > 0.0)
+			Bugs.draw(c, parts, p, a.look.angle(), BUG_SIZE, a.color, walk, a.act_slot if a.act_t > 0.0 else -1, a.hurt_t > 0.0, a.growth)
 		"imp", "spitter", "brute", "warden":
 			var walk: float = sin(a.anim * 15.0) if a.move != Vector2.ZERO else 0.0
 			Bugs.draw_monster(c, a.kind, p, a.look.angle(), r, body,
@@ -160,6 +160,8 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 			var ph: float = a.anim * 6.0 + i * 2.1
 			var fl := o + Vector2((i - 1) * r * 0.5, -r * 0.3 - fposmod(ph, 1.0) * r * 1.2)
 			c.draw_circle(fl, r * 0.22 * (1.0 - fposmod(ph, 1.0) * 0.6), Color(1.0, 0.55 + 0.3 * fposmod(ph, 1.0), 0.15, 0.85))
+	if a.reborn_t > 0.0:
+		c.draw_arc(p, r + 15.0, 0, TAU, 40, Color(1.0, 0.92, 0.65, 0.4 + 0.4 * sin(a.anim * 18.0)), 4.0, true)
 	if a.slow_t > 0.0:
 		c.draw_arc(p + Vector2(0, r * 0.6), r + 3.0, 0, TAU, 32, Color(0.55, 0.85, 1.0, 0.7), 2.0, true)
 	if in_lava:

@@ -15,6 +15,9 @@ const UI = preload("res://ui.gd")
 const Layer = preload("res://layer.gd")
 const Practice = preload("res://practice.gd")
 const Maps = preload("res://maps.gd")
+const Run = preload("res://run.gd")
+const Molt = preload("res://molt.gd")
+const PartPicker = preload("res://partpicker.gd")
 
 const START_RADIUS := 345.0
 const MIN_RADIUS := 140.0
@@ -54,7 +57,10 @@ var link_to := {}       # the stairs or hole you have just stepped on
 var fade := 0.0
 var banner := ""
 var banner_t := 0.0
-var adv: Dictionary = {}  # saved adventure progress: level, xp, points, levels
+var adv: Dictionary = {}  # the saved Adventure run (see run.gd)
+var overlay := ""         # "molt" or "parts" while one of those fills the screen instead of the pause menu
+var drop_ref = null       # the parts being looked at
+var drop_left := false    # you turned them down: step away before they are offered again
 var full_radius := START_RADIUS
 var boss_ref = null
 var level_pending := false
@@ -162,12 +168,13 @@ func _ready() -> void:
 	layer.add_child(hud)
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if adventure:
-		var w := world_state()
-		load_area(w.at, "")
+		Run.apply(self)
+		me.hp = me.max_hp * clampf(float(adv.hp), 0.05, 1.0)
+		load_area(world_state().at, "")
 
 
 func _spawn_team() -> void:
-	for i in (1 if practice or duel else 3):
+	for i in (1 if practice or duel or adventure else 3):
 		var a := Actor.new()
 		a.team = 0
 		a.title = Data.TEAM_NAMES[i]
@@ -181,7 +188,7 @@ func _spawn_team() -> void:
 		if i < bases.size():
 			a.base = bases[i]
 		if adventure:
-			a.pos = Vector2(-40 * minf(i, 1), (i - 1) * 50 if i > 0 else 0)
+			a.pos = Vector2.ZERO
 		else:
 			a.pos = Vector2(-150, 0) if practice else Vector2(-210, (i - 1) * 110)
 		a.skill = 0.55
@@ -399,6 +406,7 @@ func _process(delta: float) -> void:
 			banner = link.get("msg", banner)
 			banner_t = 3.0
 		_open_chest()
+		_look_at_parts()
 	_update_shots(delta)
 	_update_zones(delta)
 	map.radius = radius
@@ -428,21 +436,12 @@ func _process(delta: float) -> void:
 	if adventure:
 		if me.alive:
 			cam.position = cam.position.lerp(_camera_spot(), 1.0 - exp(-9.0 * delta))
-		if level_pending and not paused and end_t < 0.0:
+		if level_pending:
 			level_pending = false
-			if autoplay:
-				# The computer simply strengthens whatever it can.
-				while int(adv.points) > 0:
-					var slot := randi() % (Data.SLOTS - 1)
-					if int(adv.levels[0][slot]) < Data.MAX_LEVEL_ADVENTURE:
-						adv.levels[0][slot] = int(adv.levels[0][slot]) + 1
-						adv.points = int(adv.points) - 1
-					elif int(adv.levels[0].min()) >= Data.MAX_LEVEL_ADVENTURE:
-						break
-				_sync_levels()
-			else:
-				paused = true
-				open_menu()
+			banner = "Your shell is cracking!"
+			banner_t = 2.2
+		if autoplay and Run.can_molt(adv) and Run.calm(self):
+			Run.grow(self, Run.molt_parts(adv).pick_random())
 	queue_redraw()
 
 
@@ -486,6 +485,7 @@ func _update_actor(a, delta: float) -> void:
 	a.port_t = maxf(0.0, a.port_t - delta)
 	a.lift = maxf(0.0, a.lift - delta * 170.0)
 	a.reveal_t = maxf(0.0, a.reveal_t - delta)
+	a.reborn_t = maxf(0.0, a.reborn_t - delta)
 	if a.stun_t > 0.0:
 		a.casts.clear()
 		a.move = Vector2.ZERO
@@ -674,7 +674,7 @@ func _separate() -> void:
 
 
 func hit(a, dmg: float, kb: Vector2, _from) -> void:
-	if not a.alive or end_t >= 0.0:
+	if not a.alive or end_t >= 0.0 or a.reborn_t > 0.0:
 		return
 	if adventure and a.team == 1 and not a.awake:
 		wake(a)
@@ -735,7 +735,7 @@ func shove(a, kb: Vector2) -> void:
 
 ## Damage over time: no flinch, no shove, no sound.
 func dot(a, amount: float, color: Color) -> void:
-	if not a.alive or end_t >= 0.0:
+	if not a.alive or end_t >= 0.0 or a.reborn_t > 0.0:
 		return
 	if adventure and a.team == 1 and not a.awake:
 		wake(a)
@@ -770,6 +770,8 @@ func ignite(o, dps: float, dur: float, from) -> void:
 
 
 func _die(a) -> void:
+	if adventure and a == me and Run.second_chance(self):
+		return
 	a.alive = false
 	a.hp = 0.0
 	a.burn_t = 0.0
@@ -780,7 +782,9 @@ func _die(a) -> void:
 			w.boss = true
 		if a.camp != "" and not actors.any(func(o): return o.alive and o.camp == a.camp) and not w.cleared.has(a.camp):
 			w.cleared.append(a.camp)
-			Game.save()
+			Run.save(self)
+		if a.kind == "wizard":
+			Run.drop(self, a.safe, a.element)
 	for i in 14:
 		var off := Vector2.from_angle(TAU * i / 14.0) * randf_range(8, 40)
 		fx.append({"kind": "spark", "pos": a.pos + off, "t": 0.6, "max": 0.6, "color": Art.tint(a), "r": 6.0})
@@ -1319,11 +1323,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		pad_mode = false
 		if event.physical_keycode == KEY_ESCAPE:
 			toggle_pause()
+		elif event.physical_keycode == KEY_R:
+			try_molt()
 	elif event is InputEventJoypadButton and event.pressed:
 		touch_mode = false
 		pad_mode = true
 		if event.button_index == JOY_BUTTON_START or (paused and event.button_index == JOY_BUTTON_B):
 			toggle_pause()
+		elif event.button_index == JOY_BUTTON_DPAD_DOWN:
+			try_molt()
 	elif event is InputEventMouseButton and event.pressed and event.device != InputEvent.DEVICE_ID_EMULATION:
 		touch_mode = false
 		pad_mode = false
@@ -1353,6 +1361,9 @@ func _touch_down(index: int, p: Vector2) -> void:
 		return
 	if hud.pause_rect().has_point(p):
 		toggle_pause()
+		return
+	if hud.molt_ready() and hud.molt_rect().has_point(p):
+		try_molt()
 		return
 	if radial_id == -1 and p.distance_to(hud.main_center()) < hud.MAIN_RADIUS + 16.0:
 		radial_id = index
@@ -1398,6 +1409,11 @@ func toggle_pause() -> void:
 	radial_sel = -1
 	if not paused:
 		swallow = true
+		drop_left = overlay == "parts"
+		overlay = ""
+		if adventure:
+			cam.zoom = Vector2.ONE
+			cam.position = _camera_spot()
 		if pause_layer:
 			pause_layer.queue_free()
 			pause_layer = null
@@ -1405,7 +1421,7 @@ func toggle_pause() -> void:
 	open_menu()
 
 
-## The pause menu. The practice range's version also lets you change element.
+## The pause menu, or whichever Adventure screen is up. The practice range's version also lets you change element.
 func open_menu() -> void:
 	var keep := -1
 	if pause_layer:
@@ -1414,6 +1430,13 @@ func open_menu() -> void:
 	pause_layer = CanvasLayer.new()
 	pause_layer.layer = 10
 	add_child(pause_layer)
+	if overlay != "":
+		var page: Control = Molt.new() if overlay == "molt" else PartPicker.new()
+		page.arena = self
+		pause_layer.add_child(page)
+		page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		UI.focus_first.call_deferred(page, keep)
+		return
 	var root := ColorRect.new()
 	root.color = Color(0, 0, 0, 0.8 if practice else 0.65)
 	root.theme = Game.theme
@@ -1453,7 +1476,13 @@ func _draw() -> void:
 	map.draw_floor(self, view)
 	if adventure and area != "":
 		var w := world_state()
-		World.draw_things(self, area, w.chests.has(area), w.keys, time)
+		World.draw_things(self, area, w.chests.has(area), w.keys, time, webbed())
+		for h in w.husks:
+			if h.area == area:
+				Bugs.draw_husk(self, h.parts, Vector2(h.x, h.y), float(h.a), Art.BUG_SIZE)
+		for d in w.drops:
+			if d.area == area:
+				PartPicker.draw_drop(self, d, time)
 	for z in zones:
 		if view.grow(z.r).has_point(z.pos):
 			Art.zone(self, z)
@@ -1463,6 +1492,8 @@ func _draw() -> void:
 	order.sort_custom(func(a, b): return a.pos.y < b.pos.y)
 	for a in order:
 		Art.actor(self, a, a == me, not map.on_floor(a.pos))
+	if adventure and me.alive and Run.can_molt(adv):
+		Molt.cracks(self, me.pos - Vector2(0, me.lift), Art.BUG_SIZE, time, me.look.angle() + PI / 2.0)
 	for p in shots:
 		if view.has_point(p.pos):
 			Art.shot(self, p)
@@ -1526,10 +1557,20 @@ func _make_foe(kind: String):
 	return a
 
 
-func _make_rival(rng: RandomNumberGenerator):
+func _make_rival(rng: RandomNumberGenerator, novice: bool = false):
 	var a := Actor.new()
 	a.title = "Rival"
 	a.color = [Color(0.85, 0.25, 0.3), Color(0.75, 0.3, 0.75), Color(0.9, 0.45, 0.2)][rng.randi() % 3]
+	if novice:
+		# The first rival of a run is never your own kind, so its parts show you something new.
+		var kinds: Array = pool.filter(func(el): return el != me.base)
+		set_element(a, kinds[rng.randi() % kinds.size()])
+		for slot in range(1, Data.SLOTS):
+			a.spells[slot] = ""
+		a.power = 0.7
+		a.hp = 60.0
+		a.skill = 0.3
+		return a
 	set_element(a, pool[rng.randi() % pool.size()])
 	a.spells[Data.ULTIMATE] = ""
 	a.power = 1.1
@@ -1553,7 +1594,7 @@ func _place_sleeper(m, pos: Vector2, aggro: float) -> void:
 ## Where the adventure has got to, kept in the save file.
 func world_state() -> Dictionary:
 	if not adv.has("world") or adv.world.is_empty():
-		adv.world = {"at": World.START, "cleared": [], "chests": [], "seen": [], "keys": 0, "boss": false}
+		adv.world = {"at": World.START, "cleared": [], "chests": [], "seen": [], "keys": 0, "boss": false, "drops": [], "husks": []}
 	adv.world.keys = int(adv.world.keys)
 	return adv.world
 
@@ -1601,21 +1642,21 @@ func load_area(key: String, from_side: String, at: Vector2 = Vector2.INF, hurt: 
 			a.look = a.facing
 		i += 1
 	_spawn_area(key)
-	_sync_levels()
+	drop_left = false
 	cam.position = _camera_spot()
 	fade = 1.0
 	banner = World.AREAS[key].name
 	banner_t = 2.2
 	lava_layer.queue_redraw()
 	cover_layer.queue_redraw()
-	Game.save()
+	Run.save(self)
 
 
 func _spawn_area(key: String) -> void:
 	var def: Dictionary = World.AREAS[key]
 	var w := world_state()
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(key)
+	rng.seed = hash("%s %d" % [key, int(adv.get("seed", 0))])
 	for n in def.camps.size():
 		var camp: Array = def.camps[n]
 		var id := "%s#%d" % [key, n]
@@ -1624,7 +1665,7 @@ func _spawn_area(key: String) -> void:
 		var members: Array = []
 		for kind in camp[2]:
 			for k in int(camp[2][kind]):
-				members.append(_make_rival(rng) if kind == "rival" else _make_foe(kind))
+				members.append(_make_rival(rng, kind == "novice") if kind in ["rival", "novice"] else _make_foe(kind))
 		for k in members.size():
 			var spot: Vector2 = Vector2(camp[0], camp[1]) + Vector2.from_angle(TAU * k / members.size()) * (20.0 + 12.0 * members.size())
 			members[k].camp = id
@@ -1651,6 +1692,11 @@ func _keep_in_area(a) -> void:
 					banner = "Sealed. Find the two ember keys (%d of %d)." % [world_state().keys, World.KEYS_NEEDED]
 					banner_t = 2.0
 				continue
+			if webbed() and side in def.webbed:
+				if banner_t <= 0.0:
+					banner = "Webbed shut. Win a new part in Low Meadow, to the south."
+					banner_t = 2.0
+				continue
 			travel_to = side
 		for link in def.get("links", []):
 			if link.box.has_point(a.pos) and me.alive:
@@ -1661,7 +1707,7 @@ func _keep_in_area(a) -> void:
 ## Who a computer player is trying to reach: a waking foe near by, or else (for your allies) you.
 func _goal_of(a):
 	var foe = Brain.nearest_foe(a, self)
-	if not adventure:
+	if not adventure or a == me:
 		return foe
 	if foe != null and foe.awake and a.pos.distance_to(foe.pos) < 520.0:
 		return foe
@@ -1688,18 +1734,20 @@ func _open_chest() -> void:
 		"key":
 			w.keys += 1
 			banner = "An ember key! (%d of %d)" % [w.keys, World.KEYS_NEEDED]
-		"point":
-			adv.points = int(adv.points) + 1
-			level_pending = true
-			banner = "An ability point!"
+		"part":
+			Run.drop(self, spot, "")
+			banner = "Someone's shed parts!"
+		"shell":
+			adv.shells = int(adv.shells) + 1
+			banner = "A spare shell!"
 		"xp":
 			banner = "A cache of experience!"
-			_add_xp(60)
+			_add_xp(30)
 	banner_t = 2.5
 	for a in actors:
 		if a.team == 0 and a.alive:
 			heal(a, a.max_hp * 0.4)
-	Game.save()
+	Run.save(self)
 
 
 ## Wake a monster and its neighbours.
@@ -1710,15 +1758,49 @@ func wake(a) -> void:
 			o.awake = true
 
 
-## Your abilities come from the saved adventure; allies' levels follow yours.
-func _sync_levels() -> void:
-	if adv.is_empty():
+## The ways out of the training ground stay shut until you have won a second part.
+func webbed() -> bool:
+	return World.AREAS[area].has("webbed") and Run.owned(adv) < 2
+
+
+## Curl up and molt, if your shell is ready and nothing is after you.
+func try_molt() -> void:
+	if not adventure or paused or not me.alive or end_t >= 0.0 or not Run.can_molt(adv):
 		return
-	me.levels = adv.levels[0].duplicate()
-	var ally: int = clampi(1 + (int(adv.level) - 1) / 2, 1, Data.MAX_LEVEL_ADVENTURE)
-	for a in actors:
-		if a.team == 0 and a != me:
-			a.levels = [ally, ally, ally, ally, ally, ally, 1]
+	if not Run.calm(self):
+		banner = "Too close to a fight to molt."
+		banner_t = 1.8
+		return
+	_open_overlay("molt")
+
+
+func _open_overlay(kind: String) -> void:
+	overlay = kind
+	if paused:
+		open_menu()
+	else:
+		toggle_pause()
+
+
+## Standing on parts opens the choice; after turning them down you have to step away first.
+func _look_at_parts() -> void:
+	var d = Run.drop_at(self) if me.alive and end_t < 0.0 else null
+	if d == null:
+		drop_left = false
+		return
+	if drop_left or travel_to != "":
+		return
+	# Something you have attached since may have filled a slot on offer.
+	d.opts = Run.roll(adv, d.kind, d.opts)
+	if d.opts.is_empty():
+		world_state().drops.erase(d)
+		say(me.pos, "A rich meal", Color(1.0, 0.85, 0.5))
+		_add_xp(Run.MEAL)
+	elif autoplay:
+		Run.take(self, d, randi() % d.opts.size())
+	else:
+		drop_ref = d
+		_open_overlay("parts")
 
 
 func _add_xp(amount: int) -> void:
@@ -1732,36 +1814,21 @@ func _add_xp(amount: int) -> void:
 		adv.points = int(adv.points) + 1
 		level_pending = true
 		Game.sfx("win")
-	Game.save()
-
-
-func _spend(slot: int) -> void:
-	if int(adv.points) <= 0 or int(adv.levels[0][slot]) >= Data.MAX_LEVEL_ADVENTURE:
-		return
-	adv.levels[0][slot] = int(adv.levels[0][slot]) + 1
-	adv.points = int(adv.points) - 1
-	_sync_levels()
-	Game.save()
-	Game.sfx("pick")
-	open_menu()
+	Run.save(self)
 
 
 func _adventure_menu(v: VBoxContainer) -> void:
-	v.custom_minimum_size.x = 800
+	v.custom_minimum_size.x = 860
 	v.add_theme_constant_override("separation", 8)
-	v.add_child(UI.label("Adventure: level %d" % int(adv.level), 48, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Experience %d / %d" % [int(adv.xp), Data.xp_to_next(int(adv.level))], 24, Color(0.6, 0.85, 1.0), true))
-	if int(adv.points) > 0:
-		v.add_child(UI.label("Strengthen an ability (%d to spend)" % int(adv.points), 28, Color(1.0, 0.9, 0.55), true))
-	else:
-		v.add_child(UI.label("Defeat monsters to earn ability points.", 24, Color(0.85, 0.8, 0.8), true))
+	v.add_child(UI.label("Adventure: instar %d" % Run.instar(adv), 44, Color(1.0, 0.62, 0.25), true))
+	v.add_child(UI.label("Next molt %d / %d    Spare shells: %d" % [int(adv.xp), Data.xp_to_next(int(adv.level)), int(adv.shells)], 24, Color(0.6, 0.85, 1.0), true))
 	var both := HBoxContainer.new()
 	both.add_theme_constant_override("separation", 16)
 	both.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(both)
 	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 6)
-	list.custom_minimum_size.x = 380
+	list.add_theme_constant_override("separation", 5)
+	list.custom_minimum_size.x = 440
 	both.add_child(list)
 	# The ability under the cursor (or focus) is explained on the right: its description and a demonstration.
 	var detail := PanelContainer.new()
@@ -1780,31 +1847,44 @@ func _adventure_menu(v: VBoxContainer) -> void:
 	var show_slot := func(slot: int) -> void:
 		var id: String = me.spells[slot]
 		d_name.text = Data.ABILITIES[id].name
-		d_name.add_theme_color_override("font_color", Data.element_color(Data.ABILITIES[id].el))
+		d_name.add_theme_color_override("font_color", Data.element_color(Data.ABILITIES[id].el) if Data.ABILITIES[id].el != "" else Color(0.8, 0.95, 1.0))
 		d_desc.text = Data.ABILITIES[id].desc
 		demo.setup(id, Bugs.build(me.spells, me.base))
 		demo.time = 0.0
 	inner.add_child(demo)
 	inner.add_child(d_desc)
-	for slot in Data.SLOTS - 1:
+	var empty: Array = []
+	for slot in Data.SLOTS:
 		var id: String = me.spells[slot]
-		var lv := int(adv.levels[0][slot])
-		var can: bool = int(adv.points) > 0 and lv < Data.MAX_LEVEL_ADVENTURE
-		var text := "%s  Lv %d" % [Data.ABILITIES[id].name, lv] + ("  +" if can else ("  max" if lv >= Data.MAX_LEVEL_ADVENTURE else ""))
-		var b := UI.button(text, _spend.bind(slot), 54)
-		b.add_theme_font_size_override("font_size", 24)
-		b.add_theme_color_override("font_color", Data.element_color(Data.ABILITIES[id].el))
-		b.modulate = Color.WHITE if can else Color(1, 1, 1, 0.6)
-		b.focus_mode = Control.FOCUS_ALL
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if id == "":
+			empty.append(Data.SLOT_NAMES[slot].to_lower())
+			continue
+		var b := UI.button("%s: %s  Lv %d" % [Data.SLOT_NAMES[slot], Data.ABILITIES[id].name, int(adv.levels[0][slot])], func(): pass, 46)
+		b.add_theme_font_size_override("font_size", 22)
+		b.add_theme_color_override("font_color", Data.element_color(Data.ABILITIES[id].el) if Data.ABILITIES[id].el != "" else Color(0.8, 0.95, 1.0))
+		b.pressed.connect(show_slot.bind(slot))
 		b.focus_entered.connect(show_slot.bind(slot))
 		b.mouse_entered.connect(show_slot.bind(slot))
 		list.add_child(b)
-	show_slot.call(0)
-	var resume := UI.button("Resume", toggle_pause, 70)
+	if not empty.is_empty():
+		list.add_child(UI.label("Still empty: %s. Beat rival bugs to win parts." % ", ".join(empty), 20, Color(0.8, 0.75, 0.75)))
+	show_slot.call(Data.PRIMARY)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	v.add_child(row)
+	var resume := UI.button("Resume", toggle_pause, 64)
 	resume.set_meta("default_focus", true)
-	v.add_child(resume)
-	v.add_child(UI.button("Leave Adventure", func(): finished.emit("quit"), 70))
+	row.add_child(resume)
+	if Run.can_molt(adv):
+		var molt := UI.button("Molt" if Run.calm(self) else "Molt (foes near)", _open_overlay.bind("molt"), 64)
+		molt.disabled = not Run.calm(self)
+		row.add_child(molt)
+	row.add_child(UI.button("Save and Leave", func():
+		Run.save(self)
+		finished.emit("quit"), 64))
+	for b in row.get_children():
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 26)
 
 
 # ---------------------------------------------------------------- practice range

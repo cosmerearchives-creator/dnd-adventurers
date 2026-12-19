@@ -1,0 +1,270 @@
+extends RefCounted
+## One Adventure run: the bug you are building, what rivals drop, and what a molt can grow.
+## The run lives in Game.data.adventure (arena.adv) and is thrown away when it ends.
+## See design/adventure-progression.md for why it works this way.
+
+const Data = preload("res://data.gd")
+const Bugs = preload("res://bugs.gd")
+
+const VERSION := 2            # saved runs from before the overhaul have no version and cannot be continued
+const CHOICES := 3
+const OWN_KIND := 0.5         # how often a dropped part is of the beaten rival's own kind
+const UPGRADED := 0.25        # how often a part of its own kind comes upgraded
+const UPGRADED_LEVEL := 2
+const ULTIMATE_AFTER := 4     # abilities you need before an ultimate is offered
+const MEAL := 40              # XP from a rival once every slot is full
+const MAX_BODY := 5           # how often the shell, or legs without an ability, can grow
+const SHELL_HP := 0.12
+const LEG_SPEED := 0.06
+const MOLT_HEAL := 0.2
+const SAFE_DISTANCE := 520.0  # no molting with a waking foe nearer than this
+const REACH := 46.0           # how close you stand to a part to look at it
+
+
+static func fresh(base: String, seed_value: int) -> Dictionary:
+	return {"v": VERSION, "seed": seed_value, "bases": [base], "kits": [[Data.ELEMENTS[base].kit[Data.PRIMARY], "", "", "", "", "", ""]],
+		"levels": [[1, 1, 1, 1, 1, 1, 1]], "body": {"shell": 0, "legs": 0}, "shells": 1, "hp": 1.0,
+		"level": 1, "xp": 0, "points": 0, "molt": [], "world": {}}
+
+
+## The saved run, with the numbers the save file turned into decimals put back. Empty if there is none.
+static func saved() -> Dictionary:
+	var adv: Dictionary = Game.data.adventure
+	if int(adv.get("v", 0)) != VERSION:
+		return {}
+	for key in ["seed", "shells", "level", "xp", "points"]:
+		adv[key] = int(adv[key])
+	for key in adv.body:
+		adv.body[key] = int(adv.body[key])
+	for row in adv.levels:
+		for i in row.size():
+			row[i] = int(row[i])
+	return adv
+
+
+## The bugs whose parts can turn up, and which can be started as.
+static func unlocked() -> Array:
+	return Data.STARTERS + Game.data.get("unlocked", [])
+
+
+## Which stage of growth you are at: one more for every molt you have been through.
+static func instar(adv: Dictionary) -> int:
+	return int(adv.level) - int(adv.points)
+
+
+static func owned(adv: Dictionary) -> int:
+	return adv.kits[0].filter(func(id): return id != "").size()
+
+
+## Puts the run's parts and growth on your bug, keeping your share of health.
+static func apply(arena) -> void:
+	var me = arena.me
+	var adv: Dictionary = arena.adv
+	var share: float = me.hp / me.max_hp
+	me.spells = adv.kits[0].duplicate()
+	me.levels = adv.levels[0].duplicate()
+	arena.apply_stats(me)
+	me.max_hp *= 1.0 + SHELL_HP * int(adv.body.shell)
+	me.speed *= 1.0 + LEG_SPEED * int(adv.body.legs)
+	me.hp = me.max_hp * share
+	me.growth = growth(adv)
+
+
+## How far each body part has grown, for drawing (0 is as it came).
+static func growth(adv: Dictionary) -> Dictionary:
+	var out := {"body": int(adv.body.shell)}
+	for part in Bugs.SLOT:
+		out[part] = int(adv.levels[0][Bugs.SLOT[part]]) - 1
+	out.leg += int(adv.body.legs)
+	return out
+
+
+static func save(arena) -> void:
+	if arena.me != null and arena.me.alive:
+		arena.adv.hp = arena.me.hp / arena.me.max_hp
+	Game.save()
+
+
+# ---------------------------------------------------------------- parts from rivals
+
+## The slots a dropped part could fill. A part locks its slot, so only empty ones count.
+static func open_slots(adv: Dictionary) -> Array:
+	var out: Array = []
+	for slot in Data.SLOTS:
+		if adv.kits[0][slot] == "" and (slot != Data.ULTIMATE or owned(adv) >= ULTIMATE_AFTER):
+			out.append(slot)
+	return out
+
+
+## Fills a drop up to three parts to choose from. `kind` is the beaten rival's ("" for a find).
+static func roll(adv: Dictionary, kind: String, keep: Array = []) -> Array:
+	var slots := open_slots(adv)
+	var out: Array = keep.filter(func(o): return int(Data.ABILITIES[o.id].slot) in slots)
+	if slots.is_empty():
+		return out
+	var others: Array = unlocked().filter(func(el): return el != kind)
+	for attempt in 120:
+		if out.size() >= CHOICES:
+			break
+		var slot: int = slots[randi() % slots.size()]
+		# Three different body parts if there are enough empty ones.
+		if attempt < 60 and out.any(func(o): return int(Data.ABILITIES[o.id].slot) == slot):
+			continue
+		var own: bool = kind != "" and (others.is_empty() or randf() < OWN_KIND)
+		var el: String = kind if own else others[randi() % others.size()]
+		var id: String = Data.ELEMENTS[el].kit[slot]
+		if out.any(func(o): return o.id == id):
+			continue
+		# The Ward is everyone's, so it is never anyone's upgraded part.
+		var better: bool = own and slot != Data.SHIELD and randf() < UPGRADED
+		out.append({"id": id, "lv": UPGRADED_LEVEL if better else 1})
+	return out
+
+
+## Leaves a choice of parts on the ground, or a meal once there is nothing left to fill.
+static func drop(arena, pos: Vector2, kind: String) -> void:
+	var opts := roll(arena.adv, kind)
+	if opts.is_empty():
+		arena.say(pos, "A rich meal", Color(1.0, 0.85, 0.5))
+		arena._add_xp(MEAL)
+		return
+	var at: Vector2 = arena.map.safe_spot(pos)
+	arena.world_state().drops.append({"area": arena.area, "x": at.x, "y": at.y, "kind": kind, "opts": opts})
+	save(arena)
+
+
+static func drops_here(arena) -> Array:
+	return arena.world_state().drops.filter(func(d): return d.area == arena.area)
+
+
+## The drop you are standing on, or null.
+static func drop_at(arena):
+	for d in drops_here(arena):
+		var at := Vector2(d.x, d.y)
+		if arena.me.pos.distance_to(at) < REACH and absf(arena.me.level - arena.map.height(at)) <= 0.5:
+			return d
+	return null
+
+
+## Attaches a part for the rest of the run.
+static func take(arena, d: Dictionary, choice: int) -> void:
+	var adv: Dictionary = arena.adv
+	var opt: Dictionary = d.opts[choice]
+	var slot: int = Data.ABILITIES[opt.id].slot
+	if adv.kits[0][slot] != "":
+		return
+	adv.kits[0][slot] = opt.id
+	adv.levels[0][slot] = int(opt.lv)
+	adv.molt = []  # the new part may be one of the next three
+	arena.world_state().drops.erase(d)
+	arena.me.cds[slot] = 0.0
+	apply(arena)
+	arena.banner = "%s is yours" % Data.ABILITIES[opt.id].name
+	arena.banner_t = 2.5
+	Game.sfx("win")
+	save(arena)
+
+
+# ---------------------------------------------------------------- molting
+
+## The three parts the next molt can grow. Kept until you choose, so looking again changes nothing.
+static func molt_parts(adv: Dictionary) -> Array:
+	if not adv.molt.is_empty():
+		return adv.molt
+	var own: Array = []
+	for part in Bugs.SLOT:
+		var slot: int = Bugs.SLOT[part]
+		if adv.kits[0][slot] != "" and int(adv.levels[0][slot]) < Data.MAX_LEVEL_ADVENTURE:
+			own.append(part)
+	var rest: Array = []
+	if int(adv.body.shell) < MAX_BODY:
+		rest.append("shell")
+	if adv.kits[0][Data.MOVEMENT] == "" and int(adv.body.legs) < MAX_BODY:
+		rest.append("leg")
+	own.shuffle()
+	var out: Array = own.slice(0, 1)  # always one of your own abilities
+	rest.append_array(own.slice(1))
+	rest.shuffle()
+	out.append_array(rest.slice(0, CHOICES - out.size()))
+	adv.molt = out
+	return out
+
+
+static func part_title(part: String) -> String:
+	return "Shell" if part == "shell" else Data.PART_NAMES[Bugs.SLOT[part]].capitalize()
+
+
+## What growing a part does, in a line or two.
+static func part_gain(adv: Dictionary, part: String) -> String:
+	if part == "shell":
+		return "+%d%% health" % roundi(SHELL_HP * 100.0)
+	var slot: int = Bugs.SLOT[part]
+	if adv.kits[0][slot] == "":
+		return "+%d%% walking speed" % roundi(LEG_SPEED * 100.0)
+	var ab: Dictionary = Data.ABILITIES[adv.kits[0][slot]]
+	var lv := int(adv.levels[0][slot])
+	var strong := false
+	for key in ["lo", "burn", "dps", "heal", "heal_start", "trail", "ram"]:
+		strong = strong or ab.has(key)
+	return "%s, level %d to %d\n%sfaster recharge" % [ab.name, lv, lv + 1, "More power, " if strong else ""]
+
+
+## Is it calm enough to curl up?
+static func calm(arena) -> bool:
+	for a in arena.actors:
+		if a.alive and a.team == 1 and a.awake and a.pos.distance_to(arena.me.pos) < SAFE_DISTANCE:
+			return false
+	return true
+
+
+static func can_molt(adv: Dictionary) -> bool:
+	return int(adv.points) > 0 and not molt_parts(adv).is_empty()
+
+
+static func grow(arena, part: String) -> void:
+	var adv: Dictionary = arena.adv
+	if int(adv.points) <= 0 or not part in molt_parts(adv):
+		return
+	leave_husk(arena)
+	if part == "shell":
+		adv.body.shell = int(adv.body.shell) + 1
+	elif adv.kits[0][Bugs.SLOT[part]] == "":
+		adv.body.legs = int(adv.body.legs) + 1
+	else:
+		adv.levels[0][Bugs.SLOT[part]] = int(adv.levels[0][Bugs.SLOT[part]]) + 1
+	adv.points = int(adv.points) - 1
+	adv.molt = []
+	apply(arena)
+	arena.heal(arena.me, arena.me.max_hp * MOLT_HEAL)
+	save(arena)
+
+
+## Your old shell stays where you shed it.
+static func leave_husk(arena) -> void:
+	var me = arena.me
+	arena.world_state().husks.append({"area": arena.area, "x": me.pos.x, "y": me.pos.y, "a": me.look.angle(),
+		"parts": Bugs.build(me.spells, me.base)})
+
+
+## Out of health with a shell to spare: you burst out of it instead of dying.
+static func second_chance(arena) -> bool:
+	var me = arena.me
+	if int(arena.adv.shells) <= 0:
+		return false
+	arena.adv.shells = int(arena.adv.shells) - 1
+	leave_husk(arena)
+	me.hp = me.max_hp * 0.5
+	me.burn_t = 0.0
+	me.slow_t = 0.0
+	me.stun_t = 0.0
+	me.reborn_t = 2.0
+	for o in arena.actors:
+		if o.alive and o.team == 1 and o.pos.distance_to(me.pos) < 170.0:
+			o.knock += (o.pos - me.pos).normalized() * 520.0 * (1.0 - o.resist)
+	arena._ring(me.pos, 170.0, Color(1.0, 0.9, 0.6))
+	arena.shake = 12.0
+	arena.banner = "You burst out of your shell!"
+	arena.banner_t = 2.5
+	Game.sfx("boom")
+	save(arena)
+	return true

@@ -277,7 +277,7 @@ static func stat_line(spells: Array, base: String) -> String:
 ## Draws a bug at `center` facing `angle`. `walk` swings the legs, `acting` is the slot
 ## being used right now (its part jabs forward), `flash` paints it white when hit.
 static func draw(c: CanvasItem, parts: Dictionary, center: Vector2, angle: float, size: float,
-		team: Color, walk: float = 0.0, acting: int = -1, flash: bool = false) -> void:
+		team: Color, walk: float = 0.0, acting: int = -1, flash: bool = false, growth: Dictionary = {}) -> void:
 	var turn := angle + PI / 2.0
 	var forward := Vector2.from_angle(angle)
 	for part in ORDER:
@@ -287,7 +287,9 @@ static func draw(c: CanvasItem, parts: Dictionary, center: Vector2, angle: float
 			rot += walk * 0.13
 		elif part != "body" and SLOT[part] == acting:
 			at += forward * 9.0 * size
-		var xform := Transform2D(rot, Vector2(size, size), 0.0, at)
+		# Parts that have grown in a molt are bigger.
+		var big: float = size * (1.0 + 0.06 * int(growth.get(part, 0)))
+		var xform := Transform2D(rot, Vector2(big, big), 0.0, at)
 		if atlas != null:
 			# Phone build: the parts were painted once, so each one is a single quad.
 			var light := FLASH_LIGHT if flash else Color.WHITE
@@ -304,6 +306,60 @@ static func draw(c: CanvasItem, parts: Dictionary, center: Vector2, angle: float
 		else:
 			for op in PARTS[parts[part]][part]:
 				_shape(c, op, flash)
+	for part in growth:
+		if int(growth[part]) >= 2 and SPIKES.has(part):
+			c.draw_set_transform_matrix(Transform2D(turn, Vector2(size, size), 0.0, center))
+			_spikes(c, part, int(growth[part]), Color("#c9c3b4") if part == "body" else Data.element_color(parts[part]))
+	c.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+## Where a much-grown part sprouts spikes: [root, direction] pairs. Two at level 3, all at level 5.
+const SPIKES := {
+	"gun": [[Vector2(38, -36), Vector2(1, -0.2)], [Vector2(34, -22), Vector2(1, 0.4)], [Vector2(40, -48), Vector2(1, -0.6)]],
+	"melee": [[Vector2(-42, -40), Vector2(-1, -0.2)], [Vector2(-36, -26), Vector2(-1, 0.4)], [Vector2(-42, -54), Vector2(-1, -0.6)]],
+	"can": [[Vector2(28, 0), Vector2(1, 0)], [Vector2(26, 11), Vector2(1, 0.7)], [Vector2(26, -10), Vector2(1, -0.7)]],
+	"head": [[Vector2(-10, -30), Vector2(-0.6, -1)], [Vector2(10, -30), Vector2(0.6, -1)], [Vector2(0, -34), Vector2(0, -1)]],
+	"pack": [[Vector2(-20, 46), Vector2(-1, 0.6)], [Vector2(20, 46), Vector2(1, 0.6)], [Vector2(0, 56), Vector2(0, 1)]],
+	"leg": [[Vector2(-40, 10), Vector2(-0.6, -1)], [Vector2(40, 10), Vector2(0.6, -1)], [Vector2(-34, 34), Vector2(-1, 0.2)], [Vector2(34, 34), Vector2(1, 0.2)]],
+	"body": [[Vector2(-18, 2), Vector2(-1, 0)], [Vector2(18, 2), Vector2(1, 0)], [Vector2(-15, 18), Vector2(-1, 0.6)], [Vector2(15, 18), Vector2(1, 0.6)]],
+}
+
+
+static func _spikes(c: CanvasItem, part: String, grown: int, color: Color) -> void:
+	var list: Array = SPIKES[part]
+	for i in (list.size() if grown >= 4 else 2):
+		var root: Vector2 = list[i][0]
+		var dir: Vector2 = list[i][1].normalized()
+		var side := dir.orthogonal() * 4.5
+		var pts := PackedVector2Array([root - side, root + dir * 13.0, root + side])
+		c.draw_colored_polygon(pts, color.lightened(0.35))
+		pts.append(pts[0])
+		c.draw_polyline(pts, OUTLINE, 2.0, true)
+
+
+## A shed shell: the bug it came from, dry, pale and empty.
+static func draw_husk(c: CanvasItem, parts: Dictionary, center: Vector2, angle: float, size: float, alpha: float = 0.5) -> void:
+	var xform := Transform2D(angle + PI / 2.0, Vector2(size, size), 0.0, center)
+	if atlas != null:
+		for part in ORDER:
+			_stamp(c, "body" if part == "body" else parts[part] + "/" + part, xform, Color(0.9, 0.8, 0.6, alpha))
+	else:
+		c.draw_set_transform_matrix(xform)
+		for part in ORDER:
+			if part == "body":
+				continue
+			for op in PARTS[parts[part]][part]:
+				var pale: Array = op.duplicate()
+				pale[op.size() - 1] = Color(0.72, 0.62, 0.45, alpha)
+				if op[0] == "poly":
+					c.draw_colored_polygon(op[1], pale[2])
+				elif op[0] == "circ":
+					c.draw_circle(op[1], op[2], pale[3])
+				else:
+					c.draw_polyline(op[1], pale[3], op[2], true)
+		c.draw_circle(Vector2(0, 4), 20.0, Color(0.6, 0.52, 0.4, alpha))
+	c.draw_set_transform_matrix(xform)
+	c.draw_line(Vector2(0, -18), Vector2(0, 26), Color(0.12, 0.08, 0.06, alpha), 3.0)
 	c.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 

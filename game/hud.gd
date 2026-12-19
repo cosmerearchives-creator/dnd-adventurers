@@ -4,6 +4,7 @@ extends Control
 const Data = preload("res://data.gd")
 const World = preload("res://world.gd")
 const Maps = preload("res://maps.gd")
+const Run = preload("res://run.gd")
 
 var arena
 
@@ -80,6 +81,23 @@ func petal_center(slot: int) -> Vector2:
 	return main_center() + dir * PETAL_DIST
 
 
+## What to do until you have won your first part.
+func _first_goal(a) -> String:
+	if not Run.drops_here(a).is_empty():
+		return "Walk onto the parts the rival left and choose one."
+	return "Beat the rival bug in the south of the meadow to win a new part." if a.area == "0,1" else "Head south to Low Meadow."
+
+
+func molt_ready() -> bool:
+	return arena.adventure and arena.me.alive and not arena.paused and Run.can_molt(arena.adv)
+
+
+## The button that appears when your shell is ready to split.
+func molt_rect() -> Rect2:
+	var s := get_viewport_rect().size
+	return Rect2(s.x / 2 - 110, s.y - 150, 220, 66)
+
+
 ## Desktop and controller: a small bar of all seven abilities along the bottom.
 func bar_center(slot: int) -> Vector2:
 	var s := get_viewport_rect().size
@@ -97,7 +115,7 @@ func _draw() -> void:
 	if a == null:
 		return
 	var s := get_viewport_rect().size
-	var def: Dictionary = {"name": "Try every ability"} if a.practice else ({"name": "Level %d  ·  %s" % [int(a.adv.level), a.map.title]} if a.adventure else ({"name": "You %d, Rival %d" % [a.duel_score[0], a.duel_score[1]]} if a.duel else Data.ROUNDS[a.round_index]))
+	var def: Dictionary = {"name": "Try every ability"} if a.practice else ({"name": "Instar %d  ·  %s" % [Run.instar(a.adv), a.map.title]} if a.adventure else ({"name": "You %d, Rival %d" % [a.duel_score[0], a.duel_score[1]]} if a.duel else Data.ROUNDS[a.round_index]))
 	var heading := "Practice Range" if a.practice else ("Adventure" if a.adventure else ("Duel round %d" % (a.duel_round + 1) if a.duel else "Round %d/%d" % [a.round_index + 1, Data.ROUNDS.size()]))
 	_text(Vector2(18, 36), heading, 28, Color.WHITE, 260, HORIZONTAL_ALIGNMENT_LEFT)
 	_text(Vector2(18, 64), def.name if a.map.title == "" or a.adventure else "%s  ·  %s" % [def.name, a.map.title], 21, Color(1.0, 0.85, 0.5), 420, HORIZONTAL_ALIGNMENT_LEFT)
@@ -122,8 +140,21 @@ func _draw() -> void:
 		var need: int = Data.xp_to_next(int(a.adv.level))
 		draw_rect(Rect2(18, y + 4, 192, 8), Color(0, 0, 0, 0.6))
 		draw_rect(Rect2(18, y + 4, 192 * clampf(float(a.adv.xp) / need, 0.0, 1.0), 8), Color(0.6, 0.85, 1.0))
-		if int(a.adv.points) > 0:
-			_text(Vector2(18, y + 34), "%d ability point(s): open the pause menu" % int(a.adv.points), 16, Color(1.0, 0.9, 0.55), 330, HORIZONTAL_ALIGNMENT_LEFT)
+		# Spare shells: each one is a second chance.
+		for i in int(a.adv.shells):
+			var c := Vector2(228 + i * 26, 97)
+			draw_circle(c, 10.0, Color(0.1, 0.07, 0.05))
+			draw_circle(c, 8.0, Color(0.85, 0.72, 0.48))
+			draw_line(c + Vector2(0, -8), c + Vector2(0, 8), Color(0.35, 0.24, 0.12), 2.0)
+		if Run.owned(a.adv) < 2:
+			_text(Vector2(18, y + 36), _first_goal(a), 17, Color(0.95, 0.9, 0.8), 560, HORIZONTAL_ALIGNMENT_LEFT)
+		if molt_ready():
+			var calm: bool = Run.calm(a)
+			var mr := molt_rect()
+			if a.touch_mode:
+				draw_rect(mr, Color(0.25, 0.13, 0.04, 0.85))
+				draw_rect(mr, Color(1.0, 0.75, 0.35, 1.0 if calm else 0.4), false, 4.0)
+			_text(Vector2(mr.position.x, mr.get_center().y + 9), "Molt" if a.touch_mode else "Press %s to molt" % ("D-pad down" if a.pad_mode else "R"), 26, Color(1.0, 0.85, 0.5, 1.0 if calm else 0.45), mr.size.x)
 		_minimap(a, Vector2(s.x - 190, pr.end.y + 14))
 		if a.banner_t > 0.0:
 			_text(Vector2(0, 118), a.banner, 34, Color(1.0, 0.9, 0.55, minf(1.0, a.banner_t * 2.0)), s.x)
@@ -164,7 +195,7 @@ func _draw() -> void:
 		if a.map.title != "" and not a.adventure:
 			_text(Vector2(0, mid + 86), "%s: %s" % [a.map.title, a.map.hint], 26, Color(0.75, 1.0, 0.8), s.x)
 	elif a.end_t >= 0.0:
-		_text(Vector2(0, mid), "Round Won!" if a.result == "won" else ("The Rival Takes It" if a.duel else "Your Circle Fell"), 64, Color(1.0, 0.9, 0.55), s.x)
+		_text(Vector2(0, mid), ("The Scorpion Falls!" if a.adventure else "Round Won!") if a.result == "won" else ("The Rival Takes It" if a.duel else ("Your Shell Is Empty" if a.adventure else "Your Circle Fell")), 64, Color(1.0, 0.9, 0.55), s.x)
 	elif not a.me.alive:
 		_text(Vector2(0, s.y - 90), "You're down. Your allies fight on.", 24, Color.WHITE, s.x)
 	elif a.time > a.SHRINK_AFTER and a.time < a.SHRINK_AFTER + 2.5:
@@ -252,4 +283,7 @@ func _minimap(a, at: Vector2) -> void:
 			draw_circle(r.get_center(), 5.0, Color(0.3, 0.6, 1.0))
 		elif World.AREAS[key].has("chest") and seen and not w.chests.has(key):
 			draw_rect(Rect2(r.get_center() - Vector2(6, 4), Vector2(12, 9)), Color(1.0, 0.8, 0.3))
+		# Parts you left behind.
+		if w.drops.any(func(d): return d.area == key or World.AREAS[d.area].get("over", "") == key):
+			draw_circle(r.position + Vector2(9, 9), 5.0, Color(0.6, 1.0, 0.6))
 	_text(at + Vector2(0, 4 * 38 + 18), "Ember keys %d/%d" % [w.keys, World.KEYS_NEEDED], 17, Color(1.0, 0.75, 0.4), 170)
