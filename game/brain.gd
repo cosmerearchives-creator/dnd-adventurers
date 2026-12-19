@@ -26,6 +26,8 @@ static func think(a, arena, delta: float) -> void:
 		return
 	if a.kind == "wizard":
 		_wizard(a, arena, delta)
+	elif a.kind == "errand":
+		_errand(a, arena, delta)
 	else:
 		_monster(a, arena, delta)
 
@@ -34,7 +36,7 @@ static func nearest_foe(a, arena):
 	var best = null
 	var bd := INF
 	for o in arena.actors:
-		if o.alive and o.team != a.team and not (o.hidden and a.pos.distance_to(o.pos) > 95.0):
+		if o.alive and o.team != a.team and o.kind != "errand" and not (o.hidden and a.pos.distance_to(o.pos) > 95.0):
 			var d: float = a.pos.distance_squared_to(o.pos)
 			if not arena.map.on_floor(o.pos):
 				d *= 1.4
@@ -42,6 +44,38 @@ static func nearest_foe(a, arena):
 				bd = d
 				best = o
 	return best
+
+
+## A summoned ant: walks to the nearest foe, uses its summoner's melee once, then burrows away.
+## It also leaves, without having struck, when its time runs out.
+static func _errand(a, arena, delta: float) -> void:
+	if a.burrow_t > 0.0:
+		return
+	a.life -= delta
+	if a.struck:
+		a.done_t -= delta
+		a.move = Vector2.ZERO
+		if a.done_t <= 0.0:
+			arena.burrow(a)
+		return
+	if a.life <= 0.0:
+		arena.burrow(a)
+		return
+	var t = nearest_foe(a, arena)
+	if t == null:
+		a.move = Vector2.ZERO
+		return
+	var to: Vector2 = t.pos - a.pos
+	a.move = to.normalized()
+	var id: String = a.spells[Data.MELEE]
+	if id == "":
+		arena.burrow(a)
+		return
+	var reach: float = float(Data.ABILITIES[id].range) * 0.75 + t.radius
+	if to.length() < reach and a.facing.dot(to.normalized()) > 0.8 and a.cds[Data.MELEE] <= 0.0:
+		a.casts.append([Data.MELEE, t.pos])
+		a.struck = true
+		a.done_t = 0.4
 
 
 static func _threat(a, arena):
@@ -104,7 +138,23 @@ static func _wizard(a, arena, delta: float) -> void:
 		a.casts.append([Data.MOVEMENT, arena.map.nearest_floor(a.pos)])
 		return
 	if _ready_spell(a, Data.SHIELD):
-		if (threat != null and randf() < a.skill * 0.25) or (a.hp < a.max_hp * 0.35 and dist < 170.0 and randf() < 0.05):
+		var sb: Dictionary = Data.ABILITIES[a.spells[Data.SHIELD]]
+		var wanted: bool = (threat != null and randf() < a.skill * 0.25) or (a.hp < a.max_hp * 0.35 and dist < 170.0 and randf() < 0.05)
+		if sb.kind == "counter":
+			# Raise the claws so the window opens just as the blow lands: better players time it better.
+			wanted = false
+			if threat != null and threat.vel.length() > 1.0:
+				var arrives: float = a.pos.distance_to(threat.pos) / threat.vel.length()
+				var lead: float = sb.wind + sb.window * 0.5
+				wanted = absf(arrives - lead) < 0.1 + (1.0 - a.skill) * 0.25 and randf() < 0.5
+			elif dist < 90.0 and randf() < 0.02 * a.skill:
+				wanted = true
+		# A push is for foes close by; a mending cloak for when hurt.
+		if sb.has("push") and dist < sb.push[0] and randf() < 0.1:
+			wanted = true
+		if sb.has("heal") and a.hp < a.max_hp * 0.6 and randf() < 0.1:
+			wanted = true
+		if wanted:
 			a.casts.append([Data.SHIELD, a.pos])
 	if _ready_spell(a, Data.UTILITY) and randf() < 0.2:
 		var ub: Dictionary = Data.ABILITIES[a.spells[Data.UTILITY]]
@@ -123,7 +173,7 @@ static func _wizard(a, arena, delta: float) -> void:
 			_:
 				go = dist < ult.range * 0.85
 		if go and randf() < 0.3:
-			if ult.kind in ["nova", "field"]:
+			if ult.kind in ["nova", "field", "swarm", "dose"]:
 				a.casts.append([Data.ULTIMATE, t.pos])  # all round: nothing to line up
 			elif a.aim_slot != Data.ULTIMATE:
 				_start_aim(a, Data.ULTIMATE, t, Vector2.ZERO)

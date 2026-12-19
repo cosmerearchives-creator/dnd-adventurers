@@ -81,6 +81,20 @@ static func zone(c: CanvasItem, z: Dictionary) -> void:
 		var life: float = clampf(z.delay / z.max, 0.0, 1.0)
 		c.draw_circle(z.pos, z.r, Color(1.0, 0.4, 0.1, 0.3 * life))
 		c.draw_circle(z.pos + Vector2(sin(z.delay * 9.0 + z.pos.x) * 5.0, -6.0), z.r * 0.5, Color(1.0, 0.75, 0.2, 0.6 * life))
+	elif z.kind == "toxic":
+		var life2: float = clampf(z.delay / z.max, 0.0, 1.0)
+		c.draw_circle(z.pos, z.r, Color(0.4, 0.75, 0.15, 0.22 * minf(1.0, life2 * 4.0)))
+		for i in 7:
+			var drift: float = Time.get_ticks_msec() * 0.0004 + i * 0.9
+			c.draw_circle(z.pos + Vector2(cos(drift * 1.3 + i) * z.r * 0.6, sin(drift + i * 2.0) * z.r * 0.6), z.r * 0.3, Color(0.55, 0.85, 0.2, 0.2))
+		c.draw_arc(z.pos, z.r, 0, TAU, 40, Color(0.6, 0.9, 0.25, 0.7), 2.5, true)
+	elif z.kind == "tide":
+		var life: float = clampf(z.delay / z.max, 0.0, 1.0)
+		c.draw_circle(z.pos, z.r, Color(0.2, 0.45, 0.85, 0.28 * minf(1.0, life * 4.0)))
+		for i in 3:
+			var ripple: float = fposmod(Time.get_ticks_msec() * 0.0007 + i / 3.0, 1.0)
+			c.draw_arc(z.pos, z.r * (0.3 + 0.7 * ripple), 0, TAU, 40, Color(0.7, 0.9, 1.0, 0.55 * (1.0 - ripple)), 2.5, true)
+		c.draw_arc(z.pos, z.r, 0, TAU, 48, Color(0.5, 0.8, 1.0, 0.8), 3.0, true)
 	elif z.kind == "twister":
 		var spin: float = -z.delay * 9.0
 		c.draw_circle(z.pos, z.r, Color(z.color, 0.12))
@@ -97,7 +111,33 @@ static func zone(c: CanvasItem, z: Dictionary) -> void:
 		c.draw_arc(z.pos, z.r, 0, TAU, 56, Color(z.color, 0.9), 3.0, true)
 
 
+## A small ant, drawn facing along `dir`: body, head and a wiggle of legs.
+static func ant_glyph(c: CanvasItem, at: Vector2, dir: Vector2, size: float, phase: float) -> void:
+	var side: Vector2 = dir.orthogonal()
+	var dark := Color(0.35, 0.1, 0.07)
+	var red := Color(0.8, 0.28, 0.2)
+	for i in 3:
+		var along: float = (i - 1) * size * 0.6
+		var wig: float = sin(phase * 14.0 + i * 2.0) * size * 0.35
+		c.draw_line(at + dir * along, at + dir * (along + wig) + side * size * 1.3, dark, 1.6)
+		c.draw_line(at + dir * along, at + dir * (along - wig) - side * size * 1.3, dark, 1.6)
+	c.draw_circle(at - dir * size * 0.9, size * 0.8, dark)
+	c.draw_circle(at - dir * size * 0.9, size * 0.62, red)
+	c.draw_circle(at, size * 0.55, dark)
+	c.draw_circle(at + dir * size * 0.9, size * 0.6, dark)
+	c.draw_circle(at + dir * size * 0.9, size * 0.45, red)
+
+
 static func shot(c: CanvasItem, p: Dictionary) -> void:
+	if p.get("wave", false):
+		var face: float = p.vel.angle()
+		for i in 3:
+			c.draw_arc(p.pos - p.vel.normalized() * i * 14.0, p.r * (1.0 - i * 0.12), face - 1.1, face + 1.1, 20, Color(0.7, 0.9, 1.0, 0.85 - i * 0.25), 8.0 - i * 2.0, true)
+		c.draw_circle(p.pos, p.r * 0.8, Color(0.3, 0.55, 1.0, 0.18))
+		return
+	if p.get("ant", false):
+		ant_glyph(c, p.pos, p.vel.normalized(), 7.5, p.pos.x * 0.05 + p.pos.y * 0.03)
+		return
 	var back: Vector2 = -p.vel.normalized()
 	if p.blast > 0.0:
 		c.draw_circle(p.pos, p.r * 1.7, Color(p.color, 0.25))
@@ -149,6 +189,13 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 			var parts: Dictionary = Bugs.build(a.spells, a.base if a.base != "" else a.element)
 			var walk: float = sin(a.anim * 16.0) if a.move != Vector2.ZERO else 0.0
 			Bugs.draw(c, parts, p, a.look.angle(), BUG_SIZE, a.color, walk, a.act_slot if a.act_t > 0.0 else -1, a.hurt_t > 0.0, a.growth)
+		"errand":
+			var walk: float = sin(a.anim * 20.0) if a.move != Vector2.ZERO else 0.0
+			var grow: float = 1.0 if a.burrow_t <= 0.0 else clampf(a.burrow_t / 0.5, 0.0, 1.0)
+			Bugs.draw(c, Bugs.errand_parts(a.spells[Data.MELEE]), p + Vector2(0, (1.0 - grow) * 8.0), a.look.angle(), BUG_SIZE * 0.5 * (0.4 + 0.6 * grow), a.color, walk, a.act_slot if a.act_t > 0.0 else -1, a.hurt_t > 0.0)
+			if a.burrow_t > 0.0:
+				c.draw_circle(p + Vector2(0, 6), 10.0 + (1.0 - grow) * 6.0, Color(0.45, 0.33, 0.22, 0.6 * grow))
+			return
 		"imp", "spitter", "brute", "warden":
 			var walk: float = sin(a.anim * 15.0) if a.move != Vector2.ZERO else 0.0
 			Bugs.draw_monster(c, a.kind, p, a.look.angle(), r, body,
@@ -173,6 +220,34 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 	if a.shield_hp > 0.0:
 		c.draw_circle(p, r + 14.0, Color(0.7, 0.9, 1.0, 0.14))
 		c.draw_arc(p, r + 14.0, 0, TAU, 40, Color(0.8, 0.95, 1.0, 0.4 + 0.5 * clampf(a.shield_t / 3.0, 0.0, 1.0)), 4.0, true)
+	if a.venom_t > 0.0 and a.venom > 0.0:
+		# A drip of green for every stack of venom.
+		for i in int(ceil(a.venom)):
+			var drip: float = fposmod(a.anim * 1.4 + i * 0.37, 1.0)
+			c.draw_circle(p + Vector2((i - 2) * r * 0.4, -r * 0.6 + drip * r * 1.6), 3.0 * (1.0 - drip * 0.5), Color(0.55, 0.9, 0.25, 0.95 - drip * 0.6))
+	if a.dodge_t > 0.0:
+		for i in 3:
+			c.draw_arc(p, r + 8.0 + i * 7.0, a.anim * 14.0 + i, a.anim * 14.0 + i + 1.8, 10, Color(1.0, 0.95, 0.6, 0.55 - i * 0.15), 3.0, true)
+	if a.counter_wind > 0.0 or (a.counter_hold > 0.0 and not a.counter_used):
+		# Claws up: gold while the perfect window is open, then blue until the hold dissipates.
+		var up: float = 1.0 - clampf(a.counter_wind / 0.25, 0.0, 1.0) if a.counter_wind > 0.0 else 1.0
+		var gold: bool = a.counter_window > 0.0
+		var tone := Color(1.0, 0.9, 0.3, 0.95) if gold else Color(0.55, 0.85, 1.0, 0.8 * up)
+		var face: float = a.look.angle()
+		c.draw_arc(p, r + 14.0, face - 0.9, face + 0.9, 18, tone, 5.0 if gold else 3.5, true)
+		c.draw_arc(p, r + 22.0, face - 0.6, face + 0.6, 14, Color(tone, tone.a * 0.6), 3.0, true)
+	if a.ring_t > 0.0 and not a.ring.is_empty():
+		# Each live ant of an ant ring circles the bug; a gap is where one has fallen.
+		for i in a.ring.size():
+			if a.ring[i] > 0.0:
+				var ang: float = a.anim * 2.2 + TAU * i / a.ring.size()
+				var spot: Vector2 = p + Vector2.from_angle(ang) * (r + 18.0)
+				var ahead: Vector2 = Vector2.from_angle(ang + PI / 2.0)
+				ant_glyph(c, spot, ahead, 6.0 + minf(a.ring[i], 5.0) * 0.5, a.anim)
+	if a.marked_t > 0.0:
+		var pulse: float = 0.6 + 0.4 * sin(a.anim * 8.0)
+		c.draw_arc(p, r + 11.0, 0, TAU, 28, Color(0.95, 0.25, 0.2, pulse), 2.5, true)
+		c.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r - 22.0), p + Vector2(-6, -r - 32.0), p + Vector2(6, -r - 32.0)]), Color(0.95, 0.25, 0.2, pulse))
 	if a.burn_t > 0.0:
 		for i in 3:
 			var ph: float = a.anim * 6.0 + i * 2.1

@@ -28,6 +28,8 @@ Status: **the opening and the first large world, the Bloom, are built** (2026-12
 
 - 2026-12-18: The owner is **happy with the Bloom**: its size and layout are the base. The same is planned for each bug type.
 
+- 2026-12-18: Merged with the creatures work. Each bug's **own defensive** is now a part like any other: rivals drop it, it can come upgraded, and the Molting Stone can change it. The Ward no longer turns up.
+
 ## Suggested, not decided
 - World size: 7200 x 4800 to start, 16 of today's areas. Crossing it takes about 45 s on foot (an area is about 11 s). About 20 minutes a world.
 - Each world: a fixed start, a boss lair, one landmark of its own, and about 12 sites of which each run fills 8 or 9 at random from a pool. Small wandering camps between them. The map uncovers as you explore.
@@ -76,6 +78,8 @@ Known gaps:
 ## Questions to settle
 - What unlocks the Spider and the Dragonfly?
 - Besides the Molting Stone, which special events can change a locked part?
+- A molt cannot grow the defensive, because it has no body part of its own. Should it, and as what?
+- Errand Ant needs a melee part, so in Adventure it does nothing until you have one. Settle this before the Ant is unlocked.
 - Does a run visit three of the five worlds, and in a random or chosen order?
 - Should the Mantis's opening be eased?
 

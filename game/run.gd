@@ -116,8 +116,7 @@ static func roll(adv: Dictionary, kind: String, keep: Array = []) -> Array:
 		var id: String = Data.ELEMENTS[el].kit[slot]
 		if out.any(func(o): return o.id == id):
 			continue
-		# The Ward is everyone's, so it is never anyone's upgraded part.
-		var better: bool = own and slot != Data.SHIELD and randf() < UPGRADED
+		var better: bool = own and randf() < UPGRADED
 		out.append({"id": id, "lv": UPGRADED_LEVEL if better else 1})
 	return out
 
@@ -256,6 +255,9 @@ static func second_chance(arena) -> bool:
 	leave_husk(arena)
 	me.hp = me.max_hp * 0.5
 	me.burn_t = 0.0
+	me.venom = 0.0
+	me.venom_t = 0.0
+	me.root_t = 0.0
 	me.slow_t = 0.0
 	me.stun_t = 0.0
 	me.reborn_t = 2.0

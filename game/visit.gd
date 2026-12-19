@@ -80,14 +80,15 @@ func _stone() -> void:
 	var row := _heading("The Molting Stone", "It can change one part you carry into another bug's. The part keeps its growth. It works once.")
 	var column := VBoxContainer.new()
 	column.custom_minimum_size.x = 620
+	column.add_theme_constant_override("separation", 5)  # all seven must fit
 	row.add_child(column)
 	for slot in Data.SLOTS:
 		var id: String = arena.adv.kits[0][slot]
-		if id == "" or slot == Data.SHIELD:
-			continue  # the Ward is the same for every bug
-		var b := UI.button("%s: %s  Lv %d" % [Data.SLOT_NAMES[slot], Data.ABILITIES[id].name, int(arena.adv.levels[0][slot])], _choose.bind(slot), 58)
+		if id == "":
+			continue
+		var b := UI.button("%s: %s  Lv %d" % [Data.SLOT_NAMES[slot], Data.ABILITIES[id].name, int(arena.adv.levels[0][slot])], _choose.bind(slot), 46)
 		b.add_theme_font_size_override("font_size", 26)
-		b.add_theme_color_override("font_color", Data.element_color(Data.ABILITIES[id].el))
+		b.add_theme_color_override("font_color", Data.element_color(Data.ABILITIES[id].el) if Data.ABILITIES[id].el != "" else Color(0.8, 0.95, 1.0))
 		column.add_child(b)
 	_last("Leave it", _close)
 
