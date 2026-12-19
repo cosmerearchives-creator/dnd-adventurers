@@ -351,7 +351,7 @@ static func trade(arena, what: String, at: Vector2) -> void:
 	adv.body.toll = int(adv.body.toll) + 1
 	apply(arena)
 	if what == "part":
-		drop(arena, at, "")
+		_drop_for(arena, at, arena.map.safe_spot(at), "")  # the wares are for whoever paid
 		arena.banner = "The snail leaves you its wares."
 	elif what == "jelly":
 		adv.jelly = int(adv.jelly) + JELLY

@@ -5655,6 +5655,45 @@ func _net_adventure_test(as_client: bool) -> void:
 		await _wait(0.1)
 		waited += 0.1
 	report.call("the friend took a part from theirs (%d owned), the host has %d" % [Run.owned(friend.run), Run.owned(arena.adv)], Run.owned(friend.run) == 2 and Run.owned(arena.adv) == 1)
+	# The Trader Snail, the Molting Stone and the cocoon, for a friend.
+	var snail := {"id": "t_snail", "kind": "snail", "at": friend.pos + Vector2(0, -1500)}
+	var toll_host: int = int(arena.adv.body.toll)
+	arena._as(friend, arena._remote_spot.bind(snail))
+	waited = 0.0
+	while waited < 8.0 and not arena.world_state().used.has("t_snail"):
+		await _wait(0.1)
+		waited += 0.1
+	var wares := 0
+	for d in arena.world_state().drops:
+		if int(d.get("who", 0)) == peer:
+			wares += 1
+	report.call("the friend paid the snail for parts: their toll %d, the host's %d, wares %d" % [int(friend.run.body.toll), int(arena.adv.body.toll), wares],
+		int(friend.run.body.toll) == 1 and int(arena.adv.body.toll) == toll_host and wares == 1)
+	var stone := {"id": "t_stone", "kind": "stone", "at": friend.pos + Vector2(0, -1500)}
+	var before: String = friend.run.kits[0][0]
+	arena._as(friend, arena._remote_spot.bind(stone))
+	waited = 0.0
+	while waited < 8.0 and not arena.world_state().used.has("t_stone"):
+		await _wait(0.1)
+		waited += 0.1
+	report.call("the Molting Stone changed their primary (%s to %s); the host's is %s" % [before, friend.run.kits[0][0], arena.adv.kits[0][0]], friend.run.kits[0][0] != before and arena.world_state().used.has("t_stone"))
+	arena.load_area("den", "")
+	arena.actors = arena.actors.filter(func(a): return a.team == 0)
+	arena.world_state().boss = true
+	friend.pos = arena.World.AREAS.den.cocoon
+	waited = 0.0
+	while waited < 8.0 and int(friend.run.get("emerged", -1)) != int(arena.adv.stage):
+		await _wait(0.1)
+		waited += 0.1
+	var twisted := 0
+	for tw in friend.run.twists:
+		if tw != "":
+			twisted += 1
+	var host_twists := 0
+	for tw in arena.adv.twists:
+		if tw != "":
+			host_twists += 1
+	report.call("at the cocoon the friend chose a twist of their own (%d), the world stays (stage %d, leaving %s, host twists %d)" % [twisted, int(arena.adv.stage), str(arena.leaving), host_twists], twisted == 1 and not arena.leaving and host_twists == 0)
 	var saved: Dictionary = Run.saved()
 	report.call("the friend's run is in the save", saved.has("friends") and saved.friends.has("Friend 2"))
 	# Doors take the whole party, and only when it is together.
@@ -5692,6 +5731,6 @@ func _net_adventure_test(as_client: bool) -> void:
 	if FileAccess.file_exists(file):
 		said = JSON.parse_string(FileAccess.get_file_as_string(file))
 	report.call("the friend's screen showed the same area (%s) with the host's actors (%s)" % [str(said.get("area", "")), str(said.get("actors", 0))], String(said.get("area", "")) == arena.area and int(said.get("actors", 0)) >= 2)
-	report.call("they were asked starter, molt, parts: %s" % str(said.get("prompts", [])), said.get("prompts", []) == ["starter", "molt", "parts"])
+	report.call("they were asked starter, molt, parts, snail, stone, cocoon: %s" % str(said.get("prompts", [])), said.get("prompts", []) == ["starter", "molt", "parts", "snail", "stone", "stone2", "cocoon"])
 	online.leave()
 	get_tree().quit()

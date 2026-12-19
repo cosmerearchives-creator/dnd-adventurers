@@ -2628,7 +2628,7 @@ func _visit() -> void:
 
 
 func _visit_one() -> void:
-	if not me.alive or end_t >= 0.0 or egg != null or overlay != "":
+	if not me.alive or end_t >= 0.0 or egg != null or (overlay != "" and me == host_me):
 		return
 	var at: Dictionary = {}
 	var silk := _cocoon_at()
@@ -2669,15 +2669,21 @@ func _visit_one() -> void:
 			banner_t = 4.0
 		"cocoon":
 			if me != host_me:
-				return  # the host chooses what the cocoon does
-			if autoplay:
+				_remote_cocoon()  # a friend chooses their own twist
+			elif autoplay:
 				var pick: Array = Twist.offers(adv).pick_random()
 				Run.emerge(self, int(pick[0]), pick[1])
 			else:
 				_open_overlay("cocoon")
+				for f in friends.values():
+					if f.alive:
+						_as(f, _remote_cocoon)  # the silk closes round everyone
 		"snail", "stone":
-			if autoplay or me != host_me:
-				return  # the host deals with the snail and the stone
+			if autoplay:
+				return
+			if me != host_me:
+				_remote_spot(at)
+				return
 			if not Run.calm(self):
 				if banner_t <= 0.0:
 					banner = "Not with a fight going on."
@@ -2697,6 +2703,10 @@ func _cocoon_at() -> Vector2:
 ## Out of the cocoon and into the next world, whole again.
 func _next_world() -> void:
 	leaving = false
+	for id in prompts.keys():
+		if prompts[id].kind in ["snail", "stone", "stone2", "cocoon"]:
+			prompts.erase(id)
+			online.send_prompt(id, {"kind": "close"})
 	load_area(Run.world_key(adv), "")
 	me.hp = me.max_hp
 	me.reborn_t = 1.5
@@ -3702,6 +3712,23 @@ func _apply_reply(pr: Dictionary, choice: int) -> void:
 				Run.take(self, pr.drop, choice)
 			else:
 				drop_left = true
+		"snail":
+			_snail_reply(pr, choice)
+		"stone":
+			_stone_reply(pr, choice)
+		"stone2":
+			_stone2_reply(pr, choice)
+		"cocoon":
+			if leaving or int(adv.get("emerged", -1)) == int(adv.stage) or choice < 0 or choice >= pr.offers.size():
+				return
+			var o: Array = pr.offers[choice]
+			adv.twists[int(o[0])] = o[1]
+			adv.cocoon = []
+			adv["emerged"] = int(adv.stage)
+			Run.apply(self)
+			Run.save(self)
+			Game.sfx("boom")
+			say(me.pos, "The silk changes you", Color(0.93, 0.9, 1.0))
 		"molt":
 			if choice == -2 and int(adv.jelly) > 0:
 				Run.reroll(self)
@@ -3752,6 +3779,102 @@ func _remote_overlay(kind: String) -> void:
 		_molt_prompt()
 
 
+## Called as one friend, standing at the Trader Snail or the Molting Stone.
+func _remote_spot(at: Dictionary) -> void:
+	var peer: int = me.net_peer
+	if prompts.has(peer):
+		return
+	spot_left = true  # asked once each time they walk up
+	if not Run.calm(self):
+		say(me.pos, "Not with a fight going on", Color(1.0, 0.8, 0.5))
+		return
+	if at.kind == "snail":
+		var full: bool = Run.open_slots(adv).is_empty()
+		var cards: Array = [
+			{"name": "Parts", "desc": "It has none you could use now." if full else "Three to choose from, for a place you have not filled.", "accent": Color(0.6, 1.0, 0.6)},
+			{"name": "Growth", "desc": "Your shell cracks at once: one more molt.", "accent": Color(1.0, 0.8, 0.45)},
+			{"name": "Royal jelly", "desc": "%d helpings. Each changes the three parts a molt offers, once." % Run.JELLY, "accent": Color(1.0, 0.95, 0.7)}]
+		prompts[peer] = {"kind": "snail", "spot": at}
+		online.send_prompt(peer, {"kind": "snail", "title": "The Trader Snail", "sub": "It wants a piece of your shell: %d%% of your full health, for the rest of the run. One trade only." % roundi(Run.TOLL * 100.0),
+			"cards": cards, "leave": true, "leave_text": "Keep your shell"})
+		return
+	var slots: Array = []
+	var cards: Array = []
+	for slot in Data.SLOTS:
+		var id: String = adv.kits[0][slot]
+		if id == "":
+			continue
+		slots.append(slot)
+		var ab: Dictionary = Data.ABILITIES[id]
+		cards.append({"name": ab.name, "desc": "%s%s" % [Data.SLOT_NAMES[slot], "\n(upgraded)" if int(adv.levels[0][slot]) > 1 else ""],
+			"accent": Data.element_color(ab.el) if ab.el != "" else Color(0.8, 0.95, 1.0)})
+	prompts[peer] = {"kind": "stone", "spot": at, "slots": slots}
+	online.send_prompt(peer, {"kind": "stone", "title": "The Molting Stone", "sub": "It can change one part you carry into another bug's. What you have grown stays. It works once.",
+		"cards": cards, "leave": true, "leave_text": "Leave it", "width": 190, "height": 200})
+
+
+func _spot_open(pr: Dictionary) -> bool:
+	return not world_state().used.has(pr.spot.id) and Run.calm(self)
+
+
+func _snail_reply(pr: Dictionary, choice: int) -> void:
+	if choice < 0 or choice > 2 or not _spot_open(pr):
+		return
+	var what: String = ["part", "growth", "jelly"][choice]
+	if what == "part" and Run.open_slots(adv).is_empty():
+		return
+	Run.trade(self, what, pr.spot.at + Vector2(0, 150))
+	use_spot(pr.spot)
+
+
+func _stone_reply(pr: Dictionary, choice: int) -> void:
+	if choice < 0 or choice >= pr.slots.size() or not _spot_open(pr):
+		return
+	var slot: int = pr.slots[choice]
+	var ids: Array = Run.swaps(adv, slot)
+	var cards: Array = []
+	for id in ids:
+		var ab: Dictionary = Data.ABILITIES[id]
+		var spells: Array = adv.kits[0].duplicate()
+		spells[slot] = id
+		cards.append({"name": ab.name, "desc": "%s part\n%s" % [Data.BUGS[ab.el], ab.desc], "accent": Data.element_color(ab.el), "id": id, "spells": spells, "base": me.base})
+	prompts[me.net_peer] = {"kind": "stone2", "spot": pr.spot, "slot": slot, "ids": ids}
+	online.send_prompt(me.net_peer, {"kind": "stone2", "title": "Change %s into" % Data.ABILITIES[adv.kits[0][slot]].name,
+		"sub": "Upgraded, as it is now." if int(adv.levels[0][slot]) > 1 else "It works once.", "cards": cards, "leave": true, "leave_text": "Back", "width": 270 if ids.size() > 3 else 355})
+
+
+func _stone2_reply(pr: Dictionary, choice: int) -> void:
+	if choice == -1:
+		_remote_spot(pr.spot)  # back to the list
+		return
+	if choice < 0 or choice >= pr.ids.size() or not _spot_open(pr):
+		return
+	Run.swap(self, pr.slot, pr.ids[choice])
+	use_spot(pr.spot)
+
+
+## Called as one friend, at the cocoon: their own three twists.
+func _remote_cocoon() -> void:
+	var peer: int = me.net_peer
+	if prompts.has(peer) or leaving or _cocoon_at() == Vector2.INF or int(adv.get("emerged", -1)) == int(adv.stage):
+		return
+	var offers: Array = Twist.offers(adv).duplicate()
+	var cards: Array = []
+	for o in offers:
+		var twist: Dictionary = Twist.ALL[o[1]]
+		cards.append({"name": "%s %s" % [twist.name, Data.ABILITIES[me.spells[int(o[0])]].name], "desc": twist.desc, "accent": twist.color.lightened(0.3)})
+	prompts[peer] = {"kind": "cocoon", "offers": offers, "t": time}
+	online.send_prompt(peer, {"kind": "cocoon", "title": "The silk closes round you. What changes?", "sub": "", "cards": cards})
+
+
+## Has a friend still to choose at the cocoon? (Not for ever: someone who has gone away does not hold everyone up.)
+func cocoon_pending() -> bool:
+	for pr in prompts.values():
+		if pr.kind == "cocoon" and time - float(pr.t) < 45.0:
+			return true
+	return false
+
+
 func _molt_prompt() -> void:
 	var parts: Array = Run.molt_parts(adv).duplicate()
 	var build: Dictionary = Bugs.build(me.spells, me.base)
@@ -3778,6 +3901,8 @@ func _mine_now() -> Dictionary:
 func net_prompt(info: Dictionary) -> void:
 	net_prompt_close()
 	net_prompt_info = info
+	if info.kind == "close":
+		return
 	net_prompt_layer = CanvasLayer.new()
 	net_prompt_layer.layer = 10
 	add_child(net_prompt_layer)
@@ -3801,10 +3926,10 @@ func net_prompt(info: Dictionary) -> void:
 	var born := Time.get_ticks_msec()
 	for i in info.cards.size():
 		var c: Dictionary = info.cards[i]
-		var card := UI.card(c.name, c.desc, c.accent, 400, func():
+		var card := UI.card(c.name, c.desc, c.accent, int(info.get("height", 400)), func():
 			if Time.get_ticks_msec() - born > 600:
 				_net_choose(i))
-		card.custom_minimum_size.x = 355
+		card.custom_minimum_size.x = int(info.get("width", 355))
 		row.add_child(card)
 		if c.has("spells"):
 			var column: VBoxContainer = card.get_meta("content").get_child(0)
@@ -3824,7 +3949,7 @@ func net_prompt(info: Dictionary) -> void:
 				online.send_reply(-2)
 				net_prompt_close(), 56))
 	if info.get("leave", false):
-		box.add_child(UI.button("Leave them here", func():
+		box.add_child(UI.button(info.get("leave_text", "Leave them here"), func():
 			if Time.get_ticks_msec() - born > 600:
 				_net_choose(-1), 64))
 	UI.focus_first(net_prompt_layer)

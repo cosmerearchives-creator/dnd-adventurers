@@ -59,8 +59,8 @@ func _center(offer: Array) -> Vector2:
 
 
 func _choose(i: int) -> void:
-	if chosen >= 0 or t < WRAP:
-		return
+	if chosen >= 0 or t < WRAP or arena.cocoon_pending():
+		return  # friends choose too: nobody is left behind
 	chosen = i
 	t = 0.0
 	Game.sfx("boom")
@@ -114,6 +114,8 @@ func _draw() -> void:
 		var to: Vector2 = buttons[i].global_position + Vector2(buttons[i].size.x * 0.5, -4)
 		draw_line(from + (to - from).normalized() * 30.0, to, Color(twist.color.lightened(0.2), (0.95 if picked else 0.4) * k), 4.0 if picked else 2.0, true)
 	var font := ThemeDB.fallback_font
+	if arena.cocoon_pending():
+		draw_string(font, Vector2(0, 84), "Waiting for your friends to choose...", HORIZONTAL_ALIGNMENT_CENTER, size.x, 26, Color(1.0, 0.9, 0.6, k))
 	draw_string_outline(font, Vector2(0, 44), "The silk closes round you. What changes?", HORIZONTAL_ALIGNMENT_CENTER, size.x, 34, 8, Color(0, 0, 0, 0.9 * k))
 	draw_string(font, Vector2(0, 44), "The silk closes round you. What changes?", HORIZONTAL_ALIGNMENT_CENTER, size.x, 34, Color(0.93, 0.9, 1.0, k))
 
