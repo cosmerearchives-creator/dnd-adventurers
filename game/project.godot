@@ -3,7 +3,7 @@ config_version=5
 [application]
 
 config/name="Kickin' Chitin"
-config/version="1.8.0"
+config/version="1.8.1"
 run/main_scene="res://main.tscn"
 config/icon="res://icon.png"
 boot_splash/image="res://splash.png"
