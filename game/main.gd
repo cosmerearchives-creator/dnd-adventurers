@@ -1104,6 +1104,17 @@ func _errand_test() -> void:
 				dummy_hp = minf(dummy_hp, d.hp)
 	var left: int = arena.actors.filter(func(e): return e.kind == "errand").size()
 	print("ERRANDTEST made %d, a dummy now at %.0f of 300 (%s), you at %.0f of 40 (%s), errands left %d (%s)" % [made, dummy_hp, "ok" if dummy_hp < 300.0 else "FAIL", me.hp, "ok" if me.hp > 40.0 else "FAIL", left, "ok" if left == 0 else "FAIL"])
+	# With no melee part the ant bites with its own pincers instead of doing nothing.
+	arena.practice_reset()
+	me.spells[Data.MELEE] = ""
+	me.cds[Data.UTILITY] = 0.0
+	arena._cast(me, Data.UTILITY, Vector2(100, 0))
+	var bare = null
+	for e in arena.actors:
+		if e.kind == "errand":
+			bare = e
+	print("ERRANDTEST with no melee part the ant gets its own pincers: %s" % ("ok" if bare != null and bare.spells[Data.MELEE] == "pincer_snap" else "FAIL"))
+
 	# With nobody to reach it leaves when its time is up.
 	arena.practice_reset()
 	for d in arena.actors:

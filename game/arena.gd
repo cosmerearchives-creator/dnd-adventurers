@@ -1137,7 +1137,8 @@ func _errand(a, ab: Dictionary, lv: int) -> void:
 		e.radius = 10.0
 		e.speed = ab.speed
 		e.life = ab.time
-		e.spells[Data.MELEE] = a.spells[Data.MELEE]
+		# With no melee part to wear yet, the ant bites with its own pincers.
+		e.spells[Data.MELEE] = a.spells[Data.MELEE] if a.spells[Data.MELEE] != "" else "pincer_snap"
 		e.levels = a.levels.duplicate()
 		e.power = a.power
 		e.might = a.might
