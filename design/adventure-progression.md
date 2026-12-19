@@ -1,6 +1,6 @@
 # Adventure progression (overhaul under way)
 
-Status: **the opening and the first large world, the Bloom, are built** (2026-12-18, branch `adventure-progression`). Random sites, the new points of interest and the other worlds are still to come. Rules live in `game/run.gd`.
+Status: **the opening and the first large world, the Bloom, are built** (2026-12-18, branch `adventure-progression`). Its sites are drawn at random each run and the new points of interest are in. The Bloom's own landmark and boss, and the other worlds, are still to come. Rules live in `game/run.gd`.
 
 ## Decided
 - 2026-12-18: Adventure is **single player**. No ally bugs; you play one bug alone. (Arena keeps its allies.)
@@ -26,6 +26,8 @@ Status: **the opening and the first large world, the Bloom, are built** (2026-12
 - 2026-12-18: The ideal is **a world for each bug type** (Ember, Static, Bloom, Gale, Burrow). Read as: five worlds exist and a run visits three; the owner has not confirmed that reading.
 - 2026-12-18: **Molting was too quick** (three molts in the lower area). The Low Meadow and the Warren together now give one.
 
+- 2026-12-18: The owner is **happy with the Bloom**: its size and layout are the base. The same is planned for each bug type.
+
 ## Suggested, not decided
 - World size: 7200 x 4800 to start, 16 of today's areas. Crossing it takes about 45 s on foot (an area is about 11 s). About 20 minutes a world.
 - Each world: a fixed start, a boss lair, one landmark of its own, and about 12 sites of which each run fills 8 or 9 at random from a pool. Small wandering camps between them. The map uncovers as you explore.
@@ -47,14 +49,16 @@ Status: **the opening and the first large world, the Bloom, are built** (2026-12
 
 ## Built so far
 - `game/run.gd`: the run itself (fresh start, drops, molting, spare shell, saving). `game/molt.gd`: the molt screen. `game/partpicker.gd`: the choice of three parts.
-- **The Bloom** (`game/world.gd`): 7200 x 4800, 14 sites at fixed places (Crossroads, Low Meadow, Whisper Woods, Old Tree Glade, Dew Pond, three Rival's Nests, Long Ledge, Stone Ring, Windy Downs, Bramble Hollow, the Warren's burrow, the den), worn paths between them. Scenery and up to 16 small camps between the sites differ each run and get stronger further from the start. Walking round every site without a fight takes about 195 s.
-- Six major sites hold a petal in their chest (Glade, Ledge, Ring, Downs, Brambles, Warren), guarded; three petals open the den. The Magma Scorpion stands in for a Bloom boss, and beating it still ends the run.
+- **The Bloom** (`game/world.gd`): 7200 x 4800, 17 sites. Always in the same place: Crossroads, Low Meadow, the Warren's burrow, the den. Drawn each run: six of eight big sites (Whisper Woods, Old Tree Glade, Long Ledge, Stone Ring, Windy Downs, Bramble Hollow, Sealed Egg, Swarm Mound) and, for the small places, three Rival's Nests, Dew Pond and three of Nectar Well, Old Husk, Trader Snail and Molting Stone. Small camps and scenery differ too. Walking round every site without a fight takes about four and a half minutes.
+- Every big site but Whisper Woods gives a petal, and so does the Warren; three petals open the den. At least six can be won in every run. The Magma Scorpion stands in for a Bloom boss, and beating it still ends the run.
+- **Nectar Well**: heals you fully, once. **Old Husk**: 15% a spare shell, 45% four Ticks burst out, 40% 25 XP. **Swarm Mound**: sends out a Tick every 5.5 s, 4 at most, worth no XP; break it. **Sealed Egg**: touch it, then guard it through three waves; it gives parts and a petal. If it breaks it is lost; if you go away you can start again.
+- **Trader Snail**: one trade, for a lasting 10% of your full health: three parts to choose from, or a molt. (Lasting, because health alone is free at a spring.) **Molting Stone**: changes one part, your first ability included, into another unlocked bug's; it keeps its level.
 - The webs round the start are gone: you may go anywhere from the beginning.
 - The map uncovers as you explore; major sites and the den show on it from the start.
 - Foes give up a chase 900 from home. Camps you leave far behind rest and heal.
 - Static Flats, Broken Circuit and Cinder Pass are kept in `SITES` for later worlds and are not in the game at the moment.
-- Saved in `Game.data.adventure` with `v: 3`. Runs from before the large worlds are not continued.
-- `Data.xp_to_next(level) = 65 * level - 20`: an early first molt (45 XP), then a long wait (110, 175, ...). A flat slower pace was tried first (60, 90, ...) and the computer-played Mantis and Pill Bug then cleared the Low Meadow 0 times in 4. Everything in the Bloom is worth about 700 XP, so 4 molts; three such worlds would reach the 10 to 12 aimed for only if later worlds give more.
+- Saved in `Game.data.adventure` with `v: 4`. Runs from before the random sites are not continued.
+- `Data.xp_to_next(level) = 65 * level - 20`: an early first molt (45 XP), then a long wait (110, 175, ...). A flat slower pace was tried first (60, 90, ...) and the computer-played Mantis and Pill Bug then cleared the Low Meadow 0 times in 4. Everything in the Bloom is worth about 600 to 700 XP, so 4 molts; three such worlds would reach the 10 to 12 aimed for only if later worlds give more.
 
 Chosen while building, easy to change:
 - The ultimate is only offered once you own 4 abilities. Every slot full: a rival is worth 40 XP instead.
@@ -71,8 +75,7 @@ Known gaps:
 
 ## Questions to settle
 - What unlocks the Spider and the Dragonfly?
-- Which special events can change a locked part?
-- Which of the suggested points of interest stay, and how many does each run get?
+- Besides the Molting Stone, which special events can change a locked part?
 - Does a run visit three of the five worlds, and in a random or chosen order?
 - Should the Mantis's opening be eased?
 

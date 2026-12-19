@@ -924,9 +924,11 @@ func _adventure_test() -> void:
 	Game.persist = false
 	# "rules", "walks" or "world" runs only that part, so they can go side by side.
 	var only := OS.get_cmdline_user_args()
-	var part := func(name: String) -> bool: return only.has(name) or not (only.has("rules") or only.has("walks") or only.has("world"))
+	var part := func(name: String) -> bool: return only.has(name) or not (only.has("rules") or only.has("walks") or only.has("world") or only.has("sites"))
 	if part.call("rules"):
 		await _run_test()
+	if part.call("sites"):
+		await _sites_test()
 	if not part.call("walks") and not part.call("world"):
 		get_tree().quit()
 		return
@@ -967,11 +969,35 @@ func _adventure_test() -> void:
 		return [a.pos.distance_to(to) < 46.0, a.pos, steps / 30.0]
 	# Every site and chest of the large world, one after the other, whatever the scenery this run.
 	var tour := 0.0
-	for run_seed in ([7, 8, 9] if part.call("walks") else []):
+	var first := 7  # a number picks other layouts, to try many side by side
+	for word in only:
+		if word.is_valid_int():
+			first = int(word)
+	for run_seed in ([first, first + 1, first + 2] if part.call("walks") else []):
 		World.prepare(run_seed)
 		var map = World.make_map("bloom")
 		var at: Vector2 = World.AREAS.bloom.start
 		tour = 0.0
+		# A route over the whole world shows what can be reached; the walker then follows it in stretches.
+		map.follow(at)
+		map._scout()
+		var whole := AStarGrid2D.new()
+		var reach := Vector2i((World.half("bloom") / map.cell).floor())
+		whole.region = Rect2i(-reach, reach * 2 + Vector2i.ONE)
+		whole.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+		whole.update()
+		for x in range(-reach.x, reach.x + 1):
+			for y in range(-reach.y, reach.y + 1):
+				whole.set_point_solid(Vector2i(x, y), map._look(Vector2i(x, y)))
+		var open_by := func(p: Vector2) -> Vector2i:
+			var mid := Vector2i((p / map.cell).round())
+			for far in 5:
+				for x in range(-far, far + 1):
+					for y in range(-far, far + 1):
+						var c := mid + Vector2i(x, y)
+						if whole.region.has_point(c) and not whole.is_point_solid(c):
+							return c
+			return mid
 		for site in World.AREAS.bloom.sites:
 			var goal: Vector2 = site.at
 			for chest in World.chests("bloom"):
@@ -983,11 +1009,19 @@ func _adventure_test() -> void:
 				pass  # its chest is up on the terrace
 			elif goal == site.at:
 				goal = map.safe_spot(goal) if site.id.begins_with("cross") else goal
-			var got: Array = walk.call(at, goal, map, 90.0)
+			var route: Array = whole.get_id_path(open_by.call(at), open_by.call(goal))
+			var got: Array = [not route.is_empty(), at, 0.0]
+			for k in range(12, route.size() + 12, 12):
+				# Missing one of the waypoints (a wind took you past it) is no matter; missing the site is.
+				if not route.is_empty():
+					var leg: Array = walk.call(got[1], Vector2(route[k]) * map.cell if k < route.size() - 6 else goal, map, 10.0 if k < route.size() - 6 else 30.0)
+					got = [leg[0], leg[1], got[2] + leg[2]]
+					if k >= route.size() - 6:
+						break
 			total += 1
 			tour += got[2]
 			if not got[0]:
-				print("WORLD stuck on the way to %s (%s), stopped at %s, seed %d" % [site.id, goal, got[1].round(), run_seed])
+				print("WORLD %s on the way to %s (%s), stopped at %s, seed %d" % ["no route" if route.is_empty() else "stuck", site.id, goal, got[1].round(), run_seed])
 				bad += 1
 			at = goal
 	for pair in [["den", Vector2(0, 480), Vector2(0, -100)], ["warren", World.AREAS.warren.start, Vector2(0, 0)], ["den", Vector2(0, -100), Vector2(0, 560)]]:
@@ -1206,6 +1240,151 @@ func _run_test() -> void:
 	arena.dot(arena.me, 10000.0, Color.WHITE)
 	await _wait(2.2)
 	_check("then the run ends and the next starts fresh", arena == null and Game.data.adventure.is_empty())
+
+
+## The points of interest, each tried the way a player meets it.
+func _sites_test() -> void:
+	var World = Arena.World
+	# What every layout must hold.
+	var fine := true
+	var layouts := {}
+	for n in 200:
+		World.prepare(n)
+		var names: Array = World.AREAS.bloom.sites.map(func(site): return site.id.get_slice(" ", 0))
+		layouts[str(names)] = true
+		var petals: int = World.AREAS.bloom.sites.filter(func(site): return site.major).size()
+		if petals < World.PETALS_NEEDED + 2 or names.count("nest") != 3 or names.count("pond") != 1 or names[1] != "meadow":
+			fine = false
+	_check("200 runs: %d different layouts, all with three nests, a pond and petals to spare" % layouts.size(), fine and layouts.size() > 150)
+	World.prepare(5)
+	var once := str(World.AREAS.bloom)
+	World.prepare(6)
+	World.prepare(5)
+	_check("a run's layout comes back the same", str(World.AREAS.bloom) == once)
+	_new_run("fire")
+	await _wait(0.2)
+	# One of each, whatever this run drew, on the meadow's ground with nobody about.
+	var adv: Dictionary = arena.adv
+	var w: Dictionary = arena.world_state()
+	var alone := func(): arena.actors = arena.actors.filter(func(a): return a == arena.me)
+	var stage := func(kind: String) -> Dictionary:
+		var spot := {"id": "test " + kind, "kind": kind, "at": arena.map.safe_spot(Vector2(-700, 1700))}
+		World.AREAS.bloom.spots = [spot]
+		World.AREAS.bloom.camps = []
+		alone.call()
+		arena.me.pos = spot.at + Vector2(0, 160)
+		arena.me.placed = false
+		await _wait(0.2)
+		arena.me.pos = spot.at + Vector2(0, 20)
+		await _wait(0.15)
+		return spot
+	_to_meadow(Vector2(-700, 1900))
+	var spot: Dictionary = await stage.call("well")
+	_check("a well is kept for when you are hurt", not w.used.has(spot.id))
+	arena.me.hp = 10.0
+	await _wait(0.2)
+	_check("it heals you fully, once", arena.me.hp == arena.me.max_hp and w.used.has(spot.id))
+	# Husks: over many runs, all three things turn up.
+	var held := {"shell": 0, "ticks": 0, "xp": 0}
+	for n in 400:
+		held[Arena.husk_holds("husk 4", n)] += 1
+	_check("husks hold a shell %d, ticks %d, growth %d times in 400" % [held.shell, held.ticks, held.xp], held.shell > 30 and held.ticks > 120 and held.xp > 100)
+	adv.seed = range(100).filter(func(n): return Arena.husk_holds("test husk", n) == "ticks")[0]
+	spot = await stage.call("husk")
+	_check("ticks burst out of a lived-in husk", arena.actors.filter(func(a): return a.kind == "imp" and a.awake).size() == 4)
+	# The mound.
+	alone.call()
+	World.AREAS.bloom.spots = []
+	World.AREAS.bloom.camps = [[-700, 1700, {"mound": 1}, "mound"]]
+	w.cleared.clear()
+	arena.me.pos = Vector2(-700, 1950)
+	await _wait(0.5)
+	var mound = arena.actors.filter(func(a): return a.kind == "mound")[0]
+	arena.me.reborn_t = 60.0
+	for i in 4:
+		await _wait(7.0)
+	var ticks: int = arena.actors.filter(func(a): return a.bred).size()
+	_check("a mound sends out ticks, %d at most" % Arena.MOUND_LIMIT, ticks >= 2 and ticks <= Arena.MOUND_LIMIT and mound.pos.distance_to(mound.home) < 1.0)
+	var xp: int = adv.xp
+	arena.dot(arena.actors.filter(func(a): return a.bred)[0], 1000.0, Color.WHITE)
+	_check("which are worth nothing", int(adv.xp) == xp)
+	arena.dot(mound, 1000.0, Color.WHITE)
+	_check("breaking it clears the place", w.cleared.has("bloom#0"))
+	arena.me.reborn_t = 0.0
+	# The egg, lost sight of, won, and broken.
+	spot = await stage.call("egg")
+	_check("touching the egg starts the fight", arena.egg != null and arena.actors.has(arena.egg))
+	arena.me.pos = spot.at + Vector2(900, 0)
+	arena.me.placed = false
+	await _wait(0.2)
+	_check("leaving it calls the fight off", arena.egg == null and not w.used.has(spot.id) and arena.actors.size() == 1)
+	spot = await stage.call("egg")
+	var waves := 0
+	var petals: int = w.petals
+	for i in 60:
+		await _wait(0.5)
+		arena.me.hp = arena.me.max_hp
+		if arena.egg == null:
+			break
+		waves = maxi(waves, arena.wave)
+		arena.egg.hp = arena.egg.max_hp
+		for foe in arena.wave_foes:
+			arena.dot(foe, 1000.0, Color.WHITE)
+	_check("three waves beaten: it hatches, with parts and a petal", waves == 3 and w.used.has(spot.id) and w.petals == petals + 1 and Run.drops_here(arena).size() == 1)
+	w.drops.clear()
+	w.used.clear()
+	spot = await stage.call("egg")
+	arena.me.reborn_t = 60.0
+	arena.egg.hp = 12.0
+	arena.me.pos = spot.at + Vector2(0, 500)
+	arena.me.placed = false
+	for i in 40:
+		await _wait(0.5)
+		if arena.egg == null:
+			break
+	_check("left alone, the foes break it, and it gives nothing", w.used.has(spot.id) and w.petals == petals + 1 and w.drops.is_empty())
+	arena.me.reborn_t = 0.0
+	# The snail.
+	spot = await stage.call("snail")
+	_check("the snail opens its shop", arena.paused and arena.overlay == "snail")
+	arena.toggle_pause()
+	await _wait(0.3)
+	_check("turned down, it waits until you step away", not arena.paused and not w.used.has(spot.id))
+	spot = await stage.call("snail")
+	var full: float = arena.me.max_hp
+	var instar := Run.instar(adv)
+	var points: int = adv.points
+	arena.pause_layer.get_child(0).t = 9.0
+	arena.pause_layer.get_child(0)._trade("growth")
+	await _wait(0.2)
+	_check("growth costs a tenth of your full health (%d to %d)" % [full, arena.me.max_hp], int(adv.points) == points + 1 and Run.instar(adv) == instar and absf(arena.me.max_hp - full * 0.9) < 0.5 and w.used.has(spot.id) and not arena.paused)
+	w.used.clear()
+	spot = await stage.call("snail")
+	arena.pause_layer.get_child(0).t = 9.0
+	arena.pause_layer.get_child(0)._trade("part")
+	await _wait(0.1)
+	_check("or it leaves three parts", Run.drops_here(arena).size() == 1 and Run.drops_here(arena)[0].opts.size() == 3)
+	w.drops.clear()
+	# The stone.
+	adv.levels[0][Data.PRIMARY] = 3
+	spot = await stage.call("stone")
+	var page = arena.pause_layer.get_child(0)
+	page.t = 9.0
+	page._choose(Data.PRIMARY)
+	page.t = 9.0
+	var offers := Run.swaps(adv, Data.PRIMARY)
+	_check("the stone offers the other kinds' part", arena.overlay == "stone" and offers.size() == 2 and not "ember_dart" in offers)
+	page._swap(Data.PRIMARY, offers[0])
+	await _wait(0.2)
+	_check("the part changes and keeps its growth", arena.me.spells[Data.PRIMARY] == offers[0] and int(arena.me.levels[Data.PRIMARY]) == 3 and w.used.has(spot.id) and not arena.paused)
+	Run.save(arena)
+	Game.data.adventure = JSON.parse_string(JSON.stringify(Game.data.adventure))
+	var kept: float = arena.me.max_hp
+	arena.queue_free()
+	start_adventure()
+	await _wait(0.3)
+	_check("what the snail took stays gone after loading", absf(arena.me.max_hp - kept) < 0.5 and arena.world_state().used.has(spot.id))
+	arena.queue_free()
 
 
 ## Stands you at the north side of the Low Meadow, with its camps awake to you.
@@ -1495,6 +1674,31 @@ func _adv_shots() -> void:
 		arena.load_area(key, "", Vector2(0, 250))
 		await get_tree().create_timer(0.9).timeout
 		await _shot("adv_%s" % key)
+	# Each new kind of site, whatever this run drew.
+	var World = Arena.World
+	World.AREAS.bloom.camps = [[-700, 1760, {"mound": 1, "imp": 2}, "mound"]]
+	var at := Vector2(-700, 1760)
+	arena.load_area("bloom", "", at + Vector2(0, 170))
+	arena.me.reborn_t = 9.0
+	await get_tree().create_timer(2.5).timeout
+	await _shot("adv_mound")
+	World.AREAS.bloom.camps = []
+	for kind in ["well", "husk", "egg", "snail", "stone"]:
+		World.AREAS.bloom.spots = [{"id": "shot " + kind, "kind": kind, "at": at}]
+		arena.load_area("bloom", "", at + Vector2(0, 150))
+		await get_tree().create_timer(0.9).timeout
+		await _shot("adv_site_" + kind)
+		if kind in ["egg", "snail", "stone"]:
+			arena.me.pos = at + Vector2(0, 55)
+			await get_tree().create_timer(5.5 if kind == "egg" else 0.8).timeout
+			await _shot("adv_visit_" + kind)
+			if kind == "stone":
+				arena.pause_layer.get_child(0).t = 9.0
+				arena.pause_layer.get_child(0)._choose(0)
+				await get_tree().create_timer(0.8).timeout
+				await _shot("adv_visit_swap")
+			if arena.paused:
+				arena.toggle_pause()
 	arena.load_area("bloom", "", Vector2(3500, 2300))
 	await get_tree().create_timer(0.9).timeout
 	await _shot("adv_corner")
@@ -2293,6 +2497,8 @@ func _draw_area_picture(c: Node2D, key: String) -> void:
 			var kind: String = members[k]
 			if kind in ["rival", "novice"]:
 				Bugs.draw(c, Bugs.build(["", "", "", "", "", "", ""], "plasma"), at, PI / 2.0, 0.9, Color(0.85, 0.25, 0.3))
+			elif kind == "mound":
+				Arena.Art.mound(c, at, 40.0, false, 0.0)
 			else:
 				Bugs.draw_monster(c, kind, at, PI / 2.0, Data.FOES[kind].r * 1.3, Arena.Art.tint_of(kind), 0.0, false, false)
 	if def.has("boss"):

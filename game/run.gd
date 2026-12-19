@@ -6,7 +6,7 @@ extends RefCounted
 const Data = preload("res://data.gd")
 const Bugs = preload("res://bugs.gd")
 
-const VERSION := 3            # saved runs from before the large worlds cannot be continued
+const VERSION := 4            # saved runs from before the sites moved about cannot be continued
 const CHOICES := 3
 const OWN_KIND := 0.5         # how often a dropped part is of the beaten rival's own kind
 const UPGRADED := 0.25        # how often a part of its own kind comes upgraded
@@ -18,12 +18,13 @@ const SHELL_HP := 0.12
 const LEG_SPEED := 0.06
 const MOLT_HEAL := 0.2
 const SAFE_DISTANCE := 520.0  # no molting with a waking foe nearer than this
+const TOLL := 0.1             # the share of your full health the Trader Snail keeps
 const REACH := 46.0           # how close you stand to a part to look at it
 
 
 static func fresh(base: String, seed_value: int) -> Dictionary:
 	return {"v": VERSION, "seed": seed_value, "bases": [base], "kits": [[Data.ELEMENTS[base].kit[Data.PRIMARY], "", "", "", "", "", ""]],
-		"levels": [[1, 1, 1, 1, 1, 1, 1]], "body": {"shell": 0, "legs": 0}, "shells": 1, "hp": 1.0,
+		"levels": [[1, 1, 1, 1, 1, 1, 1]], "body": {"shell": 0, "legs": 0, "toll": 0}, "gifts": 0, "shells": 1, "hp": 1.0,
 		"level": 1, "xp": 0, "points": 0, "molt": [], "world": {}}
 
 
@@ -32,7 +33,7 @@ static func saved() -> Dictionary:
 	var adv: Dictionary = Game.data.adventure
 	if int(adv.get("v", 0)) != VERSION:
 		return {}
-	for key in ["seed", "shells", "level", "xp", "points"]:
+	for key in ["seed", "shells", "level", "xp", "points", "gifts"]:
 		adv[key] = int(adv[key])
 	for key in adv.body:
 		adv.body[key] = int(adv.body[key])
@@ -49,7 +50,7 @@ static func unlocked() -> Array:
 
 ## Which stage of growth you are at: one more for every molt you have been through.
 static func instar(adv: Dictionary) -> int:
-	return int(adv.level) - int(adv.points)
+	return int(adv.level) + int(adv.gifts) - int(adv.points)
 
 
 static func owned(adv: Dictionary) -> int:
@@ -64,7 +65,7 @@ static func apply(arena) -> void:
 	me.spells = adv.kits[0].duplicate()
 	me.levels = adv.levels[0].duplicate()
 	arena.apply_stats(me)
-	me.max_hp *= 1.0 + SHELL_HP * int(adv.body.shell)
+	me.max_hp *= (1.0 + SHELL_HP * int(adv.body.shell)) * (1.0 - TOLL * int(adv.body.toll))
 	me.speed *= 1.0 + LEG_SPEED * int(adv.body.legs)
 	me.hp = me.max_hp * share
 	me.growth = growth(adv)
@@ -268,3 +269,44 @@ static func second_chance(arena) -> bool:
 	Game.sfx("boom")
 	save(arena)
 	return true
+
+
+# ---------------------------------------------------------------- sites that change you
+
+## Pays the Trader Snail: a lasting share of your full health for parts to choose from, or a molt.
+static func trade(arena, what: String, at: Vector2) -> void:
+	var adv: Dictionary = arena.adv
+	adv.body.toll = int(adv.body.toll) + 1
+	apply(arena)
+	if what == "part":
+		drop(arena, at, "")
+		arena.banner = "The snail leaves you its wares."
+	else:
+		adv.points = int(adv.points) + 1
+		adv.gifts = int(adv.gifts) + 1
+		arena.banner = "Your shell is cracking!"
+	arena.banner_t = 2.5
+	Game.sfx("win")
+
+
+## The abilities of other kinds that the Molting Stone could put in a slot.
+static func swaps(adv: Dictionary, slot: int) -> Array:
+	var out: Array = []
+	for el in unlocked():
+		var id: String = Data.ELEMENTS[el].kit[slot]
+		if id != adv.kits[0][slot] and not id in out:
+			out.append(id)
+	return out
+
+
+## Changes one locked part for another kind's. It keeps the growth you gave it.
+static func swap(arena, slot: int, id: String) -> void:
+	var adv: Dictionary = arena.adv
+	leave_husk(arena)
+	adv.kits[0][slot] = id
+	adv.molt = []
+	arena.me.cds[slot] = 0.0
+	apply(arena)
+	arena.banner = "%s is yours" % Data.ABILITIES[id].name
+	arena.banner_t = 2.5
+	Game.sfx("win")

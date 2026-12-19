@@ -19,6 +19,8 @@ static func tint(a) -> Color:
 		"brute": return Bugs.MONSTER_COLORS["brute"]
 		"warden": return Bugs.MONSTER_COLORS["warden"]
 		"dummy": return Color(0.75, 0.6, 0.38)
+		"mound": return Color(0.5, 0.36, 0.24)
+		"egg": return Color(0.95, 0.9, 0.7)
 	return a.color
 
 
@@ -111,6 +113,20 @@ static func _oval(c: CanvasItem, p: Vector2, rx: float, ry: float, color: Color)
 	c.draw_set_transform(Vector2.ZERO)
 
 
+## A heap of earth full of holes, with ticks stirring in them.
+static func mound(c: CanvasItem, p: Vector2, r: float, flash: bool, t: float) -> void:
+	var earth := Color(0.75, 0.6, 0.45) if flash else Color(0.5, 0.36, 0.24)
+	c.draw_circle(p, r * 1.25 + 4.0, Color(0.12, 0.08, 0.05))
+	c.draw_circle(p, r * 1.25, earth.darkened(0.25))
+	c.draw_circle(p + Vector2(-3, -6), r, earth)
+	c.draw_circle(p + Vector2(-6, -12), r * 0.6, earth.lightened(0.12))
+	for i in 5:
+		var at := p + Vector2.from_angle(i * 1.3 + 0.4) * r * 0.75
+		c.draw_circle(at, r * 0.2, Color(0.05, 0.03, 0.03))
+		if sin(t * 2.0 + i * 1.9) > 0.2:
+			c.draw_circle(at, r * 0.1, Color(0.85, 0.25, 0.2))
+
+
 static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 	var p: Vector2 = a.pos - Vector2(0, a.lift)
 	var r: float = a.radius
@@ -137,6 +153,8 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 			var walk: float = sin(a.anim * 15.0) if a.move != Vector2.ZERO else 0.0
 			Bugs.draw_monster(c, a.kind, p, a.look.angle(), r, body,
 				walk, a.windup > 0.0, a.attack_t < 0.3, a.hurt_t > 0.0)
+		"mound":
+			mound(c, p, r, a.hurt_t > 0.0, a.anim)
 		"dummy":
 			c.draw_rect(Rect2(o + Vector2(-4, -r * 0.2), Vector2(8, r * 1.2)), body.darkened(0.35))
 			c.draw_rect(Rect2(o + Vector2(-r, -r * 0.1), Vector2(r * 2.0, 7)), body.darkened(0.2))

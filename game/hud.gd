@@ -198,7 +198,7 @@ func _draw() -> void:
 		_text(Vector2(0, mid), ("The Scorpion Falls!" if a.adventure else "Round Won!") if a.result == "won" else ("The Rival Takes It" if a.duel else ("Your Shell Is Empty" if a.adventure else "Your Circle Fell")), 64, Color(1.0, 0.9, 0.55), s.x)
 	elif not a.me.alive:
 		_text(Vector2(0, s.y - 90), "You're down. Your allies fight on.", 24, Color.WHITE, s.x)
-	elif a.time > a.SHRINK_AFTER and a.time < a.SHRINK_AFTER + 2.5:
+	elif not a.adventure and a.time > a.SHRINK_AFTER and a.time < a.SHRINK_AFTER + 2.5:
 		_text(Vector2(0, 90), ("The circle is shrinking!" if a.map.shapes.is_empty() else "The floor is crumbling!"), 30, Color(1.0, 0.6, 0.3), s.x)
 
 
@@ -299,12 +299,12 @@ func _minimap(a, at: Vector2) -> void:
 			World._blob(self, p, 5.0, Color(1.0, 0.35, 0.2) if w.petals >= World.PETALS_NEEDED else Color(0.6, 0.35, 0.3))
 			continue
 		var chest_id: String = site.get("to", site.id)
-		var done: bool = w.chests.has(chest_id)
+		var done: bool = w.chests.has(chest_id) or w.used.has(site.id)
 		if site.major:
 			_draw_petal(p, Color(0.5, 0.5, 0.45) if done else Color(1.0, 0.55, 0.75, 1.0 if known.call(site.at) else 0.6))
 		elif known.call(site.at):
 			World._blob(self, p, 4.0, Color(0.1, 0.1, 0.08))
-			World._blob(self, p, 2.6, Color(0.9, 0.88, 0.75))
+			World._blob(self, p, 2.6, Color(0.45, 0.45, 0.4) if done else (Color(1.0, 0.45, 0.35) if site.id.begins_with("nest") else (Color(0.4, 0.95, 1.0) if site.id.begins_with("pond") or site.id.begins_with("well") else Color(0.95, 0.9, 0.6))))
 	for d in w.drops:
 		if d.area == key:
 			World._blob(self, on_map.call(Vector2(d.x, d.y)), 4.0, Color(0.6, 1.0, 0.6))

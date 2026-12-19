@@ -18,6 +18,7 @@ const Maps = preload("res://maps.gd")
 const Run = preload("res://run.gd")
 const Molt = preload("res://molt.gd")
 const PartPicker = preload("res://partpicker.gd")
+const Visit = preload("res://visit.gd")
 
 const START_RADIUS := 345.0
 const MIN_RADIUS := 140.0
@@ -60,6 +61,8 @@ var banner_t := 0.0
 var adv: Dictionary = {}  # the saved Adventure run (see run.gd)
 var overlay := ""         # "molt" or "parts" while one of those fills the screen instead of the pause menu
 var drop_ref = null       # the parts being looked at
+var spot_ref: Dictionary = {}  # the site being visited
+var spot_left := false    # the same for a site
 var drop_left := false    # you turned them down: step away before they are offered again
 var full_radius := START_RADIUS
 var boss_ref = null
@@ -412,6 +415,8 @@ func _process(delta: float) -> void:
 		_open_chest()
 		_look_at_parts()
 		_stir(delta)
+		_visit()
+		_guard_egg(delta)
 	_update_shots(delta)
 	_update_zones(delta)
 	map.radius = radius
@@ -468,6 +473,7 @@ func _check_end(delta: float) -> void:
 	if adventure:
 		# The adventure is won when the boss falls.
 		theirs = not world_state().boss
+		mine = me.alive  # an egg left standing does not keep the run going
 	if not theirs or not mine:
 		result = "won" if mine else "lost"
 		end_t = 1.6
@@ -676,6 +682,9 @@ func _separate() -> void:
 				var push: Vector2 = d.normalized() * overlap * 0.5 if d.length() > 0.01 else Vector2(overlap, 0)
 				a.pos -= push
 				b.pos += push
+	for a in actors:
+		if a.kind == "mound":
+			a.pos = a.home  # a heap of earth does not budge
 
 
 func hit(a, dmg: float, kb: Vector2, _from) -> void:
@@ -781,7 +790,8 @@ func _die(a) -> void:
 	a.hp = 0.0
 	a.burn_t = 0.0
 	if adventure and a.team == 1:
-		_add_xp(int(Data.XP.get(a.kind, 10)))
+		if not a.bred:
+			_add_xp(int(Data.XP.get(a.kind, 10)))
 		var w := world_state()
 		if a.kind == "warden":
 			w.boss = true
@@ -1415,6 +1425,7 @@ func toggle_pause() -> void:
 	if not paused:
 		swallow = true
 		drop_left = overlay == "parts"
+		spot_left = overlay in ["snail", "stone"]
 		overlay = ""
 		if adventure:
 			cam.zoom = Vector2.ONE
@@ -1436,7 +1447,7 @@ func open_menu() -> void:
 	pause_layer.layer = 10
 	add_child(pause_layer)
 	if overlay != "":
-		var page: Control = Molt.new() if overlay == "molt" else PartPicker.new()
+		var page: Control = Molt.new() if overlay == "molt" else (PartPicker.new() if overlay == "parts" else Visit.new())
 		page.arena = self
 		pause_layer.add_child(page)
 		page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1481,7 +1492,7 @@ func _draw() -> void:
 	map.draw_floor(self, view)
 	if adventure and area != "":
 		var w := world_state()
-		World.draw_things(self, area, w.chests, w.petals, time, view)
+		World.draw_things(self, area, w.chests + w.used, w.petals, time, view)
 		for h in w.husks:
 			if h.area == area and view.has_point(Vector2(h.x, h.y)):
 				Bugs.draw_husk(self, h.parts, Vector2(h.x, h.y), float(h.a), Art.BUG_SIZE)
@@ -1599,7 +1610,7 @@ func _place_sleeper(m, pos: Vector2, aggro: float) -> void:
 ## Where the adventure has got to, kept in the save file.
 func world_state() -> Dictionary:
 	if not adv.has("world") or adv.world.is_empty():
-		adv.world = {"at": World.START, "spot": [], "cleared": [], "chests": [], "seen": [], "fog": "", "petals": 0, "boss": false, "drops": [], "husks": []}
+		adv.world = {"at": World.START, "spot": [], "cleared": [], "chests": [], "seen": [], "fog": "", "used": [], "petals": 0, "boss": false, "drops": [], "husks": []}
 	adv.world.petals = int(adv.world.petals)
 	return adv.world
 
@@ -1613,7 +1624,9 @@ func load_area(key: String, from_side: String, at: Vector2 = Vector2.INF, hurt: 
 	w.at = key
 	if not w.seen.has(key):
 		w.seen.append(key)
-	actors = actors.filter(func(a): return a.team == 0)
+	actors = actors.filter(func(a): return a.team == 0 and a.kind != "egg")
+	egg = null
+	spot_left = false
 	shots.clear()
 	zones.clear()
 	fx.clear()
@@ -1729,6 +1742,8 @@ func _stir(delta: float) -> void:
 			if a.awake and a.pos.distance_to(a.home) > LEASH:
 				a.awake = false
 				a.going_home = true
+	# Strays from a husk or a mound do not outlast your interest.
+	actors = actors.filter(func(a): return a.team == 0 or a.camp != "" or a.pos.distance_to(me.pos) < CAMP_FAR.x)
 	for n in def.camps.size():
 		var id := World.camp_id(area, n)
 		var gap: Vector2 = (Vector2(def.camps[n][0], def.camps[n][1]) - me.pos).abs()
@@ -1858,16 +1873,204 @@ func _open(chest: Dictionary) -> void:
 		"xp":
 			banner = "A cache of experience!"
 			_add_xp(30)
-	if chest.major:
-		w.petals += 1
-		banner += "  And a petal (%d of %d)." % [w.petals, World.PETALS_NEEDED] if w.petals <= World.PETALS_NEEDED else ""
-		if w.petals == World.PETALS_NEEDED:
-			banner = "The third petal! The den in the north-east is open."
 	banner_t = 3.0
+	if chest.major:
+		_win_petal()
 	for a in actors:
 		if a.team == 0 and a.alive:
 			heal(a, a.max_hp * 0.4)
 	Run.save(self)
+
+
+func _win_petal() -> void:
+	var w := world_state()
+	w.petals += 1
+	if w.petals == World.PETALS_NEEDED:
+		banner = "The third petal! The den in the north-east is open."
+	elif w.petals < World.PETALS_NEEDED:
+		banner += "  And a petal (%d of %d)." % [w.petals, World.PETALS_NEEDED]
+	banner_t = 3.0
+
+
+func use_spot(spot: Dictionary) -> void:
+	world_state().used.append(spot.id)
+	Run.save(self)
+
+
+const SPOT_REACH := {"well": 50.0, "husk": 80.0, "egg": 62.0, "snail": 80.0, "stone": 70.0}
+
+
+## Walking up to a site's well, husk, egg, snail or stone. Each works once.
+func _visit() -> void:
+	if not me.alive or end_t >= 0.0 or egg != null or overlay != "":
+		return
+	var at: Dictionary = {}
+	for spot in World.AREAS[area].get("spots", []):
+		if me.pos.distance_to(spot.at) < SPOT_REACH[spot.kind] and not world_state().used.has(spot.id):
+			at = spot
+	if at.is_empty():
+		spot_left = false
+		return
+	if spot_left:
+		return
+	match at.kind:
+		"well":
+			if me.hp > me.max_hp - 1.0:
+				if banner_t <= 0.0:
+					banner = "Nectar. Come back when you are hurt."
+					banner_t = 1.5
+				return
+			heal(me, me.max_hp)
+			_ring(at.at, 80.0, Color(1.0, 0.8, 0.4))
+			banner = "The nectar heals you."
+			banner_t = 2.5
+			Game.sfx("win")
+			use_spot(at)
+		"husk":
+			_search_husk(at)
+		"egg":
+			_start_egg(at)
+		"snail", "stone":
+			if autoplay:
+				return
+			if not Run.calm(self):
+				if banner_t <= 0.0:
+					banner = "Not with a fight going on."
+					banner_t = 1.5
+				return
+			spot_ref = at
+			_open_overlay(at.kind)
+
+
+## What is in an old husk was settled when the run began.
+static func husk_holds(spot_id: String, run_seed: int) -> String:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("husk %s %d" % [spot_id, run_seed])
+	var roll := rng.randf()
+	return "shell" if roll < 0.15 else ("ticks" if roll < 0.6 else "xp")
+
+
+func _search_husk(spot: Dictionary) -> void:
+	use_spot(spot)
+	banner_t = 2.5
+	match husk_holds(spot.id, int(adv.seed)):
+		"shell":
+			adv.shells = int(adv.shells) + 1
+			banner = "A spare shell that still fits!"
+			Game.sfx("win")
+			Run.save(self)
+		"ticks":
+			banner = "Something still lives in it!"
+			Game.sfx("boom")
+			shake = 8.0
+			for foe in _ambush({"imp": 4}, spot.at, 85.0):
+				foe.attack_t = 1.2  # a moment to see them
+		_:
+			banner = "Something good left inside."
+			Game.sfx("win")
+			_add_xp(25)
+
+
+## Wide-awake foes round a point, belonging to no camp.
+func _ambush(kinds: Dictionary, at: Vector2, reach: float) -> Array:
+	var out: Array = []
+	for kind in kinds:
+		for k in int(kinds[kind]):
+			out.append(_make_foe(kind))
+	var turn := randf() * TAU
+	for k in out.size():
+		_place_sleeper(out[k], map.safe_spot(at + Vector2.from_angle(turn + TAU * k / out.size()) * reach), 310.0)
+		out[k].home = at
+		out[k].awake = true
+		_ring(out[k].pos, 26.0, Color(0.9, 0.5, 0.3))
+	return out
+
+
+const MOUND_LIMIT := 4  # ticks from a mound that can be about at once
+
+## A mound sends out another tick.
+func breed(mound) -> void:
+	if actors.filter(func(a): return a.bred and a.alive).size() >= MOUND_LIMIT:
+		return
+	var tick = _make_foe("imp")
+	_place_sleeper(tick, map.safe_spot(mound.pos + (me.pos - mound.pos).normalized() * 62.0), 310.0)
+	tick.home = mound.pos
+	tick.awake = true
+	tick.bred = true
+	_ring(tick.pos, 22.0, Color(0.8, 0.5, 0.3))
+
+
+const WAVES := [{"imp": 3}, {"imp": 2, "spitter": 1}, {"imp": 2, "brute": 1}]
+const WAVE_FROM := 360.0   # how far out they come from
+const EGG_LEAVE := 800.0   # go further than this and the egg settles down again
+
+var egg = null             # the egg while it is being fought over
+var egg_spot: Dictionary = {}
+var wave := 0
+var wave_t := 0.0
+var wave_foes: Array = []
+
+
+func _start_egg(spot: Dictionary) -> void:
+	egg_spot = spot
+	egg = _make_foe("egg")
+	egg.title = "Egg"
+	egg.color = Color(1.0, 0.75, 0.85)
+	_place_sleeper(egg, spot.at, 0.0)
+	egg.team = 0
+	egg.awake = true
+	wave = 0
+	wave_t = 2.5
+	wave_foes = []
+	banner = "The egg stirs. Others smell it. Guard it!"
+	banner_t = 3.0
+	Game.sfx("boom")
+
+
+## The fight over the egg: three waves, then it hatches. They go for whichever of you is nearer.
+func _guard_egg(delta: float) -> void:
+	if egg == null:
+		return
+	egg.pos = egg_spot.at
+	egg.knock = Vector2.ZERO
+	if not egg.alive:
+		banner = "The egg is broken."
+		banner_t = 2.5
+		use_spot(egg_spot)
+		_end_egg()
+		return
+	if me.pos.distance_to(egg_spot.at) > EGG_LEAVE:
+		# You can come back and try again from the start.
+		actors = actors.filter(func(a): return not a in wave_foes)
+		banner = "The egg goes quiet again."
+		banner_t = 2.0
+		_end_egg()
+		return
+	wave_t -= delta
+	if wave_foes.any(func(a): return a.alive) or wave_t > 0.0:
+		return
+	if wave < WAVES.size():
+		wave_foes = _ambush(WAVES[wave], egg_spot.at, WAVE_FROM)
+		wave += 1
+		wave_t = 2.0
+		banner = "Wave %d of %d" % [wave, WAVES.size()]
+		banner_t = 1.8
+		return
+	banner = "It hatches! It leaves you a gift."
+	use_spot(egg_spot)
+	_ring(egg_spot.at, 120.0, Color(1.0, 0.7, 0.85))
+	Game.sfx("win")
+	var at: Vector2 = egg_spot.at
+	_end_egg()
+	Run.drop(self, at + Vector2(0, 160), "")
+	_win_petal()
+	Run.save(self)
+
+
+func _end_egg() -> void:
+	actors.erase(egg)
+	egg = null
+	wave_foes = []
 
 
 ## Wake a monster and its neighbours.

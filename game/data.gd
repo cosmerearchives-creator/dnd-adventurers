@@ -130,7 +130,7 @@ const MAX_LEVEL_ADVENTURE := 5
 const ARENA_PICKS := [0, 1, 2, 3, 4, 5, 0, 1, 2]
 const STARTERS := ["fire", "grass", "earth"]  # the bugs Adventure offers before any are unlocked
 ## Experience for a kill, by foe kind ("wizard" for rival wizards).
-const XP := {"imp": 4, "spitter": 7, "brute": 18, "warden": 120, "wizard": 25}
+const XP := {"imp": 4, "spitter": 7, "brute": 18, "warden": 120, "wizard": 25, "mound": 24}
 const TEAM_NAMES := ["You", "Wren", "Bram"]
 const TEAM_COLORS := [Color(0.3, 0.6, 1.0), Color(0.35, 0.85, 0.45), Color(1.0, 0.75, 0.25)]
 ## The ultimate starts this many seconds from ready, so it is not available on the first frame.
@@ -152,6 +152,8 @@ const FOES := {
 	"imp": {"name": "Cinder Tick", "hp": 20.0, "speed": 145.0, "r": 13.0, "resist": 0.0},
 	"spitter": {"name": "Bile Bug", "hp": 32.0, "speed": 95.0, "r": 17.0, "resist": 0.1},
 	"brute": {"name": "Slag Stag", "hp": 80.0, "speed": 72.0, "r": 27.0, "resist": 0.5},
+	"mound": {"name": "Swarm Mound", "hp": 75.0, "speed": 0.0, "r": 40.0, "resist": 1.0},
+	"egg": {"name": "Egg", "hp": 110.0, "speed": 0.0, "r": 30.0, "resist": 1.0},
 	"dummy": {"name": "Training Dummy", "hp": 300.0, "speed": 0.0, "r": 22.0, "resist": 0.0},
 	"warden": {"name": "Magma Scorpion", "hp": 460.0, "speed": 58.0, "r": 46.0, "resist": 0.85},
 }

@@ -225,9 +225,14 @@ static func _ready_spell(a, slot: int) -> bool:
 
 static func _monster(a, arena, delta: float) -> void:
 	a.move = Vector2.ZERO
-	if a.kind == "dummy":
+	if a.kind == "dummy" or a.kind == "egg":
 		return
 	a.attack_t -= delta
+	if a.kind == "mound":
+		if a.attack_t <= 0.0:
+			a.attack_t = 5.5
+			arena.breed(a)
+		return
 	var t = nearest_foe(a, arena)
 	if t == null:
 		# Everyone is hiding: prowl about until something turns up.

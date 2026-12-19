@@ -338,9 +338,10 @@ static func _spikes(c: CanvasItem, part: String, grown: int, color: Color) -> vo
 
 
 ## A shed shell: the bug it came from, dry, pale and empty.
-static func draw_husk(c: CanvasItem, parts: Dictionary, center: Vector2, angle: float, size: float, alpha: float = 0.5) -> void:
+static func draw_husk(c: CanvasItem, parts: Dictionary, center: Vector2, angle: float, size: float, alpha: float = 0.5, bleached: bool = false) -> void:
 	var xform := Transform2D(angle + PI / 2.0, Vector2(size, size), 0.0, center)
-	if atlas != null:
+	# Stamps keep the bug's own colours; a very old shell has none left, so it is drawn by hand.
+	if atlas != null and not bleached:
 		for part in ORDER:
 			_stamp(c, "body" if part == "body" else parts[part] + "/" + part, xform, Color(0.9, 0.8, 0.6, alpha))
 	else:
