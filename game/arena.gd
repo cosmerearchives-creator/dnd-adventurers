@@ -129,7 +129,9 @@ func _ready() -> void:
 	lava_layer.show_behind_parent = true
 	lava_layer.painter = func(c):
 		if adventure:
-			if area != "":
+			if area != "" and World.large(area):
+				World.draw_land(c, area)
+			elif area != "":
 				World.draw_ground(c, area)
 		else:
 			var age: float = time + INTRO - maxf(0.0, intro_t)
@@ -170,7 +172,9 @@ func _ready() -> void:
 	if adventure:
 		Run.apply(self)
 		me.hp = me.max_hp * clampf(float(adv.hp), 0.05, 1.0)
-		load_area(world_state().at, "")
+		World.prepare(int(adv.seed))
+		var w := world_state()
+		load_area(w.at, "", Vector2(w.spot[0], w.spot[1]) if World.large(w.at) and not w.spot.is_empty() else Vector2.INF)
 
 
 func _spawn_team() -> void:
@@ -398,7 +402,7 @@ func _process(delta: float) -> void:
 		fade = maxf(0.0, fade - delta * 2.8)
 		banner_t = maxf(0.0, banner_t - delta)
 		if travel_to != "":
-			load_area(World.neighbour(area, travel_to), World.OPPOSITE[travel_to])
+			load_area(World.AREAS[area].out[0], "", World.AREAS[area].out[1])
 		elif not link_to.is_empty():
 			var link: Dictionary = link_to
 			link_to = {}
@@ -407,6 +411,7 @@ func _process(delta: float) -> void:
 			banner_t = 3.0
 		_open_chest()
 		_look_at_parts()
+		_stir(delta)
 	_update_shots(delta)
 	_update_zones(delta)
 	map.radius = radius
@@ -1476,12 +1481,12 @@ func _draw() -> void:
 	map.draw_floor(self, view)
 	if adventure and area != "":
 		var w := world_state()
-		World.draw_things(self, area, w.chests.has(area), w.keys, time, webbed())
+		World.draw_things(self, area, w.chests, w.petals, time, view)
 		for h in w.husks:
-			if h.area == area:
+			if h.area == area and view.has_point(Vector2(h.x, h.y)):
 				Bugs.draw_husk(self, h.parts, Vector2(h.x, h.y), float(h.a), Art.BUG_SIZE)
 		for d in w.drops:
-			if d.area == area:
+			if d.area == area and view.has_point(Vector2(d.x, d.y)):
 				PartPicker.draw_drop(self, d, time)
 	for z in zones:
 		if view.grow(z.r).has_point(z.pos):
@@ -1594,8 +1599,8 @@ func _place_sleeper(m, pos: Vector2, aggro: float) -> void:
 ## Where the adventure has got to, kept in the save file.
 func world_state() -> Dictionary:
 	if not adv.has("world") or adv.world.is_empty():
-		adv.world = {"at": World.START, "cleared": [], "chests": [], "seen": [], "keys": 0, "boss": false, "drops": [], "husks": []}
-	adv.world.keys = int(adv.world.keys)
+		adv.world = {"at": World.START, "spot": [], "cleared": [], "chests": [], "seen": [], "fog": "", "petals": 0, "boss": false, "drops": [], "husks": []}
+	adv.world.petals = int(adv.world.petals)
 	return adv.world
 
 
@@ -1616,11 +1621,15 @@ func load_area(key: String, from_side: String, at: Vector2 = Vector2.INF, hurt: 
 	boss_ref = null
 	map = World.make_map(key)
 	map.radius = radius
+	resting.clear()
+	place = ""
+	_lay_ground()
 	var entry := Vector2(0, 110) if from_side == "" else World.door(from_side) - World.door(from_side).normalized() * 110.0
 	if at != Vector2.INF:
 		entry = at
 	elif from_side == "" and World.AREAS[key].has("start"):
 		entry = World.AREAS[key].start
+	map.follow(entry)
 	var i := 0
 	for a in actors:
 		# Fallen friends get back up when you move on.
@@ -1655,23 +1664,13 @@ func load_area(key: String, from_side: String, at: Vector2 = Vector2.INF, hurt: 
 func _spawn_area(key: String) -> void:
 	var def: Dictionary = World.AREAS[key]
 	var w := world_state()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash("%s %d" % [key, int(adv.get("seed", 0))])
-	for n in def.camps.size():
-		var camp: Array = def.camps[n]
-		var id := "%s#%d" % [key, n]
-		if w.cleared.has(id):
-			continue
-		var members: Array = []
-		for kind in camp[2]:
-			for k in int(camp[2][kind]):
-				members.append(_make_rival(rng, kind == "novice") if kind in ["rival", "novice"] else _make_foe(kind))
-		for k in members.size():
-			var spot: Vector2 = Vector2(camp[0], camp[1]) + Vector2.from_angle(TAU * k / members.size()) * (20.0 + 12.0 * members.size())
-			members[k].camp = id
-			_place_sleeper(members[k], map.safe_spot(spot), 260.0 if members[k].kind == "brute" else 310.0)
-			if def.get("guarded", false):
-				members[k].aggro = 170.0  # not through the walls as you pass
+	# A large world wakes its camps as you come near them.
+	if World.large(key):
+		stir_t = 0.0
+		_stir(0.0)
+	else:
+		for n in def.camps.size():
+			_spawn_camp(n)
 	if def.has("boss") and not w.boss:
 		boss_ref = _make_foe("warden")
 		var at := Vector2(def.boss[0], def.boss[1])
@@ -1680,28 +1679,136 @@ func _spawn_area(key: String) -> void:
 			_place_sleeper(_make_foe("imp"), at + Vector2.from_angle(TAU * k / 4.0 + 0.4) * 130.0, 360.0)
 
 
+## Puts a camp's sleepers on the map, unless you have already beaten it.
+func _spawn_camp(n: int) -> void:
+	var def: Dictionary = World.AREAS[area]
+	var camp: Array = def.camps[n]
+	var id := World.camp_id(area, n)
+	if world_state().cleared.has(id):
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("%s %d" % [id, int(adv.get("seed", 0))])
+	var members: Array = []
+	for kind in camp[2]:
+		for k in int(camp[2][kind]):
+			members.append(_make_rival(rng, kind == "novice") if kind in ["rival", "novice"] else _make_foe(kind))
+	for k in members.size():
+		var spot: Vector2 = Vector2(camp[0], camp[1]) + Vector2.from_angle(TAU * k / members.size()) * (20.0 + 12.0 * members.size())
+		members[k].camp = id
+		_place_sleeper(members[k], map.safe_spot(spot), def.get("aggro", 260.0 if members[k].kind == "brute" else 310.0))
+
+
+const CAMP_NEAR := Vector2(1150, 850)  # camps this close to you are on the map
+const CAMP_FAR := Vector2(1350, 1050)  # and beyond this they are put away again
+const LEASH := 900.0                   # how far foes follow you from home
+
+var resting := {}      # camps that were on the map and have been put away: id to its living members
+var stir_t := 0.0
+var place := ""        # the site you are at in a large world
+var ground_tiles: Array = []
+
+
+## A few times a second in a large world: features, camps and the map of where you have been
+## follow you about, so the size of the world costs nothing.
+func _stir(delta: float) -> void:
+	if not World.large(area):
+		return
+	map.follow(me.pos)
+	stir_t -= delta
+	if stir_t > 0.0:
+		return
+	stir_t = 0.25
+	var w := world_state()
+	var def: Dictionary = World.AREAS[area]
+	var about := {}
+	for a in actors:
+		if a.team == 1 and a.alive:
+			if not about.has(a.camp):
+				about[a.camp] = []
+			about[a.camp].append(a)
+			if a.awake and a.pos.distance_to(a.home) > LEASH:
+				a.awake = false
+				a.going_home = true
+	for n in def.camps.size():
+		var id := World.camp_id(area, n)
+		var gap: Vector2 = (Vector2(def.camps[n][0], def.camps[n][1]) - me.pos).abs()
+		if about.has(id):
+			if gap.x > CAMP_FAR.x or gap.y > CAMP_FAR.y:
+				if about[id].any(func(a): return a.pos.distance_to(me.pos) < CAMP_NEAR.y):
+					continue  # still after you
+				for a in about[id]:
+					a.pos = a.home
+					a.hp = a.max_hp
+					a.awake = false
+					a.going_home = false
+					a.placed = false
+					a.knock = Vector2.ZERO
+				resting[id] = about[id]
+				actors = actors.filter(func(a): return not a in about[id])
+		elif gap.x < CAMP_NEAR.x and gap.y < CAMP_NEAR.y:
+			if resting.has(id):
+				actors.append_array(resting[id])
+				resting.erase(id)
+			else:
+				_spawn_camp(n)
+	w.spot = [me.pos.x, me.pos.y]
+	_clear_fog(w)
+	var site: Dictionary = World.site_at(area, me.pos)
+	place = site.get("name", "")
+	if not site.is_empty() and not w.seen.has(site.id):
+		w.seen.append(site.id)
+		banner = site.name
+		banner_t = 2.2
+
+
+## The map uncovers as you go: one character a square, a 1 where you have been near.
+func _clear_fog(w: Dictionary) -> void:
+	var size: Vector2i = World.fog_size(area)
+	if w.fog.length() != size.x * size.y:
+		w.fog = "0".repeat(size.x * size.y)
+	var half: Vector2 = World.half(area)
+	var fog: String = w.fog
+	for y in size.y:
+		for x in size.x:
+			var off: Vector2 = ((Vector2(x, y) + Vector2(0.5, 0.5)) * World.FOG - half - me.pos).abs()
+			if off.x < 640.0 and off.y < 440.0 and fog[y * size.x + x] == "0":
+				fog[y * size.x + x] = "1"
+	w.fog = fog
+
+
+## A large world's grass and trees are painted in tiles, so only those on screen cost anything.
+func _lay_ground() -> void:
+	for tile in ground_tiles:
+		tile.queue_free()
+	ground_tiles.clear()
+	if not World.large(area):
+		return
+	var half: Vector2 = World.half(area)
+	var size := Vector2(900, 800)
+	for x in int(half.x * 2.0 / size.x):
+		for y in int(half.y * 2.0 / size.y):
+			var tile := Layer.new()
+			tile.painter = World.draw_tile.bind(area, Rect2(-half + Vector2(x, y) * size, size))
+			lava_layer.add_child(tile)
+			ground_tiles.append(tile)
+
+
 func _keep_in_area(a) -> void:
-	var room: Vector2 = World.HALF - Vector2(a.radius, a.radius) * 0.8
+	var room: Vector2 = World.half(area) - Vector2(a.radius, a.radius) * 0.8
 	if a == me:
 		var def: Dictionary = World.AREAS[area]
 		for side in def.exits:
 			var out := Vector2(World.SIDES[side])
 			var across: float = absf(a.pos.dot(out.orthogonal()))
-			if a.pos.dot(out) <= (World.door(side)).dot(out) - a.radius or across > World.DOOR:
-				continue
-			if def.get("seal", "") == side and world_state().keys < World.KEYS_NEEDED:
-				if banner_t <= 0.0:
-					banner = "Sealed. Find the two ember keys (%d of %d)." % [world_state().keys, World.KEYS_NEEDED]
-					banner_t = 2.0
-				continue
-			if webbed() and side in def.webbed:
-				if banner_t <= 0.0:
-					banner = "Webbed shut. Win a new part in Low Meadow, to the south."
-					banner_t = 2.0
-				continue
-			travel_to = side
+			if a.pos.dot(out) > World.door(side).dot(out) - a.radius and across <= World.DOOR:
+				travel_to = side
 		for link in def.get("links", []):
 			if link.box.has_point(a.pos) and me.alive:
+				if world_state().petals < int(link.get("petals", 0)):
+					if banner_t <= 0.0:
+						banner = "Shut tight. It opens with %d petals (you have %d)." % [link.petals, world_state().petals]
+						banner_t = 2.0
+					continue
 				link_to = link
 	a.pos = a.pos.clamp(-room, room)
 
@@ -1718,39 +1825,45 @@ func _goal_of(a):
 
 func _camera_spot() -> Vector2:
 	var half: Vector2 = get_viewport_rect().size / 2.0
-	var room: Vector2 = (World.HALF + Vector2(90, 90) - half).max(Vector2.ZERO)
+	var room: Vector2 = (World.half(area) + Vector2(90, 90) - half).max(Vector2.ZERO)
 	return me.pos.clamp(-room, room)
 
 
 func _open_chest() -> void:
-	var def: Dictionary = World.AREAS[area]
+	if not me.alive:
+		return
+	for chest in World.chests(area):
+		if me.pos.distance_to(chest.at) <= 46.0 and absf(me.level - map.height(chest.at)) <= 0.5:
+			_open(chest)
+
+
+func _open(chest: Dictionary) -> void:
 	var w := world_state()
-	if not def.has("chest") or w.chests.has(area) or not me.alive:
+	if w.chests.has(chest.id):
 		return
-	var spot := Vector2(def.chest[0], def.chest[1])
-	if me.pos.distance_to(spot) > 46.0 or absf(me.level - map.height(spot)) > 0.5:
-		return
-	if def.get("guarded", false) and actors.any(func(a): return a.alive and a.team == 1):
+	if World.guards(area, chest).any(func(id): return not w.cleared.has(id)):
 		if banner_t <= 0.0:
 			banner = "Beat the guards to open it."
 			banner_t = 1.5
 		return
-	w.chests.append(area)
+	w.chests.append(chest.id)
 	Game.sfx("win")
-	match def.chest[2]:
-		"key":
-			w.keys += 1
-			banner = "An ember key! (%d of %d)" % [w.keys, World.KEYS_NEEDED]
+	match chest.gives:
 		"part":
-			Run.drop(self, spot, "")
 			banner = "Someone's shed parts!"
+			Run.drop(self, chest.at, "")
 		"shell":
 			adv.shells = int(adv.shells) + 1
 			banner = "A spare shell!"
 		"xp":
 			banner = "A cache of experience!"
 			_add_xp(30)
-	banner_t = 2.5
+	if chest.major:
+		w.petals += 1
+		banner += "  And a petal (%d of %d)." % [w.petals, World.PETALS_NEEDED] if w.petals <= World.PETALS_NEEDED else ""
+		if w.petals == World.PETALS_NEEDED:
+			banner = "The third petal! The den in the north-east is open."
+	banner_t = 3.0
 	for a in actors:
 		if a.team == 0 and a.alive:
 			heal(a, a.max_hp * 0.4)
@@ -1760,14 +1873,11 @@ func _open_chest() -> void:
 ## Wake a monster and its neighbours.
 func wake(a) -> void:
 	a.awake = true
+	a.going_home = false
 	for o in actors:
 		if o.alive and o.team == a.team and not o.awake and o.pos.distance_to(a.pos) < 260.0:
 			o.awake = true
-
-
-## The ways out of the training ground stay shut until you have won a second part.
-func webbed() -> bool:
-	return World.AREAS[area].has("webbed") and Run.owned(adv) < 2
+			o.going_home = false
 
 
 ## Curl up and molt, if your shell is ready and nothing is after you.

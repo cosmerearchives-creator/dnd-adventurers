@@ -1,6 +1,6 @@
 # Adventure progression (overhaul under way)
 
-Status: **the opening is built** (2026-12-18, branch `adventure-progression`): build order step 1. The rest is still to come. Rules live in `game/run.gd`.
+Status: **the opening and the first large world, the Bloom, are built** (2026-12-18, branch `adventure-progression`). Random sites, the new points of interest and the other worlds are still to come. Rules live in `game/run.gd`.
 
 ## Decided
 - 2026-12-18: Adventure is **single player**. No ally bugs; you play one bug alone. (Arena keeps its allies.)
@@ -47,9 +47,14 @@ Status: **the opening is built** (2026-12-18, branch `adventure-progression`): b
 
 ## Built so far
 - `game/run.gd`: the run itself (fresh start, drops, molting, spare shell, saving). `game/molt.gd`: the molt screen. `game/partpicker.gd`: the choice of three parts.
-- Opening: Crossroads, then Low Meadow with small camps and a "novice" rival with only its primary, never your own kind. Webs shut the Crossroads' other ways until you own a second part.
-- Saved in `Game.data.adventure` with `v: 2`. Saves from before the overhaul are not continued.
-- `Data.xp_to_next(level) = 65 * level - 20`: an early first molt (45 XP), then a long wait (110, 175, ...). A flat slower pace was tried first (60, 90, ...) and the computer-played Mantis and Pill Bug then cleared the Low Meadow 0 times in 4. To be retuned for the large worlds: at today's XP this gives far fewer than the 10 to 12 molts an hour aimed for.
+- **The Bloom** (`game/world.gd`): 7200 x 4800, 14 sites at fixed places (Crossroads, Low Meadow, Whisper Woods, Old Tree Glade, Dew Pond, three Rival's Nests, Long Ledge, Stone Ring, Windy Downs, Bramble Hollow, the Warren's burrow, the den), worn paths between them. Scenery and up to 16 small camps between the sites differ each run and get stronger further from the start. Walking round every site without a fight takes about 195 s.
+- Six major sites hold a petal in their chest (Glade, Ledge, Ring, Downs, Brambles, Warren), guarded; three petals open the den. The Magma Scorpion stands in for a Bloom boss, and beating it still ends the run.
+- The webs round the start are gone: you may go anywhere from the beginning.
+- The map uncovers as you explore; major sites and the den show on it from the start.
+- Foes give up a chase 900 from home. Camps you leave far behind rest and heal.
+- Static Flats, Broken Circuit and Cinder Pass are kept in `SITES` for later worlds and are not in the game at the moment.
+- Saved in `Game.data.adventure` with `v: 3`. Runs from before the large worlds are not continued.
+- `Data.xp_to_next(level) = 65 * level - 20`: an early first molt (45 XP), then a long wait (110, 175, ...). A flat slower pace was tried first (60, 90, ...) and the computer-played Mantis and Pill Bug then cleared the Low Meadow 0 times in 4. Everything in the Bloom is worth about 700 XP, so 4 molts; three such worlds would reach the 10 to 12 aimed for only if later worlds give more.
 
 Chosen while building, easy to change:
 - The ultimate is only offered once you own 4 abilities. Every slot full: a rival is worth 40 XP instead.
@@ -61,8 +66,8 @@ Chosen while building, easy to change:
 The Burrow Warren (2026-12-18, the owner found it far too easy for its reward): the entrance is calm so you can always leave; eleven holes on alternating sides of the winds must be steered between, and each fall costs 18% health and sends you underground; a Slag Stag and two Bile Bugs guard the chest, which stays shut until they are dead. `--warrentest` proves the slowest bug can get through and measures how hard it is.
 
 Known gaps:
-- Only the opening is sized for one bug. Every other area still has camps made for three.
-- Computer-played Low Meadow (`--openingtest`, 12 runs each, never stopping to heal): Beetle clears it 11 times, Pill Bug 5, Mantis 3. A Mantis thorn does 19.5 to a Tick's 20 health.
+- The camps beyond the Low Meadow were sized for one bug by judgement only; nobody has played them through yet.
+- Computer-played Low Meadow (`--openingtest`, 12 runs each, never stopping to heal): in the large world Beetle clears it 12 times, Mantis 11, Pill Bug 8. A Mantis thorn does 19.5 to a Tick's 20 health.
 
 ## Questions to settle
 - What unlocks the Spider and the Dragonfly?

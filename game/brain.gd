@@ -8,6 +8,13 @@ static func think(a, arena, delta: float) -> void:
 	# Adventure monsters sleep until someone comes close.
 	if arena.adventure and a.team == 1 and not a.awake:
 		a.move = Vector2.ZERO
+		if a.going_home:
+			var back: Vector2 = a.home - a.pos
+			if back.length() < 40.0:
+				a.going_home = false
+			else:
+				a.move = arena.map.steer(a, back.normalized(), {"pos": a.home})
+				return
 		# Looking around is checked a few times a second, not every frame.
 		a.think_t -= delta
 		if a.think_t <= 0.0:

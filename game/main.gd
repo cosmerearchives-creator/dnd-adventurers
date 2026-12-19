@@ -129,6 +129,9 @@ func _ready() -> void:
 	if args.has("--advpadtest"):
 		_adv_pad_test.call_deferred()
 		return
+	if args.has("--bigtest"):
+		_big_test.call_deferred()
+		return
 	if args.has("--warrentest"):
 		_warren_test.call_deferred()
 		return
@@ -919,7 +922,14 @@ func _draft_test() -> void:
 func _adventure_test() -> void:
 	# Checks the world: every exit and chest can be walked to, then keys, the seal and the boss.
 	Game.persist = false
-	await _run_test()
+	# "rules", "walks" or "world" runs only that part, so they can go side by side.
+	var only := OS.get_cmdline_user_args()
+	var part := func(name: String) -> bool: return only.has(name) or not (only.has("rules") or only.has("walks") or only.has("world"))
+	if part.call("rules"):
+		await _run_test()
+	if not part.call("walks") and not part.call("world"):
+		get_tree().quit()
+		return
 	Game.data.adventure = Run.fresh("fire", 7)
 	Game.data.adventure.kits = [Data.kit("fire")]
 	start_adventure()
@@ -931,94 +941,149 @@ func _adventure_test() -> void:
 	var bad := 0
 	var total := 0
 	var World = Arena.World
-	for key in World.AREAS:
-		var def: Dictionary = World.AREAS[key]
-		var goals: Array = []
-		for side in def.exits:
-			if not def.has("start"):  # winds carry the test walker past a spot by the door
-				goals.append(World.door(side) - World.door(side).normalized() * 40.0)
-			if not World.AREAS.has(World.neighbour(key, side)) or not World.OPPOSITE[side] in World.AREAS[World.neighbour(key, side)].exits:
-				print("WORLD exit %s of %s leads nowhere or has no way back" % [side, key])
+	var walk := func(from: Vector2, to: Vector2, map, seconds: float) -> Array:
+		arena.map = map
+		map.follow(from)
+		var a = Arena.Actor.new()
+		a.radius = 20.0
+		a.pos = map.safe_spot(from)
+		a.last_pos = a.pos
+		var goal = {"pos": to}
+		var team: Array = arena.actors
+		arena.actors = [a]
+		var steps := 0
+		while steps < seconds * 30.0 and a.pos.distance_to(to) >= 46.0:
+			steps += 1
+			map.follow(a.pos)
+			var move: Vector2 = map.steer(a, (to - a.pos).normalized(), goal)
+			a.pos += move * 157.0 / 30.0
+			a.hp = a.max_hp
+			a.stun_t = 0.0
+			map.update(1.0 / 30.0, arena)
+			arena._settle(a)
+			if map.height(a.pos) < 0.0:
+				a.pos = a.safe
+		arena.actors = team
+		return [a.pos.distance_to(to) < 46.0, a.pos, steps / 30.0]
+	# Every site and chest of the large world, one after the other, whatever the scenery this run.
+	var tour := 0.0
+	for run_seed in ([7, 8, 9] if part.call("walks") else []):
+		World.prepare(run_seed)
+		var map = World.make_map("bloom")
+		var at: Vector2 = World.AREAS.bloom.start
+		tour = 0.0
+		for site in World.AREAS.bloom.sites:
+			var goal: Vector2 = site.at
+			for chest in World.chests("bloom"):
+				if chest.id == site.id:
+					goal = chest.at
+			if site.has("to"):
+				goal += Vector2(0, 90)
+			elif site.id.begins_with("glade"):
+				pass  # its chest is up on the terrace
+			elif goal == site.at:
+				goal = map.safe_spot(goal) if site.id.begins_with("cross") else goal
+			var got: Array = walk.call(at, goal, map, 90.0)
+			total += 1
+			tour += got[2]
+			if not got[0]:
+				print("WORLD stuck on the way to %s (%s), stopped at %s, seed %d" % [site.id, goal, got[1].round(), run_seed])
 				bad += 1
-		if def.has("chest"):
-			goals.append(Vector2(def.chest[0], def.chest[1]))
-		for from_side in def.exits:
-			for goal_pos in goals:
-				var map = World.make_map(key)
-				arena.map = map
-				var a = Arena.Actor.new()
-				a.radius = 20.0
-				a.pos = map.safe_spot(World.door(from_side) - World.door(from_side).normalized() * 110.0)
-				a.last_pos = a.pos
-				var goal = Arena.Actor.new()
-				goal.team = 1
-				goal.pos = goal_pos
-				var team: Array = arena.actors
-				arena.actors = [a]
-				var reached := false
-				for step in 900:
-					var move: Vector2 = map.steer(a, (goal.pos - a.pos).normalized(), goal)
-					a.pos += move * 175.0 / 30.0
-					a.hp = a.max_hp
-					a.stun_t = 0.0
-					map.update(1.0 / 30.0, arena)
-					if a.pos.distance_to(goal.pos) < 46.0:
-						reached = true
-						break
-				arena.actors = team
-				total += 1
-				if not reached:
-					print("WORLD stuck in %s from %s going to %s, stopped at %s" % [key, from_side, goal_pos, a.pos.round()])
-					bad += 1
-	print("WORLD walks: %d of %d arrive" % [total - bad, total])
-	arena.load_area("0,0", "")
+			at = goal
+	for pair in [["den", Vector2(0, 480), Vector2(0, -100)], ["warren", World.AREAS.warren.start, Vector2(0, 0)], ["den", Vector2(0, -100), Vector2(0, 560)]]:
+		total += 1
+		var got: Array = walk.call(pair[1], pair[2], World.make_map(pair[0]), 40.0)
+		if not got[0]:
+			print("WORLD stuck in %s going to %s, stopped at %s" % [pair[0], pair[2], got[1].round()])
+			bad += 1
+	print("WORLD walks: %d of %d arrive; round every site of the Bloom without a fight: %.0f s" % [total - bad, total, tour])
+	if not part.call("world"):
+		get_tree().quit()
+		return
+	World.prepare(7)
+	arena.load_area("bloom", "")
 	arena.set_process(true)
-	# walk out of the east edge
-	arena.me.pos = Vector2(890, 0)
+	await _wait(0.4)
+	# Only what is near you is on the map, and camps rest when you leave them.
+	var camps: int = World.AREAS.bloom.camps.size()
+	var near: int = arena.actors.size()
+	arena.me.pos = Vector2(-640, 1780) + Vector2(0, -300)
+	await _wait(0.5)
+	var woken = arena.actors.filter(func(a): return a.team == 1)[0]
+	woken.hp = 1.0
+	arena.me.pos = Vector2(2550, 900)
+	arena.me.placed = false
+	await _wait(0.5)
+	print("WORLD camps left behind are put away (%d camps, %d bugs near the start): %s" % [camps, near, "ok" if not woken in arena.actors and arena.actors.size() < 16 else "FAIL"])
+	arena.me.pos = Vector2(-640, 1480)
+	arena.me.placed = false
+	await _wait(0.5)
+	print("WORLD and are there, rested, when you come back: %s" % ["ok" if woken in arena.actors and woken.hp == woken.max_hp else "FAIL"])
+	# Foes do not follow you across the world.
+	woken.home = arena.me.pos + Vector2(-1000, 0)
+	arena.wake(woken)
+	woken.pos = arena.me.pos + Vector2(-60, 0)
+	await _wait(0.5)
+	var gave_up: bool = woken.going_home
+	var gap: float = woken.pos.distance_to(woken.home)
+	arena.me.reborn_t = 9.0
+	await _wait(2.0)
+	print("WORLD a foe far from home gives up and walks back (%d to %d away): %s" % [gap, woken.pos.distance_to(woken.home), "ok" if gave_up and woken.pos.distance_to(woken.home) < gap - 40.0 else "FAIL"])
+	# The den stays shut until three major chests are opened, and those until their guards are beaten.
+	var lair: Dictionary = World.AREAS.bloom.links.filter(func(l): return l.to == "den")[0]
+	arena.me.pos = lair.box.get_center()
+	arena.me.placed = false
 	await _wait(0.2)
-	print("WORLD walking east leads to %s: %s" % [arena.area, "ok" if arena.area == "1,0" else "FAIL"])
-	arena.load_area("0,-1", "s")
-	arena.me.pos = Vector2(0, -595)
-	await _wait(0.2)
-	print("WORLD the seal holds without keys: %s" % ["ok" if arena.area == "0,-1" else "FAIL"])
-	for key in ["-1,-1", "1,-1"]:
-		arena.load_area(key, "s")
-		var chest: Array = World.AREAS[key].chest
-		arena.me.pos = Vector2(chest[0], chest[1])
-		await _wait(0.2)
-	print("WORLD two chests give %d keys: %s" % [arena.world_state().keys, "ok" if arena.world_state().keys == 2 else "FAIL"])
+	print("WORLD the den is shut without petals: %s" % ["ok" if arena.area == "bloom" else "FAIL"])
+	for chest in World.chests("bloom").filter(func(c): return c.major).slice(0, 3):
+		for i in 2:
+			arena.me.pos = chest.at
+			arena.me.placed = false
+			arena.me.hp = arena.me.max_hp
+			await _wait(0.2)
+			if i == 0:
+				if arena.world_state().chests.has(chest.id):
+					print("WORLD the chest at %s opened with its guards alive: FAIL" % chest.id)
+				arena.world_state().cleared.append_array(World.guards("bloom", chest))
+				arena.actors = arena.actors.filter(func(a): return a.team == 0)
 	if arena.paused:
 		arena.toggle_pause()
-	arena.load_area("0,-1", "s")
-	arena.me.pos = Vector2(0, -595)
+	print("WORLD three major chests give %d petals: %s" % [arena.world_state().petals, "ok" if arena.world_state().petals == 3 else "FAIL"])
+	arena.me.pos = lair.box.get_center()
+	arena.me.placed = false
 	await _wait(0.2)
-	print("WORLD the den opens with keys: %s" % ["ok" if arena.area == "0,-2" else "FAIL"])
+	print("WORLD the den opens with petals: %s" % ["ok" if arena.area == "den" else "FAIL"])
+	arena.me.pos = Vector2(0, 595)
+	await _wait(0.2)
+	print("WORLD and you can walk back out (%s): %s" % [arena.me.pos.round(), "ok" if arena.area == "bloom" and arena.me.pos.distance_to(lair.box.get_center()) < 400.0 else "FAIL"])
 	# A hole in the warren drops you underground, hurt; the stairs there lead back up.
-	arena.load_area("0,2", "n")
+	arena.load_area("warren", "n")
 	var hp_before: float = arena.me.hp
-	arena.me.pos = World.AREAS["0,2"].links[0].box.get_center()
+	arena.me.pos = World.AREAS.warren.links[0].box.get_center()
 	await _wait(0.3)
-	print("WORLD a hole drops you under the warren (%s, hp %d to %d): %s" % [arena.area, hp_before, arena.me.hp, "ok" if arena.area == "0,2u" and arena.me.hp < hp_before else "FAIL"])
-	arena.me.pos = World.AREAS["0,2u"].links[0].box.get_center()
+	print("WORLD a hole drops you under the warren (%s, hp %d to %d): %s" % [arena.area, hp_before, arena.me.hp, "ok" if arena.area == "under" and arena.me.hp < hp_before else "FAIL"])
+	arena.me.pos = World.AREAS.under.links[0].box.get_center()
 	# Looked at straight away: the winds up there soon carry you off.
 	await _wait(0.1)
-	print("WORLD the stairs lead back up (%s, at %s): %s" % [arena.area, arena.me.pos.round(), "ok" if arena.area == "0,2" and arena.me.pos.distance_to(World.AREAS["0,2"].start) < 80.0 else "FAIL"])
+	print("WORLD the stairs lead back up (%s, at %s): %s" % [arena.area, arena.me.pos.round(), "ok" if arena.area == "warren" and arena.me.pos.distance_to(World.AREAS.warren.start) < 80.0 else "FAIL"])
 	# However you come back to the warren's entrance, you can walk out of it.
-	for way in [["from the meadow", "0,1", Vector2(0, 595)], ["up from underground", "0,2u", World.AREAS["0,2u"].links[0].box.get_center()], ["from the middle", "0,2", World.AREAS["0,2"].links[2].box.get_center()]]:
+	var burrow: Dictionary = World.AREAS.bloom.links.filter(func(l): return l.to == "warren")[0]
+	for way in [["from the world above", "bloom", burrow.box.get_center()], ["up from underground", "under", World.AREAS.under.links[0].box.get_center()], ["from the middle", "warren", World.AREAS.warren.links[2].box.get_center()]]:
 		arena.load_area(way[1], "")
 		arena.actors = arena.actors.filter(func(a): return a.team == 0)
 		arena.me.pos = way[2]
+		arena.me.placed = false
 		await _wait(0.4)
 		var came: String = arena.area
 		arena.stick_vec = Vector2(0, -1)
 		for i in 20:
 			await _wait(0.1)
-			if arena.area != "0,2":
+			if arena.area != "warren":
 				break
 		arena.stick_vec = Vector2.ZERO
-		print("WORLD the warren can be left, %s: %s" % [way[0], "ok" if came == "0,2" and arena.area == "0,1" else "FAIL"])
-	arena.load_area("0,-1", "s")
-	arena.me.pos = Vector2(0, -595)
+		await _wait(0.2)
+		print("WORLD the warren can be left, %s: %s" % [way[0], "ok" if came == "warren" and arena.area == "bloom" else "FAIL"])
+	arena.load_area("den", "", Vector2(0, 480))
 	await _wait(0.2)
 	if arena.boss_ref != null:
 		arena.dot(arena.boss_ref, 100000.0, Color.WHITE)
@@ -1042,10 +1107,9 @@ func _run_test() -> void:
 	await _wait(0.3)
 	var adv: Dictionary = arena.adv
 	_check("you are alone with one ability", arena.actors.filter(func(a): return a.team == 0).size() == 1 and Run.owned(adv) == 1 and arena.me.spells[0] == "pebble_flick")
-	arena.me.pos = Vector2(890, 0)
-	await _wait(0.2)
-	_check("webs hold you in the training ground", arena.area == "0,0")
-	arena.load_area("0,1", "n")
+	_check("a run starts in the large world", arena.area == "bloom" and arena.place == "The Crossroads")
+	_to_meadow(Vector2(-700, 1750))
+	await _wait(0.4)
 	var novice = null
 	for a in arena.actors:
 		if a.team == 1 and a.kind == "wizard":
@@ -1088,13 +1152,25 @@ func _run_test() -> void:
 	print("RUN drops: %d%% of the rival's kind, %d%% of those upgraded" % [100.0 * own / all, 100.0 * upgraded / own])
 	_check("only its own kind comes upgraded", stray == 0 and upgraded > 0 and own > all * 0.4)
 	# Everything in the meadow and the warren together is worth one molt.
-	var lower := 0
-	for key in ["0,1", "0,2", "0,2u"]:
-		for camp in Arena.World.AREAS[key].camps:
-			for kind in camp[2]:
-				lower += int(Data.XP["wizard" if kind in ["rival", "novice"] else kind]) * int(camp[2][kind])
-		if Arena.World.AREAS[key].get("chest", [0, 0, ""])[2] == "xp":
-			lower += 30
+	var World = Arena.World
+	var worth := func(camp: Array) -> int:
+		var sum := 0
+		for kind in camp[2]:
+			sum += int(Data.XP["wizard" if kind in ["rival", "novice"] else kind]) * int(camp[2][kind])
+		return sum
+	var lower := 30
+	for camp in World.SITES.meadow.camps + World.AREAS.warren.camps + World.AREAS.under.camps:
+		lower += worth.call(camp)
+	var whole := 0
+	for camp in World.AREAS.bloom.camps + World.AREAS.warren.camps + World.AREAS.under.camps:
+		whole += worth.call(camp)
+	whole += 30 * World.chests("bloom").filter(func(c): return c.gives == "xp").size()
+	var molts := 1
+	var left := whole
+	while left >= Data.xp_to_next(molts):
+		left -= Data.xp_to_next(molts)
+		molts += 1
+	print("RUN everything in the Bloom is %d xp: %d molts" % [whole, molts - 1])
 	_check("the lower area (%d xp) gives one molt" % lower, lower >= Data.xp_to_next(1) and lower < Data.xp_to_next(1) + Data.xp_to_next(2))
 	# Molting.
 	arena.actors = arena.actors.filter(func(a): return a.team == 0)
@@ -1122,7 +1198,7 @@ func _run_test() -> void:
 	arena.queue_free()
 	start_adventure()
 	await _wait(0.3)
-	_check("and continues where it was", arena.area == "0,1" and absf(arena.me.hp / arena.me.max_hp - back.hp) < 0.05)
+	_check("and continues where it was", arena.area == "bloom" and arena.place == "Low Meadow" and absf(arena.me.hp / arena.me.max_hp - back.hp) < 0.05)
 	arena.dot(arena.me, 10000.0, Color.WHITE)
 	_check("the spare shell saves you once", arena.me.alive and int(arena.adv.shells) == 0 and absf(arena.me.hp - arena.me.max_hp * 0.5) < 1.0)
 	await _wait(2.3)
@@ -1132,10 +1208,15 @@ func _run_test() -> void:
 	_check("then the run ends and the next starts fresh", arena == null and Game.data.adventure.is_empty())
 
 
+## Stands you at the north side of the Low Meadow, with its camps awake to you.
+func _to_meadow(at: Vector2 = Vector2(-700, 1290)) -> void:
+	arena.load_area("bloom", "", at)
+
+
 ## godot --headless --fixed-fps 30 --path game -- --warrentest   can the slowest bug steer through the warren, and how quick must you be?
 func _warren_test() -> void:
 	var World = Arena.World
-	var map = World.make_map("0,2")
+	var map = World.make_map("warren")
 	var cell := 10.0
 	var wide := int(World.HALF.x * 2.0 / cell)
 	var high := int(World.HALF.y * 2.0 / cell)
@@ -1151,7 +1232,7 @@ func _warren_test() -> void:
 			for f in map.features:
 				if f.t == "wall" and Geometry2D.get_closest_point_to_segment(p, f.a, f.b).distance_to(p) < 30.0:
 					what = 1
-			for link in World.AREAS["0,2"].links:
+			for link in World.AREAS["warren"].links:
 				if link.kind == "hole" and link.box.grow(4.0).has_point(p):
 					what = 2
 				elif link.kind == "hole" and what == 0 and link.box.grow(24.0).has_point(p):
@@ -1204,7 +1285,7 @@ func _warren_test() -> void:
 			if not togo.has(i):
 				togo[i] = togo[j] + 1
 				queue.append(i)
-	var start: Vector2 = World.AREAS["0,2"].start
+	var start: Vector2 = World.AREAS["warren"].start
 	print("WARREN a way through exists for the slowest bug: %s (%.1f s)" % ["ok" if togo.has(index.call(start)) else "FAIL", togo.get(index.call(start), 0) * 0.1])
 	# Players who keep clear of the edges, change their mind only so often, and now and then push the wrong way.
 	for lag in [1, 3, 5, 7]:
@@ -1253,7 +1334,7 @@ func _warren_test() -> void:
 	var won := [0, 0]  # of 4 careful tries, and of 12 that push the wrong way now and then
 	var woken := 0
 	for n in 16:
-		arena.load_area("0,2", "n")
+		arena.load_area("warren", "n")
 		arena.me.hp = arena.me.max_hp
 		for t in 450:
 			# Pressed against a wall the model has no answer: think from the nearest clear spot.
@@ -1275,22 +1356,23 @@ func _warren_test() -> void:
 					best = way
 			arena.stick_vec = best
 			await _wait(0.1)
-			if arena.area != "0,2" or arena.me.pos.length() < 250.0:
+			if arena.area != "warren" or arena.me.pos.length() < 250.0:
 				break
 			woken = maxi(woken, arena.actors.filter(func(a): return a.team == 1 and a.awake).size())
-		won[0 if n < 4 else 1] += 1 if arena.area == "0,2" and arena.me.pos.length() < 250.0 else 0
+		won[0 if n < 4 else 1] += 1 if arena.area == "warren" and arena.me.pos.length() < 250.0 else 0
 	arena.stick_vec = Vector2.ZERO
 	print("WARREN in the game itself: %d of 4 careful players and %d of 12 careless ones reach the middle without falling: %s" % [won[0], won[1], "ok" if won[0] > 0 else "FAIL"])
 	print("WARREN the guards sleep until you are in their room: %s" % ("ok" if woken == 0 else "FAIL"))
-	arena.load_area("0,2", "n")
+	arena.load_area("warren", "n")
 	arena.actors.filter(func(a): return a.team == 1).map(func(a): a.pos += Vector2(-330, 0))
 	arena.me.pos = Vector2.ZERO
 	await _wait(0.1)
-	var shut: bool = not arena.world_state().chests.has("0,2")
-	arena.actors = arena.actors.filter(func(a): return a.team == 0)
+	var shut: bool = not arena.world_state().chests.has("warren")
+	for a in arena.actors.filter(func(a): return a.team == 1):
+		arena.dot(a, 10000.0, Color.WHITE)
 	arena.me.pos = Vector2.ZERO
 	await _wait(0.1)
-	print("WARREN the chest opens only once the guards are beaten: %s" % ("ok" if shut and arena.world_state().chests.has("0,2") else "FAIL"))
+	print("WARREN the chest opens only once the guards are beaten: %s" % ("ok" if shut and arena.world_state().chests.has("warren") else "FAIL"))
 	get_tree().quit()
 
 
@@ -1314,14 +1396,32 @@ func _opening_test() -> void:
 		for i in runs:
 			_new_run(el)
 			arena.finished.disconnect(_on_adventure_finished)
-			arena.load_area("0,1", "n")
+			# Only the meadow's own camps, so the computer does not set off across the world.
+			var mine: Array = []
+			for n in Arena.World.AREAS.bloom.camps.size():
+				if Arena.World.AREAS.bloom.camps[n][3].begins_with("meadow"):
+					mine.append(Arena.World.camp_id("bloom", n))
+				else:
+					arena.world_state().cleared.append(Arena.World.camp_id("bloom", n))
+			_to_meadow()
 			var falls := 0
-			while arena.time < 240.0 and arena.me.alive and arena.actors.any(func(a): return a.alive and a.team == 1):
+			var strays := 0
+			while arena.time < 240.0 and arena.me.alive and mine.any(func(id): return not arena.world_state().cleared.has(id)):
 				await get_tree().process_frame
-				if arena.area != "0,1":
-					arena.load_area("0,1", "n")  # wandered out: back to work
+				if not arena.actors.any(func(a): return a.alive and a.team == 1):
+					# The computer has strayed too far to see the camps that are left: back to work.
+					for id in mine:
+						if not arena.world_state().cleared.has(id):
+							var camp: Array = Arena.World.AREAS.bloom.camps[int(id.get_slice("#", 1))]
+							arena.me.pos = arena.map.safe_spot(Vector2(camp[0], camp[1] - 400))
+							arena.me.placed = false
+							strays += 1
+							break
+					await _wait(0.4)
 				falls += arena.fx.filter(func(f): return f.kind == "fall" and f.t > f.max - 0.034 and f.r == arena.me.radius * 1.5).size()
-			print("  %s run %d: %.0f s, alive %s, falls %d, spells %d, foes left %d" % [el, i + 1, arena.time, arena.me.alive, falls, Run.owned(arena.adv), arena.actors.filter(func(a): return a.alive and a.team == 1).size()])
+			print("  %s run %d: %.0f s, alive %s, falls %d, strayed %d, spells %d, foes left %d" % [el, i + 1, arena.time, arena.me.alive, falls, strays, Run.owned(arena.adv), arena.actors.filter(func(a): return a.alive and a.team == 1).size()])
+			if arena.time >= 240.0:
+				print("    out of time at %s, aiming for %s" % [arena.me.pos.round(), arena.actors.filter(func(a): return a.alive and a.team == 1).map(func(a): return "%s %s awake %s home %s" % [a.kind, a.pos.round(), a.awake, a.going_home])])
 			lived += 1 if arena.me.alive and arena.time < 240.0 else 0
 			shells += int(arena.adv.shells)
 			time += arena.time
@@ -1345,10 +1445,7 @@ func _adv_shots() -> void:
 	_new_run("fire")
 	await get_tree().create_timer(1.5).timeout
 	await _shot("adv_start")
-	arena.me.pos = Vector2(-640, 60)
-	await get_tree().create_timer(0.8).timeout
-	await _shot("adv_web")
-	arena.load_area("0,1", "n")
+	_to_meadow(Vector2(-700, 1750))
 	await get_tree().create_timer(1.0).timeout
 	for a in arena.actors:
 		if a.team == 1 and a.kind == "wizard":
@@ -1389,15 +1486,18 @@ func _adv_shots() -> void:
 	arena.toggle_pause()
 	arena.adv.kits[0] = ["ember_dart", "boulder_toss", "vine_whip", "roll", "bloom", "", "ward"]
 	Run.apply(arena)
-	for key in ["-1,0", "1,-1", "0,-1", "0,-2", "0,2", "0,2u"]:
-		arena.load_area(key, "s" if "s" in Arena.World.AREAS[key].exits else "e")
-		arena.me.pos = arena.map.safe_spot(Vector2(0, 250))
-		arena.cam.position = arena._camera_spot()
-		await get_tree().create_timer(1.2).timeout
-		await _shot("adv_%s" % key.replace(",", "_"))
-	arena.load_area("-1,-1", "s")
-	await get_tree().create_timer(1.5).timeout
-	await _shot("adv_island")
+	for site in Arena.World.AREAS.bloom.sites:
+		arena.load_area("bloom", "", site.at + Vector2(0, 170))
+		arena.me.reborn_t = 9.0
+		await get_tree().create_timer(0.9).timeout
+		await _shot("adv_%s" % site.id.replace(" ", "_"))
+	for key in ["den", "warren", "under"]:
+		arena.load_area(key, "", Vector2(0, 250))
+		await get_tree().create_timer(0.9).timeout
+		await _shot("adv_%s" % key)
+	arena.load_area("bloom", "", Vector2(3500, 2300))
+	await get_tree().create_timer(0.9).timeout
+	await _shot("adv_corner")
 	arena.toggle_pause()
 	await _shot("adv_menu")
 	get_tree().quit()
@@ -1585,6 +1685,51 @@ func _perf_test() -> void:
 		print("PERF round %d: %.0f draw calls, %.1f ms process, %d bugs" % [r + 1, calls / 90.0, process / 90.0 * 1000.0,
 			arena.actors.filter(func(a): return a.alive).size()])
 		await _shot("perf%d" % (r + 1))
+	arena.queue_free()
+	_new_run("fire")
+	for at in [Vector2(-2600, 1760), Vector2(-2700, 300), Vector2(2550, 1300), Vector2(2450, -950)]:
+		arena.load_area("bloom", "", at)
+		arena.me.reborn_t = 99.0
+		await _wait(1.0)
+		var calls := 0.0
+		var process := 0.0
+		for i in 60:
+			await get_tree().process_frame
+			calls += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+			process += Performance.get_monitor(Performance.TIME_PROCESS)
+		print("PERF Bloom at %s: %.0f draw calls, %.1f ms process, %d bugs" % [at, calls / 60.0, process / 60.0 * 1000.0, arena.actors.size()])
+	get_tree().quit()
+
+
+## godot --headless --path game -- --bigtest   what walking through a large world costs, frame by frame.
+func _big_test() -> void:
+	Game.persist = false
+	_new_run("fire")
+	await _wait(0.3)
+	arena.set_process(false)
+	var spent: Array = []
+	var finding: Array = []
+	var most := 0
+	var at := 0
+	var sites: Array = Arena.World.AREAS.bloom.sites
+	while at < sites.size():
+		arena.me.pos = arena.me.pos.move_toward(sites[at].at + Vector2(0, 170), 157.0 * 2.0 / 60.0)
+		arena.me.hp = arena.me.max_hp
+		if arena.me.pos.distance_to(sites[at].at + Vector2(0, 170)) < 2.0:
+			at += 1
+		var t0 := Time.get_ticks_usec()
+		arena._stir(1.0 / 60.0)
+		spent.append((Time.get_ticks_usec() - t0) / 1000.0)
+		# A waking bug asks for a route a few times a second.
+		if spent.size() % 12 == 0:
+			t0 = Time.get_ticks_usec()
+			arena.map.path_dir(arena.me, arena.me.pos + Vector2(300, 100))
+			finding.append((Time.get_ticks_usec() - t0) / 1000.0)
+		most = maxi(most, arena.actors.size())
+	for pair in [["keeping up with you", spent], ["finding a route", finding]]:
+		pair[1].sort()
+		print("BIG %s: usual %.2f ms, one in a hundred %.2f ms, worst %.2f ms" % [pair[0], pair[1][pair[1].size() / 2], pair[1][int(pair[1].size() * 0.99)], pair[1][-1]])
+	print("BIG most bugs on the map at once: %d" % most)
 	get_tree().quit()
 
 
@@ -2108,38 +2253,20 @@ func _path_test() -> void:
 func _world_map() -> void:
 	Game.persist = false
 	var World = Arena.World
-	var scale := 0.34
-	var tile := Vector2i(((World.HALF * 2.0 + Vector2(120, 120)) * scale).round())
-	var low := Vector2i(99, 99)
-	var high := Vector2i(-99, -99)
-	for key in World.AREAS:
-		low = low.min(World.coords(key))
-		high = high.max(World.coords(key))
-	var ports := {}
-	for key in World.AREAS:
-		if World.AREAS[key].has("over"):
-			continue  # underground: it shares a cell with the area above
-		var port := SubViewport.new()
-		port.size = tile
-		port.render_target_update_mode = SubViewport.UPDATE_ONCE
-		var sheet := Node2D.new()
-		sheet.position = Vector2(tile) / 2.0
-		sheet.scale = Vector2(scale, scale)
-		sheet.draw.connect(_draw_area_picture.bind(sheet, key))
-		port.add_child(sheet)
-		add_child(port)
-		ports[key] = port
+	var scale := 0.25
+	var port := SubViewport.new()
+	port.size = Vector2i(((World.half("bloom") * 2.0 + Vector2(240, 240)) * scale).round())
+	port.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var sheet := Node2D.new()
+	sheet.position = Vector2(port.size) / 2.0
+	sheet.scale = Vector2(scale, scale)
+	sheet.draw.connect(_draw_area_picture.bind(sheet, "bloom"))
+	port.add_child(sheet)
+	add_child(port)
 	for i in 4:
 		await RenderingServer.frame_post_draw
-	var span: Vector2i = high - low + Vector2i.ONE
-	var whole := Image.create(span.x * tile.x, span.y * tile.y, false, Image.FORMAT_RGBA8)
-	whole.fill(Color(0.04, 0.03, 0.04))
-	for key in ports:
-		var img: Image = ports[key].get_texture().get_image()
-		img.convert(Image.FORMAT_RGBA8)
-		whole.blit_rect(img, Rect2i(Vector2i.ZERO, tile), (World.coords(key) - low) * tile)
 	var path := ProjectSettings.globalize_path("user://world_map.png")
-	whole.save_png(path)
+	port.get_texture().get_image().save_png(path)
 	print("SHOT " + path)
 	get_tree().quit()
 
@@ -2147,10 +2274,15 @@ func _world_map() -> void:
 func _draw_area_picture(c: Node2D, key: String) -> void:
 	var World = Arena.World
 	var def: Dictionary = World.AREAS[key]
-	World.draw_ground(c, key)
+	World.draw_land(c, key)
+	var size: Vector2 = World.half(key)
+	for x in 8:
+		for y in 6:
+			World.draw_tile(c, key, Rect2(-size + Vector2(x * 900, y * 800), Vector2(900, 800)))
 	var map = World.make_map(key)
+	map.features = map.everything
 	map.draw_floor(c)
-	World.draw_things(c, key, false, 0, 0.0)
+	World.draw_things(c, key, [], 0, 0.0)
 	for camp in def.camps:
 		var members: Array = []
 		for kind in camp[2]:
@@ -2167,20 +2299,10 @@ func _draw_area_picture(c: Node2D, key: String) -> void:
 		Bugs.draw_monster(c, "warden", Vector2(def.boss[0], def.boss[1]), PI / 2.0, 70.0, Arena.Art.tint_of("warden"), 0.0, false, false)
 	map.draw_cover(c, [])
 	var font := ThemeDB.fallback_font
-	var at := Vector2(-World.HALF.x + 40, -World.HALF.y + 90)
-	c.draw_string_outline(font, at, def.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 74, 18, Color(0, 0, 0, 0.9))
-	c.draw_string(font, at, def.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 74, Color.WHITE)
-	var note := ""
-	if def.has("chest"):
-		note = {"key": "Chest: ember key", "part": "Chest: a part", "shell": "Chest: spare shell", "xp": "Chest: experience"}[def.chest[2]]
-	if def.has("seal"):
-		note += "   North way needs 2 keys"
-	if def.has("boss"):
-		note = "Boss: Magma Scorpion"
-	if key == World.START:
-		note = "Start"
-	c.draw_string_outline(font, at + Vector2(0, 66), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 52, 14, Color(0, 0, 0, 0.9))
-	c.draw_string(font, at + Vector2(0, 66), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 52, Color(1.0, 0.85, 0.4))
+	for site in def.sites:
+		var at: Vector2 = site.at + Vector2(-400, -site.reach.y - 20.0)
+		c.draw_string_outline(font, at, site.name, HORIZONTAL_ALIGNMENT_CENTER, 800, 84, 20, Color(0, 0, 0, 0.9))
+		c.draw_string(font, at, site.name, HORIZONTAL_ALIGNMENT_CENTER, 800, 84, Color(1.0, 0.7, 0.85) if site.major else Color.WHITE)
 
 
 ## godot --headless --path game -- --updatetest   asks GitHub for the latest release as if this were

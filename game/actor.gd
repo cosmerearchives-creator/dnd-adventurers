@@ -109,6 +109,7 @@ var anim := 0.0
 
 # Practice range dummies.
 var home := Vector2.ZERO
+var going_home := false  # gave up the chase and is walking back
 var since_hit := 0.0
 
 # Adventure monsters sleep until someone comes close.

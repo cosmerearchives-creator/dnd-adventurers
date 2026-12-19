@@ -85,7 +85,7 @@ func petal_center(slot: int) -> Vector2:
 func _first_goal(a) -> String:
 	if not Run.drops_here(a).is_empty():
 		return "Walk onto the parts the rival left and choose one."
-	return "Beat the rival bug in the south of the meadow to win a new part." if a.area == "0,1" else "Head south to Low Meadow."
+	return "Beat the rival bug in the south of the meadow to win a new part." if a.place == "Low Meadow" else "Follow the path east to Low Meadow."
 
 
 func molt_ready() -> bool:
@@ -115,7 +115,7 @@ func _draw() -> void:
 	if a == null:
 		return
 	var s := get_viewport_rect().size
-	var def: Dictionary = {"name": "Try every ability"} if a.practice else ({"name": "Instar %d  ·  %s" % [Run.instar(a.adv), a.map.title]} if a.adventure else ({"name": "You %d, Rival %d" % [a.duel_score[0], a.duel_score[1]]} if a.duel else Data.ROUNDS[a.round_index]))
+	var def: Dictionary = {"name": "Try every ability"} if a.practice else ({"name": "Instar %d  ·  %s" % [Run.instar(a.adv), a.place if a.place != "" else a.map.title]} if a.adventure else ({"name": "You %d, Rival %d" % [a.duel_score[0], a.duel_score[1]]} if a.duel else Data.ROUNDS[a.round_index]))
 	var heading := "Practice Range" if a.practice else ("Adventure" if a.adventure else ("Duel round %d" % (a.duel_round + 1) if a.duel else "Round %d/%d" % [a.round_index + 1, Data.ROUNDS.size()]))
 	_text(Vector2(18, 36), heading, 28, Color.WHITE, 260, HORIZONTAL_ALIGNMENT_LEFT)
 	_text(Vector2(18, 64), def.name if a.map.title == "" or a.adventure else "%s  ·  %s" % [def.name, a.map.title], 21, Color(1.0, 0.85, 0.5), 420, HORIZONTAL_ALIGNMENT_LEFT)
@@ -155,7 +155,7 @@ func _draw() -> void:
 				draw_rect(mr, Color(0.25, 0.13, 0.04, 0.85))
 				draw_rect(mr, Color(1.0, 0.75, 0.35, 1.0 if calm else 0.4), false, 4.0)
 			_text(Vector2(mr.position.x, mr.get_center().y + 9), "Molt" if a.touch_mode else "Press %s to molt" % ("D-pad down" if a.pad_mode else "R"), 26, Color(1.0, 0.85, 0.5, 1.0 if calm else 0.45), mr.size.x)
-		_minimap(a, Vector2(s.x - 190, pr.end.y + 14))
+		_minimap(a, Vector2(s.x - MAP_SIZE.x - 14, pr.end.y + 10))
 		if a.banner_t > 0.0:
 			_text(Vector2(0, 118), a.banner, 34, Color(1.0, 0.9, 0.55, minf(1.0, a.banner_t * 2.0)), s.x)
 		if a.fade > 0.0:
@@ -259,31 +259,64 @@ func _draw_radial() -> void:
 			_ctext(_stick, c + Vector2(-PETAL_RADIUS, 4 + (i - (words.size() - 1) * 0.5) * 14), words[i], 12, Color(1, 1, 1, 1.0 if left <= 0.0 else 0.5), PETAL_RADIUS * 2)
 
 
-## The areas you have been to, with their neighbours dimly, and the keys you carry.
+const MAP_SIZE := Vector2(216, 144)
+
+var _fog_seen := ""
+var _fog_pic: ImageTexture
+
+
+## The world you are in, uncovered where you have been: sites, chests still to open, parts left
+## behind and you. Major sites and the den show from the start, so you know which way to explore.
 func _minimap(a, at: Vector2) -> void:
 	var w: Dictionary = a.world_state()
-	var cell := Vector2(54, 34)
-	for key in World.AREAS:
-		if World.AREAS[key].has("over"):
+	var key: String = World.START
+	var half := World.half(key)
+	var size := World.fog_size(key)
+	if w.fog.length() != size.x * size.y:
+		return
+	if _fog_seen != w.fog:
+		_fog_seen = w.fog
+		var img := Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
+		var ground: Color = Maps.THEMES[World.AREAS[key].theme].floor.lightened(0.12)
+		for y in size.y:
+			for x in size.x:
+				img.set_pixel(x, y, ground if _fog_seen[y * size.x + x] == "1" else Color(0.08, 0.1, 0.08, 0.8))
+		_fog_pic = ImageTexture.create_from_image(img)
+	var box := Rect2(at, MAP_SIZE)
+	draw_texture_rect(_fog_pic, box, false)
+	draw_rect(box, Color(0, 0, 0, 0.8), false, 3.0)
+	var on_map := func(p: Vector2) -> Vector2: return at + (p + half) / (half * 2.0) * MAP_SIZE
+	var known := func(p: Vector2) -> bool:
+		var c := Vector2i(((p + half) / World.FOG).floor()).clamp(Vector2i.ZERO, size - Vector2i.ONE)
+		return _fog_seen[c.y * size.x + c.x] == "1"
+	var you: Vector2 = a.me.pos
+	for site in World.AREAS[key].sites:
+		var p: Vector2 = on_map.call(site.at)
+		if site.get("to", "") == a.area or (a.area == "under" and site.get("to", "") == "warren"):
+			you = site.at
+		if site.lair:
+			World._blob(self, p, 7.0, Color(0.1, 0.05, 0.05))
+			World._blob(self, p, 5.0, Color(1.0, 0.35, 0.2) if w.petals >= World.PETALS_NEEDED else Color(0.6, 0.35, 0.3))
 			continue
-		var seen: bool = w.seen.has(key)
-		var near := false
-		for other in w.seen:
-			for side in World.AREAS[other].exits:
-				if World.neighbour(other, side) == key:
-					near = true
-		if not seen and not near:
-			continue
-		var c: Vector2i = World.coords(key)
-		var r := Rect2(at + Vector2(c.x + 1, c.y + 2) * (cell + Vector2(4, 4)), cell)
-		var floor_color: Color = Maps.THEMES[World.AREAS[key].theme].floor
-		draw_rect(r, floor_color.lightened(0.15) if seen else Color(0.15, 0.13, 0.15, 0.8))
-		if key == a.area or World.AREAS[a.area].get("over", "") == key:
-			draw_rect(r, Color.WHITE, false, 3.0)
-			draw_circle(r.get_center(), 5.0, Color(0.3, 0.6, 1.0))
-		elif World.AREAS[key].has("chest") and seen and not w.chests.has(key):
-			draw_rect(Rect2(r.get_center() - Vector2(6, 4), Vector2(12, 9)), Color(1.0, 0.8, 0.3))
-		# Parts you left behind.
-		if w.drops.any(func(d): return d.area == key or World.AREAS[d.area].get("over", "") == key):
-			draw_circle(r.position + Vector2(9, 9), 5.0, Color(0.6, 1.0, 0.6))
-	_text(at + Vector2(0, 5 * 38 + 18), "Ember keys %d/%d" % [w.keys, World.KEYS_NEEDED], 17, Color(1.0, 0.75, 0.4), 170)
+		var chest_id: String = site.get("to", site.id)
+		var done: bool = w.chests.has(chest_id)
+		if site.major:
+			_draw_petal(p, Color(0.5, 0.5, 0.45) if done else Color(1.0, 0.55, 0.75, 1.0 if known.call(site.at) else 0.6))
+		elif known.call(site.at):
+			World._blob(self, p, 4.0, Color(0.1, 0.1, 0.08))
+			World._blob(self, p, 2.6, Color(0.9, 0.88, 0.75))
+	for d in w.drops:
+		if d.area == key:
+			World._blob(self, on_map.call(Vector2(d.x, d.y)), 4.0, Color(0.6, 1.0, 0.6))
+	var me_at: Vector2 = on_map.call(you)
+	var way: Vector2 = a.me.look
+	draw_colored_polygon(PackedVector2Array([me_at + way * 10.0, me_at + way.rotated(2.4) * 8.0, me_at + way.rotated(-2.4) * 8.0]), Color.BLACK)
+	draw_colored_polygon(PackedVector2Array([me_at + way * 7.5, me_at + way.rotated(2.4) * 5.5, me_at + way.rotated(-2.4) * 5.5]), Color(0.45, 0.75, 1.0))
+	_text(at + Vector2(0, MAP_SIZE.y + 20), "Petals %d/%d" % [w.petals, World.PETALS_NEEDED], 17, Color(1.0, 0.7, 0.85), MAP_SIZE.x)
+
+
+func _draw_petal(p: Vector2, color: Color) -> void:
+	for i in 5:
+		World._blob(self, p + Vector2.from_angle(TAU * i / 5.0 - PI / 2.0) * 3.6, 3.4, Color(0.1, 0.05, 0.08, color.a))
+	for i in 5:
+		World._blob(self, p + Vector2.from_angle(TAU * i / 5.0 - PI / 2.0) * 3.6, 2.4, color)
