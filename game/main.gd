@@ -2,6 +2,7 @@ extends Node
 ## Menus, the ability races, the arena run (nine rounds) and the adventure.
 
 const Maps = preload("res://maps.gd")
+const Silk = preload("res://silk.gd")
 const Data = preload("res://data.gd")
 const UI = preload("res://ui.gd")
 const Bugs = preload("res://bugs.gd")
@@ -166,6 +167,9 @@ func _ready() -> void:
 		return
 	if args.has("--mantistest"):
 		_mantis_test.call_deferred()
+		return
+	if args.has("--silktest"):
+		_silk_test.call_deferred()
 		return
 	if args.has("--curvetest"):
 		_curve_test.call_deferred()
@@ -362,7 +366,7 @@ func _update_changed() -> void:
 func show_help() -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("How to Play", 44, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Beetle: a heavy bruiser. Spider: quick, webs and drains. Moth: burns. Cicada: wild damage. Mantis: hits harder. Firefly: heals and lights the way. Dragonfly: fastest, frailest. Pill Bug: slow, tough. Ant: fast and fragile, its helpers do the work. Crab: sturdy, grabs and counters. Wasp: fast and fragile, stacks poison. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Ember (burning), Static (wild damage), Charge (heavy shoves), Silk (webs), Ambush (hits hard), Glow (heals), Gale (shoves), Burrow (tough), Swarm (ants that bite), Tide (grabs and counters) and Venom (stacking poison). You pick a bug, then abilities that rebuild its parts, racing your allies unless the race is off: primary and movement before round 1, then one more before each of rounds 2 to 6 (secondary, melee, utility, defensive, ultimate).\nDuel: one on one against a rival, best of three. Before each round you take turns drafting abilities (all seven slots over the three rounds, the defensive included), and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Gales carry you and your shots, which then hurt anyone.\nAdventure: alone, as one bug with one ability. Beat rival bugs to win parts: you pick one of three and keep it for the whole run. When your shell cracks, molt (R, D-pad down or the Molt button) and choose which of three parts grows: the first molt in a part counts most, the third brings something new, and there is no limit. Royal jelly offers three others. Foes thrown against rocks and walls are hurt. A spare shell saves you once. Win three petals from the great sites to open the Orchid Bower, then beat the Orchid Mantis. Her cocoon changes one of your abilities and takes you on. Two more worlds follow, drawn from four: the Cinderlands, the Hollows, the Windshelf and the Humming Yard, each with its own ground, foe and boss. Every run starts fresh.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield. The two round buttons bend your attacks left or right: tap one to switch it on, tap it again for straight. Tilting the phone can bend too (title screen setting).\nPC: WASD walks. Left click attack, E slow attack, right click melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z (left) or C (right) as you attack to bend it, shots and dashes alike: it keeps that bend all the way, and some attacks bend more than others. Hold Ctrl with the movement keys to turn slowly without walking, for fine aim.\nController: left stick walks, A attack, X slow attack, B melee, LB movement, D-pad up utility, Y ultimate, RB shield. Hold a trigger as you attack to bend it left or right.\nComputers: Easy plays as the computer always has. Medium chooses its targets, stands where its kit works and runs to heal. Hard also bends its shots round walls and with the wind, and plays the field. It affects your allies too.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
+	v.add_child(UI.label("Beetle: a heavy bruiser. Spider: quick, webs and drains. Moth: burns. Cicada: wild damage. Mantis: hits harder. Firefly: heals and lights the way. Dragonfly: fastest, frailest. Pill Bug: slow, tough. Ant: fast and fragile, its helpers do the work. Crab: sturdy, grabs and counters. Wasp: fast and fragile, stacks poison. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Ember (burning), Static (wild damage), Charge (heavy shoves), Silk (webs), Ambush (hits hard), Glow (heals), Gale (shoves), Burrow (tough), Swarm (ants that bite), Tide (grabs and counters) and Venom (stacking poison). You pick a bug, then abilities that rebuild its parts, racing your allies unless the race is off: primary and movement before round 1, then one more before each of rounds 2 to 6 (secondary, melee, utility, defensive, ultimate).\nDuel: one on one against a rival, best of three. Before each round you take turns drafting abilities (all seven slots over the three rounds, the defensive included), and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Silk maps: the edge and the round webs on the floor stick you for half a second; on the Weaver's Web a giant spider spits at whoever touches one (any blow frees you; walk away before it lands) and two of a side carried off loses. Gales carry you and your shots, which then hurt anyone.\nAdventure: alone, as one bug with one ability. Beat rival bugs to win parts: you pick one of three and keep it for the whole run. When your shell cracks, molt (R, D-pad down or the Molt button) and choose which of three parts grows: the first molt in a part counts most, the third brings something new, and there is no limit. Royal jelly offers three others. Foes thrown against rocks and walls are hurt. A spare shell saves you once. Win three petals from the great sites to open the Orchid Bower, then beat the Orchid Mantis. Her cocoon changes one of your abilities and takes you on. Two more worlds follow, drawn from four: the Cinderlands, the Hollows, the Windshelf and the Humming Yard, each with its own ground, foe and boss. Every run starts fresh.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield. The two round buttons bend your attacks left or right: tap one to switch it on, tap it again for straight. Tilting the phone can bend too (title screen setting).\nPC: WASD walks. Left click attack, E slow attack, right click melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z (left) or C (right) as you attack to bend it, shots and dashes alike: it keeps that bend all the way, and some attacks bend more than others. Hold Ctrl with the movement keys to turn slowly without walking, for fine aim.\nController: left stick walks, A attack, X slow attack, B melee, LB movement, D-pad up utility, Y ultimate, RB shield. Hold a trigger as you attack to bend it left or right.\nComputers: Easy plays as the computer always has. Medium chooses its targets, stands where its kit works and runs to heal. Hard also bends its shots round walls and with the wind, and plays the field. It affects your allies too.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
 	back_action = show_title
 	v.add_child(UI.button("Back", show_title, 56))
 
@@ -4934,4 +4938,101 @@ func _height_test() -> void:
 						break
 				arena.actors = team
 				say.call("%s: from %s reaches %s (stopped %s)" % [id, from, goal_pos, b.pos.round()], there)
+	get_tree().quit()
+
+
+## godot --headless --path game -- --silktest   the wall of webs, ground webs and the weaver.
+func _silk_test() -> void:
+	Game.persist = false
+	start_practice()
+	await _wait(0.3)
+	var me = arena.me
+	me.control = "test"
+	var report := func(what: String, ok: bool): print("SILKTEST %s: %s" % [what, "ok" if ok else "FAIL"])
+	var fresh := func(id: String, at: Vector2):
+		arena.practice_reset()
+		arena._load_map(id)
+		me.pos = at
+		me.last_pos = at
+		me.hp = me.max_hp
+		me.root_t = 0.0
+		me.web_guard = 0.0
+		me.wrap_t = 0.0
+		me.stun_t = 0.0
+		me.move = Vector2.ZERO
+	var ids: Array = ["wheel", "funnel", "gossamer", "larder", "weaver"]
+	var spawned := true
+	for id in ids:
+		var m = Maps.make(id)
+		spawned = spawned and m.on_floor(m.spawns[0]) and m.on_floor(m.spawns[1]) and m.theme == "silk"
+	report.call("five silk maps, spawns on the floor", spawned and Maps.THEME_ORDER.has("silk"))
+	fresh.call("larder", Vector2(440, 0))
+	me.move = Vector2.RIGHT
+	await _wait(0.4)
+	report.call("the wall catches whoever walks into it (root %.2f, guard %.2f)" % [me.root_t, me.web_guard], me.web_guard > 0.0 and arena.map.on_floor(me.pos))
+	me.move = Vector2.ZERO
+	await _wait(0.6)
+	report.call("a moment of being free of it after (root %.2f, guard %.2f)" % [me.root_t, me.web_guard], me.root_t <= 0.0 and me.web_guard > 0.0)
+	fresh.call("wheel", Vector2(190, 0))
+	await _wait(0.15)
+	report.call("a web on the ground sticks too", me.root_t > 0.0)
+	fresh.call("larder", Vector2(430, 0))
+	arena.shots.clear()
+	me.facing = Vector2.RIGHT
+	me.cds[Data.PRIMARY] = 0.0
+	arena._cast(me, Data.PRIMARY, Vector2(100, 0))
+	await _wait(1.2)
+	var past := false
+	for p in arena.shots:
+		past = past or not arena.map.on_floor(p.pos)
+	report.call("shots stop at the wall", not past and arena.shots.is_empty())
+	# The weaver
+	fresh.call("weaver", Vector2(-250, 0))
+	var weaver: Dictionary = {}
+	for f in arena.map.features:
+		if f.t == "weaver":
+			weaver = f
+	await _wait(0.2)
+	report.call("the weaver walks outside the wall", not weaver.is_empty() and not arena.map.on_floor(weaver.p))
+	me.pos = Vector2(-120, -100)
+	var wrapped := false
+	var waited := 0.0
+	while waited < 6.0 and not wrapped:
+		await _wait(0.1)
+		waited += 0.1
+		wrapped = me.wrap_t > 0.0
+		if not wrapped and me.web_guard <= 0.0 and me.root_t <= 0.0:
+			me.pos = Vector2(-120, -100)  # keep touching the web
+	report.call("touching a web gets you spat on (after %.1f s)" % waited, wrapped and me.stun_t > 0.0)
+	arena.hit(me, 1.0, Vector2.ZERO, null)
+	report.call("a blow breaks the web", me.wrap_t <= 0.0 and me.stun_t <= 0.0)
+	# Caught, and staying put
+	fresh.call("weaver", Vector2(-250, 0))
+	for f in arena.map.features:
+		if f.t == "weaver":
+			weaver = f
+	await _wait(0.1)
+	Silk.web_up(arena, weaver, me)
+	var took := false
+	for i in 30:
+		await _wait(0.1)
+		for l in weaver.landed:
+			took = took or l.took
+	report.call("someone who stays where they were is grabbed", took)
+	# Caught, then walking away in time
+	fresh.call("weaver", Vector2(-250, 0))
+	for f in arena.map.features:
+		if f.t == "weaver":
+			weaver = f
+	await _wait(0.1)
+	Silk.web_up(arena, weaver, me)
+	await _wait(Silk.WRAP + 0.05)
+	me.pos += Vector2(100, 0)
+	await _wait(0.8)
+	var missed := false
+	for l in weaver.landed:
+		missed = missed or not l.took
+	report.call("someone who walks away in time is missed", missed and me.alive)
+	arena.map.taken = [2, 0]
+	report.call("two carried off loses the side", Silk.lost(arena.map, 0) and not Silk.lost(arena.map, 1))
 	get_tree().quit()

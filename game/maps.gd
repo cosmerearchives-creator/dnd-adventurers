@@ -29,6 +29,8 @@ extends RefCounted
 ##                                 rises a level (d 1, whoever stands on it is lifted) or opens
 ##                                 into a pit (d -1, whoever stands on it falls)
 ##   flytrap, sundew, pitcher p, r the garden's plants (garden.gd)
+##   cobweb p, r                   a web on the ground: whoever walks into it is stuck (silk.gd)
+##   weaver rx, ry                 the giant spider walking round outside a silk map
 ##   wall   a, b                   a wall (a log in the grove); with period, phase and up it
 ##                                 rises out of the floor for `up` seconds, then sinks
 
@@ -36,6 +38,7 @@ const Garden = preload("res://garden.gd")
 const Tide = preload("res://tide.gd")
 const Cinders = preload("res://cinders.gd")
 const Works = preload("res://works.gd")
+const Silk = preload("res://silk.gd")
 
 const THEMES := {
 	"lava": {"name": "Ember", "floor": Color(0.34, 0.26, 0.27), "lines": Color(0.26, 0.19, 0.21)},
@@ -45,8 +48,9 @@ const THEMES := {
 	"garden": {"name": "Garden", "floor": Color(0.38, 0.27, 0.27), "lines": Color(0.3, 0.2, 0.21)},
 	"earth": {"name": "Burrow", "floor": Color(0.42, 0.33, 0.25), "lines": Color(0.33, 0.25, 0.18)},
 	"sky": {"name": "Sky", "floor": Color(0.38, 0.43, 0.52), "lines": Color(0.31, 0.36, 0.45)},
+	"silk": {"name": "Silk", "floor": Color(0.3, 0.29, 0.38), "lines": Color(0.24, 0.23, 0.32)},
 }
-const THEME_ORDER := ["lava", "trap", "grove", "sky", "earth"]
+const THEME_ORDER := ["lava", "trap", "grove", "sky", "earth", "silk"]
 const GALE_PUSH := 340.0  # faster than any bug walks, so a gale only goes one way
 
 const LAVA_DPS := 18.0
@@ -170,6 +174,50 @@ static var LAYOUTS := [
 		{"t": "gale", "box": Rect2(-160, -250, 320, 150), "dir": Vector2(1, 0)},
 		{"t": "gale", "box": Rect2(-160, 100, 320, 150), "dir": Vector2(-1, 0)},
 		{"t": "rock", "p": Vector2(-330, 0), "r": 30.0}, {"t": "rock", "p": Vector2(330, 0), "r": 30.0},
+]},
+	# ------------------------------------------------ silk: the edge is a wall of webs, and so are some patches of floor
+	{"id": "wheel", "theme": "silk", "name": "The Spinning Wheel", "hint": "A ring of webs round the hub. Touch a web and you are stuck for half a second.",
+		"shape": [["oct", 0, 0, 1040, 620, 150]],
+		"spawns": [Vector2(-370, 0), Vector2(370, 0)], "f": [
+		{"t": "cobweb", "p": Vector2(190, 0), "r": 42.0}, {"t": "cobweb", "p": Vector2(95, 165), "r": 42.0},
+		{"t": "cobweb", "p": Vector2(-95, 165), "r": 42.0}, {"t": "cobweb", "p": Vector2(-190, 0), "r": 42.0},
+		{"t": "cobweb", "p": Vector2(-95, -165), "r": 42.0}, {"t": "cobweb", "p": Vector2(95, -165), "r": 42.0},
+		{"t": "rock", "p": Vector2(0, 0), "r": 28.0},
+		{"t": "bloom", "p": Vector2(0, -75)}, {"t": "bloom", "p": Vector2(0, 75)},
+]},
+	{"id": "funnel", "theme": "silk", "name": "Funnel Web", "hint": "Hold the high ground in the funnel. Webs guard the low ground.",
+		"shape": [["ell", 0, 0, 520, 305]],
+		"spawns": [Vector2(-390, 0), Vector2(390, 0)], "f": [
+		{"t": "high", "box": Rect2(-130, -90, 260, 180), "h": 1},
+		{"t": "ramp", "box": Rect2(-270, -50, 140, 100), "up": Vector2(1, 0), "h": 1},
+		{"t": "ramp", "box": Rect2(130, -50, 140, 100), "up": Vector2(-1, 0), "h": 1},
+		{"t": "cobweb", "p": Vector2(0, -205), "r": 48.0}, {"t": "cobweb", "p": Vector2(0, 205), "r": 48.0},
+		{"t": "cobweb", "p": Vector2(-250, -140), "r": 38.0}, {"t": "cobweb", "p": Vector2(250, 140), "r": 38.0},
+]},
+	{"id": "gossamer", "theme": "silk", "name": "Gossamer Bridge", "hint": "Two lobes joined by a narrow web-hung bridge. Go through the gap.",
+		"shape": [["ell", -300, 0, 230, 290], ["ell", 300, 0, 230, 290], ["oct", 0, 0, 260, 200, 0]],
+		"spawns": [Vector2(-330, 0), Vector2(330, 0)], "ways": [Vector2(0, 0)], "f": [
+		{"t": "cobweb", "p": Vector2(0, -75), "r": 42.0}, {"t": "cobweb", "p": Vector2(0, 75), "r": 42.0},
+		{"t": "rock", "p": Vector2(-300, -130), "r": 28.0}, {"t": "rock", "p": Vector2(300, 130), "r": 28.0},
+		{"t": "bloom", "p": Vector2(-390, -150)}, {"t": "bloom", "p": Vector2(390, 150)},
+]},
+	{"id": "larder", "theme": "silk", "name": "The Larder", "hint": "Webs everywhere. Knock them into a web and they are stuck.",
+		"shape": [["oct", 0, 0, 1000, 600, 120]],
+		"spawns": [Vector2(-370, 0), Vector2(370, 0)], "f": [
+		{"t": "cobweb", "p": Vector2(-200, -150), "r": 44.0}, {"t": "cobweb", "p": Vector2(200, 150), "r": 44.0},
+		{"t": "cobweb", "p": Vector2(-200, 150), "r": 44.0}, {"t": "cobweb", "p": Vector2(200, -150), "r": 44.0},
+		{"t": "cobweb", "p": Vector2(0, 0), "r": 50.0},
+		{"t": "cobweb", "p": Vector2(0, -230), "r": 36.0}, {"t": "cobweb", "p": Vector2(0, 230), "r": 36.0},
+		{"t": "spring", "p": Vector2(-330, -170), "r": 40.0}, {"t": "spring", "p": Vector2(330, 170), "r": 40.0},
+]},
+	{"id": "weaver", "theme": "silk", "name": "The Weaver's Web", "hint": "A giant spider walks outside. Touch any web and it spits at you: break free, or walk away before it lands. Two of a side carried off loses.",
+		"shape": [["oct", 0, 0, 820, 480, 100]],
+		"spawns": [Vector2(-290, 0), Vector2(290, 0)], "f": [
+		{"t": "cobweb", "p": Vector2(-120, -100), "r": 40.0}, {"t": "cobweb", "p": Vector2(120, 100), "r": 40.0},
+		{"t": "cobweb", "p": Vector2(-120, 100), "r": 40.0}, {"t": "cobweb", "p": Vector2(120, -100), "r": 40.0},
+		{"t": "cobweb", "p": Vector2(0, 0), "r": 44.0},
+		{"t": "cobweb", "p": Vector2(0, -170), "r": 34.0}, {"t": "cobweb", "p": Vector2(0, 170), "r": 34.0},
+		{"t": "weaver", "p": Vector2(0, 345), "r": 60.0, "rx": 580.0, "ry": 345.0},
 ]},
 	# ------------------------------------------------ lava
 	{"id": "pools", "theme": "lava", "name": "Ember Pools", "hint": "Pools of lava burn whoever stands in them.",
@@ -399,6 +447,7 @@ var spawns: Array = []
 var ways: Array = []
 var radius := 345.0      # the arena's current size: 345 is full, less while it shrinks
 var features: Array = []
+var taken := [0, 0]         # silk: wizards the weaver has carried off, by team
 var everything: Array = []  # a large world's features; `features` is then only what is near the player
 var centre := Vector2i.ZERO  # the cell the route grid lies round; it follows the player in a large world
 var known := PackedByteArray()  # a large world's cells worked out so far: 0 not yet, 1 open, 2 shut
@@ -736,7 +785,12 @@ func dry_spot(p: Vector2) -> Vector2:
 
 ## Burrow maps are walled in: the edge is a straight wall, not a drop or lava.
 func walled() -> bool:
-	return theme == "earth"
+	return theme == "earth" or theme == "silk"
+
+
+## A silk map's edge is a wall of webs: whatever walks into it is caught, and shots stop.
+func webbed() -> bool:
+	return theme == "silk"
 
 
 ## Sky maps hang over nothing: whatever goes down there is gone.
@@ -830,6 +884,8 @@ func danger(p: Vector2, clever: bool) -> bool:
 	if not clever:
 		return false
 	for f in here(p):
+		if f.t == "cobweb" and p.distance_to(f.p) < f.r + 12.0:
+			return true
 		if f.t == "tide" and Tide.threatens(self, f, p):
 			return true
 		if f.t == "stun" and f.wait <= 0.0 and p.distance_to(f.p) < 34.0:
@@ -1216,6 +1272,8 @@ func update(delta: float, arena) -> void:
 	Tide.update(self, arena)
 	Cinders.update(self, arena)
 	Works.update(self, delta, arena)
+	if webbed():
+		Silk.update(self, delta, arena)
 	for a in arena.actors:
 		if a.alive:
 			_touch(a, delta, arena)
@@ -1292,6 +1350,9 @@ func _touch(a, delta: float, arena) -> void:
 				if c >= ARC_WARN and c < ARC_WARN + ARC_LIVE and a.stun_guard <= 0.0 and _near_line(a.pos, f.a, f.b) < 8.0 + a.radius * 0.6:
 					arena.dot(a, 9.0, Color(1.0, 0.95, 0.5))
 					stun(a, 0.9, arena)
+			"cobweb":
+				if a.pos.distance_to(f.p) < f.r + a.radius * 0.3:
+					Silk.stick(arena, a)
 			"bloom":
 				if f.wait <= 0.0 and a.kind == "wizard" and a.hp < a.max_hp - 4.0 and a.pos.distance_to(f.p) < 20.0 + a.radius * 0.5:
 					f.wait = 9.0
@@ -1387,6 +1448,15 @@ func draw_platform(c: CanvasItem, t: float) -> void:
 		c.draw_colored_polygon(pieces[i], under)
 	c.draw_set_transform(Vector2.ZERO)
 	# All the rims first, then all the floors, so overlapping pieces join without seams.
+	if webbed():
+		Silk.rim(c, outlines, pieces)
+		for piece in pieces:
+			c.draw_colored_polygon(piece, look.floor)
+		for i in 110:
+			var q := Vector2(fposmod(i * 197.3, 1100.0) - 550.0, fposmod(i * 89.7 + i * i * 3.1, 640.0) - 320.0) * k
+			if on_floor(q) and on_floor(q + Vector2(10, 10)) and on_floor(q - Vector2(10, 10)):
+				c.draw_rect(Rect2(q, Vector2(6, 6) if i % 3 else Vector2(10, 4)), look.lines)
+		return
 	if walled():
 		# A wall all the way round: a pale top, a dark face on the inside.
 		for i in pieces.size():
@@ -1601,6 +1671,8 @@ func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 					c.draw_arc(f.p, f.r * k, 0, TAU, 36, Color(0.75, 1.0, 0.95, 0.7 * (1.0 - k)), 3.0, true)
 			"bloom":
 				_draw_bloom(c, f)
+			"cobweb":
+				Silk.draw_cobweb(c, f, time)
 			"flytrap", "sundew", "pitcher":
 				Garden.draw(c, f, time)
 			"tree":

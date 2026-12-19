@@ -72,6 +72,7 @@ var boss_ref = null
 var gust := Vector2.ZERO  # the Emperor Dragonfly's wind over its whole eyrie
 const Bosses = preload("res://bosses.gd")
 const Growth = preload("res://growth.gd")
+const Silk = preload("res://silk.gd")
 var level_pending := false
 var cast_id := ""
 var cast_pow := 1.0   # damage multiplier of the ability being cast
@@ -149,7 +150,9 @@ func _ready() -> void:
 		else:
 			var age: float = time + INTRO - maxf(0.0, intro_t)
 			var half: Vector2 = get_viewport_rect().size / 2.0 + Vector2(220, 220)
-			if map.deadly():
+			if map.webbed():
+				Silk.backdrop(c, age, cam.position, half)
+			elif map.deadly():
 				Art.sky(c, age, 1.0, cam.position, half)
 			else:
 				Art.lava(c, age, 1.0, cam.position, half)
@@ -490,6 +493,11 @@ func _check_end(delta: float) -> void:
 		# The adventure is won when the boss falls.
 		theirs = not (world_state().boss and Run.last_world(adv))
 		mine = me.alive  # an egg left standing does not keep the run going
+	if map.webbed():
+		if Silk.lost(map, 0):
+			mine = false
+		if Silk.lost(map, 1):
+			theirs = false
 	if not theirs or not mine:
 		result = "won" if mine else "lost"
 		end_t = 1.6
@@ -592,6 +600,8 @@ func _update_actor(a, delta: float) -> void:
 	if map.walled() and not map.on_floor(a.pos):
 		a.pos = map.wall_stop(before, a.pos)
 		a.knock *= 0.4
+		if map.webbed():
+			Silk.stick(self, a)
 	if a.thrown_t > 0.0:
 		_crash(a, delta)
 	a.knock *= exp(-3.0 * delta)
@@ -906,6 +916,8 @@ func _catch_shot(a, p: Dictionary) -> bool:
 func hit(a, dmg: float, kb: Vector2, _from) -> void:
 	if not a.alive or end_t >= 0.0 or a.reborn_t > 0.0 or a.under:
 		return
+	if a.wrap_t > 0.0:
+		Silk.broken(self, a)
 	if a.kind == "errand":
 		a.knock += kb * (1.0 - a.resist)
 		a.hurt_t = 0.18
@@ -1013,6 +1025,8 @@ func teammate(o, team: int, from) -> bool:
 func shove(a, kb: Vector2) -> void:
 	if not a.alive or end_t >= 0.0:
 		return
+	if a.wrap_t > 0.0:
+		Silk.broken(self, a)
 	if a.shield_hp > 0.0:
 		_ring(a.pos, a.radius + 14.0, Color(0.8, 0.95, 1.0))
 	elif not (a.steady and a.rush_t > 0.0):
@@ -1659,6 +1673,8 @@ func _update_shots(delta: float) -> void:
 		var wall = map.solid_at(p.pos, p.r)
 		if wall == null and map.height(p.pos) > p.h + Maps.STEP:
 			wall = {"t": "wall"}  # the face of a cliff
+		if wall == null and map.webbed() and not map.on_floor(p.pos):
+			wall = {"t": "web"}  # the wall of webs round a silk map
 		if wall == null:
 			var dew = map.sundew_at(p.pos)
 			if dew != null and not is_same(dew, p.dew):
@@ -2130,6 +2146,8 @@ func _draw() -> void:
 	order.sort_custom(func(a, b): return a.pos.y < b.pos.y)
 	for a in order:
 		Art.actor(self, a, a == me, not map.on_floor(a.pos))
+	if map.webbed():
+		Silk.draw_over(self, map, time)
 	if me.alive and me.force_t <= 0.0 and Growth.has_trait(me, "gun"):
 		# The right claw is ready to throw someone twice as far.
 		var claw: Vector2 = me.pos - Vector2(0, me.lift) + (me.look * 30.0 + me.look.orthogonal() * 18.0) * Art.BUG_SIZE

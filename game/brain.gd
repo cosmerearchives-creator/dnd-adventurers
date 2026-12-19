@@ -5,6 +5,7 @@ const Data = preload("res://data.gd")
 const Orchid = preload("res://orchid.gd")
 const Bosses = preload("res://bosses.gd")
 const Maps = preload("res://maps.gd")
+const Silk = preload("res://silk.gd")
 static var skip: PackedStringArray = PackedStringArray()   # tests only: parts of Medium and Hard to switch off, to see what each is worth
 const HIDDEN_SIGHT := 95.0  # how close you must be to notice a bug in hiding
 
@@ -193,6 +194,7 @@ static func _wizard(a, arena, delta: float) -> void:
 	for z in arena.zones:
 		if z.team != a.team and a.pos.distance_to(z.pos) < z.r + 20.0:
 			mv += (a.pos - z.pos).normalized() * (1.0 + a.skill)
+	mv += Silk.steer(a, arena)
 	var off: bool = not arena.map.on_floor(a.pos)
 	if off:
 		mv = (arena.map.nearest_floor(a.pos) - a.pos).normalized() * 3.0

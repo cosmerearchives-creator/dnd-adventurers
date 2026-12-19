@@ -80,6 +80,9 @@ var counter_hold := 0.0
 var counter_used := false
 var counter_ab := {}
 var root_t := 0.0
+var web_guard := 0.0   # silk maps: cannot be stuck to a web again until this runs out
+var wrap_t := 0.0      # spat on by the weaver: helpless, until a blow breaks the web
+var grab_spot := Vector2.INF  # where the weaver is about to land on this bug
 # Wasp: venom stacks (each hurts over time) and a short untouchable blur.
 var cloak_t := 0.0   # the mantis's leaf mimic: foes lose track of it
 var venom := 0.0

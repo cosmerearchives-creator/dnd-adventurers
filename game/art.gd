@@ -5,6 +5,7 @@ const Orchid = preload("res://orchid.gd")
 const Bosses = preload("res://bosses.gd")
 const Data = preload("res://data.gd")
 const Bugs = preload("res://bugs.gd")
+const Silk = preload("res://silk.gd")
 
 const BUG_SIZE := 0.64  # drawing units to world units
 
@@ -274,7 +275,9 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 			c.draw_circle(o + Vector2(0, -r * 0.55), r * 0.62, body)
 			c.draw_arc(o + Vector2(0, -r * 0.55), r * 0.42, 0, TAU, 20, Color(0.8, 0.2, 0.2), 3.0, true)
 			c.draw_circle(o + Vector2(0, -r * 0.55), r * 0.12, Color(0.8, 0.2, 0.2))
-	if a.stun_t > 0.0:
+	if a.wrap_t > 0.0:
+		Silk.draw_wrap(c, p, r, a.wrap_t)
+	if a.stun_t > 0.0 and a.wrap_t <= 0.0:
 		for i in 3:
 			var at: Vector2 = p + Vector2.from_angle(a.anim * 7.0 + TAU * i / 3.0) * (r + 7.0)
 			c.draw_polyline(PackedVector2Array([at + Vector2(3, -9), at + Vector2(-3, -1), at + Vector2(3, 1), at + Vector2(-3, 9)]), Color(1.0, 0.95, 0.35), 3.0, true)
