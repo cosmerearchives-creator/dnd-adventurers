@@ -103,7 +103,7 @@ Built 2026-12-19, the Cinderlands' own sites. All are major (an ember each) and 
 - The Broken Bridge: an island in a lava river too wide to wade. The south bridge is three slabs, each of which cracks when stepped on, sinks after 0.9 s and is back 4 s later: keep walking. The north bridge has lost its middle and costs some health, or a dash. Bile Bugs spit from the island. Gives a part.
 - The Ash Drift: looks deserted. Four Ticks lie buried round the chest and eight more in three of the six other drifts, different ones each run. Twitching feelers give them away; come within 125 and they burst out together. Ash slows everyone but Ticks. Gives experience.
 
-Built 2026-12-19, the rest of the worlds. A run is now three worlds long: the Bloom, then two of the Cinderlands, the Hollows, the Windshelf and the Humming Yard, drawn by the run's seed (`Run.draw_worlds`). Claude chose this order, the owner has not confirmed it. Foes have 1.4 and then 1.8 times their health, and hit 1.2 and 1.35 times as hard. The first two bosses leave cocoons; beating the third wins.
+Built 2026-12-19, the rest of the worlds. A run is now three worlds long: the Bloom, then two of the Cinderlands, the Hollows, the Windshelf and the Humming Yard, drawn by the run's seed (`Run.draw_worlds`). The owner confirmed the random draw on 2026-12-19. Foes have 1.4 and then 1.8 times their health, and hit 1.2 and 1.35 times as hard. The first two bosses leave cocoons; beating the third wins.
 
 Every boss has an opening, when blows land 1.5 times as hard, and changes at about 65% and 30% health:
 - The Magma Scorpion (Cinderlands, `scorpion.gd`): her tail stabs a marked spot. If it misses, it sticks for 2.8 s. Later she stabs two and three times running and only the last sticks, and the ground splits from her claws. Her den floods from the edges at each change.
@@ -126,7 +126,6 @@ Still to come:
 - What unlocks the other eight bugs (Moth, Cicada, Spider, Dragonfly, Firefly, Ant, Crab, Wasp)?
 - Besides the Molting Stone, which special events can change a locked part?
 - A molt cannot grow the defensive, because it has no body part of its own. Should it, and as what?
-- Is it right that the Bloom always comes first and the next two are drawn at random, or should you choose which way to go?
 - Should the Pill Bug's opening be eased?
 
 ## Constraints
