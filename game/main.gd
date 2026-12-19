@@ -1573,6 +1573,7 @@ func _sites_test() -> void:
 	arena.me.placed = false
 	for i in 40:
 		await _wait(0.5)
+		arena.me.pos = spot.at + Vector2(0, 500)  # or a tick shoves you far enough off to end the fight
 		if arena.egg == null:
 			break
 	_check("left alone, the foes break it, and it gives nothing", w.used.has(spot.id) and w.petals == petals + 1 and w.drops.is_empty())
