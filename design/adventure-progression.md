@@ -12,7 +12,13 @@ Status: **being decided, nothing built yet.** This note records what has been de
 - 2026-12-18: The kind of world to aim for is Ravenswatch's: open areas to explore, with **points of interest that spawn at random**. **No timer.** (A reference for structure only; names, art, enemies and layouts stay our own.)
 - 2026-12-18: **Every run starts fresh**, won or lost. No power carries over.
 - 2026-12-18: The Beetle is the first starting bug; the others are **unlocked by things you do elsewhere in the game**. Which deeds unlock which bug is not decided.
-- 2026-12-18: Each level offers **a pick of one from three**, but **not shown as cards**: it must be something that fits a game about bugs. The form is not decided.
+- 2026-12-18: Each level offers **a pick of one from three**, but **not shown as cards**: it must be something that fits a game about bugs. See molting, next.
+- 2026-12-18: Levelling up is **molting**. When XP fills, your shell cracks and glows; you keep fighting and molt when you choose. The game pauses and zooms in on your curled-up bug, three parts of its body swell and glow, and you pick which one grows (each ability slot already owns a body part). You burst out with that part visibly changed and leave your husk on the ground. Must work by tap, keyboard and controller.
+
+## Suggested, not decided
+- Call levels "instars" (the stages between molts).
+- Bosses give a rarer, bigger change (a "twist" to how one ability works) through a cocoon.
+- About 10 to 12 molts in an hour, enough to max two or three abilities but not all.
 
 ## How it works today
 - Kills give XP (`Data` table by foe kind; rival wizards count as "wizard"). Needed XP per level is `Data.xp_to_next(level) = 30 + 20 * level`.
