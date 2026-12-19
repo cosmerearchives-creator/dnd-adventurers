@@ -1164,7 +1164,7 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 	if a.cloak_t > 0.0 and ab.kind != "cloak":
 		cast_pow *= 1.6
 		a.cloak_t = 0.0
-	a.cds[slot] = recharge(a, slot) * (1.35 if a.team == 1 and not duel else 1.0)
+	a.cds[slot] = recharge(a, slot) * (1.35 if a.team == 1 and a.kind != "wizard" else 1.0)  # wild bugs only: wizards recharge alike
 	if slot == Data.ULTIMATE and not a.grown.is_empty():
 		a.cds[slot] = Growth.spend(self, a, a.cds[slot])
 	a.reveal_t = 1.2
