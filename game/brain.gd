@@ -97,7 +97,14 @@ static func _wizard(a, arena, delta: float) -> void:
 		a.casts.append([Data.MOVEMENT, arena.map.nearest_floor(a.pos)])
 		return
 	if _ready_spell(a, Data.SHIELD):
-		if (threat != null and randf() < a.skill * 0.25) or (a.hp < a.max_hp * 0.35 and dist < 170.0 and randf() < 0.05):
+		var sb: Dictionary = Data.ABILITIES[a.spells[Data.SHIELD]]
+		var wanted: bool = (threat != null and randf() < a.skill * 0.25) or (a.hp < a.max_hp * 0.35 and dist < 170.0 and randf() < 0.05)
+		# A push is for foes close by; a mending cloak for when hurt.
+		if sb.has("push") and dist < sb.push[0] and randf() < 0.1:
+			wanted = true
+		if sb.has("heal") and a.hp < a.max_hp * 0.6 and randf() < 0.1:
+			wanted = true
+		if wanted:
 			a.casts.append([Data.SHIELD, a.pos])
 	if _ready_spell(a, Data.UTILITY) and randf() < 0.2:
 		var ub: Dictionary = Data.ABILITIES[a.spells[Data.UTILITY]]

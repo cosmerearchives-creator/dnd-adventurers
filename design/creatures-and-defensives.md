@@ -1,8 +1,10 @@
 # New creatures and per-bug defensive abilities
 
-Branch: `creatures` (worktree `D:\Cinder Circle-creatures`, cut from `cinder-circle`). Status: planning.
+Branch: `creatures` (worktree `D:\Cinder Circle-creatures`, cut from `cinder-circle`). Status: defensives and the new pick order are built (not released); creatures still to do.
 
 ## Decided
+- **Arena pick order (owner):** round 1 picks primary and movement; then one pick per round in the order secondary, melee, utility, defensive, ultimate (rounds 2-6); rounds 7-9 pick nothing. This means the arena no longer levels up repeat picks (max 3).
+- Duel keeps its own draft and the shared Ward for now.
 - Each bug gets its **own defensive ability**, and the defensive slot (slot 6) is **part of the draft pick**, like the other six slots. Today slot 6 is the shared Ward, fixed in every kit and never drafted.
 
 ## Open (not yet answered)

@@ -14,15 +14,15 @@ const SLOTS := 7
 
 const ELEMENTS := {
 	"fire": {"name": "Ember", "color": Color(1.0, 0.5, 0.2), "tag": "Damage over time. Everything it touches keeps burning.",
-		"kit": ["ember_dart", "fireball", "cinder_lash", "flame_dash", "smolder_aura", "pyre_nova", "ward"]},
+		"kit": ["ember_dart", "fireball", "cinder_lash", "flame_dash", "smolder_aura", "pyre_nova", "scorch_shell"]},
 	"grass": {"name": "Bloom", "color": Color(0.45, 0.85, 0.4), "tag": "Heals you and your allies while it hurts the other side.",
-		"kit": ["thorn_shot", "seed_bomb", "vine_whip", "vine_vault", "bloom", "overgrowth", "ward"]},
+		"kit": ["thorn_shot", "seed_bomb", "vine_whip", "vine_vault", "bloom", "overgrowth", "spore_cloak"]},
 	"plasma": {"name": "Static", "color": Color(0.7, 0.55, 1.0), "tag": "Wild damage. A hit might tickle or might flatten.",
-		"kit": ["arc_bolt", "plasma_orb", "static_slash", "phase_step", "ion_burst", "plasma_lance", "ward"]},
+		"kit": ["arc_bolt", "plasma_orb", "static_slash", "phase_step", "ion_burst", "plasma_lance", "static_veil"]},
 	"air": {"name": "Gale", "color": Color(0.45, 0.9, 0.95), "tag": "Little damage, big shoves. Puts things where it wants them.",
-		"kit": ["needle_gust", "cyclone", "wing_buffet", "slipstream", "wing_storm", "tornado", "ward"]},
+		"kit": ["needle_gust", "cyclone", "wing_buffet", "slipstream", "wing_storm", "tornado", "gust_veil"]},
 	"earth": {"name": "Burrow", "color": Color(0.78, 0.62, 0.4), "tag": "Slow and tough. Hits like a landslide and will not be shoved around.",
-		"kit": ["pebble_flick", "boulder_toss", "shell_bash", "roll", "harden", "quake", "ward"]},
+		"kit": ["pebble_flick", "boulder_toss", "shell_bash", "roll", "harden", "quake", "curl_up"]},
 }
 const ELEMENT_ORDER := ["fire", "plasma", "grass", "air", "earth"]
 
@@ -95,6 +95,19 @@ const ABILITIES := {
 	"quake": {"slot": 5, "el": "earth", "name": "Burrow Burst", "kind": "quake", "cd": 45.0, "lo": 14.0, "hi": 14.0, "kb": 620.0, "range": 330.0, "r": 80.0,
 		"desc": "The ground bursts in three rolling blows ahead of you, each one nearer the end of its warning."},
 	# ---- Everyone
+	# ---- Defensive: each bug has its own. All are shields (`absorb` for `time` s) with one twist:
+	# `thorns` hurts whoever strikes it, `heal` mends the caster, `push` shoves foes near it
+	# ([range, shove]), `slow` is how long the caster is slowed by the weight of it.
+	"scorch_shell": {"slot": 6, "el": "fire", "name": "Scorch Shell", "kind": "shield", "cd": 11.0, "time": 3.0, "absorb": 18.0, "thorns": 6.0,
+		"desc": "A shell of flame that soaks damage and scorches anything that strikes it."},
+	"spore_cloak": {"slot": 6, "el": "grass", "name": "Spore Cloak", "kind": "shield", "cd": 12.0, "time": 3.0, "absorb": 14.0, "heal": 14.0,
+		"desc": "A cloak of spores that soaks damage and mends you as it forms."},
+	"static_veil": {"slot": 6, "el": "plasma", "name": "Static Veil", "kind": "shield", "cd": 10.0, "time": 2.5, "absorb": 14.0, "thorns": 12.0,
+		"desc": "A crackling veil. Soaks a little, but whoever hits it is zapped hard."},
+	"gust_veil": {"slot": 6, "el": "air", "name": "Gust Veil", "kind": "shield", "cd": 10.0, "time": 2.5, "absorb": 12.0, "push": [150.0, 520.0],
+		"desc": "A whirl of wind that throws nearby foes back, then shields you for a moment."},
+	"curl_up": {"slot": 6, "el": "earth", "name": "Curl Up", "kind": "shield", "cd": 14.0, "time": 3.0, "absorb": 45.0, "slow": 3.0,
+		"desc": "Curl into your shell and soak a huge amount of damage, but you walk slowly."},
 	"ward": {"slot": 6, "el": "", "name": "Ward", "kind": "shield", "cd": 10.0, "time": 3.0, "absorb": 25.0,
 		"desc": "A shield that soaks a good deal of damage and cannot be shoved, for three seconds."},
 }
@@ -123,11 +136,13 @@ const STATS := {
 const BUG_RADIUS := 20.0
 ## The bug that goes with each element, and the body part each ability slot owns.
 const BUGS := {"fire": "Beetle", "plasma": "Spider", "grass": "Mantis", "air": "Dragonfly", "earth": "Pill Bug"}
-const PART_NAMES := ["right claw", "back gland", "left claw", "legs", "abdomen", "head"]
+const PART_NAMES := ["right claw", "back gland", "left claw", "legs", "abdomen", "head", "shell"]
 const MAX_LEVEL_ARENA := 3
 const MAX_LEVEL_ADVENTURE := 5
 ## Which slot is raced for before each arena round. Round 1 starts with only a primary.
-const ARENA_PICKS := [0, 1, 2, 3, 4, 5, 0, 1, 2]
+## What the team races for before each round: round 1 takes primary and movement, then one slot a
+## round up to the ultimate, and the last rounds pick nothing.
+const ARENA_PICKS := [[0, 3], [1], [2], [4], [6], [5], [], [], []]
 ## Experience for a kill, by foe kind ("wizard" for rival wizards).
 const XP := {"imp": 4, "spitter": 7, "brute": 18, "warden": 120, "wizard": 25}
 const TEAM_NAMES := ["You", "Wren", "Bram"]

@@ -224,6 +224,13 @@ func _draw() -> void:
 				else:
 					draw_circle(origin, rr, Color(col, 0.14))
 					draw_arc(origin, rr, 0, TAU, 36, Color(col.lightened(0.3), 0.9), 3.0, true)
+			if ab.has("push") and t > up and t < up + 0.5:
+				var k2: float = (t - up) / 0.5
+				draw_arc(origin, 20.0 + 70.0 * k2, 0, TAU, 36, Color(col, 1.0 - k2), 4.0, true)
+			if ab.has("heal") and t > up and t < up + 1.0:
+				for i in 3:
+					var rise: float = clampf((t - up) / 1.0 + i * 0.08, 0.0, 1.0)
+					_plus(origin + Vector2((i - 1) * 14.0, -34.0 - rise * 24.0), Color(0.6, 1.0, 0.6, 1.0 - rise))
 			# The dummy throws a pebble; it bounces off.
 			var throw := 1.0
 			if t > throw and t < throw + 0.9:
@@ -236,7 +243,7 @@ func _draw() -> void:
 					var b: float = k - 1.0
 					draw_circle(to + Vector2(b * 40.0, -sin(b * PI) * 26.0), 5.0, Color(0.55, 0.45, 0.35, 1.0 - b))
 					draw_arc(to, 8.0 + b * 12.0, 0, TAU, 12, Color(1, 1, 0.8, 1.0 - b), 2.0, true)
-			hit = 99.0
+			hit = throw + 0.45 if ab.has("thorns") else 99.0
 
 	# The dummy, shoved and flashing when hit.
 	var since: float = t - hit

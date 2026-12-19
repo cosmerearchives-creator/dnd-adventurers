@@ -433,7 +433,7 @@ func _process(delta: float) -> void:
 			if autoplay:
 				# The computer simply strengthens whatever it can.
 				while int(adv.points) > 0:
-					var slot := randi() % (Data.SLOTS - 1)
+					var slot := randi() % Data.SLOTS
 					if int(adv.levels[0][slot]) < Data.MAX_LEVEL_ADVENTURE:
 						adv.levels[0][slot] = int(adv.levels[0][slot]) + 1
 						adv.points = int(adv.points) - 1
@@ -684,6 +684,9 @@ func hit(a, dmg: float, kb: Vector2, _from) -> void:
 		dmg -= soaked
 		kb = Vector2.ZERO
 		_ring(a.pos, a.radius + 14.0, Color(0.8, 0.95, 1.0))
+		# A thorned shield hurts whoever struck it (never twice in a row from the same blow).
+		if a.shield_thorns > 0.0 and _from != null and _from.alive and _from.team != a.team and _from.shield_thorns <= 0.0:
+			hit(_from, a.shield_thorns, Vector2.ZERO, null)
 		if a.shield_hp <= 0.0:
 			a.shield_t = 0.0
 		if dmg < 0.5:
@@ -874,7 +877,18 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 		"shield":
 			a.shield_t = ab.time
 			a.shield_hp = ab.absorb
-			_ring(a.pos, a.radius + 14.0, Color(0.8, 0.95, 1.0))
+			a.shield_thorns = ab.get("thorns", 0.0)
+			var tint: Color = Data.element_color(ab.el) if ab.el != "" else Color(0.8, 0.95, 1.0)
+			_ring(a.pos, a.radius + 14.0, tint)
+			if ab.has("heal"):
+				heal(a, ab.heal * cast_heal)
+			if ab.has("slow"):
+				a.slow_t = maxf(a.slow_t, ab.slow)
+			if ab.has("push"):
+				_ring(a.pos, ab.push[0], tint)
+				for o in actors:
+					if o.alive and o.team != a.team and o != a and a.pos.distance_to(o.pos) <= ab.push[0] + o.radius:
+						shove(o, (o.pos - a.pos).normalized() * ab.push[1])
 	Game.sfx("cast")
 
 
@@ -1786,12 +1800,12 @@ func _adventure_menu(v: VBoxContainer) -> void:
 		demo.time = 0.0
 	inner.add_child(demo)
 	inner.add_child(d_desc)
-	for slot in Data.SLOTS - 1:
+	for slot in Data.SLOTS:
 		var id: String = me.spells[slot]
 		var lv := int(adv.levels[0][slot])
 		var can: bool = int(adv.points) > 0 and lv < Data.MAX_LEVEL_ADVENTURE
 		var text := "%s  Lv %d" % [Data.ABILITIES[id].name, lv] + ("  +" if can else ("  max" if lv >= Data.MAX_LEVEL_ADVENTURE else ""))
-		var b := UI.button(text, _spend.bind(slot), 54)
+		var b := UI.button(text, _spend.bind(slot), 46)
 		b.add_theme_font_size_override("font_size", 24)
 		b.add_theme_color_override("font_color", Data.element_color(Data.ABILITIES[id].el))
 		b.modulate = Color.WHITE if can else Color(1, 1, 1, 0.6)

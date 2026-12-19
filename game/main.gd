@@ -277,7 +277,7 @@ func show_help() -> void:
 func start_run() -> void:
 	round_index = 0
 	run_maps = Maps.run_order(Data.ROUNDS.size())
-	kits = [["", "", "", "", "", "", "ward"], ["", "", "", "", "", "", "ward"], ["", "", "", "", "", "", "ward"]]
+	kits = [["", "", "", "", "", "", ""], ["", "", "", "", "", "", ""], ["", "", "", "", "", "", ""]]
 	levels = [[1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1]]
 	_start_bug_race("arena")
 
@@ -347,15 +347,19 @@ func _preview(parts: Dictionary) -> Control:
 
 ## Before every arena round the team races for one slot.
 func _start_arena_race() -> void:
-	var slot: int = Data.ARENA_PICKS[round_index]
+	var slots: Array = Data.ARENA_PICKS[round_index]
+	if slots.is_empty():
+		start_round.call_deferred()
+		return
 	if autotest:
-		var order := Data.versions(slot, pool)
-		order.shuffle()
-		_apply_picks([order[0], order[1], order[2]], slot)
+		for slot in slots:
+			var order := Data.versions(slot, pool)
+			order.shuffle()
+			_apply_picks([order[0], order[1], order[2]], slot)
 		start_round.call_deferred()
 		return
 	draft_mode = "arena"
-	draft_order = [slot]
+	draft_order = slots.duplicate()
 	_start_race()
 
 
@@ -386,6 +390,11 @@ func start_practice() -> void:
 	add_child(arena)
 
 
+## What taking a slot's ability does to your body: the defensive has no part of its own.
+func _changes(slot: int) -> String:
+	return "A shield that works with your body" if slot == 6 else "Changes your %s" % Data.PART_NAMES[slot]
+
+
 func _begin_slot() -> void:
 	draft_claims.clear()
 	draft_cards.clear()
@@ -400,9 +409,9 @@ func _begin_slot() -> void:
 		v.add_child(UI.label("This game: %s. Each ability you take swaps in its own part." % Data.pool_names(pool), 24, Color(0.9, 0.82, 0.8), true))
 	elif draft_mode == "arena":
 		var round_name: String = "%s on %s" % [Data.ROUNDS[round_index].name, Maps.make(_round_map()).title]
-		v.add_child(UI.label("Round %d of %d, %s. Changes your %s." % [round_index + 1, Data.ROUNDS.size(), round_name, Data.PART_NAMES[draft_slot]], 24, Color(0.9, 0.82, 0.8), true))
+		v.add_child(UI.label("Round %d of %d, %s. %s." % [round_index + 1, Data.ROUNDS.size(), round_name, _changes(draft_slot)], 24, Color(0.9, 0.82, 0.8), true))
 	else:
-		v.add_child(UI.label("Ability %d of %d. Changes your %s." % [draft_i + 1, draft_order.size(), Data.PART_NAMES[draft_slot]], 24, Color(0.9, 0.82, 0.8), true))
+		v.add_child(UI.label("Ability %d of %d. %s." % [draft_i + 1, draft_order.size(), _changes(draft_slot)], 24, Color(0.9, 0.82, 0.8), true))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(row)
@@ -438,7 +447,7 @@ func _begin_slot() -> void:
 	if draft_slot < 0:
 		return
 	if draft_mode == "arena":
-		for slot in Data.SLOTS - 1:
+		for slot in Data.SLOTS:
 			if kits[0][slot] != "":
 				have.append("%s %s" % [Data.ABILITIES[kits[0][slot]].name, "*".repeat(int(levels[0][slot]))])
 	else:
@@ -560,16 +569,15 @@ func _finish_draft() -> void:
 			_start_adventure_race()
 		return
 	if draft_mode == "arena":
-		var picks: Array = []
-		for m in 3:
-			picks.append(draft_picks[m][0])
-		_apply_picks(picks, draft_slot)
+		for i in draft_order.size():
+			var picks: Array = []
+			for m in 3:
+				picks.append(draft_picks[m][i])
+			_apply_picks(picks, draft_order[i])
 		start_round()
 		return
 	# Adventure: the kits are kept, and abilities start at level 1.
 	var adv_kits: Array = draft_picks
-	for m in 3:
-		adv_kits[m].append("ward")
 	Game.data.adventure = {"kits": adv_kits, "bases": bases.duplicate(), "pool": pool.duplicate(), "levels": [[1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1]],
 		"level": 1, "xp": 0, "points": 0}
 	Game.save()
@@ -663,7 +671,7 @@ func show_adventure_menu() -> void:
 
 func _start_adventure_race() -> void:
 	draft_mode = "adventure"
-	draft_order = [0, 1, 2, 3, 4, 5]
+	draft_order = [0, 1, 2, 3, 4, 5, 6]
 	_start_race()
 
 
@@ -767,7 +775,8 @@ func _demo_shots() -> void:
 	Game.persist = false
 	var sheets := [["ember_dart", "fireball", "cinder_lash", "flame_dash", "smolder_aura", "pyre_nova"],
 		["overgrowth", "phase_step", "plasma_lance", "tornado", "roll", "harden"],
-		["quake", "bloom", "wing_storm", "boulder_toss", "static_slash", "slipstream"]]
+		["quake", "bloom", "wing_storm", "boulder_toss", "static_slash", "slipstream"],
+		["scorch_shell", "spore_cloak", "static_veil", "gust_veil", "curl_up", "ward"]]
 	var moments := [0.55, 0.75, 0.95, 1.15, 1.4, 1.8]
 	for n in sheets.size():
 		var v := _new_screen()
@@ -866,7 +875,7 @@ func _spell_test() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	for el in Data.ELEMENT_ORDER:
-		for slot in Data.SLOTS - 1:
+		for slot in Data.SLOTS:
 			for aim_dir in [Vector2.RIGHT, Vector2.UP]:
 				arena.practice_reset()
 				arena.practice_element(el)

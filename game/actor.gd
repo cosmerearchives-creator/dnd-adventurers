@@ -43,6 +43,7 @@ var burn_acc := 0.0
 var burn_from = null
 var shield_t := 0.0
 var shield_hp := 0.0
+var shield_thorns := 0.0   # what a defensive hurts whoever strikes it for
 var aura_t := 0.0
 var aura_r := 0.0
 var aura_pow := 1.0
