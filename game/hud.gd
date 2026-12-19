@@ -286,4 +286,4 @@ func _minimap(a, at: Vector2) -> void:
 		# Parts you left behind.
 		if w.drops.any(func(d): return d.area == key or World.AREAS[d.area].get("over", "") == key):
 			draw_circle(r.position + Vector2(9, 9), 5.0, Color(0.6, 1.0, 0.6))
-	_text(at + Vector2(0, 4 * 38 + 18), "Ember keys %d/%d" % [w.keys, World.KEYS_NEEDED], 17, Color(1.0, 0.75, 0.4), 170)
+	_text(at + Vector2(0, 5 * 38 + 18), "Ember keys %d/%d" % [w.keys, World.KEYS_NEEDED], 17, Color(1.0, 0.75, 0.4), 170)

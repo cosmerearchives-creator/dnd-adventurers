@@ -1864,7 +1864,7 @@ func _adventure_menu(v: VBoxContainer) -> void:
 		b.add_theme_color_override("font_color", Data.element_color(Data.ABILITIES[id].el) if Data.ABILITIES[id].el != "" else Color(0.8, 0.95, 1.0))
 		b.pressed.connect(show_slot.bind(slot))
 		b.focus_entered.connect(show_slot.bind(slot))
-		b.mouse_entered.connect(show_slot.bind(slot))
+		b.mouse_entered.connect(b.grab_focus)
 		list.add_child(b)
 	if not empty.is_empty():
 		list.add_child(UI.label("Still empty: %s. Beat rival bugs to win parts." % ", ".join(empty), 20, Color(0.8, 0.75, 0.75)))

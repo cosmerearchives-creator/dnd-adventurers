@@ -1000,6 +1000,20 @@ func _adventure_test() -> void:
 	# Looked at straight away: the winds up there soon carry you off.
 	await _wait(0.1)
 	print("WORLD the stairs lead back up (%s, at %s): %s" % [arena.area, arena.me.pos.round(), "ok" if arena.area == "0,2" and arena.me.pos.distance_to(World.AREAS["0,2"].start) < 80.0 else "FAIL"])
+	# However you come back to the warren's entrance, you can walk out of it.
+	for way in [["from the meadow", "0,1", Vector2(0, 595)], ["up from underground", "0,2u", World.AREAS["0,2u"].links[0].box.get_center()], ["from the middle", "0,2", World.AREAS["0,2"].links[2].box.get_center()]]:
+		arena.load_area(way[1], "")
+		arena.actors = arena.actors.filter(func(a): return a.team == 0)
+		arena.me.pos = way[2]
+		await _wait(0.4)
+		var came: String = arena.area
+		arena.stick_vec = Vector2(0, -1)
+		for i in 20:
+			await _wait(0.1)
+			if arena.area != "0,2":
+				break
+		arena.stick_vec = Vector2.ZERO
+		print("WORLD the warren can be left, %s: %s" % [way[0], "ok" if came == "0,2" and arena.area == "0,1" else "FAIL"])
 	arena.load_area("0,-1", "s")
 	arena.me.pos = Vector2(0, -595)
 	await _wait(0.2)

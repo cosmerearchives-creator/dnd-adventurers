@@ -137,7 +137,8 @@ static func _maze() -> Array:
 	for s in segs:
 		out.append({"t": "wall", "a": Vector2(s[0], s[1]), "b": Vector2(s[2], s[3])})
 	var winds := [
-		[Rect2(-900, -600, 1580, 220), Vector2(1, 0)], [Rect2(680, -600, 220, 980), Vector2(0, 1)],
+		# The entrance (x -200 to 200) is calm, or the wind would carry you past the way out.
+		[Rect2(-900, -600, 700, 220), Vector2(1, 0)], [Rect2(200, -600, 480, 220), Vector2(1, 0)], [Rect2(680, -600, 220, 980), Vector2(0, 1)],
 		[Rect2(-680, 380, 1580, 220), Vector2(-1, 0)], [Rect2(-900, 60, 220, 540), Vector2(0, -1)], [Rect2(-900, -380, 220, 320), Vector2(0, -1)],
 		[Rect2(-680, -380, 1140, 220), Vector2(1, 0)], [Rect2(460, -380, 220, 320), Vector2(0, 1)],
 		[Rect2(-460, 160, 1140, 220), Vector2(-1, 0)], [Rect2(-680, -160, 220, 260), Vector2(0, -1)],
