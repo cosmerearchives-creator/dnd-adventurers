@@ -57,14 +57,22 @@ static func saved() -> Dictionary:
 	if not adv.has("worlds"):
 		# Begun when the Cinderlands were the only other world.
 		adv.worlds = ["bloom", "ember", "hollows"]
+	fix(adv)
+	for name in adv.get("friends", {}):
+		fix(adv.friends[name])
+	return adv
+
+
+## Puts the whole numbers back that the save file turned into decimals.
+static func fix(adv: Dictionary) -> void:
 	for key in ["stage", "seed", "shells", "level", "xp", "points", "gifts", "jelly"]:
-		adv[key] = int(adv[key])
+		if adv.has(key):
+			adv[key] = int(adv[key])
 	for key in adv.body:
 		adv.body[key] = int(adv.body[key])
 	for row in adv.levels:
 		for i in row.size():
 			row[i] = int(row[i])
-	return adv
 
 
 ## The bugs whose parts can turn up, and which can be started as.
@@ -177,18 +185,24 @@ static func roll(adv: Dictionary, kind: String, keep: Array = []) -> Array:
 
 ## Leaves a choice of parts on the ground, or a meal once there is nothing left to fill.
 static func drop(arena, pos: Vector2, kind: String) -> void:
-	var opts := roll(arena.adv, kind)
-	if opts.is_empty():
-		arena.say(pos, "A rich meal", Color(1.0, 0.85, 0.5))
-		arena._add_xp(MEAL)
-		return
+	# Online, every player has a heap of their own, rolled from their own parts.
 	var at: Vector2 = arena.map.safe_spot(pos)
-	arena.world_state().drops.append({"area": arena.area, "x": at.x, "y": at.y, "kind": kind, "opts": opts})
+	for p in arena.party():
+		arena._as(p, func(): _drop_for(arena, pos, at, kind))
 	save(arena)
 
 
+static func _drop_for(arena, pos: Vector2, at: Vector2, kind: String) -> void:
+	var opts := roll(arena.adv, kind)
+	if opts.is_empty():
+		arena.say(pos, "A rich meal", Color(1.0, 0.85, 0.5))
+		arena._gain_xp(MEAL)
+		return
+	arena.world_state().drops.append({"area": arena.area, "x": at.x, "y": at.y, "kind": kind, "opts": opts, "who": arena.me.net_peer})
+
+
 static func drops_here(arena) -> Array:
-	return arena.world_state().drops.filter(func(d): return d.area == arena.area)
+	return arena.world_state().drops.filter(func(d): return d.area == arena.area and int(d.get("who", 0)) == arena.me.net_peer)
 
 
 ## The drop you are standing on, or null.

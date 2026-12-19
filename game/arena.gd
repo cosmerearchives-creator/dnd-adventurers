@@ -105,6 +105,17 @@ var drawn_radius := 0.0
 var hud: Control
 var pause_layer: CanvasLayer
 var me = null  # the actor this device controls
+var host_me = null      # Adventure: the host's own wizard (`me` is swapped while one friend's turn is worked out)
+var host_adv: Dictionary = {}  # and the shared run
+var friends := {}       # Adventure online: peer id -> that friend's wizard
+var prompts := {}       # Adventure online: peer id -> what is on their screen, waiting for an answer
+var net_seen := {}      # Adventure online: peer id -> the actors that friend's screen already knows
+var net_prompt_info := {}
+var net_prompt_layer: CanvasLayer = null   # a friend's screen: the choice the host has put to them
+var net_sent_world := {}   # Adventure online: peer id -> the area whose world state they were last sent
+var net_mine := {}      # a friend's screen: their own run, as the host sends it
+var net_world := {}     # a friend's screen: the shared world's state
+var net_area := ""
 var net := ""          # online: "host" (runs the round for friends), "client" (shows the host's round) or ""
 var online = null      # the lobby (online.gd), when net is set
 var net_t := 0.0
@@ -198,8 +209,15 @@ func _ready() -> void:
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(hud)
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	if adventure:
+	if adventure and net == "client":
+		adv = Run.fresh("beetle", 0)   # until the host says what the run is
+		adv.world = {}
+		cam.zoom = Vector2.ONE
+	elif adventure:
 		Run.apply(self)
+		host_me = me
+		host_adv = adv
+		me.run = adv
 		me.hp = me.max_hp * clampf(float(adv.hp), 0.05, 1.0)
 		World.prepare(int(adv.seed))
 		var w := world_state()
@@ -407,7 +425,11 @@ func _process(delta: float) -> void:
 		if net_t <= 0.0:
 			net_t = NET_STEP
 			net_tick += 1
-			online.send_snapshot(_net_pack())
+			if adventure:
+				for i in range(1, online.players.size()):
+					online.send_snapshot_to(online.players[i].id, _net_pack(online.players[i].id))
+			else:
+				online.send_snapshot(_net_pack())
 	if paused:
 		return
 	if radial_id >= 0:
@@ -454,6 +476,8 @@ func _process(delta: float) -> void:
 			load_area(link.to, "", link.at, link.get("hurt", 0.0))
 			banner = link.get("msg", banner)
 			banner_t = 3.0
+		if net == "host":
+			_net_adv(delta)
 		_open_chest()
 		_look_at_parts()
 		_stir(delta)
@@ -516,7 +540,7 @@ func _check_end(delta: float) -> void:
 	if adventure:
 		# The adventure is won when the boss falls.
 		theirs = not (world_state().boss and Run.last_world(adv))
-		mine = me.alive  # an egg left standing does not keep the run going
+		mine = _party().any(func(p): return p.alive)  # an egg left standing does not keep the run going
 	if map.webbed():
 		if Silk.lost(map, 0):
 			mine = false
@@ -1105,7 +1129,7 @@ func ignite(o, dps: float, dur: float, from) -> void:
 
 
 func _die(a) -> void:
-	if adventure and a == me and Run.second_chance(self):
+	if adventure and (a == me or a.control == "net") and a.kind == "wizard" and _as(a, func(): return Run.second_chance(self)):
 		return
 	a.alive = false
 	a.hp = 0.0
@@ -2143,6 +2167,8 @@ func _turn_looks(delta: float) -> void:
 
 
 func _draw() -> void:
+	if net == "client" and adventure and net_area == "":
+		return
 	# Anything off screen is skipped: the island is much bigger than the view.
 	var half: Vector2 = get_viewport_rect().size / 2.0 + Vector2(130, 130)
 	var view := Rect2(cam.position - half, half * 2.0)
@@ -2157,7 +2183,7 @@ func _draw() -> void:
 			if h.area == area and view.has_point(Vector2(h.x, h.y)):
 				Bugs.draw_husk(self, h.parts, Vector2(h.x, h.y), float(h.a), Art.BUG_SIZE)
 		for d in w.drops:
-			if d.area == area and view.has_point(Vector2(d.x, d.y)):
+			if d.area == area and int(d.get("who", 0)) == me.net_peer and view.has_point(Vector2(d.x, d.y)):
 				PartPicker.draw_drop(self, d, time)
 	for z in zones:
 		if view.grow(z.r).has_point(z.pos):
@@ -2401,7 +2427,7 @@ var ground_tiles: Array = []
 func _stir(delta: float) -> void:
 	if not World.large(area):
 		return
-	map.follow(me.pos)
+	map.follow_many(_party().map(func(p): return p.pos))
 	stir_t -= delta
 	if stir_t > 0.0:
 		return
@@ -2418,13 +2444,13 @@ func _stir(delta: float) -> void:
 				a.awake = false
 				a.going_home = true
 	# Strays from a husk or a mound do not outlast your interest.
-	actors = actors.filter(func(a): return a.team == 0 or a.camp != "" or a.pos.distance_to(me.pos) < CAMP_FAR.x)
+	actors = actors.filter(func(a): return a.team == 0 or a.camp != "" or _party_gap(a.pos).length() < CAMP_FAR.x)
 	for n in def.camps.size():
 		var id := World.camp_id(area, n)
-		var gap: Vector2 = (Vector2(def.camps[n][0], def.camps[n][1]) - me.pos).abs()
+		var gap: Vector2 = _party_gap(Vector2(def.camps[n][0], def.camps[n][1]))
 		if about.has(id):
 			if gap.x > CAMP_FAR.x or gap.y > CAMP_FAR.y:
-				if about[id].any(func(a): return a.pos.distance_to(me.pos) < CAMP_NEAR.y):
+				if about[id].any(func(a): return _party_gap(a.pos).length() < CAMP_NEAR.y):
 					continue  # still after you
 				for a in about[id]:
 					a.pos = a.home
@@ -2486,7 +2512,7 @@ func _lay_ground() -> void:
 
 func _keep_in_area(a) -> void:
 	var room: Vector2 = World.half(area) - Vector2(a.radius, a.radius) * 0.8
-	if a == me:
+	if adventure and a.team == 0 and a.kind == "wizard" and (a == me or a.control == "net"):
 		var def: Dictionary = World.AREAS[area]
 		for side in def.exits:
 			var out := Vector2(World.SIDES[side])
@@ -2495,15 +2521,17 @@ func _keep_in_area(a) -> void:
 				# In a boss fight you may walk out, but a blow cannot throw you out.
 				if boss_ref != null and boss_ref.alive and boss_ref.awake and (a.knock.length() > 60.0 or a.move.dot(out) < 0.4):
 					continue
-				travel_to = side
+				if _gathered(a):
+					travel_to = side
 		for link in def.get("links", []):
-			if link.box.has_point(a.pos) and me.alive:
+			if link.box.has_point(a.pos) and a.alive:
 				if world_state().petals < int(link.get("petals", 0)):
 					if banner_t <= 0.0:
 						banner = "Shut tight. It opens with %d %ss (you have %d)." % [link.petals, World.GOAL[Run.world_key(adv)][0], world_state().petals]
 						banner_t = 2.0
 					continue
-				link_to = link
+				if _gathered(a):
+					link_to = link
 	a.pos = a.pos.clamp(-room, room)
 
 
@@ -2527,6 +2555,11 @@ func _camera_spot() -> Vector2:
 
 
 func _open_chest() -> void:
+	for p in _party():
+		_as(p, _open_chest_one)
+
+
+func _open_chest_one() -> void:
 	if not me.alive:
 		return
 	for chest in World.chests(area):
@@ -2550,7 +2583,8 @@ func _open(chest: Dictionary) -> void:
 			banner = "Someone's shed parts!"
 			Run.drop(self, chest.at, "")
 		"shell":
-			adv.shells = int(adv.shells) + 1
+			for p in _party():
+				_as(p, func(): adv.shells = int(adv.shells) + 1)
 			banner = "A spare shell!"
 		"xp":
 			banner = "A cache of experience!"
@@ -2584,6 +2618,11 @@ const SPOT_REACH := {"well": 50.0, "husk": 80.0, "egg": 62.0, "snail": 80.0, "st
 
 ## Walking up to a site's well, husk, egg, snail or stone. Each works once.
 func _visit() -> void:
+	for p in _party():
+		_as(p, _visit_one)
+
+
+func _visit_one() -> void:
 	if not me.alive or end_t >= 0.0 or egg != null or overlay != "":
 		return
 	var at: Dictionary = {}
@@ -2624,14 +2663,16 @@ func _visit() -> void:
 			banner = "They play a tune. Touch the pylons in the order they flash."
 			banner_t = 4.0
 		"cocoon":
+			if me != host_me:
+				return  # the host chooses what the cocoon does
 			if autoplay:
 				var pick: Array = Twist.offers(adv).pick_random()
 				Run.emerge(self, int(pick[0]), pick[1])
 			else:
 				_open_overlay("cocoon")
 		"snail", "stone":
-			if autoplay:
-				return
+			if autoplay or me != host_me:
+				return  # the host deals with the snail and the stone
 			if not Run.calm(self):
 				if banner_t <= 0.0:
 					banner = "Not with a fight going on."
@@ -2860,6 +2901,10 @@ func wake(a) -> void:
 
 ## Curl up and molt, if your shell is ready and nothing is after you.
 func try_molt() -> void:
+	if net == "client" and adventure:
+		if me.alive and net_prompt_layer == null and net_mine.get("molt", false):
+			online.send_act("molt")
+		return
 	if not adventure or paused or not me.alive or end_t >= 0.0 or not Run.can_molt(adv):
 		return
 	if not Run.calm(self):
@@ -2870,6 +2915,9 @@ func try_molt() -> void:
 
 
 func _open_overlay(kind: String) -> void:
+	if me != host_me:
+		_remote_overlay(kind)
+		return
 	overlay = kind
 	if paused:
 		open_menu()
@@ -2879,6 +2927,11 @@ func _open_overlay(kind: String) -> void:
 
 ## Standing on parts opens the choice; after turning them down you have to step away first.
 func _look_at_parts() -> void:
+	for p in _party():
+		_as(p, _look_at_parts_one)
+
+
+func _look_at_parts_one() -> void:
 	var d = Run.drop_at(self) if me.alive and end_t < 0.0 else null
 	if d == null:
 		drop_left = false
@@ -2899,6 +2952,11 @@ func _look_at_parts() -> void:
 
 
 func _add_xp(amount: int) -> void:
+	for p in _party():
+		_as(p, _gain_xp.bind(amount))
+
+
+func _gain_xp(amount: int) -> void:
 	if adv.is_empty():
 		return
 	adv.xp = int(adv.xp) + amount
@@ -2907,7 +2965,10 @@ func _add_xp(amount: int) -> void:
 		adv.xp = int(adv.xp) - Run.need(adv)
 		adv.level = int(adv.level) + 1
 		adv.points = int(adv.points) + 1
-		level_pending = true
+		if me == host_me:
+			level_pending = true
+		else:
+			say(me.pos, "Your shell is cracking! (R to molt)", Color(1.0, 0.8, 0.4))
 		Game.sfx("win")
 	Run.save(self)
 
@@ -3216,18 +3277,34 @@ func _net_drive(a, delta: float) -> void:
 	_turn(a, delta)
 
 
-func _net_pack() -> Dictionary:
+const NET_VIEW := Vector2(1500, 900)  # Adventure: a friend is sent what lies this far from their wizard
+
+
+## `peer` is a friend's id for Adventure, where each is sent only what is near them; 0 sends everything.
+func _net_pack(peer: int = 0) -> Dictionary:
 	if _fresh == null:
 		_fresh = Actor.new()
 	var list: Array = []
 	var claims := {}
+	var focus = friends.get(peer) if peer != 0 else null
+	var view := Rect2()
+	var known: Dictionary = net_known
+	if focus != null:
+		view = Rect2(focus.pos - NET_VIEW, NET_VIEW * 2.0)
+		if not net_seen.has(peer):
+			net_seen[peer] = {}
+		known = net_seen[peer]
+	var here := {}
 	for a in actors:
 		if a.nid == 0:
 			a.nid = net_next
 			net_next += 1
+		if focus != null and a != focus and not view.has_point(a.pos):
+			continue
+		here[a.nid] = true
 		var d := {"n": a.nid, "pos": a.pos, "face": a.facing}
-		if not net_known.has(a.nid) or net_tick % 20 == 0:
-			net_known[a.nid] = true
+		if not known.has(a.nid) or net_tick % 20 == 0:
+			known[a.nid] = true
 			var fixed := {}
 			for f in NET_FIXED:
 				fixed[f] = a.get(f)
@@ -3241,18 +3318,24 @@ func _net_pack() -> Dictionary:
 			claims[a.net_peer] = a.nid
 		elif a == me:
 			claims[1] = a.nid
+	if focus != null:
+		for id in known.keys():
+			if not here.has(id):
+				known.erase(id)
 	var sh: Array = []
 	for p in shots:
+		if focus != null and not view.has_point(p.pos):
+			continue
 		var s := {}
 		for k in NET_SHOT:
 			if p.has(k):
 				s[k] = p[k]
 		sh.append(s)
-	var zs: Array = zones.map(func(z): return _flat(z))
-	var fxs: Array = fx.map(func(f): return _flat(f))
-	var ns: Array = nums.map(func(n): return _flat(n))
+	var zs: Array = zones.filter(func(z): return focus == null or view.grow(z.get("r", 0.0)).has_point(z.pos)).map(func(z): return _flat(z))
+	var fxs: Array = fx.filter(func(f): return focus == null or not f.has("pos") or view.has_point(f.pos)).map(func(f): return _flat(f))
+	var ns: Array = nums.filter(func(n): return focus == null or view.has_point(n.pos)).map(func(n): return _flat(n))
 	var feats: Array = []
-	for f in map.features:
+	for f in (map.features if not adventure else []):
 		var d := {}
 		for k in NET_FLOOR:
 			if f.has(k) and f[k] != 0.0 and f[k] != -9.0:
@@ -3263,9 +3346,24 @@ func _net_pack() -> Dictionary:
 				"landed": f.landed.map(func(l): return {"pos": l.pos, "t": l.t, "took": l.took}),
 				"spits": f.spits.map(func(s): return {"pos": s.pos})}
 		feats.append(d)
-	return {"t": time, "i": intro_t, "e": end_t, "r": result, "rad": radius, "mt": map.time, "tk": map.taken,
+	var out := {"t": time, "i": intro_t, "e": end_t, "r": result, "rad": radius, "mt": map.time, "tk": map.taken,
 		"a": list, "claims": claims, "sh": sh, "z": zs, "fx": fxs, "nums": ns, "f": feats,
 		"fruit": map.fruits.map(func(f): return {"pos": f.pos, "t": f.t})}
+	if focus != null:
+		out["ad"] = _net_adventure(peer, focus)
+	return out
+
+
+## What only an Adventure adds: where you are, your own run, the banner and (now and then) the shared world.
+func _net_adventure(peer: int, focus) -> Dictionary:
+	var out := {"area": area, "seed": int(host_adv.seed), "stage": int(host_adv.stage), "bn": banner if banner_t > 0.0 else "", "mine": _net_mine(focus), "boss": boss_ref.nid if boss_ref != null else 0}
+	if net_tick % 20 == peer % 20 or not net_sent_world.has(peer) or net_sent_world[peer] != area:
+		net_sent_world[peer] = area
+		var w: Dictionary = world_state()
+		out["w"] = {"used": w.used, "chests": w.chests, "petals": w.petals, "fed": int(w.fed), "boss": w.boss, "fog": w.fog, "seen": w.seen,
+			"husks": w.husks.filter(func(h): return h.area == area), "drops": w.drops.filter(func(d): return d.area == area and int(d.get("who", 0)) == peer),
+			"spot": w.spot, "cleared": w.cleared}
+	return out
 
 
 ## A friend's screen takes in what the host says.
@@ -3308,6 +3406,7 @@ func net_apply(s: Dictionary) -> void:
 	if mine != null and nets.has(mine) and me != nets[mine]:
 		me = nets[mine]
 		me.control = "local"
+		me.net_peer = online.my_id
 	shots = s.sh.map(func(p): return p.duplicate())
 	zones = s.z
 	fx = s.fx
@@ -3330,6 +3429,50 @@ func net_apply(s: Dictionary) -> void:
 			f.landed = w.landed
 			f.spits = w.spits
 	map.fruits = s.fruit.duplicate()
+	if s.has("ad"):
+		_net_adv_apply(s.ad)
+
+
+## Adventure on a friend's screen: the area, their own run and the shared world, as the host says.
+func _net_adv_apply(ad: Dictionary) -> void:
+	if int(adv.seed) != int(ad.seed) or int(adv.stage) != int(ad.stage):
+		adv = Run.fresh("beetle", int(ad.seed))
+		adv.stage = int(ad.stage)
+		adv.world = {}
+		World.prepare(int(ad.seed))
+		net_area = ""
+	if ad.area != net_area:
+		net_area = ad.area
+		area = ad.area
+		map = World.make_map(area)
+		map.radius = radius
+		_lay_ground()
+		cam.position = _camera_spot()
+		lava_layer.queue_redraw()
+		cover_layer.queue_redraw()
+		adv.world = {}
+		banner = World.AREAS[area].name
+		banner_t = 2.2
+	elif ad.bn != "" and ad.bn != banner:
+		banner = ad.bn
+		banner_t = 1.0
+	net_mine = ad.mine
+	adv.xp = net_mine.xp
+	adv.shells = net_mine.shells
+	adv.jelly = net_mine.jelly
+	adv.points = net_mine.points
+	adv.level = net_mine.level
+	adv.kits = [net_mine.kit]
+	adv.levels = [net_mine.lv]
+	adv.twists = net_mine.twists
+	if me != null:
+		me.base = net_mine.base
+	if ad.has("w"):
+		var w := world_state()
+		for k in ad.w:
+			w[k] = ad.w[k]
+		w.at = area
+		w.spot = ad.w.spot
 
 
 ## What a friend's arena does each frame in place of the simulation.
@@ -3352,12 +3495,23 @@ func _client_step(delta: float) -> void:
 	for n in nums:
 		n.t -= delta
 		n.pos.y -= 40.0 * delta
+	if adventure and net_area != "":
+		fade = maxf(0.0, fade - delta * 2.8)
+		banner_t = maxf(0.0, banner_t - delta)
+		if World.large(area):
+			map.follow(me.pos)
 	var glide: float = 1.0 - exp(-20.0 * delta)
 	for a in actors:
 		a.anim += delta
 		a.hurt_t = maxf(0.0, a.hurt_t - delta)
 		a.pos = a.net_pos if a.pos.distance_to(a.net_pos) > 160.0 else a.pos.lerp(a.net_pos, glide)
-	if me.alive and end_t < 0.0 and intro_t <= 0.0:
+	if adventure and me.alive and net_area != "":
+		cam.position = cam.position.lerp(_camera_spot(), 1.0 - exp(-9.0 * delta))
+	if net_prompt_layer != null:
+		me.move = Vector2.ZERO
+		me.turn_only = Vector2.ZERO
+		online.send_input(Vector2.ZERO, Vector2.ZERO, 0.0)
+	elif me.alive and end_t < 0.0 and intro_t <= 0.0:
 		_read_local()
 		net_send_t -= delta
 		if net_send_t <= 0.0:
@@ -3367,3 +3521,306 @@ func _client_step(delta: float) -> void:
 			online.send_cast(int(c[0]))
 	me.casts.clear()
 	queue_redraw()
+
+
+# ---------------------------------------------------------------- adventure online
+# Everyone shares one world, camps and chests. Each player has a run of their own (parts, molts, XP,
+# shells), kept on their actor as `run`. The host works one player's turn out by swapping `me` and `adv`
+# for theirs (`_as`), so every rule written for a single player works for each of them unchanged.
+
+const GATHER := 900.0  # the party has to be this close to go through a door together
+
+## Everyone in the party: the host's wizard first, then each friend's.
+func party() -> Array:
+	if friends.is_empty():
+		return [me]
+	var out: Array = [me if me == host_me else host_me]
+	for id in friends:
+		if friends[id] in actors:
+			out.append(friends[id])
+	return out
+
+
+func _party() -> Array:
+	return party()
+
+
+## Runs `f` as if `a` were the one player: their `me` and their run.
+func _as(a, f: Callable):
+	if a == me or a.run.is_empty() or friends.is_empty():
+		return f.call()
+	world_state()
+	var keep_me = me
+	var keep_adv: Dictionary = adv
+	var keep_drop := drop_left
+	var keep_spot := spot_left
+	var r: Dictionary = a.run
+	for k in ["seed", "worlds", "stage"]:
+		r[k] = host_adv[k]
+	r["world"] = host_adv.world
+	me = a
+	adv = r
+	drop_left = a.drop_left
+	spot_left = a.spot_left
+	var out = f.call()
+	a.drop_left = drop_left
+	a.spot_left = spot_left
+	me = keep_me
+	adv = keep_adv
+	drop_left = keep_drop
+	spot_left = keep_spot
+	r.erase("world")
+	return out
+
+
+## How far the nearest living member of the party is from a point, along each axis.
+func _party_gap(p: Vector2) -> Vector2:
+	var best := Vector2(INF, INF)
+	var any := false
+	for m in party():
+		if m.alive or not any:
+			var d: Vector2 = (m.pos - p).abs()
+			if m.alive and not any:
+				best = d
+				any = true
+			else:
+				best = Vector2(minf(best.x, d.x), minf(best.y, d.y))
+	return best
+
+
+## Is the whole party near `a` (so that going through a door takes everyone)?
+func _gathered(a) -> bool:
+	for m in party():
+		if m.alive and m != a and m.pos.distance_to(a.pos) > GATHER:
+			if banner_t <= 0.0:
+				banner = "Wait for the others."
+				banner_t = 1.5
+			return false
+	return true
+
+
+## The host, every frame: friends who are in the lobby join the party, and those who left drop out.
+func _net_adv(_delta: float) -> void:
+	if not online.replied.is_connected(_net_replied):
+		online.replied.connect(_net_replied)
+		online.acted.connect(_net_acted)
+	for i in range(1, online.players.size()):
+		var p: Dictionary = online.players[i]
+		if not friends.has(p.id) and not prompts.has(p.id):
+			_net_join(p)
+	for id in friends.keys():
+		if not online.players.any(func(p): return p.id == id):
+			actors.erase(friends[id])
+			friends.erase(id)
+			net_seen.erase(id)
+	for id in prompts.keys():
+		if not online.players.any(func(p): return p.id == id):
+			prompts.erase(id)
+
+
+## A friend arrives: a new player first chooses a bug; one who played before gets their own bug back.
+func _net_join(p: Dictionary) -> void:
+	online.send_round_to(p.id, {"adventure": true})
+	var runs: Dictionary = adv.get("friends", {})
+	if not runs.has(p.name):
+		var cards: Array = []
+		for el in Run.unlocked():
+			var kit := ["", "", "", "", "", "", ""]
+			kit[Data.PRIMARY] = Data.ELEMENTS[el].kit[Data.PRIMARY]
+			var ab: Dictionary = Data.ABILITIES[kit[Data.PRIMARY]]
+			cards.append({"name": Data.BUGS[el], "desc": "%s: %s" % [ab.name, ab.desc], "accent": Data.element_color(el), "spells": kit, "base": el})
+		prompts[p.id] = {"kind": "starter"}
+		online.send_prompt(p.id, {"kind": "starter", "title": "Choose your bug", "sub": "You start with one ability. Everything else you win on the way.", "cards": cards})
+		return
+	var run: Dictionary = runs[p.name]
+	var a := Actor.new()
+	a.team = 0
+	a.title = p.name
+	a.color = Data.TEAM_COLORS[1 + friends.size() % 2]
+	a.control = "net"
+	a.net_peer = p.id
+	a.run = run
+	a.base = run.bases[0]
+	set_kit(a, run.kits[0])
+	a.levels = run.levels[0].duplicate()
+	a.skill = 0.55
+	a.pos = map.safe_spot(me.pos + Vector2(60, 40))
+	apply_stats(a)
+	actors.append(a)
+	friends[p.id] = a
+	_as(a, _start_as)
+
+
+func _start_as() -> void:
+	Run.apply(self)
+	me.hp = me.max_hp * clampf(float(adv.hp), 0.05, 1.0)
+
+
+## What a friend chose on their screen.
+func _net_replied(peer: int, choice: int) -> void:
+	var pr = prompts.get(peer)
+	if pr == null:
+		return
+	if pr.kind == "starter":
+		var opts: Array = Run.unlocked()
+		if choice < 0 or choice >= opts.size():
+			return
+		prompts.erase(peer)
+		var run: Dictionary = Run.fresh(opts[choice], int(adv.seed))
+		run.erase("world")
+		if not adv.has("friends"):
+			adv.friends = {}
+		adv.friends[online.name_of(peer)] = run
+		Run.save(self)
+		return
+	var a = friends.get(peer)
+	prompts.erase(peer)
+	if a == null:
+		return
+	_as(a, _apply_reply.bind(pr, choice))
+
+
+func _apply_reply(pr: Dictionary, choice: int) -> void:
+	match pr.kind:
+		"parts":
+			if choice >= 0 and choice < pr.drop.opts.size() and world_state().drops.has(pr.drop):
+				Run.take(self, pr.drop, choice)
+			else:
+				drop_left = true
+		"molt":
+			if choice == -2 and int(adv.jelly) > 0:
+				Run.reroll(self)
+				_molt_prompt()
+			elif choice >= 0 and choice < pr.parts.size():
+				Run.grow(self, pr.parts[choice])
+
+
+## A friend asked for something: to molt.
+func _net_acted(peer: int, what: String) -> void:
+	var a = friends.get(peer)
+	if a == null or prompts.has(peer) or what != "molt" or end_t >= 0.0:
+		return
+	_as(a, _try_molt_as)
+
+
+func _try_molt_as() -> void:
+	if not me.alive:
+		return
+	if not Run.can_molt(adv):
+		say(me.pos, "Not ready to molt", Color(1.0, 0.8, 0.5))
+	elif not Run.calm(self):
+		say(me.pos, "Too close to a fight to molt", Color(1.0, 0.8, 0.5))
+	else:
+		_molt_prompt()
+
+
+## Called as one friend: the parts they could take are shown on their screen.
+func _remote_overlay(kind: String) -> void:
+	if not friends.has(me.net_peer) or prompts.has(me.net_peer):
+		return
+	if kind == "parts" and drop_ref != null:
+		var d: Dictionary = drop_ref
+		var cards: Array = []
+		for o in d.opts:
+			var ab: Dictionary = Data.ABILITIES[o.id]
+			var slot: int = ab.slot
+			var part: String = "Defensive" if slot == Data.SHIELD else "%s (%s)" % [Data.SLOT_NAMES[slot], Data.PART_NAMES[slot]]
+			var tag: String = Data.BUGS[ab.el] if ab.el != "" else "Any bug"
+			tag = ("UPGRADED %s part" % tag) if int(o.lv) > 1 else tag + " part"
+			var spells: Array = adv.kits[0].duplicate()
+			spells[slot] = o.id
+			cards.append({"name": ab.name, "desc": "%s\n%s\n%s" % [part, ab.desc, tag], "accent": Data.element_color(ab.el) if ab.el != "" else Color(0.8, 0.95, 1.0), "id": o.id, "spells": spells, "base": me.base})
+		prompts[me.net_peer] = {"kind": "parts", "drop": d}
+		online.send_prompt(me.net_peer, {"kind": "parts", "title": "Take one part" if d.kind == "" else "The %s left these. Take one" % Data.BUGS[d.kind],
+			"sub": "It stays on you for the whole run.", "cards": cards, "leave": true})
+	elif kind == "molt":
+		_molt_prompt()
+
+
+func _molt_prompt() -> void:
+	var parts: Array = Run.molt_parts(adv).duplicate()
+	var build: Dictionary = Bugs.build(me.spells, me.base)
+	var cards: Array = []
+	for part in parts:
+		cards.append({"name": Run.part_title(adv, part), "desc": Growth.gain(part, int(adv.body[part])),
+			"accent": Color(1.0, 0.88, 0.55) if part == "shell" else Data.element_color(build[part])})
+	prompts[me.net_peer] = {"kind": "molt", "parts": parts}
+	online.send_prompt(me.net_peer, {"kind": "molt", "title": "Your shell splits. What grows?", "sub": "", "cards": cards, "jelly": int(adv.jelly)})
+
+
+## What a friend's HUD needs to know about their own run.
+func _net_mine(a) -> Dictionary:
+	return _as(a, _mine_now)
+
+
+func _mine_now() -> Dictionary:
+	return {"xp": int(adv.xp), "need": Run.need(adv), "shells": int(adv.shells), "jelly": int(adv.jelly), "points": int(adv.points),
+		"instar": Run.instar(adv), "molt": Run.can_molt(adv), "calm": Run.calm(self), "kit": adv.kits[0].duplicate(), "lv": adv.levels[0].duplicate(),
+		"twists": adv.twists.duplicate(), "base": me.base, "level": int(adv.level)}
+
+
+## The host asks this friend to choose: a bug, a part to take, what a molt grows. The answer goes back as an index.
+func net_prompt(info: Dictionary) -> void:
+	net_prompt_close()
+	net_prompt_info = info
+	net_prompt_layer = CanvasLayer.new()
+	net_prompt_layer.layer = 10
+	add_child(net_prompt_layer)
+	var shade := ColorRect.new()
+	shade.color = Color(0.03, 0.02, 0.03, 0.8)
+	net_prompt_layer.add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	net_prompt_layer.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.theme = Game.theme
+	var v := VBoxContainer.new()
+	v.custom_minimum_size.x = 1100
+	center.add_child(v)
+	v.add_child(UI.label(info.title, 44, Color(1.0, 0.62, 0.25), true))
+	if info.sub != "":
+		v.add_child(UI.label(info.sub, 24, Color(0.9, 0.82, 0.8), true))
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(row)
+	var born := Time.get_ticks_msec()
+	for i in info.cards.size():
+		var c: Dictionary = info.cards[i]
+		var card := UI.card(c.name, c.desc, c.accent, 400, func():
+			if Time.get_ticks_msec() - born > 600:
+				_net_choose(i))
+		card.custom_minimum_size.x = 355
+		row.add_child(card)
+		if c.has("spells"):
+			var column: VBoxContainer = card.get_meta("content").get_child(0)
+			var pic := Control.new()
+			pic.set_script(preload("res://abilitydemo.gd"))
+			var id: String = c.get("id", c.spells[Data.PRIMARY])
+			pic.setup(id, Bugs.build(c.spells, c.base))
+			column.add_child(pic)
+			column.move_child(pic, 1)
+	var box := VBoxContainer.new()
+	box.custom_minimum_size.x = 460
+	box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(box)
+	if int(info.get("jelly", 0)) > 0:
+		box.add_child(UI.button("Use royal jelly for three other parts (%d left)" % int(info.jelly), func():
+			if Time.get_ticks_msec() - born > 600:
+				online.send_reply(-2)
+				net_prompt_close(), 56))
+	if info.get("leave", false):
+		box.add_child(UI.button("Leave them here", func():
+			if Time.get_ticks_msec() - born > 600:
+				_net_choose(-1), 64))
+	UI.focus_first(net_prompt_layer)
+
+
+func _net_choose(i: int) -> void:
+	online.send_reply(i)
+	net_prompt_close()
+
+
+func net_prompt_close() -> void:
+	if net_prompt_layer != null:
+		net_prompt_layer.queue_free()
+		net_prompt_layer = null

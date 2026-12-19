@@ -13,6 +13,9 @@ signal snapshot_in(data: Dictionary)
 signal draft_in(info: Dictionary)       # the host is racing for a slot: here is what is on offer, for you
 signal claims_in(claims: Dictionary, names: Array)  # who has taken what so far
 signal picked(peer: int, id: String)    # host: a friend tapped a card
+signal prompt_in(info: Dictionary)      # Adventure: the host asks you to choose (a bug, a part, what grows)
+signal replied(peer: int, choice: int)  # host: a friend chose
+signal acted(peer: int, what: String)   # host: a friend asked for something (to molt)
 
 const PORT := 24680
 const MAX_PLAYERS := 3
@@ -208,6 +211,11 @@ func send_round(info: Dictionary) -> void:
 		_round.rpc(info)
 
 
+func send_round_to(peer: int, info: Dictionary) -> void:
+	if mode == "host":
+		_round.rpc_id(peer, info)
+
+
 func send_end(result: String) -> void:
 	if mode == "host" and players.size() > 1:
 		_end.rpc(result)
@@ -244,6 +252,28 @@ func send_snapshot(data: Dictionary) -> void:
 	if mode == "host" and players.size() > 1:
 		var raw := var_to_bytes(data)
 		_snap.rpc(raw.compress(FileAccess.COMPRESSION_DEFLATE), raw.size())
+
+
+## A snapshot for one friend only: in a large world each gets what is near them.
+func send_snapshot_to(peer: int, data: Dictionary) -> void:
+	if mode == "host":
+		var raw := var_to_bytes(data)
+		_snap.rpc_id(peer, raw.compress(FileAccess.COMPRESSION_DEFLATE), raw.size())
+
+
+func send_prompt(peer: int, info: Dictionary) -> void:
+	if mode == "host":
+		_prompt.rpc_id(peer, info)
+
+
+func send_reply(choice: int) -> void:
+	if mode == "client":
+		_reply.rpc_id(1, choice)
+
+
+func send_act(what: String) -> void:
+	if mode == "client":
+		_act.rpc_id(1, what)
 
 
 func send_input(move: Vector2, turn: Vector2, curve: float) -> void:
@@ -285,6 +315,23 @@ func _claims(claims: Dictionary, names: Array) -> void:
 func _pick(id: String) -> void:
 	if mode == "host":
 		picked.emit(multiplayer.get_remote_sender_id(), id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _prompt(info: Dictionary) -> void:
+	prompt_in.emit(info)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _reply(choice: int) -> void:
+	if mode == "host":
+		replied.emit(multiplayer.get_remote_sender_id(), choice)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _act(what: String) -> void:
+	if mode == "host":
+		acted.emit(multiplayer.get_remote_sender_id(), what)
 
 
 @rpc("authority", "call_remote", "reliable")

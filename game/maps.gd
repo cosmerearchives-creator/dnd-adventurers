@@ -491,6 +491,28 @@ func follow(p: Vector2) -> void:
 	scouted = 0
 
 
+## `follow` for a party: features near any of the points are kept; the route grid lies round the first.
+func follow_many(points: Array) -> void:
+	if points.size() <= 1:
+		follow(points[0])
+		return
+	if everything.is_empty():
+		return
+	follow(points[0])
+	var boxes: Array = []
+	for p in points:
+		boxes.append(Rect2(Vector2(Vector2i((p / cell).round())) * cell - NEAR, NEAR * 2.0))
+	var key := Vector2i((points[1] / cell).round()) / FOLLOW_STEP
+	if key == far_key and features.size() > 0 and far_n == points.size():
+		return
+	far_key = key
+	far_n = points.size()
+	features = everything.filter(func(f): return boxes.any(func(b): return _seen(f, b)))
+
+
+var far_key := Vector2i.ZERO
+var far_n := 0
+
 const SQUARE := 256.0
 const NOTHING: Array = []
 

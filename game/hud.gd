@@ -97,7 +97,7 @@ func _first_goal(a) -> String:
 
 
 func molt_ready() -> bool:
-	return arena.adventure and arena.me.alive and not arena.paused and Run.can_molt(arena.adv)
+	return arena.adventure and arena.me.alive and not arena.paused and (arena.net_mine.get("molt", false) if arena.net == "client" else Run.can_molt(arena.adv))
 
 
 ## The button that appears when your shell is ready to split.
@@ -157,7 +157,7 @@ func _draw() -> void:
 		if Run.owned(a.adv) < 2 and int(a.adv.get("stage", 1)) == 1:
 			_text(Vector2(18, y + 36), _first_goal(a), 17, Color(0.95, 0.9, 0.8), 560, HORIZONTAL_ALIGNMENT_LEFT)
 		if molt_ready():
-			var calm: bool = Run.calm(a)
+			var calm: bool = a.net_mine.get("calm", true) if a.net == "client" else Run.calm(a)
 			var mr := molt_rect()
 			if a.touch_mode:
 				draw_rect(mr, Color(0.25, 0.13, 0.04, 0.85))
@@ -329,7 +329,7 @@ func _minimap(a, at: Vector2) -> void:
 			World._blob(self, p, 4.0, Color(0.1, 0.1, 0.08))
 			World._blob(self, p, 2.6, Color(0.45, 0.45, 0.4) if done else (Color(1.0, 0.45, 0.35) if site.id.begins_with("nest") else (Color(0.4, 0.95, 1.0) if site.id.begins_with("pond") or site.id.begins_with("well") else Color(0.95, 0.9, 0.6))))
 	for d in w.drops:
-		if d.area == key:
+		if d.area == key and int(d.get("who", 0)) == a.me.net_peer:
 			World._blob(self, on_map.call(Vector2(d.x, d.y)), 4.0, Color(0.6, 1.0, 0.6))
 	var me_at: Vector2 = on_map.call(you)
 	var way: Vector2 = a.me.look

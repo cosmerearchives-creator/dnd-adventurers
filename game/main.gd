@@ -72,6 +72,7 @@ func _ready() -> void:
 	online.draft_in.connect(_net_draft_screen)
 	online.claims_in.connect(_net_claims)
 	online.picked.connect(_net_picked)
+	online.prompt_in.connect(func(info): if arena != null and arena.net == "client": arena.net_prompt(info))
 	online.snapshot_in.connect(func(s): if arena != null and arena.net == "client": arena.net_apply(s))
 	var args := OS.get_cmdline_user_args()
 	if args.has("--autotest"):
@@ -184,7 +185,9 @@ func _ready() -> void:
 		return
 	if args.has("--nettest"):
 		Game.persist = false
-		if args.has("draft"):
+		if args.has("adventure"):
+			_net_adventure_test.call_deferred(args.has("client"))
+		elif args.has("draft"):
 			_net_draft_test.call_deferred(args.has("client"))
 		else:
 			_net_test.call_deferred(args.has("client"))
@@ -398,8 +401,11 @@ func _net_round_started(info: Dictionary) -> void:
 	arena = Arena.new()
 	arena.net = "client"
 	arena.online = online
-	arena.round_index = int(info.round)
-	arena.map_id = info.map
+	if info.get("adventure", false):
+		arena.adventure = true
+	else:
+		arena.round_index = int(info.round)
+		arena.map_id = info.map
 	arena.finished.connect(func(_r):   # Give Up: leave the lobby
 		online.leave()
 		_net_back())
@@ -1123,11 +1129,16 @@ func start_adventure() -> void:
 	arena.levels = adv.levels
 	arena.autoplay = autotest
 	arena.finished.connect(_on_adventure_finished)
+	if online.is_host():
+		arena.net = "host"
+		arena.online = online
 	add_child(arena)
 
 
 ## Won or lost, the run is over and the next one starts from nothing.
 func _on_adventure_finished(result: String) -> void:
+	if arena.net == "host":
+		online.send_end(result)
 	var adv: Dictionary = arena.adv
 	arena.queue_free()
 	arena = null
@@ -5541,5 +5552,120 @@ func _net_draft_test(as_client: bool) -> void:
 	report.call("the friend's bug is the one they picked", theirs.size() > 0 and bases[1] == theirs[0])
 	report.call("and their abilities are theirs: %s" % str(kits[1]), theirs.size() == 3 and kits[1].has(theirs[1]) and kits[1].has(theirs[2]))
 	report.call("the host's and the friend's picks differ", bases[0] != bases[1] and kits[0] != kits[1])
+	online.leave()
+	get_tree().quit()
+
+
+## godot --headless --path game -- --nettest adventure   a friend joins a host's Adventure: own bug, own XP, molt and parts.
+func _net_adventure_test(as_client: bool) -> void:
+	var report := func(what: String, ok: bool): print("NETTEST adventure %s %s: %s" % ["friend" if as_client else "host", what, "ok" if ok else "FAIL"])
+	var file := "user://net_adv.txt"
+	var done := "user://net_adv_done.txt"
+	if as_client:
+		online.join("127.0.0.1")
+		var log := {"prompts": [], "area": "", "moved": 0.0, "actors": 0}
+		var waited := 0.0
+		var start = null
+		var held := 0.0
+		var key := InputEventKey.new()
+		key.physical_keycode = KEY_D
+		key.keycode = KEY_D
+		var asked := 0.0
+		while waited < 60.0 and not FileAccess.file_exists(done):
+			await _wait(0.1)
+			waited += 0.1
+			asked -= 0.1
+			if arena == null or arena.net != "client":
+				continue
+			if arena.net_prompt_layer != null:
+				var k: String = arena.net_prompt_info.kind
+				log.prompts.append(k)
+				arena._net_choose(1 if k == "starter" else 0)
+			elif arena.me.nid > 0 and arena.net_area != "":
+				log.area = arena.net_area
+				log.actors = arena.actors.size()
+				if start == null:
+					start = arena.me.pos
+					key.pressed = true
+					Input.parse_input_event(key)
+				elif held >= 0.0:
+					held += 0.1
+					log.moved = arena.me.pos.x - start.x
+					if held > 1.5:
+						held = -1.0
+						key.pressed = false
+						Input.parse_input_event(key)
+						if OS.get_cmdline_user_args().has("--render"):
+							await _shot("net_adv_friend")
+				if arena.net_mine.get("molt", false) and asked <= 0.0:
+					asked = 1.0
+					online.send_act("molt")
+		var out := FileAccess.open(file, FileAccess.WRITE)
+		out.store_string(JSON.stringify(log))
+		out.close()
+		await _wait(0.5)
+		online.leave()
+		get_tree().quit()
+		return
+	for f in [file, done]:
+		if FileAccess.file_exists(f):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
+	online.host()
+	if OS.get_cmdline_user_args().has("--render"):
+		OS.create_process(OS.get_executable_path(), ["--path", ProjectSettings.globalize_path("res://"), "--resolution", "1280x720", "--", "--nettest", "adventure", "client", "--render"])
+	else:
+		OS.create_process(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "--", "--nettest", "adventure", "client"])
+	var waited := 0.0
+	while waited < 20.0 and online.players.size() < 2:
+		await _wait(0.1)
+		waited += 0.1
+	Game.data.adventure = Run.fresh("beetle", 7)
+	start_adventure()
+	waited = 0.0
+	while waited < 20.0 and arena.friends.is_empty():
+		await _wait(0.1)
+		waited += 0.1
+	report.call("the friend chose a bug and joined the party (%.1f s)" % waited, arena.friends.size() == 1)
+	var peer: int = online.players[1].id
+	var friend = arena.friends.get(peer)
+	if friend == null:
+		online.leave()
+		get_tree().quit()
+		return
+	report.call("they chose the second card (%s), and the host's bug is unchanged (%s)" % [friend.base, arena.me.base], friend.base == Run.unlocked()[1] and arena.me.base == "beetle")
+	report.call("their run is their own", friend.run != arena.adv and Run.owned(friend.run) == 1 and friend.control == "net")
+	var from: float = friend.pos.x
+	await _wait(2.4)
+	report.call("their keys move them in the shared world (%.0f px)" % (friend.pos.x - from), friend.pos.x - from > 60.0)
+	arena._add_xp(Run.need(arena.adv))
+	report.call("XP goes to both players", int(arena.adv.points) == 1 and int(friend.run.points) == 1)
+	waited = 0.0
+	while waited < 12.0 and int(friend.run.points) > 0:
+		await _wait(0.1)
+		waited += 0.1
+	var grown := 0
+	for k in friend.run.body:
+		grown += int(friend.run.body[k])
+	report.call("the friend molted on their own screen's choice (%d part grown, host still has %d point)" % [grown, int(arena.adv.points)], grown == 1 and int(arena.adv.points) == 1)
+	Run.drop(arena, friend.pos, "fire")
+	var heaps: Array = arena.world_state().drops
+	report.call("each player has a heap of their own (%d)" % heaps.size(), heaps.size() == 2 and int(heaps[0].get("who", 0)) != int(heaps[1].get("who", 0)))
+	waited = 0.0
+	while waited < 12.0 and Run.owned(friend.run) < 2:
+		await _wait(0.1)
+		waited += 0.1
+	report.call("the friend took a part from theirs (%d owned), the host has %d" % [Run.owned(friend.run), Run.owned(arena.adv)], Run.owned(friend.run) == 2 and Run.owned(arena.adv) == 1)
+	var saved: Dictionary = Run.saved()
+	report.call("the friend's run is in the save", saved.has("friends") and saved.friends.has("Friend 2"))
+	FileAccess.open(done, FileAccess.WRITE).store_string("done")
+	waited = 0.0
+	while waited < 10.0 and not FileAccess.file_exists(file):
+		await _wait(0.1)
+		waited += 0.1
+	var said := {}
+	if FileAccess.file_exists(file):
+		said = JSON.parse_string(FileAccess.get_file_as_string(file))
+	report.call("the friend's screen showed the same area (%s) with the host's actors (%s)" % [str(said.get("area", "")), str(said.get("actors", 0))], String(said.get("area", "")) == arena.area and int(said.get("actors", 0)) >= 2)
+	report.call("they were asked starter, molt, parts: %s" % str(said.get("prompts", [])), said.get("prompts", []) == ["starter", "molt", "parts"])
 	online.leave()
 	get_tree().quit()
