@@ -19,6 +19,7 @@ const SIDES := {"n": Vector2i(0, -1), "s": Vector2i(0, 1), "e": Vector2i(1, 0), 
 ## guarded: the chest stays shut while anything in the site's camps is alive.
 ## major: its chest also holds a petal. links: ways into other areas.
 ## spot: something to visit in the middle: "well", "husk", "egg", "snail", "stone" or "flower" (arena.gd, _visit).
+## hides: where its camps may lie; which camp lies where differs from run to run.
 ## hedged: paths stop at its edge instead of running through the middle.
 static var SITES := {
 	"crossroads": {"name": "The Crossroads", "theme": "meadow", "camps": [], "f": [
@@ -177,6 +178,26 @@ static var SITES := {
 		{"t": "high", "box": Rect2(210, -100, 180, 170), "h": 1}, {"t": "ramp", "box": Rect2(100, -65, 110, 100), "up": Vector2(1, 0), "h": 1},
 		{"t": "high", "box": Rect2(-95, -370, 190, 150), "h": 1}, {"t": "ramp", "box": Rect2(-50, -220, 100, 110), "up": Vector2(0, -1), "h": 1},
 		{"t": "rock", "p": Vector2(-560, -330), "r": 56.0}, {"t": "rock", "p": Vector2(570, 330), "r": 50.0}]},
+	"vents": {"name": "The Vent Field", "theme": "lava", "chest": [0, 0, "xp"], "major": true, "guarded": true,
+		# Moths do not mind the fire below them, so you have to go in after them.
+		"camps": [[0, 0, {"emoth": 2}], [-250, 430, {"spitter": 2}], [270, -430, {"brute": 1, "imp": 1}]], "f": _vent_field()},
+	"bridge": {"name": "The Broken Bridge", "theme": "lava", "chest": [0, 20, "part"], "major": true, "guarded": true,
+		# The south bridge sinks slab by slab behind you; the north one has lost its middle.
+		"camps": [[0, -15, {"spitter": 2}], [0, 440, {"imp": 3}], [0, -450, {"emoth": 1, "brute": 1}]], "f": [
+		{"t": "lake", "box": Rect2(-700, -300, 1400, 600)}, {"t": "isle", "p": Vector2(0, 0), "r": 130.0},
+		{"t": "slab", "box": Rect2(-45, 112, 90, 64)}, {"t": "slab", "box": Rect2(-45, 176, 90, 64)}, {"t": "slab", "box": Rect2(-45, 240, 90, 64)},
+		{"t": "slab", "box": Rect2(-45, -176, 90, 64)}, {"t": "slab", "box": Rect2(-45, -304, 90, 64)},
+		{"t": "rock", "p": Vector2(-90, 345), "r": 26.0}, {"t": "rock", "p": Vector2(90, 345), "r": 26.0},
+		{"t": "rock", "p": Vector2(-90, -345), "r": 26.0}, {"t": "rock", "p": Vector2(90, -345), "r": 26.0},
+		{"t": "rock", "p": Vector2(-520, 430), "r": 56.0}, {"t": "rock", "p": Vector2(540, -440), "r": 60.0}]},
+	"ash": {"name": "The Ash Drift", "theme": "lava", "chest": [0, 0, "xp"], "major": true, "guarded": true,
+		# It looks deserted. Ticks lie buried in the middle and in three of the other drifts.
+		"camps": [[0, 0, {"imp": 4}], [0, 0, {"imp": 3}], [0, 0, {"imp": 3}], [0, 0, {"imp": 2}]],
+		"hides": [Vector2(-400, -230), Vector2(10, -390), Vector2(400, -200), Vector2(380, 270), Vector2(-20, 400), Vector2(-390, 250)], "f": [
+		{"t": "drift", "p": Vector2(0, 0), "r": 145.0}, {"t": "drift", "p": Vector2(-400, -230), "r": 120.0}, {"t": "drift", "p": Vector2(10, -390), "r": 112.0},
+		{"t": "drift", "p": Vector2(400, -200), "r": 125.0}, {"t": "drift", "p": Vector2(380, 270), "r": 115.0}, {"t": "drift", "p": Vector2(-20, 400), "r": 120.0},
+		{"t": "drift", "p": Vector2(-390, 250), "r": 110.0}, {"t": "rock", "p": Vector2(-600, 20), "r": 50.0}, {"t": "rock", "p": Vector2(190, -200), "r": 34.0},
+		{"t": "rock", "p": Vector2(-190, 190), "r": 38.0}, {"t": "rock", "p": Vector2(600, 40), "r": 44.0}]},
 	"cinder": {"name": "Cinder Pass", "theme": "lava", "chest": [-690, -400, "part"], "major": true, "guarded": true,
 		"camps": [[-430, 100, {"imp": 3}], [430, -120, {"brute": 1}], [-350, -350, {"emoth": 2}], [400, 320, {"spitter": 1, "imp": 2}]], "f": [
 		{"t": "high", "box": Rect2(-520, -500, 260, 240), "h": 1},
@@ -220,7 +241,8 @@ const EMBER := [
 	["-", Vector2(-2550, -50)], ["+", Vector2(-2450, -1050)], ["caldera", Vector2(-2950, -1950)],
 	["-", Vector2(1700, 900)], ["-", Vector2(-1350, -600)], ["-", Vector2(1700, -650)],
 ]
-const EMBER_BIG := ["cinder", "ring", "mound", "egg", "ledge", "downs", "brambles"]
+const EMBER_OWN := ["cinder", "vents", "bridge", "ash"]  # in every run, with two of the others
+const EMBER_BIG := ["ring", "mound", "egg", "ledge", "downs", "brambles"]
 
 ## Every area you can be in. The large ones also have: half (their size), sites, paths.
 ## out: where walking out of an exit of a small area leads.
@@ -277,7 +299,7 @@ static func _bloom(run_seed: int) -> Dictionary:
 static func _ember(run_seed: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("ember %d" % run_seed)
-	return _large("The Cinderlands", "lava", _fill(EMBER, EMBER_BIG, 4, rng), BLOOM_PATHS, Vector2(3600, 2400), run_seed)
+	return _large("The Cinderlands", "lava", _fill(EMBER, EMBER_OWN + _shuffled(EMBER_BIG, rng).slice(0, 2), 4, rng), BLOOM_PATHS, Vector2(3600, 2400), run_seed)
 
 
 ## Draws what stands at a world's "+" and "-" places.
@@ -344,8 +366,15 @@ static func _large(title: String, theme: String, places: Array, paths: Array, ha
 			var piece := _moved(f, mid)
 			piece.look = soil
 			world.f.append(piece)
-		for camp in def.camps:
-			world.camps.append([mid.x + camp[0], mid.y + camp[1], camp[2], id])
+		var hides: Array = []
+		if def.has("hides"):
+			var rng := RandomNumberGenerator.new()
+			rng.seed = hash("hides %d" % run_seed)
+			hides = [Vector2.ZERO] + _shuffled(def.hides, rng)  # the first camp is always in the middle
+		for k in def.camps.size():
+			var camp: Array = def.camps[k]
+			var lies: Vector2 = mid + Vector2(camp[0], camp[1]) + (hides[k] if not hides.is_empty() else Vector2.ZERO)
+			world.camps.append([lies.x, lies.y, camp[2], id])
 		if def.has("chest"):
 			world.chests.append({"id": id, "at": mid + Vector2(def.chest[0], def.chest[1]), "gives": def.chest[2], "major": def.has("major"), "guarded": def.has("guarded")})
 		if def.has("spot"):
@@ -449,6 +478,18 @@ static func _scatter(world: Dictionary, run_seed: int) -> void:
 		var p: Vector2 = spot.call(25.0, 40.0)
 		if p != Vector2.INF:
 			world.f.append({"t": "bloom", "p": p, "look": world.theme})
+
+
+## Six columns of vents, each erupting a second after the one to its west: a wave that crosses the
+## field at about walking pace. The ground between four vents never burns.
+static func _vent_field() -> Array:
+	var out: Array = []
+	for x in 6:
+		for y in 4:
+			out.append({"t": "vent", "p": Vector2(-425 + x * 170, -255 + y * 170), "r": 76.0, "period": 7.0, "phase": 7.0 - x})
+	for p in [Vector2(-600, -330), Vector2(610, 330)]:
+		out.append({"t": "rock", "p": p, "r": 52.0})
+	return out
 
 
 ## Standing stones in a circle, with a way in on the left and on the right.

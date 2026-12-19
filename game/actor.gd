@@ -116,6 +116,8 @@ var placed := false    # false after a spawn or a jump across the map: take the 
 var over_pit := false  # mid-dash over a hole
 var lift := 0.0        # how far above the ground you are drawn while dropping
 # Wind.
+var wade := 1.0        # how fast the ground lets you walk: deep ash slows you
+var buried := false    # a Tick asleep under the ash (cinders.gd)
 var blown := false     # a gale is carrying you: it can sweep you into a pit
 var steady := false    # the dash in progress cannot be knocked off course
 var rammed: Array = []  # who this roll has already struck

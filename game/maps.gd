@@ -34,6 +34,7 @@ extends RefCounted
 
 const Garden = preload("res://garden.gd")
 const Tide = preload("res://tide.gd")
+const Cinders = preload("res://cinders.gd")
 
 const THEMES := {
 	"lava": {"name": "Ember", "floor": Color(0.34, 0.26, 0.27), "lines": Color(0.26, 0.19, 0.21)},
@@ -782,6 +783,9 @@ func burning(p: Vector2, soon: bool = false, fixed_only: bool = false) -> bool:
 			"tide":
 				if Tide.burns(self, f, p, soon):
 					return true
+			"lake":
+				if Cinders.burns(self, f, p, fixed_only):
+					return true
 			"pool":
 				if p.distance_to(f.p) < f.r - 4.0:
 					return true
@@ -1101,6 +1105,9 @@ func _bad_start(p: Vector2) -> bool:
 			"flytrap", "sundew", "pitcher":
 				if p.distance_to(f.p) < f.r + 44.0:
 					return true
+			"lake":
+				if Cinders.bad_start(self, f, p):
+					return true
 			"pool", "bumper", "tree":
 				if p.distance_to(f.p) < f.r + 26.0:
 					return true
@@ -1201,6 +1208,7 @@ func update(delta: float, arena) -> void:
 		fruit.t -= delta
 	Garden.update(self, delta, arena)
 	Tide.update(self, arena)
+	Cinders.update(self, arena)
 	for a in arena.actors:
 		if a.alive:
 			_touch(a, delta, arena)
@@ -1500,6 +1508,7 @@ func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 	for f in features:
 		if f.t == "tide" and _seen(f, view):
 			Tide.draw(c, self, f)
+	Cinders.draw(c, self, view)
 	_draw_terrain(c, view)
 	for f in features:
 		if f.t == "tide" and _seen(f, view):

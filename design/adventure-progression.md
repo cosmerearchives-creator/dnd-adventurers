@@ -92,15 +92,19 @@ The cocoon (built 2026-12-19, `game/cocoon.gd`, `game/twist.gd`). It stands in t
 - Abilities that fit no type (Leaf Mimic, Web Trap, Burrow Burst and so on) are not offered.
 - A twisted part is wound in silk with coloured beads. The Molting Stone keeps a twist only if the new ability is of the same type.
 
-The Cinderlands (world `ember`, first simple version, built with the cocoon): the Bloom's shape the other way round, starting at the Ashen Gate, with the Lava Tide fixed in the middle, six big sites drawn from Cinder Pass and the Bloom's six, lava pools and vents. Three embers open the Scorpion's Den in the north-west; beating the Magma Scorpion ends the run. Foes have 1.4 times the health and do 1.2 times the damage (`Run.FOE_HEALTH`, `FOE_DAMAGE`). With five parts, six molts and a twist the computer beat the Scorpion 11 times in 12.
+The Cinderlands (world `ember`, first simple version, built with the cocoon): the Bloom's shape the other way round, starting at the Ashen Gate, with the Lava Tide fixed in the middle, its own four big sites (Cinder Pass, the Vent Field, the Broken Bridge, the Ash Drift) and two of the Bloom's in every run, lava pools and vents. Three embers open the Scorpion's Den in the north-west; beating the Magma Scorpion ends the run. Foes have 1.4 times the health and do 1.2 times the damage (`Run.FOE_HEALTH`, `FOE_DAMAGE`). With five parts, six molts and a twist the computer beat the Scorpion 11 times in 12.
 
 Built 2026-12-19, the Lava Tide and the Ember Moth:
 - The Lava Tide (`tide.gd`, the Cinderlands' landmark): a wide basin that floods every 40 s. 4 s of trembling ground, 3 s for the lava to spread from the middle to the rim, 8 s full, 3 s to drain, then 22 s dry. Twelve stones round the rim light one by one as the next tide nears. Three raised islands with ramps stay dry; the lower half of each ramp floods. The chest is at the lowest point and gives an ember and a spare shell once its three camps are beaten. The camps sleep above the lava, so it does not do your fighting for you, but foes lured into the basin burn.
 - The Ember Moth (foe `emoth`, only in the Cinderlands): keeps its distance, over lava and pits if it likes, then swoops over where you were and leaves a trail of dust that burns after half a second. Being close when it swoops is your chance to hit it. 26 health before the world's scaling, quick and frail.
 
-Agreed next, 2026-12-19, in this order:
-1. The Cinderlands' own sites: a vent field, a broken bridge over a lava river, an ash drift that hides Ticks.
-2. The Magma Scorpion's new fight: its den floods in stages, and its tail sticks in the ground when it misses. It is too easy as it stands.
+Built 2026-12-19, the Cinderlands' own sites. All are major (an ember each) and in every run:
+- The Vent Field: 24 vents in six columns that erupt one column a second, west to east, every 7 s. Walk behind the wave and you cross unburnt; the ground between four vents never burns. Two Moths hover over the chest in the middle, so you fight them inside the field. Gives experience.
+- The Broken Bridge: an island in a lava river too wide to wade. The south bridge is three slabs, each of which cracks when stepped on, sinks after 0.9 s and is back 4 s later: keep walking. The north bridge has lost its middle and costs some health, or a dash. Bile Bugs spit from the island. Gives a part.
+- The Ash Drift: looks deserted. Four Ticks lie buried round the chest and eight more in three of the six other drifts, different ones each run. Twitching feelers give them away; come within 125 and they burst out together. Ash slows everyone but Ticks. Gives experience.
+
+Agreed next, 2026-12-19:
+- The Magma Scorpion's new fight: its den floods in stages, and its tail sticks in the ground when it misses. It is too easy as it stands.
 - World order: always Bloom, then Ember, until there are more worlds.
 - Beating the Scorpion for the first time unlocks the Moth as a starting bug. Not built yet.
 

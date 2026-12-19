@@ -555,7 +555,7 @@ func _update_actor(a, delta: float) -> void:
 	_update_status(a, delta)
 	if not a.alive:
 		return
-	var walk: Vector2 = a.move * a.speed * (0.45 if a.slow_t > 0.0 else 1.0) * (1.45 if a.haste_t > 0.0 else 1.0)
+	var walk: Vector2 = a.move * a.speed * a.wade * (0.45 if a.slow_t > 0.0 else 1.0) * (1.45 if a.haste_t > 0.0 else 1.0)
 	if a.root_t > 0.0:
 		walk = Vector2.ZERO
 	if a.rush_t > 0.0:
@@ -2201,7 +2201,12 @@ func _spawn_camp(n: int) -> void:
 	for k in members.size():
 		var spot: Vector2 = Vector2(camp[0], camp[1]) + Vector2.from_angle(TAU * k / members.size()) * (20.0 + 12.0 * members.size())
 		members[k].camp = id
-		_place_sleeper(members[k], map.safe_spot(spot), def.get("aggro", 260.0 if members[k].kind == "brute" else 310.0))
+		var lies: Vector2 = map.safe_spot(spot)
+		var sight: float = def.get("aggro", 260.0 if members[k].kind == "brute" else 310.0)
+		if members[k].kind == "imp" and Maps.Cinders.in_drift(map, lies):
+			sight = Maps.Cinders.NEAR
+			members[k].buried = true
+		_place_sleeper(members[k], lies, sight)
 
 
 const CAMP_NEAR := Vector2(1150, 850)  # camps this close to you are on the map
@@ -2358,7 +2363,7 @@ func _open(chest: Dictionary) -> void:
 		return
 	if World.guards(area, chest).any(func(id): return not w.cleared.has(id)):
 		if banner_t <= 0.0:
-			banner = "Beat the guards to open it."
+			banner = "Something still stirs under the ash." if actors.any(func(a): return a.alive and a.buried) else "Beat the guards to open it."
 			banner_t = 1.5
 		return
 	w.chests.append(chest.id)

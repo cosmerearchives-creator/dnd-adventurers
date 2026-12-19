@@ -199,6 +199,9 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 	if a.kind == "falseflower" or Orchid.hiding(a):
 		Orchid.draw_flower(c, a.pos, a.anim, a.kind == "orchid", a.kind == "falseflower" and a.attack_t > 1.4)
 		return
+	if a.buried:
+		load("res://cinders.gd").draw_buried(c, a)
+		return
 	var p: Vector2 = a.pos - Vector2(0, a.lift)
 	if a.flies():
 		# It hovers above its shadow, and dips when it swoops.

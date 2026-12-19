@@ -126,6 +126,9 @@ func _ready() -> void:
 	if args.has("--advshots"):
 		_adv_shots.call_deferred()
 		return
+	if args.has("--cindershots"):
+		_cinder_shots.call_deferred()
+		return
 	if args.has("--tideshots"):
 		_tide_shots.call_deferred()
 		return
@@ -1236,9 +1239,9 @@ func _draft_test() -> void:
 func _adventure_test() -> void:
 	# Checks the world: every exit and chest can be walked to, then keys, the seal and the boss.
 	Game.persist = false
-	# "rules", "sites", "garden", "orchid", "twist", "tide", "walks" or "world" runs only that part, so they can go side by side.
+	# "rules", "sites", "garden", "orchid", "twist", "tide", "cinders", "walks" or "world" runs only that part, so they can go side by side.
 	var only := OS.get_cmdline_user_args()
-	var part := func(name: String) -> bool: return only.has(name) or not (only.has("rules") or only.has("walks") or only.has("world") or only.has("sites") or only.has("garden") or only.has("orchid") or only.has("twist") or only.has("tide"))
+	var part := func(name: String) -> bool: return only.has(name) or not (only.has("rules") or only.has("walks") or only.has("world") or only.has("sites") or only.has("garden") or only.has("orchid") or only.has("twist") or only.has("tide") or only.has("cinders"))
 	if part.call("rules"):
 		await _run_test()
 	if part.call("sites"):
@@ -1251,6 +1254,8 @@ func _adventure_test() -> void:
 		await _twist_test()
 	if part.call("tide"):
 		await _tide_test()
+	if part.call("cinders"):
+		await _cinders_test()
 	if not part.call("walks") and not part.call("world"):
 		get_tree().quit()
 		return
@@ -1337,7 +1342,7 @@ func _adventure_test() -> void:
 			for k in range(12, route.size() + 12, 12):
 				# Missing one of the waypoints (a wind took you past it) is no matter; missing the site is.
 				if not route.is_empty():
-					var leg: Array = walk.call(got[1], Vector2(route[k]) * map.cell if k < route.size() - 6 else goal, map, 10.0 if k < route.size() - 6 else (80.0 if site.id.begins_with("tide") else 30.0))
+					var leg: Array = walk.call(got[1], Vector2(route[k]) * map.cell if k < route.size() - 6 else goal, map, 10.0 if k < route.size() - 6 else (80.0 if site.id.begins_with("tide") or site.id.begins_with("vents") or site.id.begins_with("bridge") else 30.0))
 					got = [leg[0], leg[1], got[2] + leg[2]]
 					if k >= route.size() - 6:
 						break
@@ -1685,13 +1690,179 @@ func _orchid_test() -> void:
 
 ## Starts a run in the Cinderlands and stands you at its landmark. Returns where that is.
 func _to_tide(el: String) -> Vector2:
+	return _to_cinders(el, "tide")
+
+
+func _to_cinders(el: String, name: String, off: Vector2 = Vector2(0, 700)) -> Vector2:
 	_new_run(el)
 	arena.adv.stage = 2
 	arena.adv.world = {}
 	arena.load_area("ember", "")
-	var at: Vector2 = Arena.World.AREAS.ember.sites.filter(func(s): return s.id.begins_with("tide"))[0].at
-	arena.load_area("ember", "", at + Vector2(0, 700))
+	var at: Vector2 = Arena.World.AREAS.ember.sites.filter(func(s): return s.id.begins_with(name))[0].at
+	arena.load_area("ember", "", at + off)
 	return at
+
+
+## The Cinderlands' own sites: the Vent Field, the Broken Bridge and the Ash Drift.
+func _cinders_test() -> void:
+	var World = Arena.World
+	var Cinders = Arena.Maps.Cinders
+	var full := true
+	for i in 40:
+		World.prepare(i)
+		for own in World.EMBER_OWN:
+			full = full and World.AREAS.ember.sites.filter(func(s): return s.id.begins_with(own)).size() == 1
+	_check("every run has all of the Cinderlands' own sites", full)
+	var put := func(a, p: Vector2):
+		a.pos = p
+		a.last_pos = p
+		a.placed = false
+		a.knock = Vector2.ZERO
+		a.burn_t = 0.0
+		a.env_acc = 0.0
+		a.route_until = 0.0
+		a.hp = a.max_hp
+	# The Vent Field.
+	var mid := _to_cinders("beetle", "vents")
+	await _wait(0.3)
+	var map = arena.map
+	var me = arena.me
+	arena.actors = [me]
+	arena.world_state().cleared.append_array(range(_ember_camps()).map(func(n): return World.camp_id("ember", n)))
+	var safe := true
+	var wave: Array = []
+	for step in 70:
+		map.time = 700.0 + step * 0.1
+		safe = safe and not map.burning(mid) and not map.burning(mid + Vector2(170, 170))
+		for x in 6:
+			if map.burning(mid + Vector2(-425 + x * 170, -85)) and not wave.has(x):
+				wave.append(x)
+	var first: int = wave.find(0)
+	_check("the vents go off column by column, west to east %s" % str(wave), wave.size() == 6 and range(6).all(func(k): return wave[(first + k) % 6] == k))
+	_check("the ground between four vents never burns, so the chest is safe", safe)
+	# Walk behind the wave, starting as the first column has gone out.
+	put.call(me, mid + Vector2(-560, 0))
+	me.pos.y = mid.y - 85.0
+	map.time = 700.0 + Arena.Maps.VENT_WARN + Arena.Maps.VENT_LIVE
+	me.control = "test"
+	for i in 400:
+		me.move = Vector2.RIGHT * 0.95
+		await get_tree().process_frame
+		if me.pos.x > mid.x + 540.0:
+			break
+	_check("walking behind the wave gets you across unburnt (%d of %d)" % [me.hp, me.max_hp], me.pos.x > mid.x + 540.0 and me.hp >= me.max_hp - 0.5)
+
+	# The Broken Bridge.
+	mid = _to_cinders("beetle", "bridge")
+	await _wait(0.3)
+	map = arena.map
+	me = arena.me
+	me.control = "test"
+	var on_isle: Array = arena.actors.filter(func(a): return a.kind == "spitter" and a.pos.distance_to(mid) < 120.0)
+	_check("two Bile Bugs hold the island", on_isle.size() == 2)
+	arena.actors = [me]
+	arena.world_state().cleared.append_array(range(_ember_camps()).map(func(n): return World.camp_id("ember", n)))
+	var box: String = World.chests("ember").filter(func(c): return c.id.begins_with("bridge"))[0].id
+	arena.world_state().chests.append(box)  # left for last: choosing a part pauses the game
+	_check("the river burns, the island and the bridge do not", map.burning(mid + Vector2(300, 0)) and map.burning(mid + Vector2(0, -208)) and not map.burning(mid) and not map.burning(mid + Vector2(0, 208)))
+	put.call(me, mid + Vector2(0, 330))
+	for i in 200:
+		me.move = Vector2.UP
+		await get_tree().process_frame
+		if me.pos.y < mid.y + 60.0:
+			break
+	_check("keep walking and the south bridge holds (%d of %d)" % [me.hp, me.max_hp], me.pos.distance_to(mid) < 70.0 and me.hp >= me.max_hp - 0.5)
+	me.move = Vector2.ZERO
+	await _wait(1.0)
+	_check("the slabs have sunk behind you", map.burning(mid + Vector2(0, 208)) and me.hp >= me.max_hp - 0.5)
+	await _wait(Cinders.SUNK + 0.6)
+	_check("and come back", not map.burning(mid + Vector2(0, 208)))
+	put.call(me, mid + Vector2(0, 208))
+	await _wait(2.6)
+	_check("stand still on one and you burn (%d of %d)" % [me.hp, me.max_hp], me.hp < me.max_hp - 10.0)
+	await _wait(Cinders.SUNK)
+	put.call(me, mid)
+	me.max_hp = 400.0
+	me.hp = 400.0
+	for i in 200:
+		me.move = Vector2.UP
+		await get_tree().process_frame
+		if me.pos.y < mid.y - 330.0:
+			break
+	_check("the gap in the north bridge can be run at a price (%d of 400)" % me.hp, me.pos.y < mid.y - 330.0 and me.hp < 399.0 and me.hp > 360.0)
+	arena.world_state().chests.erase(box)
+	put.call(me, mid + Vector2(0, 20))
+	me.move = Vector2.ZERO
+	await _wait(0.3)
+	_check("its chest gives an ember", arena.world_state().petals == 1)
+
+	# The Ash Drift.
+	mid = _to_cinders("beetle", "ash", Vector2(-640, 60))
+	await _wait(0.4)
+	map = arena.map
+	me = arena.me
+	me.control = "test"
+	var ticks: Array = arena.actors.filter(func(a): return a.kind == "imp" and Cinders.in_drift(map, a.pos))
+	_check("twelve Ticks lie buried in the ash (%d, %d buried)" % [ticks.size(), ticks.filter(func(a): return a.buried).size()], ticks.size() == 12 and ticks.all(func(a): return a.buried and not a.awake))
+	var lies := {}
+	for i in 12:
+		World.prepare(i)
+		var at: Vector2 = World.AREAS.ember.sites.filter(func(s): return s.id.begins_with("ash"))[0].at
+		var id: String = World.AREAS.ember.sites.filter(func(s): return s.id.begins_with("ash"))[0].id
+		lies[str(World.AREAS.ember.camps.filter(func(c): return c[3] == id).map(func(c): return (Vector2(c[0], c[1]) - at).round()))] = true
+	World.prepare(int(arena.adv.seed))
+	_check("which drifts they are in differs (%d ways in 12 runs)" % lies.size(), lies.size() >= 8)
+	arena.actors = arena.actors.filter(func(a): return a == me or ticks.has(a))
+	me.reborn_t = 99.0
+	put.call(me, mid + Vector2(-250, 0))
+	await _wait(0.5)
+	var centre: Array = ticks.filter(func(a): return a.home.distance_to(mid) < 140.0)
+	_check("from 190 away they stay under", centre.size() == 4 and centre.all(func(a): return a.buried))
+	put.call(me, mid + Vector2(-110, 0))
+	await _wait(0.3)
+	_check("come close and they burst out together", centre.all(func(a): return a.awake and not a.buried))
+	arena.banner = ""
+	arena.banner_t = 0.0
+	put.call(me, mid)
+	await _wait(0.2)
+	_check("the chest hints at the rest of them", arena.banner.contains("under the ash"))
+	_check("the other drifts stay quiet", ticks.filter(func(a): return a.buried).size() == 8)
+	arena.actors = [me]
+	arena.world_state().cleared.append_array(range(_ember_camps()).map(func(n): return World.camp_id("ember", n)))
+	arena.world_state().chests.append_array(World.chests("ember").map(func(c): return c.id))
+	var pace: Array = []
+	for ash in [true, false]:
+		put.call(me, mid + (Vector2(-100, 0) if ash else Vector2(-250, 60)))
+		await _wait(0.1)
+		var from: Vector2 = me.pos
+		for i in 15:
+			me.move = Vector2.RIGHT if ash else Vector2.LEFT
+			await get_tree().process_frame
+		pace.append(me.pos.distance_to(from))
+		me.move = Vector2.ZERO
+	_check("ash slows you (%d against %d)" % [pace[0], pace[1]], pace[0] < pace[1] * 0.85 and pace[0] > pace[1] * 0.5)
+
+
+## scripts/run_hidden.ps1 -Test cindershots   the Cinderlands' own sites.
+func _cinder_shots() -> void:
+	shots = true
+	Game.persist = false
+	for view in [["vents", Vector2(-120, 330)], ["bridge", Vector2(0, 330)], ["ash", Vector2(-190, -20)]]:
+		_to_cinders("beetle", view[0], view[1])
+		arena.me.reborn_t = 99.0
+		await get_tree().create_timer(1.6).timeout
+		await _shot("cinders_" + view[0])
+		if view[0] == "bridge":
+			arena.me.pos.y -= 120.0
+			await get_tree().create_timer(0.5).timeout
+			arena.me.pos.y -= 190.0
+			await get_tree().create_timer(0.6).timeout
+			await _shot("cinders_bridge2")
+		if view[0] == "ash":
+			arena.me.pos.x += 60.0
+			await get_tree().create_timer(0.5).timeout
+			await _shot("cinders_ash2")
+	get_tree().quit()
 
 
 ## The Lava Tide and the Ember Moth.
