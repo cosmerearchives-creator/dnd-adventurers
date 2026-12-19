@@ -1,21 +1,26 @@
 extends RefCounted
-## The adventure's world: screens-and-a-half sized areas on a grid, joined at their edges.
-## Each area is data: what is in it (the same features as the arena maps, see maps.gd), the
-## sleeping camps, and perhaps a chest. Add an area by adding an entry and an exit to it.
+## The adventure's world. A stage is one large area ("bloom") you explore freely, put together
+## from SITES (points of interest) plus scenery and small camps that differ from run to run.
+## Some sites lead into smaller areas of their own (the Warren, the boss's den).
+## All of it is data: the same features as the arena maps (see maps.gd), sleeping camps, chests.
 
 const Maps = preload("res://maps.gd")
 
-const HALF := Vector2(900, 600)  # every area is 1800 x 1200
-const DOOR := 150.0              # half the width of the opening in an edge
-const KEYS_NEEDED := 2
-const START := "0,0"
+const HALF := Vector2(900, 600)  # a small area is 1800 x 1200
+const DOOR := 150.0              # half the width of the opening in a small area's edge
+const PETALS_NEEDED := 3         # major sites to beat before the boss's den opens
+const START := "bloom"
+const FOG := 300.0
 const SIDES := {"n": Vector2i(0, -1), "s": Vector2i(0, 1), "e": Vector2i(1, 0), "w": Vector2i(-1, 0)}
-const OPPOSITE := {"n": "s", "s": "n", "e": "w", "w": "e"}
 
-## exits: which edges open. seal: an edge that stays shut until you hold the keys.
-## camps: [x, y, {monster: count}] where "rival" is a rival bug. chest: [x, y, reward].
-static var AREAS := {
-	"0,0": {"name": "The Crossroads", "theme": "meadow", "exits": "nsew", "camps": [], "f": [
+## Points of interest, laid out round their own middle.
+## camps: [x, y, {monster: count}] where "rival" is a rival bug and "novice" one with a single
+## ability. chest: [x, y, reward]: "xp", "part" (three to choose from) or "shell" (a spare).
+## guarded: the chest stays shut while anything in the site's camps is alive.
+## major: its chest also holds a petal. links: ways into other areas.
+## spot: something to visit in the middle: "well", "husk", "egg", "snail" or "stone" (arena.gd, _visit).
+static var SITES := {
+	"crossroads": {"name": "The Crossroads", "theme": "meadow", "camps": [], "f": [
 		{"t": "high", "box": Rect2(-760, -500, 380, 250), "h": 1},
 		{"t": "ramp", "box": Rect2(-640, -250, 140, 130), "up": Vector2(0, -1), "h": 1},
 		{"t": "pit", "box": Rect2(180, -450, 220, 150)},
@@ -26,30 +31,31 @@ static var AREAS := {
 		{"t": "rock", "p": Vector2(540, 300), "r": 60.0},
 		{"t": "leaves", "p": Vector2(520, -350), "r": 90.0}, {"t": "leaves", "p": Vector2(-540, 340), "r": 90.0},
 		{"t": "wall", "a": Vector2(420, 120), "b": Vector2(640, 120)}]},
-	"0,1": {"name": "Low Meadow", "theme": "meadow", "exits": "ns", "chest": [0, 420, "point"],
-		"camps": [[-430, -150, {"imp": 3}], [420, 0, {"imp": 4}], [-200, 330, {"imp": 2, "spitter": 1}]], "f": [
-		{"t": "high", "box": Rect2(-820, -90, 260, 260), "h": 1},
-		{"t": "ramp", "box": Rect2(-560, -20, 140, 120), "up": Vector2(-1, 0), "h": 1},
+	"meadow": {"name": "Low Meadow", "theme": "meadow", "chest": [0, 520, "xp"],
+		# The training ground: sized for one bug with one ability, ending in a rival with one of its own.
+		"camps": [[-320, 90, {"imp": 1}], [380, 60, {"imp": 1}], [680, -120, {"spitter": 1}], [-480, 420, {"imp": 2}], [0, 430, {"novice": 1}]], "f": [
+		{"t": "high", "box": Rect2(-840, 110, 260, 220), "h": 1},
+		{"t": "ramp", "box": Rect2(-580, 160, 140, 120), "up": Vector2(-1, 0), "h": 1},
 		{"t": "pit", "box": Rect2(-660, -350, 200, 140)},
-		{"t": "gale", "box": Rect2(-380, -270, 760, 100), "dir": Vector2(-1, 0)},
+		{"t": "gale", "box": Rect2(-380, -270, 760, 100), "dir": Vector2(1, 0)},
 		{"t": "pit", "box": Rect2(500, 260, 220, 140)},
 		{"t": "leaves", "p": Vector2(-150, -60), "r": 100.0}, {"t": "leaves", "p": Vector2(170, 180), "r": 100.0},
 		{"t": "leaves", "p": Vector2(620, -330), "r": 110.0}, {"t": "bloom", "p": Vector2(0, 40)},
-		{"t": "rock", "p": Vector2(-560, 250), "r": 55.0}, {"t": "rock", "p": Vector2(330, -300), "r": 45.0},
+		{"t": "rock", "p": Vector2(-780, -150), "r": 50.0}, {"t": "rock", "p": Vector2(330, -300), "r": 45.0},
 		{"t": "wall", "a": Vector2(-260, 420), "b": Vector2(-260, 560)}, {"t": "wall", "a": Vector2(260, 420), "b": Vector2(260, 560)}]},
-	"-1,0": {"name": "Whisper Woods", "theme": "grove", "exits": "en", "chest": [-740, 420, "xp"],
-		"camps": [[260, 260, {"imp": 4}], [-300, -240, {"spitter": 2, "imp": 2}], [-520, 250, {"brute": 1, "imp": 2}]], "f": [
+	"woods": {"name": "Whisper Woods", "theme": "grove", "chest": [-740, 420, "xp"],
+		"camps": [[260, 260, {"imp": 2}], [-300, -240, {"spitter": 1, "imp": 1}], [-520, 250, {"brute": 1}]], "f": [
 		{"t": "high", "box": Rect2(-470, -430, 340, 270), "h": 1},
 		{"t": "ramp", "box": Rect2(-370, -160, 140, 130), "up": Vector2(0, -1), "h": 1},
-		{"t": "pit", "box": Rect2(520, -40, 200, 150)},
+		{"t": "pit", "box": Rect2(520, -270, 200, 150)},
 		{"t": "wall", "a": Vector2(420, -420), "b": Vector2(420, -150)}, {"t": "wall", "a": Vector2(80, -140), "b": Vector2(420, -150)},
 		{"t": "wall", "a": Vector2(-120, 120), "b": Vector2(-120, 450)}, {"t": "wall", "a": Vector2(-650, 60), "b": Vector2(-380, 60)},
 		{"t": "leaves", "p": Vector2(300, 40), "r": 100.0}, {"t": "leaves", "p": Vector2(-20, -330), "r": 120.0},
 		{"t": "leaves", "p": Vector2(-560, -300), "r": 120.0}, {"t": "leaves", "p": Vector2(-330, 330), "r": 90.0},
 		{"t": "leaves", "p": Vector2(560, 380), "r": 110.0}, {"t": "leaves", "p": Vector2(-700, 420), "r": 100.0},
 		{"t": "bloom", "p": Vector2(180, -300)}, {"t": "rock", "p": Vector2(100, 380), "r": 48.0}]},
-	"-1,-1": {"name": "Old Tree Glade", "theme": "grove", "exits": "s", "chest": [0, -430, "key"],
-		"camps": [[-430, 220, {"spitter": 3}], [430, 180, {"brute": 1, "imp": 3}], [0, -300, {"brute": 2}]], "f": [
+	"glade": {"name": "Old Tree Glade", "theme": "grove", "chest": [0, -430, "xp"], "major": true, "guarded": true,
+		"camps": [[-430, 220, {"spitter": 2}], [430, 180, {"brute": 1, "imp": 1}], [0, -300, {"brute": 1}]], "f": [
 		{"t": "high", "box": Rect2(-240, -600, 480, 260), "h": 1},
 		{"t": "ramp", "box": Rect2(240, -520, 140, 130), "up": Vector2(-1, 0), "h": 1},
 		{"t": "tree", "p": Vector2(0, -20), "r": 90.0, "canopy": 220.0},
@@ -58,7 +64,69 @@ static var AREAS := {
 		{"t": "leaves", "p": Vector2(-300, 400), "r": 100.0}, {"t": "leaves", "p": Vector2(320, 420), "r": 100.0},
 		{"t": "bloom", "p": Vector2(-260, -20)}, {"t": "bloom", "p": Vector2(260, -20)},
 		{"t": "rock", "p": Vector2(-650, 380), "r": 60.0}, {"t": "rock", "p": Vector2(660, 360), "r": 50.0}]},
-	"1,0": {"name": "Static Flats", "theme": "trap", "exits": "wn", "chest": [720, 420, "point"],
+	"pond": {"name": "Dew Pond", "theme": "meadow", "camps": [], "f": [
+		{"t": "spring", "p": Vector2(0, 0), "r": 110.0},
+		{"t": "bloom", "p": Vector2(-200, -60)}, {"t": "bloom", "p": Vector2(200, 60)}, {"t": "bloom", "p": Vector2(30, 210)},
+		{"t": "leaves", "p": Vector2(-260, 200), "r": 110.0}, {"t": "leaves", "p": Vector2(270, -190), "r": 110.0},
+		{"t": "rock", "p": Vector2(-190, -230), "r": 50.0}, {"t": "rock", "p": Vector2(250, 270), "r": 42.0}]},
+	"nest": {"name": "Rival's Nest", "theme": "grove", "camps": [[0, 0, {"rival": 1, "imp": 1}]], "f": [
+		{"t": "wall", "a": Vector2(-270, -220), "b": Vector2(-80, -230)}, {"t": "wall", "a": Vector2(130, -240), "b": Vector2(260, -240)}, {"t": "wall", "a": Vector2(-280, -180), "b": Vector2(-300, 160)},
+		{"t": "wall", "a": Vector2(290, -120), "b": Vector2(300, 190)},
+		{"t": "leaves", "p": Vector2(-200, 300), "r": 100.0}, {"t": "leaves", "p": Vector2(400, -240), "r": 110.0},
+		{"t": "bloom", "p": Vector2(170, 330)}, {"t": "rock", "p": Vector2(-410, -60), "r": 46.0}]},
+	"ledge": {"name": "The Long Ledge", "theme": "meadow", "chest": [0, -110, "part"], "major": true, "guarded": true,
+		# The spitters cannot be hit from below: you have to go up by one of the ramps.
+		"camps": [[-250, -100, {"spitter": 1}], [250, -100, {"spitter": 1}], [0, 330, {"imp": 3}]], "f": [
+		{"t": "high", "box": Rect2(-600, -220, 1200, 240), "h": 1},
+		{"t": "ramp", "box": Rect2(-740, -170, 140, 140), "up": Vector2(1, 0), "h": 1},
+		{"t": "ramp", "box": Rect2(600, -170, 140, 140), "up": Vector2(-1, 0), "h": 1},
+		{"t": "pit", "box": Rect2(-480, 150, 260, 120)}, {"t": "pit", "box": Rect2(220, 150, 260, 120)},
+		{"t": "rock", "p": Vector2(-640, 260), "r": 55.0}, {"t": "leaves", "p": Vector2(640, 280), "r": 110.0}]},
+	"ring": {"name": "Stone Ring", "theme": "meadow", "chest": [0, 0, "shell"], "major": true, "guarded": true,
+		"camps": [[0, 60, {"brute": 2}]], "f": _ring()},
+	"downs": {"name": "Windy Downs", "theme": "meadow", "chest": [0, -145, "xp"], "major": true, "guarded": true,
+		"camps": [[0, 150, {"spitter": 2}], [0, -480, {"imp": 3}], [-60, -145, {"brute": 1}]], "f": [
+		{"t": "gale", "box": Rect2(-620, -360, 1240, 110), "dir": Vector2(1, 0)},
+		{"t": "gale", "box": Rect2(-620, -50, 1240, 110), "dir": Vector2(-1, 0)},
+		{"t": "gale", "box": Rect2(-620, 250, 1240, 110), "dir": Vector2(1, 0)},
+		{"t": "pit", "box": Rect2(630, -370, 130, 130)}, {"t": "pit", "box": Rect2(-760, -60, 130, 130)}, {"t": "pit", "box": Rect2(630, 240, 130, 130)},
+		{"t": "rock", "p": Vector2(-380, -150), "r": 45.0}, {"t": "rock", "p": Vector2(380, 155), "r": 45.0}]},
+	"brambles": {"name": "Bramble Hollow", "theme": "grove", "chest": [0, 0, "xp"], "major": true, "guarded": true,
+		"camps": [[0, 60, {"brute": 1, "spitter": 1}], [-400, 0, {"imp": 2}], [400, 0, {"imp": 2}]], "f": [
+		# two rings of logs: the outer one opens south and north-east, the inner one only north
+		{"t": "wall", "a": Vector2(-560, -400), "b": Vector2(130, -400)}, {"t": "wall", "a": Vector2(330, -400), "b": Vector2(560, -400)}, {"t": "wall", "a": Vector2(-560, -400), "b": Vector2(-560, 400)},
+		{"t": "wall", "a": Vector2(560, -400), "b": Vector2(560, 400)}, {"t": "wall", "a": Vector2(-560, 400), "b": Vector2(-90, 400)},
+		{"t": "wall", "a": Vector2(90, 400), "b": Vector2(560, 400)},
+		{"t": "wall", "a": Vector2(-260, -190), "b": Vector2(-90, -190)}, {"t": "wall", "a": Vector2(90, -190), "b": Vector2(260, -190)},
+		{"t": "wall", "a": Vector2(-260, -190), "b": Vector2(-260, 190)}, {"t": "wall", "a": Vector2(260, -190), "b": Vector2(260, 190)},
+		{"t": "wall", "a": Vector2(-260, 190), "b": Vector2(260, 190)},
+		{"t": "leaves", "p": Vector2(-410, -290), "r": 95.0}, {"t": "leaves", "p": Vector2(410, 290), "r": 95.0}, {"t": "bloom", "p": Vector2(0, -300)}]},
+	"well": {"name": "Nectar Well", "theme": "meadow", "spot": "well", "camps": [], "f": [
+		{"t": "leaves", "p": Vector2(-190, -120), "r": 95.0}, {"t": "rock", "p": Vector2(180, -110), "r": 44.0}, {"t": "rock", "p": Vector2(130, 180), "r": 36.0}]},
+	"husk": {"name": "Old Husk", "theme": "grove", "spot": "husk", "camps": [], "f": [
+		{"t": "leaves", "p": Vector2(210, -150), "r": 100.0}, {"t": "leaves", "p": Vector2(-200, 180), "r": 90.0}, {"t": "rock", "p": Vector2(-210, -160), "r": 46.0}]},
+	"snail": {"name": "Trader Snail", "theme": "meadow", "spot": "snail", "camps": [], "f": [
+		{"t": "wall", "a": Vector2(-190, -170), "b": Vector2(150, -190)}, {"t": "leaves", "p": Vector2(230, -60), "r": 90.0}, {"t": "bloom", "p": Vector2(-190, 60)}]},
+	"stone": {"name": "Molting Stone", "theme": "earth", "spot": "stone", "camps": [], "f": [
+		{"t": "rock", "p": Vector2(-170, -110), "r": 40.0}, {"t": "rock", "p": Vector2(170, -110), "r": 40.0},
+		{"t": "rock", "p": Vector2(-190, 110), "r": 34.0}, {"t": "rock", "p": Vector2(190, 110), "r": 34.0}]},
+	"egg": {"name": "Sealed Egg", "theme": "grove", "spot": "egg", "major": true, "camps": [], "f": [
+		{"t": "rock", "p": Vector2(-330, -210), "r": 58.0}, {"t": "rock", "p": Vector2(340, 190), "r": 52.0},
+		{"t": "leaves", "p": Vector2(350, -220), "r": 100.0}, {"t": "leaves", "p": Vector2(-340, 220), "r": 100.0},
+		{"t": "bloom", "p": Vector2(0, -290)}, {"t": "bloom", "p": Vector2(0, 290)}]},
+	"mound": {"name": "Swarm Mound", "theme": "earth", "chest": [0, -190, "xp"], "major": true, "guarded": true,
+		"camps": [[0, 0, {"mound": 1}], [0, 150, {"imp": 2}]], "f": [
+		{"t": "rock", "p": Vector2(-280, -160), "r": 55.0}, {"t": "rock", "p": Vector2(290, -120), "r": 48.0}, {"t": "rock", "p": Vector2(-250, 230), "r": 42.0},
+		{"t": "leaves", "p": Vector2(320, 230), "r": 95.0}]},
+	"burrow": {"name": "The Burrow Warren", "theme": "earth", "camps": [], "f": [
+		{"t": "rock", "p": Vector2(-190, -60), "r": 50.0}, {"t": "rock", "p": Vector2(180, -90), "r": 58.0}],
+		"links": [{"kind": "burrow", "box": Rect2(-60, -60, 120, 100), "to": "warren", "at": Vector2(0, -480), "msg": "The Burrow Warren"}]},
+	"lair": {"name": "The Scorpion's Den", "theme": "lava", "camps": [], "f": [
+		{"t": "rock", "p": Vector2(-200, -40), "r": 62.0}, {"t": "rock", "p": Vector2(200, -60), "r": 58.0},
+		{"t": "rock", "p": Vector2(-110, -190), "r": 55.0}, {"t": "rock", "p": Vector2(110, -200), "r": 60.0}],
+		"links": [{"kind": "burrow", "box": Rect2(-65, -70, 130, 110), "to": "den", "at": Vector2(0, 480), "petals": PETALS_NEEDED, "msg": "The Scorpion's Den"}]},
+	# Not in any world yet: kept for the Static and Ember worlds. Their camps are still sized for three bugs.
+	"flats": {"name": "Static Flats", "theme": "trap", "chest": [720, 420, "part"],
 		"camps": [[-200, 280, {"imp": 5}], [380, -220, {"spitter": 3}], [520, 280, {"rival": 1, "imp": 2}]], "f": [
 		{"t": "pit", "box": Rect2(-430, -450, 230, 160)},
 		{"t": "pit", "box": Rect2(280, 340, 200, 140)},
@@ -68,7 +136,7 @@ static var AREAS := {
 		{"t": "bumper", "p": Vector2(-120, 30), "r": 50.0}, {"t": "bumper", "p": Vector2(420, 120), "r": 40.0},
 		{"t": "bumper", "p": Vector2(-500, -300), "r": 45.0}, {"t": "wall", "a": Vector2(600, 180), "b": Vector2(600, 500)},
 		{"t": "wall", "a": Vector2(180, -430), "b": Vector2(180, -200)}]},
-	"1,-1": {"name": "Broken Circuit", "theme": "trap", "exits": "s", "chest": [0, -460, "key"],
+	"circuit": {"name": "Broken Circuit", "theme": "trap", "chest": [0, -460, "key"],
 		"camps": [[-480, -100, {"rival": 1}], [480, -120, {"rival": 1}], [0, -250, {"brute": 1, "spitter": 2}]], "f": [
 		{"t": "high", "box": Rect2(-140, -580, 280, 200), "h": 1},
 		{"t": "ramp", "box": Rect2(-70, -380, 140, 120), "up": Vector2(0, -1), "h": 1},
@@ -81,7 +149,7 @@ static var AREAS := {
 		{"t": "stun", "p": Vector2(-190, -300)}, {"t": "stun", "p": Vector2(190, -300)}, {"t": "node", "p": Vector2(0, -60)},
 		{"t": "arc", "a": Vector2(-640, -200), "b": Vector2(-360, -360), "period": 4.5, "phase": 0.0},
 		{"t": "arc", "a": Vector2(640, -200), "b": Vector2(360, -360), "period": 4.5, "phase": 2.0}]},
-	"0,-1": {"name": "Cinder Pass", "theme": "lava", "exits": "sn", "seal": "n", "chest": [-740, -400, "xp"],
+	"cinder": {"name": "Cinder Pass", "theme": "lava", "chest": [-740, -400, "shell"],
 		"camps": [[-430, 100, {"imp": 4, "spitter": 1}], [430, -120, {"brute": 2}], [-350, -350, {"spitter": 3}], [400, 320, {"brute": 1, "imp": 3}]], "f": [
 		{"t": "high", "box": Rect2(-520, -500, 260, 240), "h": 1},
 		{"t": "ramp", "box": Rect2(-440, -260, 140, 110), "up": Vector2(0, -1), "h": 1},
@@ -94,7 +162,31 @@ static var AREAS := {
 		{"t": "vent", "p": Vector2(230, 260), "r": 75.0, "period": 4.5, "phase": 0.0},
 		{"t": "vent", "p": Vector2(-260, -40), "r": 75.0, "period": 4.5, "phase": 2.0},
 		{"t": "rock", "p": Vector2(-200, -470), "r": 55.0}, {"t": "rock", "p": Vector2(200, -470), "r": 55.0}]},
-	"0,-2": {"name": "The Scorpion's Den", "theme": "lava", "exits": "s", "boss": [0, -220],
+}
+
+## Where the sites of the Bloom world lie: [site, middle]. The first is where a run starts.
+## "+" is a place for one of BLOOM_BIG and "-" for one of BLOOM_SMALL, drawn afresh each run.
+const BLOOM := [
+	["crossroads", Vector2(-2600, 1650)], ["meadow", Vector2(-700, 1780)], ["burrow", Vector2(950, 1800)],
+	["+", Vector2(-2700, 150)], ["-", Vector2(-950, 420)], ["+", Vector2(850, 350)], ["+", Vector2(2550, 1350)],
+	["+", Vector2(-2600, -1500)], ["-", Vector2(-950, -750)], ["-", Vector2(-700, -1900)], ["+", Vector2(900, -1500)],
+	["-", Vector2(2550, -50)], ["+", Vector2(2450, -1050)], ["lair", Vector2(2950, -1950)],
+	["-", Vector2(-1700, 900)], ["-", Vector2(1350, -600)], ["-", Vector2(-1700, -650)],
+]
+## Worn paths between them, by place in the list above.
+const BLOOM_PATHS := [[0, 1], [1, 2], [0, 3], [1, 4], [0, 14], [14, 4], [4, 5], [2, 5], [2, 6], [5, 6], [3, 7], [4, 8], [8, 9], [7, 9], [3, 16], [16, 8], [9, 10], [5, 15], [15, 10], [5, 11], [6, 11], [11, 12], [12, 13]]
+## Six of these eight, and seven of the small ones: the first four of those are in every run,
+## because you need the rivals' parts and somewhere to heal.
+const BLOOM_BIG := ["woods", "glade", "ledge", "ring", "downs", "brambles", "egg", "mound"]
+const BLOOM_ALWAYS := ["nest", "nest", "nest", "pond"]
+const BLOOM_SMALL := ["well", "husk", "snail", "stone"]
+
+## Every area you can be in. The large ones also have: half (their size), sites, paths.
+## out: where walking out of an exit of a small area leads.
+## aggro: how near you come before its camps wake, if not the usual.
+static var AREAS := {
+	"bloom": _bloom(1),
+	"den": {"name": "The Scorpion's Den", "theme": "lava", "exits": "s", "out": ["bloom", Vector2(2950, -1750)], "boss": [0, -220],
 		"camps": [], "f": [
 		{"t": "pit", "box": Rect2(-780, -90, 160, 240)}, {"t": "pit", "box": Rect2(620, -90, 160, 240)},
 		{"t": "pool", "p": Vector2(-520, -260), "r": 140.0}, {"t": "pool", "p": Vector2(520, -260), "r": 140.0},
@@ -102,22 +194,211 @@ static var AREAS := {
 		{"t": "rock", "p": Vector2(-240, 80), "r": 55.0}, {"t": "rock", "p": Vector2(240, 80), "r": 55.0},
 		{"t": "vent", "p": Vector2(-300, -250), "r": 80.0, "period": 5.0, "phase": 0.0},
 		{"t": "vent", "p": Vector2(300, -250), "r": 80.0, "period": 5.0, "phase": 2.5}]},
-	"0,2": {"name": "The Burrow Warren", "theme": "earth", "exits": "n", "chest": [0, 0, "point"],
-		"start": Vector2(0, -480), "camps": [], "f": _maze(),
+	"warren": {"name": "The Burrow Warren", "theme": "earth", "exits": "n", "out": ["bloom", Vector2(950, 1930)], "chest": [0, 0, "part"], "major": true, "aggro": 170.0,
+		"start": Vector2(0, -480), "guarded": true, "camps": [[0, 0, {"brute": 1, "spitter": 2}]], "f": _maze(),
 		"links": [
-			{"kind": "hole", "box": Rect2(-340, -545, 110, 110), "to": "0,2u", "at": Vector2(-700, -300), "hurt": 0.18, "msg": "You fell! Find the stairs back up."},
-			{"kind": "hole", "box": Rect2(-650, 210, 120, 120), "to": "0,2u", "at": Vector2(-700, 300), "hurt": 0.18, "msg": "You fell! Find the stairs back up."},
-			{"kind": "stairs", "box": Rect2(300, -50, 100, 100), "to": "0,2", "at": Vector2(0, -480), "msg": "A short way back to the start."},
-		]},
-	"0,2u": {"name": "Under the Warren", "theme": "earth", "exits": "", "over": "0,2", "start": Vector2(600, -330),
+			{"kind": "hole", "box": Rect2(-340, -545, 110, 110), "to": "under", "at": Vector2(-700, -300), "hurt": 0.18, "msg": "You fell! Find the stairs back up."},
+			{"kind": "hole", "box": Rect2(-650, 210, 120, 120), "to": "under", "at": Vector2(-700, 300), "hurt": 0.18, "msg": "You fell! Find the stairs back up."},
+			# Past the chest, not by the doorway: you must not walk onto them on your way in.
+			{"kind": "stairs", "box": Rect2(-410, -50, 100, 100), "to": "warren", "at": Vector2(0, -480), "msg": "A short way back to the start."},
+		] + _holes()},
+	"under": {"name": "Under the Warren", "theme": "earth", "exits": "", "start": Vector2(600, -330),
 		"camps": [[0, 0, {"imp": 3}], [250, -230, {"spitter": 2}], [-200, 250, {"imp": 2}]], "f": [
 		{"t": "rock", "p": Vector2(-300, -100), "r": 55.0}, {"t": "rock", "p": Vector2(350, 150), "r": 60.0},
 		{"t": "rock", "p": Vector2(100, 350), "r": 50.0}, {"t": "rock", "p": Vector2(-450, 150), "r": 45.0},
 		{"t": "rock", "p": Vector2(450, -350), "r": 50.0}],
 		"links": [
-			{"kind": "stairs", "box": Rect2(690, -520, 120, 110), "to": "0,2", "at": Vector2(0, -480), "msg": "Back up to the start of the warren."},
+			{"kind": "stairs", "box": Rect2(690, -520, 120, 110), "to": "warren", "at": Vector2(0, -480), "msg": "Back up to the start of the warren."},
 		]},
 }
+
+
+## Lays a world out afresh for this run: which site is where, the scenery and the small camps.
+static func prepare(run_seed: int) -> void:
+	AREAS.bloom = _bloom(run_seed)
+
+
+static func _bloom(run_seed: int) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("sites %d" % run_seed)
+	var big := _shuffled(BLOOM_BIG, rng)
+	var small := _shuffled(BLOOM_SMALL, rng).slice(0, 3)
+	small = _shuffled(small + BLOOM_ALWAYS, rng)
+	var places: Array = []
+	for place in BLOOM:
+		var what: String = place[0]
+		if what == "+":
+			what = big.pop_back()
+		elif what == "-":
+			what = small.pop_back()
+		places.append([what, place[1], what == place[0]])
+	return _large("The Bloom", "meadow", places, BLOOM_PATHS, Vector2(3600, 2400), run_seed)
+
+
+## Array.shuffle cannot be told a seed, and a run must come out the same each time it is loaded.
+static func _shuffled(list: Array, rng: RandomNumberGenerator) -> Array:
+	var out := list.duplicate()
+	for i in range(out.size() - 1, 0, -1):
+		var k := rng.randi() % (i + 1)
+		var keep = out[i]
+		out[i] = out[k]
+		out[k] = keep
+	return out
+
+
+static func _moved(d: Dictionary, by: Vector2) -> Dictionary:
+	var copy := d.duplicate()
+	for key in ["p", "q", "a", "b"]:
+		if copy.has(key):
+			copy[key] += by
+	if copy.has("box"):
+		copy.box = Rect2(copy.box.position + by, copy.box.size)
+	return copy
+
+
+## How far a site reaches from its middle.
+static func _reach(site: Dictionary) -> Vector2:
+	var out := Vector2(220, 220)
+	for f in site.f:
+		if f.has("box"):
+			out = out.max(f.box.position.abs()).max(f.box.end.abs())
+		elif f.has("a"):
+			out = out.max(f.a.abs()).max(f.b.abs())
+		else:
+			out = out.max(f.p.abs() + Vector2(f.get("r", 20.0), f.get("r", 20.0)))
+	return out
+
+
+static func _large(title: String, theme: String, places: Array, paths: Array, half_size: Vector2, run_seed: int) -> Dictionary:
+	var world := {"name": title, "theme": theme, "half": half_size, "start": places[0][1] + Vector2(0, 110), "exits": "",
+		"sites": [], "paths": [], "camps": [], "chests": [], "links": [], "spots": [], "f": []}
+	for i in places.size():
+		var def: Dictionary = SITES[places[i][0]]
+		var mid: Vector2 = places[i][1]
+		var id := "%s %d" % [places[i][0], i]
+		world.sites.append({"id": id, "name": def.name, "at": mid, "reach": _reach(def), "theme": def.theme, "major": def.has("major"), "lair": false, "fixed": places[i][2]})
+		for f in def.f:
+			var piece := _moved(f, mid)
+			piece.look = def.theme
+			world.f.append(piece)
+		for camp in def.camps:
+			world.camps.append([mid.x + camp[0], mid.y + camp[1], camp[2], id])
+		if def.has("chest"):
+			world.chests.append({"id": id, "at": mid + Vector2(def.chest[0], def.chest[1]), "gives": def.chest[2], "major": def.has("major"), "guarded": def.has("guarded")})
+		if def.has("spot"):
+			world.spots.append({"id": id, "kind": def.spot, "at": mid})
+		for link in def.get("links", []):
+			world.links.append(_moved(link, mid))
+			world.sites[i].to = link.to
+			world.sites[i].major = AREAS_MAJOR.has(link.to)
+			world.sites[i].lair = link.has("petals")
+	for pair in paths:
+		# Paths stop at the edge of a site that changes from run to run, or they would run into its cliffs.
+		var ends: Array = []
+		for k in 2:
+			var from: Vector2 = places[pair[k]][1]
+			var way: Vector2 = places[pair[1 - k]][1] - from
+			var reach: Vector2 = world.sites[pair[k]].reach
+			var share: float = minf(reach.x / maxf(absf(way.x), 1.0), reach.y / maxf(absf(way.y), 1.0))
+			ends.append(from if places[pair[k]][2] else from + way * minf(share, 0.45))
+		if ends[0].distance_to(ends[1]) > 260.0:
+			world.paths.append(ends)
+	_scatter(world, run_seed)
+	return world
+
+
+const AREAS_MAJOR := ["warren"]  # areas below a site whose chest holds a petal
+
+
+## Scenery and small camps between the sites.
+static func _scatter(world: Dictionary, run_seed: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("scatter %d" % run_seed)
+	var taken: Array = []  # [middle, room it needs]
+	var free := func(p: Vector2, room: float, from_path: float) -> bool:
+		if absf(p.x) > world.half.x - room - 60.0 or absf(p.y) > world.half.y - room - 60.0:
+			return false
+		for site in world.sites:
+			if Rect2(site.at - site.reach, site.reach * 2.0).grow(room + 70.0).has_point(p):
+				return false
+		for path in world.paths:
+			if p.distance_to(Geometry2D.get_closest_point_to_segment(p, path[0], path[1])) < from_path + room:
+				return false
+		for other in taken:
+			if p.distance_to(other[0]) < room + other[1] + 80.0:
+				return false
+		return true
+	var spot := func(room: float, from_path: float) -> Vector2:
+		for attempt in 60:
+			var p := Vector2(rng.randf_range(-world.half.x, world.half.x), rng.randf_range(-world.half.y, world.half.y))
+			if free.call(p, room, from_path):
+				taken.append([p, room])
+				return p
+		return Vector2.INF
+	# Small camps first, stronger the further you are from where you start.
+	for i in 16:
+		var p: Vector2 = spot.call(230.0, 60.0)
+		if p == Vector2.INF:
+			continue
+		var far: float = p.distance_to(world.start) / 2000.0
+		var kinds: Array = [{"imp": 1}, {"imp": 2}, {"spitter": 1}] if far < 1.0 else ([{"imp": 3}, {"spitter": 1, "imp": 1}, {"brute": 1}] if far < 2.0 else [{"brute": 1, "imp": 1}, {"spitter": 2}, {"imp": 4}])
+		world.camps.append([p.x, p.y, kinds[rng.randi() % kinds.size()], ""])
+	for i in 5:
+		# A terrace with a ramp up its south side.
+		var p: Vector2 = spot.call(250.0, 70.0)
+		if p != Vector2.INF:
+			world.f.append({"t": "high", "box": Rect2(p.x - 190, p.y - 190, 380, 220), "h": 1, "look": world.theme})
+			world.f.append({"t": "ramp", "box": Rect2(p.x - 70, p.y + 30, 140, 130), "up": Vector2(0, -1), "h": 1, "look": world.theme})
+	for i in 10:
+		var p: Vector2 = spot.call(130.0, 80.0)
+		if p != Vector2.INF:
+			var size := Vector2(rng.randf_range(150, 230), rng.randf_range(110, 170))
+			world.f.append({"t": "pit", "box": Rect2(p - size / 2.0, size), "look": world.theme})
+	for i in 46:
+		var r := rng.randf_range(80.0, 125.0)
+		var p: Vector2 = spot.call(r, 20.0)
+		if p != Vector2.INF:
+			world.f.append({"t": "leaves", "p": p, "r": r, "look": world.theme})
+	for i in 40:
+		var r := rng.randf_range(32.0, 62.0)
+		var p: Vector2 = spot.call(r, 70.0)
+		if p != Vector2.INF:
+			world.f.append({"t": "rock", "p": p, "r": r, "look": world.theme})
+	for i in 12:
+		var p: Vector2 = spot.call(130.0, 60.0)
+		if p != Vector2.INF:
+			var along := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(70, 120)
+			world.f.append({"t": "wall", "a": p - along, "b": p + along, "look": "grove"})
+	for i in 14:
+		var p: Vector2 = spot.call(25.0, 40.0)
+		if p != Vector2.INF:
+			world.f.append({"t": "bloom", "p": p, "look": world.theme})
+
+
+## Standing stones in a circle, with a way in on the left and on the right.
+static func _ring() -> Array:
+	var out: Array = []
+	for i in 12:
+		if i != 0 and i != 6:
+			out.append({"t": "rock", "p": Vector2.from_angle(TAU * i / 12.0) * 330.0, "r": 58.0})
+	out.append({"t": "bloom", "p": Vector2(-430, 130)})
+	out.append({"t": "bloom", "p": Vector2(430, -130)})
+	return out
+
+
+## Holes in the warren's winds, on alternating sides: you cannot stop, so you steer between them.
+## Each leaves a gap along one wall. `--warrentest` checks that the slowest bug can get through.
+static func _holes() -> Array:
+	var out: Array = []
+	for box in [
+		# the outer ring: along the top, down the right, along the bottom, up the left
+		Rect2(430, -490, 70, 110), Rect2(790, -250, 110, 70), Rect2(680, 60, 110, 70),
+		Rect2(430, 490, 70, 110), Rect2(110, 380, 70, 110), Rect2(-210, 490, 70, 110), Rect2(-500, 380, 70, 110),
+		Rect2(-900, 200, 110, 70),
+		# the inner ring
+		Rect2(-330, -380, 70, 110), Rect2(-20, -270, 70, 110), Rect2(270, -380, 70, 110)]:
+		out.append({"kind": "hole", "box": box, "to": "under", "at": Vector2(-700, -300 if out.size() % 2 else 300), "hurt": 0.18, "msg": "You fell! Find the stairs back up."})
+	return out
 
 
 ## The warren: a two-ring spiral of walls and one-way winds, with a calm bay where each ring is
@@ -134,7 +415,8 @@ static func _maze() -> Array:
 	for s in segs:
 		out.append({"t": "wall", "a": Vector2(s[0], s[1]), "b": Vector2(s[2], s[3])})
 	var winds := [
-		[Rect2(-900, -600, 1580, 220), Vector2(1, 0)], [Rect2(680, -600, 220, 980), Vector2(0, 1)],
+		# The entrance (x -200 to 200) is calm, or the wind would carry you past the way out.
+		[Rect2(-900, -600, 700, 220), Vector2(1, 0)], [Rect2(200, -600, 480, 220), Vector2(1, 0)], [Rect2(680, -600, 220, 980), Vector2(0, 1)],
 		[Rect2(-680, 380, 1580, 220), Vector2(-1, 0)], [Rect2(-900, 60, 220, 540), Vector2(0, -1)], [Rect2(-900, -380, 220, 320), Vector2(0, -1)],
 		[Rect2(-680, -380, 1140, 220), Vector2(1, 0)], [Rect2(460, -380, 220, 320), Vector2(0, 1)],
 		[Rect2(-460, 160, 1140, 220), Vector2(-1, 0)], [Rect2(-680, -160, 220, 260), Vector2(0, -1)],
@@ -144,17 +426,52 @@ static func _maze() -> Array:
 	return out
 
 
-static func coords(key: String) -> Vector2i:
-	var bits := key.split(",")
-	return Vector2i(int(bits[0]), int(bits[1]))
+static func half(key: String) -> Vector2:
+	return AREAS[key].get("half", HALF)
 
 
-static func neighbour(key: String, side: String) -> String:
-	var at: Vector2i = coords(key) + SIDES[side]
-	return "%d,%d" % [at.x, at.y]
+## Is this one of the large worlds, where only what is near you is awake?
+static func large(key: String) -> bool:
+	return AREAS[key].has("sites")
 
 
-## The middle of an edge's opening.
+static func chests(key: String) -> Array:
+	var area: Dictionary = AREAS[key]
+	if area.has("chest"):
+		return [{"id": key, "at": Vector2(area.chest[0], area.chest[1]), "gives": area.chest[2], "major": area.has("major"), "guarded": area.has("guarded")}]
+	return area.get("chests", [])
+
+
+## The squares the map of a large world uncovers in.
+static func fog_size(key: String) -> Vector2i:
+	return Vector2i((half(key) * 2.0 / FOG).ceil())
+
+
+## A camp's name in the save file.
+static func camp_id(key: String, n: int) -> String:
+	return "%s#%d" % [key, n]
+
+
+## The camps that guard a chest.
+static func guards(key: String, chest: Dictionary) -> Array:
+	var out: Array = []
+	if chest.guarded:
+		for n in AREAS[key].camps.size():
+			var camp: Array = AREAS[key].camps[n]
+			if camp.size() < 4 or camp[3] == chest.id:
+				out.append(camp_id(key, n))
+	return out
+
+
+## The site you are at, or an empty dictionary out in the open.
+static func site_at(key: String, p: Vector2) -> Dictionary:
+	for site in AREAS[key].get("sites", []):
+		if Rect2(site.at - site.reach, site.reach * 2.0).grow(60.0).has_point(p):
+			return site
+	return {}
+
+
+## The middle of an edge's opening in a small area.
 static func door(side: String) -> Vector2:
 	return Vector2(SIDES[side]) * HALF
 
@@ -162,16 +479,23 @@ static func door(side: String) -> Vector2:
 static func make_map(key: String):
 	var area: Dictionary = AREAS[key]
 	var m = Maps.new()
+	var size := half(key)
 	m.id = "area " + key
 	m.title = area.name
 	m.theme = area.theme
-	m.shapes.append(PackedVector2Array([-HALF, Vector2(HALF.x, -HALF.y), HALF, Vector2(-HALF.x, HALF.y)]))
+	m.shapes.append(PackedVector2Array([-size, Vector2(size.x, -size.y), size, Vector2(-size.x, size.y)]))
 	m.cell = 32.0
 	m.extent = Vector2i((HALF / 32.0).ceil())
+	var list: Array = []
 	for f in area.f:
 		var copy: Dictionary = f.duplicate()
 		copy.wait = 0.0
-		m.features.append(copy)
+		list.append(copy)
+	if large(key):
+		m.everything = list
+		m.follow(area.start)
+	else:
+		m.features = list
 	return m
 
 
@@ -237,24 +561,119 @@ static func draw_ground(c: CanvasItem, key: String) -> void:
 	c.draw_rect(Rect2(-HALF, HALF * 2.0), edge.lightened(0.3), false, 4.0)
 
 
-## The chest, open or shut, and the barrier over a sealed way. Drawn every frame.
-static func draw_things(c: CanvasItem, key: String, opened: bool, keys: int, t: float) -> void:
+## The ground of a large world: its floor, the sites' own soil and the paths. A few big shapes, painted once.
+static func draw_land(c: CanvasItem, key: String) -> void:
 	var area: Dictionary = AREAS[key]
-	if area.has("chest"):
-		var p := Vector2(area.chest[0], area.chest[1])
+	var size := half(key)
+	var look: Dictionary = Maps.THEMES[area.theme]
+	c.draw_rect(Rect2(-size - Vector2(700, 500), size * 2.0 + Vector2(1400, 1000)), EDGE[area.theme])
+	c.draw_rect(Rect2(-size, size * 2.0), look.floor)
+	for site in area.sites:
+		if site.theme != area.theme:
+			for k in 5:
+				_blob(c, site.at + Vector2.from_angle(TAU * k / 5.0) * site.reach * 0.35, maxf(site.reach.x, site.reach.y) * 0.75, Maps.THEMES[site.theme].floor.lerp(look.floor, 0.25))
+	var path: Color = look.floor.lightened(0.09)
+	for way in area.paths:
+		# A gentle bend, so the land does not look ruled.
+		var bend: Vector2 = (way[1] - way[0]).orthogonal() * 0.03
+		var line := PackedVector2Array()
+		for i in 25:
+			line.append(way[0].lerp(way[1], i / 24.0) + bend * sin(TAU * i / 24.0))
+		c.draw_polyline(line, path, 110.0)  # one draw call a path
+	for site in area.sites:
+		if site.fixed:
+			_blob(c, site.at, 130.0, path if site.theme == area.theme else Maps.THEMES[site.theme].floor.lightened(0.09))
+
+
+## Grass, flowers and the woods along the edge, for one tile of a large world. Each tile is its
+## own canvas layer, so Godot skips the ones off screen.
+static func draw_tile(c: CanvasItem, key: String, tile: Rect2) -> void:
+	var area: Dictionary = AREAS[key]
+	var size := half(key)
+	var look: Dictionary = Maps.THEMES[area.theme]
+	var inside := Rect2(-size, size * 2.0).grow(-14.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("%s %s" % [key, tile.position])
+	for i in 90:
+		var p := tile.position + Vector2(rng.randf(), rng.randf()) * tile.size
+		if inside.has_point(p):
+			c.draw_rect(Rect2(p, Vector2(7, 7) if i % 3 else Vector2(13, 5)), look.lines)
+	# Drifts of small flowers.
+	for i in 5:
+		var mid := tile.position + Vector2(rng.randf(), rng.randf()) * tile.size
+		var petal: Color = [Color(0.95, 0.6, 0.75), Color(0.98, 0.9, 0.55), Color(0.85, 0.8, 1.0)][rng.randi() % 3]
+		for k in 7:
+			var p := mid + Vector2(rng.randf_range(-70, 70), rng.randf_range(-50, 50))
+			if inside.has_point(p):
+				_blob(c, p, 6.5, petal.darkened(0.25))
+				_blob(c, p, 3.0, Color(1.0, 0.95, 0.7))
+	# Two rows of trees along the edge.
+	var edge: Color = EDGE[area.theme]
+	for side in SIDES:
+		var across: bool = side == "n" or side == "s"
+		var span: float = (size.x if across else size.y) + 100.0
+		var n := 0
+		var along := -span
+		while along <= span:
+			n += 1
+			along += 74.0
+			for row in 2:
+				var jitter := fposmod(sin(n * 12.9898 + row * 78.233 + span) * 43758.5453, 1.0)
+				var out := 88.0 - row * 62.0 + jitter * 24.0
+				var p := Vector2(along + row * 37.0, (size.y + out) * SIDES[side].y) if across else Vector2((size.x + out) * SIDES[side].x, along + row * 37.0)
+				if not tile.has_point(p.clamp(-size + Vector2.ONE, size - Vector2.ONE)):
+					continue
+				var r := 36.0 + 18.0 * jitter
+				var body: Color = edge.lightened(0.16 + 0.06 * row)
+				_blob(c, p + Vector2(0, 8), r, Color(0, 0, 0, 0.3))
+				_blob(c, p, r, body)
+				_blob(c, p + Vector2(-8, -10), r * 0.6, body.lightened(0.12))
+
+
+## Chests, open or shut, and the ways into other areas. Drawn every frame.
+static func draw_things(c: CanvasItem, key: String, opened: Array, petals: int, t: float, view: Rect2 = Rect2()) -> void:
+	var area: Dictionary = AREAS[key]
+	for chest in chests(key):
+		var p: Vector2 = chest.at
+		if view.has_area() and not view.has_point(p):
+			continue
 		c.draw_circle(p + Vector2(0, 12), 26.0, Color(0, 0, 0, 0.3))
 		c.draw_rect(Rect2(p + Vector2(-24, -14), Vector2(48, 30)), Color(0.45, 0.28, 0.14))
 		c.draw_rect(Rect2(p + Vector2(-24, -14), Vector2(48, 30)), Color(0.1, 0.07, 0.04), false, 3.0)
-		if opened:
+		if chest.id in opened:
 			c.draw_rect(Rect2(p + Vector2(-20, -10), Vector2(40, 10)), Color(0.07, 0.05, 0.03))
 		else:
-			var glow := Color(1.0, 0.75, 0.25) if area.chest[2] == "key" else Color(0.95, 0.85, 0.5)
+			var glow := Color(1.0, 0.55, 0.75) if chest.major else Color(0.95, 0.85, 0.5)
 			c.draw_rect(Rect2(p + Vector2(-24, -4), Vector2(48, 6)), glow)
 			c.draw_circle(p + Vector2(0, -1), 6.0, glow.lightened(0.3))
 			c.draw_arc(p, 34.0 + sin(t * 3.0) * 3.0, 0, TAU, 32, Color(glow, 0.5), 2.0, true)
+	for spot in area.get("spots", []):
+		if not view.has_area() or view.grow(90.0).has_point(spot.at):
+			_draw_spot(c, spot, spot.id in opened, t)
 	for link in area.get("links", []):
 		var box: Rect2 = link.box
-		if link.kind == "hole":
+		if view.has_area() and not view.grow(120.0).intersects(box):
+			continue
+		if link.kind == "burrow":
+			# A mound of earth with a dark mouth, shut by a closed bud until you have the petals.
+			var mid := box.get_center()
+			_blob(c, mid + Vector2(0, 14), 118.0, Color(0, 0, 0, 0.3))
+			_blob(c, mid, 112.0, Color(0.3, 0.21, 0.14))
+			_blob(c, mid + Vector2(-12, -16), 88.0, Color(0.4, 0.29, 0.19))
+			_blob(c, mid, 64.0, Color(0.1, 0.065, 0.05))
+			_blob(c, mid, 52.0, Color(0.02, 0.012, 0.02))
+			var need := int(link.get("petals", 0))
+			for i in need:
+				var way := Vector2.from_angle(TAU * i / need - PI / 2.0)
+				var won: bool = i < petals
+				_blob(c, mid + way * 78.0, 17.0, Color(0.1, 0.07, 0.05))
+				_blob(c, mid + way * 78.0, 13.0, Color(1.0, 0.55, 0.75) if won else Color(0.3, 0.25, 0.25))
+			if petals < need:
+				for i in 5:
+					c.draw_line(mid + Vector2(-50 + i * 25, -38), mid + Vector2(50 - i * 25, 38), Color(0.35, 0.5, 0.25), 9.0, true)
+			else:
+				c.draw_arc(mid, 60.0 + 3.0 * sin(t * 3.0), 0, TAU, 40, Color(1.0, 0.9, 0.6, 0.5), 3.0, true)
+		elif link.kind == "hole":
 			# A dark drop with a warning rim, and a ragged lip of earth.
 			c.draw_rect(box.grow(9.0), Color(0.09, 0.06, 0.04))
 			c.draw_rect(box, Color(0.02, 0.012, 0.02))
@@ -269,9 +688,72 @@ static func draw_things(c: CanvasItem, key: String, opened: bool, keys: int, t: 
 				c.draw_line(step.position, step.position + Vector2(step.size.x, 0), Color(0.1, 0.07, 0.05), 3.0)
 			c.draw_rect(box, Color(0.1, 0.07, 0.05), false, 4.0)
 			c.draw_rect(box.grow(10.0), Color(1.0, 0.95, 0.6, 0.35 + 0.2 * sin(t * 3.0)), false, 3.0)
-	if area.has("seal") and keys < KEYS_NEEDED:
-		var mouth := door(area.seal)
-		var wide := Vector2(DOOR, 0) if area.seal in ["n", "s"] else Vector2(0, DOOR)
-		for i in 3:
-			var lift := -mouth.normalized() * (6.0 + i * 12.0)
-			c.draw_line(mouth - wide + lift, mouth + wide + lift, Color(1.0, 0.45, 0.15, 0.85 - i * 0.22 + 0.12 * sin(t * 5.0 + i)), 7.0, true)
+
+
+## Something to visit, fresh or spent.
+static func _draw_spot(c: CanvasItem, spot: Dictionary, used: bool, t: float) -> void:
+	var p: Vector2 = spot.at
+	var glow := 0.45 + 0.25 * sin(t * 3.0)
+	match spot.kind:
+		"well":
+			# A great flower cupping a pool of nectar.
+			for i in 8:
+				var way := Vector2.from_angle(TAU * i / 8.0)
+				_blob(c, p + way * 46.0, 27.0, Color(0.12, 0.06, 0.08))
+				_blob(c, p + way * 46.0, 23.5, Color(0.55, 0.42, 0.42) if used else Color(0.95, 0.55, 0.7))
+			_blob(c, p, 44.0, Color(0.2, 0.12, 0.08))
+			_blob(c, p, 38.0, Color(0.3, 0.22, 0.15) if used else Color(1.0, 0.72, 0.2))
+			if not used:
+				_blob(c, p + Vector2(-10, -11), 12.0, Color(1.0, 0.93, 0.6))
+				c.draw_arc(p, 82.0, 0, TAU, 40, Color(1.0, 0.8, 0.4, glow), 3.0, true)
+		"husk":
+			# A shed shell far bigger than you.
+			var bugs = load("res://bugs.gd")
+			_blob(c, p + Vector2(0, 14), 92.0, Color(0, 0, 0, 0.25))
+			bugs.draw_husk(c, bugs.build(["", "", "", "", "", "", ""], "fire"), p, 0.5, 2.3, 0.45 if used else 1.0, true)
+			if not used:
+				c.draw_arc(p, 98.0, 0, TAU, 48, Color(0.95, 0.85, 0.55, glow), 3.0, true)
+		"snail":
+			_blob(c, p + Vector2(6, 18), 62.0, Color(0, 0, 0, 0.28))
+			for k in 2:
+				var skin := Color(0.12, 0.09, 0.07) if k == 0 else Color(0.78, 0.68, 0.5)
+				var fat := 3.0 * (1 - k)
+				c.draw_line(p + Vector2(-58, 24), p + Vector2(52, 24), skin, 26.0 + fat * 2.0)
+				_blob(c, p + Vector2(54, 14), 19.0 + fat, skin)
+				_blob(c, p + Vector2(-60, 26), 12.0 + fat, skin)
+				for eye in [Vector2(50, -24), Vector2(68, -20)]:
+					c.draw_line(p + Vector2(57, 6), p + eye, skin, 6.0 + fat * 2.0)
+					_blob(c, p + eye, 6.0 + fat, skin)
+			_blob(c, p + Vector2(-8, -8), 48.0, Color(0.12, 0.08, 0.06))
+			_blob(c, p + Vector2(-8, -8), 44.0, Color(0.45, 0.4, 0.4) if used else Color(0.72, 0.36, 0.3))
+			var coil := PackedVector2Array()
+			for i in 40:
+				coil.append(p + Vector2(-8, -8) + Vector2.from_angle(i * 0.42) * (38.0 - i * 0.95))
+			c.draw_polyline(coil, Color(0.95, 0.8, 0.55), 5.0, true)
+			if not used:
+				# Its wares hang from the shell.
+				for i in 3:
+					_blob(c, p + Vector2(-36 + i * 26, 34 + 3.0 * sin(t * 2.0 + i)), 7.0, [Color(1.0, 0.5, 0.3), Color(0.5, 0.95, 0.5), Color(0.6, 0.8, 1.0)][i])
+				c.draw_arc(p, 84.0, 0, TAU, 40, Color(0.7, 1.0, 0.7, glow), 3.0, true)
+		"stone":
+			var body := Color(0.33, 0.31, 0.36) if used else Color(0.5, 0.44, 0.62)
+			_blob(c, p + Vector2(0, 16), 60.0, Color(0, 0, 0, 0.3))
+			var slab := PackedVector2Array([p + Vector2(-44, 26), p + Vector2(-34, -44), p + Vector2(4, -66), p + Vector2(38, -36), p + Vector2(46, 28)])
+			c.draw_colored_polygon(slab, body)
+			slab.append(slab[0])
+			c.draw_polyline(slab, Color(0.1, 0.08, 0.12), 5.0, true)
+			for i in 3:
+				c.draw_arc(p + Vector2(0, -14), 10.0 + i * 9.0, t * (0.0 if used else 0.6) + i, t * (0.0 if used else 0.6) + i + 4.2, 20, Color(0.2, 0.18, 0.24) if used else Color(0.9, 0.75, 1.0, 0.5 + glow * 0.6), 4.0, true)
+		"egg":
+			if used:
+				for i in 7:
+					_blob(c, p + Vector2.from_angle(i * 0.9) * (24.0 + 5.0 * (i % 3)), 9.0, Color(0.85, 0.82, 0.68))
+				return
+			_blob(c, p + Vector2(0, 26), 46.0, Color(0, 0, 0, 0.3))
+			for k in 2:
+				var shell := Color(0.14, 0.1, 0.08) if k == 0 else Color(0.92, 0.88, 0.7)
+				for i in 5:
+					_blob(c, p + Vector2(0, 14 - i * 9), 36.0 - i * 3.6 + 4.0 * (1 - k), shell)
+			for spot_at in [Vector2(-14, 8), Vector2(12, -2), Vector2(-4, -22), Vector2(16, 20)]:
+				_blob(c, p + spot_at, 6.0, Color(0.55, 0.75, 0.4))
+			c.draw_arc(p, 62.0, 0, TAU, 40, Color(1.0, 0.6, 0.8, glow), 3.0, true)

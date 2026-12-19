@@ -8,6 +8,13 @@ static func think(a, arena, delta: float) -> void:
 	# Adventure monsters sleep until someone comes close.
 	if arena.adventure and a.team == 1 and not a.awake:
 		a.move = Vector2.ZERO
+		if a.going_home:
+			var back: Vector2 = a.home - a.pos
+			if back.length() < 40.0:
+				a.going_home = false
+			else:
+				a.move = arena.map.steer(a, back.normalized(), {"pos": a.home})
+				return
 		# Looking around is checked a few times a second, not every frame.
 		a.think_t -= delta
 		if a.think_t <= 0.0:
@@ -268,9 +275,14 @@ static func _ready_spell(a, slot: int) -> bool:
 
 static func _monster(a, arena, delta: float) -> void:
 	a.move = Vector2.ZERO
-	if a.kind == "dummy":
+	if a.kind == "dummy" or a.kind == "egg":
 		return
 	a.attack_t -= delta
+	if a.kind == "mound":
+		if a.attack_t <= 0.0:
+			a.attack_t = 5.5
+			arena.breed(a)
+		return
 	var t = nearest_foe(a, arena)
 	if t == null:
 		# Everyone is hiding: prowl about until something turns up.

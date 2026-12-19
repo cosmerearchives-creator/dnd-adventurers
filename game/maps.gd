@@ -392,6 +392,11 @@ var spawns: Array = []
 var ways: Array = []
 var radius := 345.0      # the arena's current size: 345 is full, less while it shrinks
 var features: Array = []
+var everything: Array = []  # a large world's features; `features` is then only what is near the player
+var centre := Vector2i.ZERO  # the cell the route grid lies round; it follows the player in a large world
+var known := PackedByteArray()  # a large world's cells worked out so far: 0 not yet, 1 open, 2 shut
+var scouted := 0  # how far through the cells round the player that has got
+var known_size := Vector2i.ZERO  # how many cells that is each way from the middle
 var fruits: Array = []  # {"pos", "t"}
 var time := 0.0
 var fruit_wait := 0.0
@@ -406,6 +411,94 @@ var _fixed_only := false  # height without moving ground, for the route grid's f
 var cell := 24.0
 var extent := Vector2i(27, 17)  # the route grid reaches this many cells each way
 var windy: Array = []  # route cells in a gale: [cell, wind direction]
+
+
+const NEAR := Vector2(1400, 1100)  # how far round the player a large world's features are awake
+const FOLLOW_STEP := 6             # cells you walk before that is worked out again
+
+
+## In a large world: keeps `features` and the route grid to what is round `p`.
+func follow(p: Vector2) -> void:
+	if everything.is_empty():
+		return
+	if squares.is_empty():
+		_sort_into_squares()
+	_scout()
+	var at := Vector2i((p / cell).round())
+	if not features.is_empty() and maxi(absi(at.x - centre.x), absi(at.y - centre.y)) < FOLLOW_STEP:
+		return
+	centre = at
+	var box := Rect2(Vector2(at) * cell - NEAR, NEAR * 2.0)
+	features = everything.filter(func(f): return _seen(f, box))
+	grid = null
+	_tall = 1
+	scouted = 0
+
+
+const SQUARE := 256.0
+const NOTHING: Array = []
+
+var squares := {}  # a large world's features by the square they can be felt in
+
+
+## The features that could matter at `p`. In a large world that is a handful, looked up.
+func here(p: Vector2) -> Array:
+	if everything.is_empty():
+		return features
+	return squares.get(Vector2i((p / SQUARE).floor()), NOTHING)
+
+
+func _sort_into_squares() -> void:
+	for f in everything:
+		var box: Rect2
+		if f.has("box"):
+			box = f.box
+		elif f.has("a"):
+			box = Rect2(f.a, Vector2.ZERO).expand(f.b).grow(f.get("w", WALL_HALF))
+		else:
+			box = Rect2(f.p, Vector2.ZERO).grow(maxf(f.get("r", 40.0), f.get("canopy", 0.0)))
+		box = box.grow(80.0)  # the most any check looks beyond a feature's own edge
+		var lo := Vector2i((box.position / SQUARE).floor())
+		var hi := Vector2i((box.end / SQUARE).floor())
+		for x in range(lo.x, hi.x + 1):
+			for y in range(lo.y, hi.y + 1):
+				var at := Vector2i(x, y)
+				if not squares.has(at):
+					squares[at] = []
+				squares[at].append(f)
+
+
+## Works out a few route cells a frame, so that new ground never costs a long one.
+func _scout() -> void:
+	if known.is_empty():
+		var far := Vector2.ZERO
+		for p in shapes[0]:
+			far = far.max(p.abs())
+		known_size = Vector2i((far / cell).ceil()) + extent + Vector2i.ONE
+		known.resize((known_size.x * 2 + 1) * (known_size.y * 2 + 1))
+		return
+	var tall := extent.y * 2 + 1
+	var todo := 24
+	while scouted < (extent.x * 2 + 1) * tall and todo > 0:
+		var c := centre - extent + Vector2i(scouted / tall, scouted % tall)
+		scouted += 1
+		if known[_known_index(c)] == 0:
+			_look(c)
+			todo -= 1
+
+
+func _known_index(c: Vector2i) -> int:
+	return (c.x + known_size.x) * (known_size.y * 2 + 1) + c.y + known_size.y
+
+
+## Is this cell shut? Remembered for the whole of a large world.
+func _look(c: Vector2i) -> bool:
+	var i := _known_index(c)
+	if known[i] == 0:
+		_fixed_only = true
+		known[i] = 2 if _shut(Vector2(c) * cell) else 1
+		_fixed_only = false
+	return known[i] == 2
 
 
 ## An empty id is the plain platform.
@@ -561,7 +654,7 @@ func height(p: Vector2) -> float:
 	if deadly() and not on_floor(p):
 		return -1.0  # off the edge of a sky map is a drop like any other
 	var h := 0.0
-	for f in features:
+	for f in here(p):
 		match f.t:
 			"pit":
 				if f.box.has_point(p):
@@ -602,7 +695,7 @@ func shift_warn(f: Dictionary) -> bool:
 
 ## Is `p` over ground that is rising right now? Whoever was already standing there goes up with it.
 func rising_at(p: Vector2) -> bool:
-	for f in features:
+	for f in here(p):
 		if f.t == "shift" and f.d > 0 and f.box.has_point(p) and shift_live(f):
 			return true
 	return false
@@ -610,7 +703,7 @@ func rising_at(p: Vector2) -> bool:
 
 ## Is `p` over a pit that is open right now?
 func opening_at(p: Vector2) -> bool:
-	for f in features:
+	for f in here(p):
 		if f.t == "shift" and f.d < 0 and f.box.has_point(p) and shift_live(f):
 			return true
 	return false
@@ -618,7 +711,7 @@ func opening_at(p: Vector2) -> bool:
 
 ## Ground that is moving or about to: routes keep out of it, and so do bugs with any sense.
 func shifting_at(p: Vector2, margin: float = 0.0) -> bool:
-	for f in features:
+	for f in here(p):
 		if f.t == "shift" and (shift_live(f) or shift_warn(f)) and f.box.grow(margin).has_point(p):
 			return true
 	return false
@@ -677,7 +770,7 @@ func _arm_end(f: Dictionary) -> Vector2:
 
 ## Lava at this spot? `soon` also counts what is about to burn.
 func burning(p: Vector2, soon: bool = false, fixed_only: bool = false) -> bool:
-	for f in features:
+	for f in here(p):
 		if fixed_only and (f.t == "vent" or f.t == "arm"):
 			continue
 		match f.t:
@@ -713,12 +806,12 @@ func standing(f: Dictionary) -> bool:
 func danger(p: Vector2, clever: bool) -> bool:
 	if burning(p, true) or height(p) < 0.0:
 		return true
-	for f in features:
+	for f in here(p):
 		if f.t == "shift" and f.d < 0 and (shift_live(f) or shift_warn(f)) and f.box.grow(10.0).has_point(p):
 			return true
 	if not clever:
 		return false
-	for f in features:
+	for f in here(p):
 		if f.t == "stun" and f.wait <= 0.0 and p.distance_to(f.p) < 34.0:
 			return true
 		if f.t == "arc" and _cycle(f) < ARC_WARN + ARC_LIVE and _near_line(p, f.a, f.b) < 26.0:
@@ -731,7 +824,7 @@ func danger(p: Vector2, clever: bool) -> bool:
 
 ## A coarse picture of where a bug can stand, rebuilt as walls rise and the floor crumbles.
 func _cell_index(c: Vector2i) -> int:
-	return (c.x + extent.x) * (extent.y * 2 + 1) + c.y + extent.y
+	return (c.x - centre.x + extent.x) * (extent.y * 2 + 1) + c.y - centre.y + extent.y
 
 
 ## What never changes is worked out once per map; only the cells near moving hazards are
@@ -749,7 +842,7 @@ func _build_grid() -> void:
 
 func _build_static() -> void:
 	grid = AStarGrid2D.new()
-	grid.region = Rect2i(-extent, extent * 2 + Vector2i.ONE)
+	grid.region = Rect2i(centre - extent, extent * 2 + Vector2i.ONE)
 	grid.cell_size = Vector2(cell, cell)
 	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	grid.update()
@@ -760,10 +853,10 @@ func _build_static() -> void:
 	dyn_cells.clear()
 	has_moving = features.any(func(f): return f.t == "arm" or f.t == "vent" or f.t == "shift" or f.has("period") and f.t == "wall")
 	_fixed_only = true
-	for x in range(-extent.x, extent.x + 1):
-		for y in range(-extent.y, extent.y + 1):
+	for x in range(centre.x - extent.x, centre.x + extent.x + 1):
+		for y in range(centre.y - extent.y, centre.y + extent.y + 1):
 			var p := Vector2(x, y) * cell
-			var shut: bool = not on_floor(p) or burning(p, false, true) or solid_at(p, 16.0, true) != null or _edge_below(p)
+			var shut: bool = _shut(p) if known.is_empty() else _look(Vector2i(x, y))
 			grid.set_point_solid(Vector2i(x, y), shut)
 			static_shut[_cell_index(Vector2i(x, y))] = 1 if shut else 0
 			var wind: Vector2 = wind_at(p)
@@ -786,13 +879,18 @@ func _build_static() -> void:
 			box = f.box.grow(cell * 2.0)
 		else:
 			continue
-		var lo := Vector2i((box.position / cell).floor()).clamp(-extent, extent)
-		var hi := Vector2i((box.end / cell).ceil()).clamp(-extent, extent)
+		var lo := Vector2i((box.position / cell).floor()).clamp(centre - extent, centre + extent)
+		var hi := Vector2i((box.end / cell).ceil()).clamp(centre - extent, centre + extent)
 		for x in range(lo.x, hi.x + 1):
 			for y in range(lo.y, hi.y + 1):
 				if not seen.has(Vector2i(x, y)):
 					seen[Vector2i(x, y)] = true
 					dyn_cells.append(Vector2i(x, y))
+
+
+## Can a bug never stand here?
+func _shut(p: Vector2) -> bool:
+	return not on_floor(p) or burning(p, false, true) or solid_at(p, 16.0, true) != null or _edge_below(p)
 
 
 ## The floor only ever shrinks: squares that have gone over the edge stay blocked.
@@ -822,7 +920,7 @@ func _edge_below(p: Vector2) -> bool:
 
 
 func _free_cell(p: Vector2) -> Vector2i:
-	var at := Vector2i((p / cell).round()).clamp(-extent, extent)
+	var at := Vector2i((p / cell).round()).clamp(centre - extent, centre + extent)
 	if not grid.is_point_solid(at):
 		return at
 	for reach in range(1, 6):
@@ -835,7 +933,7 @@ func _free_cell(p: Vector2) -> Vector2i:
 
 ## Which way the wind blows at `p`; zero where it is still.
 func wind_at(p: Vector2) -> Vector2:
-	for f in features:
+	for f in here(p):
 		if f.t == "gale" and f.box.has_point(p):
 			return f.dir
 	return Vector2.ZERO
@@ -961,7 +1059,7 @@ func _bad_start(p: Vector2) -> bool:
 	for d in [Vector2.ZERO, Vector2(30, 0), Vector2(-30, 0), Vector2(0, 30), Vector2(0, -30)]:
 		if wind_at(p + d) != Vector2.ZERO:
 			return true
-	for f in features:
+	for f in here(p):
 		match f.t:
 			"pool", "bumper", "tree":
 				if p.distance_to(f.p) < f.r + 26.0:
@@ -982,7 +1080,7 @@ func _bad_start(p: Vector2) -> bool:
 
 
 func covered(p: Vector2) -> bool:
-	for f in features:
+	for f in here(p):
 		if f.t == "leaves" and p.distance_to(f.p) < f.r - 6.0:
 			return true
 		if f.t == "tree" and p.distance_to(f.p) < f.canopy - 6.0:
@@ -996,7 +1094,7 @@ func has_cover() -> bool:
 
 ## The solid thing a shot at `p` runs into, or null.
 func solid_at(p: Vector2, r: float, fixed_only: bool = false):
-	for f in features:
+	for f in here(p):
 		if (f.t == "tree" or f.t == "bumper" or f.t == "rock") and p.distance_to(f.p) < f.r + r:
 			return f
 		if f.t == "wall" and not (fixed_only and f.has("period")) and standing(f) and _near_line(p, f.a, f.b) < WALL_HALF + r:
@@ -1061,7 +1159,7 @@ func update(delta: float, arena) -> void:
 
 func _touch(a, delta: float, arena) -> void:
 	# Solid things push you out, dummies included.
-	for f in features:
+	for f in here(a.pos):
 		if f.t == "wall" and standing(f):
 			_push_off_wall(a, f)
 			continue
@@ -1096,7 +1194,7 @@ func _touch(a, delta: float, arena) -> void:
 	if not a.alive:
 		return
 
-	for f in features:
+	for f in here(a.pos):
 		match f.t:
 			"stun":
 				if f.wait <= 0.0 and a.pos.distance_to(f.p) < 26.0 + a.radius * 0.4:
@@ -1469,7 +1567,7 @@ func _bar(c: CanvasItem, a: Vector2, b: Vector2, w: float, color: Color) -> void
 
 
 func _draw_wall(c: CanvasItem, f: Dictionary) -> void:
-	if theme == "grove":
+	if f.get("look", theme) == "grove":
 		_bar(c, f.a + Vector2(0, 7), f.b + Vector2(0, 7), WALL_HALF, Color(0, 0, 0, 0.3))
 		_bar(c, f.a, f.b, WALL_HALF + 2.0, Color(0.12, 0.08, 0.05))
 		_bar(c, f.a, f.b, WALL_HALF, Color(0.47, 0.32, 0.18))

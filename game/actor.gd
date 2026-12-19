@@ -11,6 +11,7 @@ var element := ""
 var base := ""       # the bug this one started as; parts without an ability come from it
 var act_t := 0.0     # a moment after using an ability, while that body part jabs
 var act_slot := -1
+var growth := {}     # Adventure: how far each body part has grown by molting (see run.gd)
 
 var pos := Vector2.ZERO
 var knock := Vector2.ZERO
@@ -85,6 +86,7 @@ var trail_t := 0.0
 var trail := ""
 var trail_pow := 1.0
 var hurt_t := 0.0
+var reborn_t := 0.0  # just out of a spare shell: nothing hurts for a moment
 var lava_t := 0.0
 
 # Map effects.
@@ -135,6 +137,8 @@ var anim := 0.0
 
 # Practice range dummies.
 var home := Vector2.ZERO
+var bred := false  # crawled out of a mound: worth nothing, or you could farm it
+var going_home := false  # gave up the chase and is walking back
 var since_hit := 0.0
 
 # Adventure monsters sleep until someone comes close.

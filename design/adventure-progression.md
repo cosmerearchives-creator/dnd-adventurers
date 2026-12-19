@@ -1,29 +1,89 @@
-# Adventure progression (overhaul planned, not started)
+# Adventure progression (overhaul under way)
 
-Status: **idea stage.** The owner wants to overhaul how Adventure progression works, but has not said how yet. This note records how it works today and the questions to settle first. Fill in the "Goals" section before changing code.
+Status: **the opening and the first large world, the Bloom, are built** (2026-12-18, branch `adventure-progression`). Its sites are drawn at random each run and the new points of interest are in. The Bloom's own landmark and boss, and the other worlds, are still to come. Rules live in `game/run.gd`.
 
-## How it works today
-- Kills give XP (`Data` table by foe kind; rival wizards count as "wizard"). Needed XP per level is `Data.xp_to_next(level) = 30 + 20 * level`.
-- Each level gives **one ability point**; the Magma Scorpion gives 2.
-- Points are spent in the pause menu (`arena._adventure_menu`, `arena._spend`) to raise one of the six ability slots. Max ability level is `Data.MAX_LEVEL_ADVENTURE` = 5.
-- A level above 1 gives +20% damage/healing and -6% recharge per level.
-- Kits are fixed at the start of the run (the three-element draft). There is no way to change an ability during an Adventure.
-- Saved in `Game.data.adventure`: `kits`, `levels`, `level`, `xp`, `points`, `pool`, `bases`, `world`.
-- The pause menu shows a description and demonstration of the highlighted ability (`abilitydemo.gd`).
+## Decided
+- 2026-12-18: Adventure is **single player**. No ally bugs; you play one bug alone. (Arena keeps its allies.)
+- 2026-12-18: **Beetle, Mantis and Pill Bug** are available from the start (the owner said "probably"); you choose one for the run. This replaces the earlier idea of only the Beetle. Spider and Dragonfly are unlocked later.
+- 2026-12-18: You begin with **only your starting ability** (taken to be your bug's primary); everything else is gained during the Adventure.
+  - Balance note, worked out from `data.gd` and not playtested: Ember Dart alone, if every shot lands, is about 5.5 damage a second (10.4 + 9 burn every 3.5 s). That is about a third of a full level 1 Beetle kit, so about a ninth of the old team of three. A Cinder Tick (20 HP) just survives one dart, a Slag Stag takes 5 and the Magma Scorpion 24.
+  - The other two, worked out the same way with their damage stat: Thorn Shot (Mantis) about 5.0 a second and heals 2 a hit; Pebble Flick (Pill Bug) about 3.3 a second, the slowest opening, with 130 HP to make up for it.
+- 2026-12-18: The opening is **slow on purpose**: a training ground where you learn one ability. Do not speed up Ember Dart or soften the Cinder Ticks to hurry it.
+- 2026-12-18: A run is about **one hour** of content.
+- 2026-12-18: The kind of world to aim for is Ravenswatch's: open areas to explore, with **points of interest that spawn at random**. **No timer.** (A reference for structure only; names, art, enemies and layouts stay our own.)
+- 2026-12-18: **Every run starts fresh**, won or lost. No power carries over.
+- 2026-12-18: The other starting bugs are **unlocked by things you do elsewhere in the game**. Which deeds unlock which bug is not decided.
+- 2026-12-18: Each level offers **a pick of one from three**, but **not shown as cards**: it must be something that fits a game about bugs. See molting, next.
+- 2026-12-18: Levelling up is **molting**. When XP fills, your shell cracks and glows; you keep fighting and molt when you choose. The game pauses and zooms in on your curled-up bug, three parts of its body swell and glow, and you pick which one grows (each ability slot already owns a body part). You burst out with that part visibly changed and leave your husk on the ground. Must work by tap, keyboard and controller.
+- 2026-12-18: New parts **attach right away**; molting only grows what you have.
+- 2026-12-18: Beating a rival bug does not always give that bug's part. Its own kind is **more likely**, but any kind can drop. Only a part of **its own kind** has a chance to come **upgraded** instead of base (beat a Spider: perhaps an upgraded Spider part).
+- 2026-12-18: Picking a part **locks that slot for the rest of the run**. Only **special events** let you change a part. What those events are is not decided.
+- 2026-12-18: Each bug will get **its own defensive ability** in place of the shared Ward. Designing them is **outside this topic** (another chat). For Adventure it means the defensive slot is a real pick like the others: six picks after the starting ability. Until those abilities exist, the Ward stands in.
+- 2026-12-18: Beating a rival offers **three parts; you pick one**. They can be of **any bug type you have unlocked**. Adventure has no limit of three types per run (`Data.draw_pool` stays for Arena and Duel).
+- 2026-12-18: **Limited second chances.** When you would die, you burst out of your shell: the husk drops and you crawl out with half your health. You start a run with one spare shell and can find another as a rare reward. With none left, the run ends.
+- 2026-12-18: The first two region bosses each give a **cocoon**: after the fight you spin one and choose one of three **twists**, each changing how an ability you own works.
+- 2026-12-18: **Large open worlds replace the linked square areas.** A run goes through **three worlds, one per stage**, each a single large map you explore freely. Places like today's square areas become **points of interest** inside it. This replaces the earlier screen-by-screen layout.
+- 2026-12-18: The ideal is **a world for each bug type** (Ember, Static, Bloom, Gale, Burrow). Read as: five worlds exist and a run visits three; the owner has not confirmed that reading.
+- 2026-12-18: **Molting was too quick** (three molts in the lower area). The Low Meadow and the Warren together now give one.
 
-## Goals (to be filled in by the owner)
-- What should feel different? (pace of power growth, choice, reward for exploring, ...)
-- 
+- 2026-12-18: The owner is **happy with the Bloom**: its size and layout are the base. The same is planned for each bug type.
+
+- 2026-12-18: Merged with the creatures work. Each bug's **own defensive** is now a part like any other: rivals drop it, it can come upgraded, and the Molting Stone can change it. The Ward no longer turns up.
+
+## Suggested, not decided
+- World size: 7200 x 4800 to start, 16 of today's areas. Crossing it takes about 45 s on foot (an area is about 11 s). About 20 minutes a world.
+- Each world: a fixed start, a boss lair, one landmark of its own, and about 12 sites of which each run fills 8 or 9 at random from a pool. Small wandering camps between them. The map uncovers as you explore.
+- The boss lair opens after a few major points of interest, in any order, instead of after two keys.
+- The first world of a run is always gentle, whichever it is: foes scale with the stage, not the world.
+- Points of interest for any world: Rival's Nest (rival, three parts), Old Husk (a giant shed shell; a little XP or a rare spare shell, sometimes something living in it), Nectar Well (heals once), Sealed Egg (defend it through waves, then it hatches a reward), Molting Stone (swap one locked part: a special event), Wandering Trader Snail (give health for a part or growth), Burrow (a hazard course with guards, like the Warren), Swarm Mound (keeps making Ticks until broken).
+- One landmark per world: Bloom, a carnivorous flower garden; Ember, a lava flow that rises and falls; Static, a storm pylon field to switch on in order; Gale, wind bridges between floating rocks; Burrow, the Warren.
+- Build order for this: (1) one large world that scrolls, with routes, minimap and saving, using today's areas as its sites; (2) random sites and the new points of interest; (3) a boss and the passage to a second world; (4) the remaining worlds.
+- What has to change: `world.gd` `HALF`, doors and area keys; the route grid in `maps.gd` (`extent` 27 x 17 cells, rebuilt over every feature) must be built in pieces; drawing and foes far from the player must be skipped; the minimap and saved progress go from areas to sites.
+- Odds to start from: half the drops match the bug you beat, the other half are split evenly between the other unlocked kinds; a matching part is upgraded one time in four.
+- Upgraded parts arrive at level 2 instead of 1.
+- Drops are only for slots that are still empty. Once every slot is full, rivals give growth instead of parts.
+- You can leave a part where it fell and come back for it.
+- Call levels "instars" (the stages between molts).
+- Twists belong to the type of ability, not to each ability, so about a dozen cover most. Ranged: split, pierce or bounce. Melee: all the way round, or twice. Movement: two uses in a row, or leaves something behind. Area: pulls in, or goes off again. The bug's look changes too.
+- Three regions after a short training ground. The final boss ends the run, so its reward is a lasting one (such as unlocking a bug), not a twist.
+- Build order: (1) a playable opening: choose one of three bugs, alone, primary only, empty slots, small camps in the Crossroads and Low Meadow, rivals that offer three parts, molting, the spare shell, the end of a run; (2) random points of interest; (3) regions, bosses and cocoons; (4) unlocks and special events.
+- About 10 to 12 molts in an hour, enough to max two or three abilities but not all.
+
+## Built so far
+- `game/run.gd`: the run itself (fresh start, drops, molting, spare shell, saving). `game/molt.gd`: the molt screen. `game/partpicker.gd`: the choice of three parts.
+- **The Bloom** (`game/world.gd`): 7200 x 4800, 17 sites. Always in the same place: Crossroads, Low Meadow, the Warren's burrow, the den. Drawn each run: six of eight big sites (Whisper Woods, Old Tree Glade, Long Ledge, Stone Ring, Windy Downs, Bramble Hollow, Sealed Egg, Swarm Mound) and, for the small places, three Rival's Nests, Dew Pond and three of Nectar Well, Old Husk, Trader Snail and Molting Stone. Small camps and scenery differ too. Walking round every site without a fight takes about four and a half minutes.
+- Every big site but Whisper Woods gives a petal, and so does the Warren; three petals open the den. At least six can be won in every run. The Magma Scorpion stands in for a Bloom boss, and beating it still ends the run.
+- **Nectar Well**: heals you fully, once. **Old Husk**: 15% a spare shell, 45% four Ticks burst out, 40% 25 XP. **Swarm Mound**: sends out a Tick every 5.5 s, 4 at most, worth no XP; break it. **Sealed Egg**: touch it, then guard it through three waves; it gives parts and a petal. If it breaks it is lost; if you go away you can start again.
+- **Trader Snail**: one trade, for a lasting 10% of your full health: three parts to choose from, or a molt. (Lasting, because health alone is free at a spring.) **Molting Stone**: changes one part, your first ability included, into another unlocked bug's; it keeps its level.
+- The webs round the start are gone: you may go anywhere from the beginning.
+- The map uncovers as you explore; major sites and the den show on it from the start.
+- Foes give up a chase 900 from home. Camps you leave far behind rest and heal.
+- Static Flats, Broken Circuit and Cinder Pass are kept in `SITES` for later worlds and are not in the game at the moment.
+- Saved in `Game.data.adventure` with `v: 4`. Runs from before the random sites are not continued.
+- `Data.xp_to_next(level) = 65 * level - 20`: an early first molt (45 XP), then a long wait (110, 175, ...). A flat slower pace was tried first (60, 90, ...) and the computer-played Mantis and Pill Bug then cleared the Low Meadow 0 times in 4. Everything in the Bloom is worth about 600 to 700 XP, so 4 molts; three such worlds would reach the 10 to 12 aimed for only if later worlds give more.
+
+Chosen while building, easy to change:
+- The ultimate is only offered once you own 4 abilities. Every slot full: a rival is worth 40 XP instead.
+- Molting heals 20% and needs no waking foe within 520. The part choices do not change if you back out.
+- Growing the shell gives 12% health; growing legs before you own a movement ability gives 6% walking speed (each up to 5 times). The Ward cannot be grown; it has no body part.
+- Two old ability point chests (Static Flats, the Warren) now hold a choice of parts; the one in Cinder Pass holds a spare shell.
+- Health is saved, so leaving and coming back does not heal you.
+
+The Burrow Warren (2026-12-18, the owner found it far too easy for its reward): the entrance is calm so you can always leave; eleven holes on alternating sides of the winds must be steered between, and each fall costs 18% health and sends you underground; a Slag Stag and two Bile Bugs guard the chest, which stays shut until they are dead. `--warrentest` proves the slowest bug can get through and measures how hard it is.
+
+Known gaps:
+- The camps beyond the Low Meadow were sized for one bug by judgement only; nobody has played them through yet.
+- Computer-played Low Meadow (`--openingtest`, 12 runs each, never stopping to heal): in the large world Beetle clears it 12 times, Mantis 11, Pill Bug 8. A Mantis thorn does 19.5 to a Tick's 20 health.
 
 ## Questions to settle
-- Should progress come from more than kills (chests, camps cleared, areas found, the Burrow Warren)?
-- Should points go to more than "+1 level on an ability" (new abilities, stat boosts, bug parts, passives)?
-- Should you be able to swap or add abilities during the run, for example from chests or bosses?
-- Do allies level up and get choices too, or follow the player?
-- Should there be more than one boss, and does the Warren or other areas hold rewards?
-- Does the saved format need to change, and what happens to existing saves (`Game.data.adventure`)?
+- What unlocks the Spider and the Dragonfly?
+- Besides the Molting Stone, which special events can change a locked part?
+- A molt cannot grow the defensive, because it has no body part of its own. Should it, and as what?
+- Errand Ant needs a melee part, so in Adventure it does nothing until you have one. Settle this before the Ant is unlocked.
+- Does a run visit three of the five worlds, and in a random or chosen order?
+- Should the Mantis's opening be eased?
 
 ## Constraints
 - Tests: `--headless -- --adventuretest` must keep passing; update it with any change to saved data.
-- The level-up menu is also used by controllers: every choice needs controller focus.
+- The molt and part screens are also used by controllers: every choice needs controller focus.
 - Pace numbers live in `Data.PACE_*`; retune there, not per ability.
