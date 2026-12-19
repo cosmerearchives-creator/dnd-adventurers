@@ -16,6 +16,7 @@ const OPPOSITE := {"n": "s", "s": "n", "e": "w", "w": "e"}
 ## webbed: edges shut until you have won a second part (the training ground).
 ## camps: [x, y, {monster: count}] where "rival" is a rival bug and "novice" one with a single
 ## ability. chest: [x, y, reward]: "key", "xp", "part" (three to choose from) or "shell" (a spare).
+## guarded: the chest stays shut while anything in the area's camps is alive, and they sleep until you are close.
 static var AREAS := {
 	"0,0": {"name": "The Crossroads", "theme": "meadow", "exits": "nsew", "webbed": "new", "camps": [], "f": [
 		{"t": "high", "box": Rect2(-760, -500, 380, 250), "h": 1},
@@ -106,12 +107,13 @@ static var AREAS := {
 		{"t": "vent", "p": Vector2(-300, -250), "r": 80.0, "period": 5.0, "phase": 0.0},
 		{"t": "vent", "p": Vector2(300, -250), "r": 80.0, "period": 5.0, "phase": 2.5}]},
 	"0,2": {"name": "The Burrow Warren", "theme": "earth", "exits": "n", "chest": [0, 0, "part"],
-		"start": Vector2(0, -480), "camps": [], "f": _maze(),
+		"start": Vector2(0, -480), "guarded": true, "camps": [[0, 0, {"brute": 1, "spitter": 2}]], "f": _maze(),
 		"links": [
 			{"kind": "hole", "box": Rect2(-340, -545, 110, 110), "to": "0,2u", "at": Vector2(-700, -300), "hurt": 0.18, "msg": "You fell! Find the stairs back up."},
 			{"kind": "hole", "box": Rect2(-650, 210, 120, 120), "to": "0,2u", "at": Vector2(-700, 300), "hurt": 0.18, "msg": "You fell! Find the stairs back up."},
-			{"kind": "stairs", "box": Rect2(300, -50, 100, 100), "to": "0,2", "at": Vector2(0, -480), "msg": "A short way back to the start."},
-		]},
+			# Past the chest, not by the doorway: you must not walk onto them on your way in.
+			{"kind": "stairs", "box": Rect2(-410, -50, 100, 100), "to": "0,2", "at": Vector2(0, -480), "msg": "A short way back to the start."},
+		] + _holes()},
 	"0,2u": {"name": "Under the Warren", "theme": "earth", "exits": "", "over": "0,2", "start": Vector2(600, -330),
 		"camps": [[0, 0, {"imp": 3}], [250, -230, {"spitter": 2}], [-200, 250, {"imp": 2}]], "f": [
 		{"t": "rock", "p": Vector2(-300, -100), "r": 55.0}, {"t": "rock", "p": Vector2(350, 150), "r": 60.0},
@@ -121,6 +123,21 @@ static var AREAS := {
 			{"kind": "stairs", "box": Rect2(690, -520, 120, 110), "to": "0,2", "at": Vector2(0, -480), "msg": "Back up to the start of the warren."},
 		]},
 }
+
+
+## Holes in the warren's winds, on alternating sides: you cannot stop, so you steer between them.
+## Each leaves a gap along one wall. `--warrentest` checks that the slowest bug can get through.
+static func _holes() -> Array:
+	var out: Array = []
+	for box in [
+		# the outer ring: along the top, down the right, along the bottom, up the left
+		Rect2(430, -490, 70, 110), Rect2(790, -250, 110, 70), Rect2(680, 60, 110, 70),
+		Rect2(430, 490, 70, 110), Rect2(110, 380, 70, 110), Rect2(-210, 490, 70, 110), Rect2(-500, 380, 70, 110),
+		Rect2(-900, 200, 110, 70),
+		# the inner ring
+		Rect2(-330, -380, 70, 110), Rect2(-20, -270, 70, 110), Rect2(270, -380, 70, 110)]:
+		out.append({"kind": "hole", "box": box, "to": "0,2u", "at": Vector2(-700, -300 if out.size() % 2 else 300), "hurt": 0.18, "msg": "You fell! Find the stairs back up."})
+	return out
 
 
 ## The warren: a two-ring spiral of walls and one-way winds, with a calm bay where each ring is

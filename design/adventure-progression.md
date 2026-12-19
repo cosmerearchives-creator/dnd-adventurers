@@ -47,6 +47,8 @@ Chosen while building, easy to change:
 - Two old ability point chests (Static Flats, the Warren) now hold a choice of parts; the one in Cinder Pass holds a spare shell.
 - Health is saved, so leaving and coming back does not heal you.
 
+The Burrow Warren (2026-12-18, the owner found it far too easy for its reward): the entrance is calm so you can always leave; eleven holes on alternating sides of the winds must be steered between, and each fall costs 18% health and sends you underground; a Slag Stag and two Bile Bugs guard the chest, which stays shut until they are dead. `--warrentest` proves the slowest bug can get through and measures how hard it is.
+
 Known gaps:
 - Only the opening is sized for one bug. Every other area still has camps made for three.
 - Computer-played Low Meadow (`--openingtest`, 10 runs each, never stopping to heal): Beetle clears it 10 times, Pill Bug 7, Mantis 4. A Mantis thorn does 19.5 to a Tick's 20 health.

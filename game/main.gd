@@ -129,6 +129,9 @@ func _ready() -> void:
 	if args.has("--advpadtest"):
 		_adv_pad_test.call_deferred()
 		return
+	if args.has("--warrentest"):
+		_warren_test.call_deferred()
+		return
 	if args.has("--openingtest"):
 		_opening_test.call_deferred()
 		return
@@ -1118,6 +1121,168 @@ func _run_test() -> void:
 	arena.dot(arena.me, 10000.0, Color.WHITE)
 	await _wait(2.2)
 	_check("then the run ends and the next starts fresh", arena == null and Game.data.adventure.is_empty())
+
+
+## godot --headless --fixed-fps 30 --path game -- --warrentest   can the slowest bug steer through the warren, and how quick must you be?
+func _warren_test() -> void:
+	var World = Arena.World
+	var map = World.make_map("0,2")
+	var cell := 10.0
+	var wide := int(World.HALF.x * 2.0 / cell)
+	var high := int(World.HALF.y * 2.0 / cell)
+	var speed: float = Data.STATS.earth.speed * Data.PACE_SPEED
+	var winds: Array = []
+	var state := PackedByteArray()  # 0 open, 1 wall, 2 hole, 3 too near a hole for comfort
+	for y in high:
+		for x in wide:
+			var p: Vector2 = Vector2(x + 0.5, y + 0.5) * cell - World.HALF
+			var what := 0
+			if absf(p.x) > World.HALF.x - 18.0 or absf(p.y) > World.HALF.y - 18.0:
+				what = 1
+			for f in map.features:
+				if f.t == "wall" and Geometry2D.get_closest_point_to_segment(p, f.a, f.b).distance_to(p) < 30.0:
+					what = 1
+			for link in World.AREAS["0,2"].links:
+				if link.kind == "hole" and link.box.grow(4.0).has_point(p):
+					what = 2
+				elif link.kind == "hole" and what == 0 and link.box.grow(24.0).has_point(p):
+					what = 3
+			state.append(what)
+			winds.append(map.wind_at(p))
+	var index := func(p: Vector2) -> int:
+		var c := Vector2i(((p + World.HALF) / cell).floor()).clamp(Vector2i.ZERO, Vector2i(wide - 1, high - 1))
+		return c.y * wide + c.x
+	# Where a tenth of a second of walking one way leaves you: -1 down a hole. Walls stop you.
+	var step := func(p: Vector2, way: Vector2) -> Variant:
+		for i in 5:
+			var to: Vector2 = p + (way * speed + winds[index.call(p)] * Maps.GALE_PUSH) * 0.02
+			if state[index.call(to)] == 1:
+				if state[index.call(Vector2(to.x, p.y))] != 1:
+					to.y = p.y
+				elif state[index.call(Vector2(p.x, to.y))] != 1:
+					to.x = p.x
+				else:
+					to = p
+			p = to
+			if state[index.call(p)] == 2:
+				return null
+		return p
+	var ways: Array = [Vector2.ZERO]
+	for i in 8:
+		ways.append(Vector2.from_angle(TAU * i / 8.0))
+	# How long each spot is from the middle, worked backwards.
+	var from := {}
+	for i in state.size():
+		if state[i] in [1, 2]:
+			continue
+		var p: Vector2 = Vector2(i % wide + 0.5, i / wide + 0.5) * cell - World.HALF
+		for way in ways:
+			var to = step.call(p, way)
+			if to != null:
+				var j: int = index.call(to)
+				if j != i and (state[j] != 3 or state[i] == 3):
+					if not from.has(j):
+						from[j] = []
+					from[j].append(i)
+	var togo := {}
+	var queue: Array = [index.call(Vector2(0, 0))]
+	togo[queue[0]] = 0
+	var head := 0
+	while head < queue.size():
+		var j: int = queue[head]
+		head += 1
+		for i in from.get(j, []):
+			if not togo.has(i):
+				togo[i] = togo[j] + 1
+				queue.append(i)
+	var start: Vector2 = World.AREAS["0,2"].start
+	print("WARREN a way through exists for the slowest bug: %s (%.1f s)" % ["ok" if togo.has(index.call(start)) else "FAIL", togo.get(index.call(start), 0) * 0.1])
+	# Players who keep clear of the edges, change their mind only so often, and now and then push the wrong way.
+	for lag in [1, 3, 5, 7]:
+		var made := 0
+		for n in 60:
+			var p: Vector2 = start
+			var best := Vector2.ZERO
+			for t in 400:
+				if t % lag == 0:
+					var least := 99999
+					for way in ways:
+						# Where holding this way until the next decision would leave you.
+						var to = p
+						for k in lag:
+							to = step.call(to, way) if to != null else null
+						if to != null and togo.get(index.call(to), 99999) < least:
+							least = togo[index.call(to)]
+							best = way
+					if randf() < 0.1:
+						best = ways[randi() % ways.size()]
+				var next = step.call(p, best)
+				if next == null:
+					break
+				p = next
+				if p.length() < 60.0:
+					made += 1
+					break
+		print("WARREN deciding every %.1f s: %d of 60 reach the middle without falling" % [lag * 0.1, made])
+	# Someone who only follows the wind.
+	var lucky := 0
+	for n in 60:
+		var p: Vector2 = start + Vector2(190, randf_range(-90, 70))
+		for t in 400:
+			var next = step.call(p, ways[0] if winds[index.call(p)] != Vector2.ZERO else (Vector2.RIGHT if p.x < 400.0 else Vector2.LEFT))
+			if next == null:
+				break
+			p = next
+			if p.length() < 60.0:
+				lucky += 1
+				break
+	print("WARREN just drifting: %d of 60" % lucky)
+	# The same again in the game itself, as a Pill Bug.
+	Game.persist = false
+	_new_run("earth")
+	await _wait(0.2)
+	var won := [0, 0]  # of 4 careful tries, and of 12 that push the wrong way now and then
+	var woken := 0
+	for n in 16:
+		arena.load_area("0,2", "n")
+		arena.me.hp = arena.me.max_hp
+		for t in 450:
+			# Pressed against a wall the model has no answer: think from the nearest clear spot.
+			var at: Vector2 = arena.me.pos
+			for k in 48:
+				if togo.has(index.call(at)):
+					break
+				at = arena.me.pos + Vector2.from_angle(TAU * (k % 8) / 8.0) * 8.0 * (1 + k / 8)
+			var best: Vector2 = Vector2.ZERO if n < 4 or randf() > 0.1 else ways[randi() % ways.size()]
+			var least := 99999 if best == Vector2.ZERO else -1
+			for way in ways:
+				var to = at
+				var close := 0  # moments spent too near a hole
+				for k in 4:
+					to = step.call(to, way) if to != null else null
+					close += 1 if to != null and state[index.call(to)] == 3 else 0
+				if to != null and togo.get(index.call(to), 99999) + close * 25 < least:
+					least = togo[index.call(to)] + close * 25
+					best = way
+			arena.stick_vec = best
+			await _wait(0.1)
+			if arena.area != "0,2" or arena.me.pos.length() < 250.0:
+				break
+			woken = maxi(woken, arena.actors.filter(func(a): return a.team == 1 and a.awake).size())
+		won[0 if n < 4 else 1] += 1 if arena.area == "0,2" and arena.me.pos.length() < 250.0 else 0
+	arena.stick_vec = Vector2.ZERO
+	print("WARREN in the game itself: %d of 4 careful players and %d of 12 careless ones reach the middle without falling: %s" % [won[0], won[1], "ok" if won[0] > 0 else "FAIL"])
+	print("WARREN the guards sleep until you are in their room: %s" % ("ok" if woken == 0 else "FAIL"))
+	arena.load_area("0,2", "n")
+	arena.actors.filter(func(a): return a.team == 1).map(func(a): a.pos += Vector2(-330, 0))
+	arena.me.pos = Vector2.ZERO
+	await _wait(0.1)
+	var shut: bool = not arena.world_state().chests.has("0,2")
+	arena.actors = arena.actors.filter(func(a): return a.team == 0)
+	arena.me.pos = Vector2.ZERO
+	await _wait(0.1)
+	print("WARREN the chest opens only once the guards are beaten: %s" % ("ok" if shut and arena.world_state().chests.has("0,2") else "FAIL"))
+	get_tree().quit()
 
 
 ## godot --headless --fixed-fps 30 --path game -- --openingtest 10 fire   the computer plays Low Meadow as each bug.

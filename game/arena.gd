@@ -1670,6 +1670,8 @@ func _spawn_area(key: String) -> void:
 			var spot: Vector2 = Vector2(camp[0], camp[1]) + Vector2.from_angle(TAU * k / members.size()) * (20.0 + 12.0 * members.size())
 			members[k].camp = id
 			_place_sleeper(members[k], map.safe_spot(spot), 260.0 if members[k].kind == "brute" else 310.0)
+			if def.get("guarded", false):
+				members[k].aggro = 170.0  # not through the walls as you pass
 	if def.has("boss") and not w.boss:
 		boss_ref = _make_foe("warden")
 		var at := Vector2(def.boss[0], def.boss[1])
@@ -1727,6 +1729,11 @@ func _open_chest() -> void:
 		return
 	var spot := Vector2(def.chest[0], def.chest[1])
 	if me.pos.distance_to(spot) > 46.0 or absf(me.level - map.height(spot)) > 0.5:
+		return
+	if def.get("guarded", false) and actors.any(func(a): return a.alive and a.team == 1):
+		if banner_t <= 0.0:
+			banner = "Beat the guards to open it."
+			banner_t = 1.5
 		return
 	w.chests.append(area)
 	Game.sfx("win")
