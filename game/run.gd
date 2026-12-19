@@ -5,6 +5,7 @@ extends RefCounted
 
 const Data = preload("res://data.gd")
 const Bugs = preload("res://bugs.gd")
+const Twist = preload("res://twist.gd")
 
 const VERSION := 5            # saved runs from before the garden cannot be continued
 const CHOICES := 3
@@ -19,13 +20,18 @@ const LEG_SPEED := 0.06
 const MOLT_HEAL := 0.2
 const SAFE_DISTANCE := 520.0  # no molting with a waking foe nearer than this
 const TOLL := 0.1             # the share of your full health the Trader Snail keeps
+## The worlds of a run in order, and how much tougher foes are in each.
+const WORLDS := ["bloom", "ember"]
+const FOE_HEALTH := [1.0, 1.4]
+const FOE_DAMAGE := [1.0, 1.2]
 const REACH := 46.0           # how close you stand to a part to look at it
 
 
 static func fresh(base: String, seed_value: int) -> Dictionary:
 	return {"v": VERSION, "seed": seed_value, "bases": [base], "kits": [[Data.ELEMENTS[base].kit[Data.PRIMARY], "", "", "", "", "", ""]],
 		"levels": [[1, 1, 1, 1, 1, 1, 1]], "body": {"shell": 0, "legs": 0, "toll": 0}, "gifts": 0, "shells": 1, "hp": 1.0,
-		"level": 1, "xp": 0, "points": 0, "molt": [], "world": {}}
+		"level": 1, "xp": 0, "points": 0, "molt": [], "world": {},
+		"stage": 1, "twists": ["", "", "", "", "", "", ""], "cocoon": []}
 
 
 ## The saved run, with the numbers the save file turned into decimals put back. Empty if there is none.
@@ -33,7 +39,10 @@ static func saved() -> Dictionary:
 	var adv: Dictionary = Game.data.adventure
 	if int(adv.get("v", 0)) != VERSION:
 		return {}
-	for key in ["seed", "shells", "level", "xp", "points", "gifts"]:
+	if not adv.has("stage"):
+		# Begun before there was a second world.
+		adv.merge({"stage": 1, "twists": ["", "", "", "", "", "", ""], "cocoon": []})
+	for key in ["stage", "seed", "shells", "level", "xp", "points", "gifts"]:
 		adv[key] = int(adv[key])
 	for key in adv.body:
 		adv.body[key] = int(adv.body[key])
@@ -46,6 +55,22 @@ static func saved() -> Dictionary:
 ## The bugs whose parts can turn up, and which can be started as.
 static func unlocked() -> Array:
 	return Data.STARTERS + Game.data.get("unlocked", [])
+
+
+static func world_key(adv: Dictionary) -> String:
+	return WORLDS[int(adv.get("stage", 1)) - 1]
+
+
+static func last_world(adv: Dictionary) -> bool:
+	return int(adv.get("stage", 1)) >= WORLDS.size()
+
+
+static func foe_health(adv: Dictionary) -> float:
+	return FOE_HEALTH[int(adv.get("stage", 1)) - 1]
+
+
+static func foe_damage(adv: Dictionary) -> float:
+	return FOE_DAMAGE[int(adv.get("stage", 1)) - 1]
 
 
 ## Which stage of growth you are at: one more for every molt you have been through.
@@ -64,6 +89,7 @@ static func apply(arena) -> void:
 	var share: float = me.hp / me.max_hp
 	me.spells = adv.kits[0].duplicate()
 	me.levels = adv.levels[0].duplicate()
+	me.twists = adv.twists.duplicate()
 	arena.apply_stats(me)
 	me.max_hp *= (1.0 + SHELL_HP * int(adv.body.shell)) * (1.0 - TOLL * int(adv.body.toll))
 	me.speed *= 1.0 + LEG_SPEED * int(adv.body.legs)
@@ -77,6 +103,13 @@ static func growth(adv: Dictionary) -> Dictionary:
 	for part in Bugs.SLOT:
 		out[part] = int(adv.levels[0][Bugs.SLOT[part]]) - 1
 	out.leg += int(adv.body.legs)
+	var silk := {}
+	for part in Bugs.SLOT:
+		if adv.twists[Bugs.SLOT[part]] != "":
+			silk[part] = adv.twists[Bugs.SLOT[part]]
+	if adv.twists[Data.SHIELD] != "":
+		silk.body = adv.twists[Data.SHIELD]
+	out.silk = silk
 	return out
 
 
@@ -273,6 +306,23 @@ static func second_chance(arena) -> bool:
 	return true
 
 
+# ---------------------------------------------------------------- the cocoon
+
+## Twists one ability for the rest of the run and moves the run on to its next world.
+static func emerge(arena, slot: int, twist: String) -> void:
+	var adv: Dictionary = arena.adv
+	if arena.leaving:
+		return
+	adv.twists[slot] = twist
+	adv.cocoon = []
+	adv.stage = int(adv.stage) + 1
+	adv.world = {}
+	apply(arena)
+	arena.world_state()
+	arena.leaving = true
+	save(arena)
+
+
 # ---------------------------------------------------------------- sites that change you
 
 ## Pays the Trader Snail: a lasting share of your full health for parts to choose from, or a molt.
@@ -301,11 +351,13 @@ static func swaps(adv: Dictionary, slot: int) -> Array:
 	return out
 
 
-## Changes one locked part for another kind's. It keeps the growth you gave it.
+## Changes one locked part for another kind's. It keeps the growth you gave it, and its twist if that still fits.
 static func swap(arena, slot: int, id: String) -> void:
 	var adv: Dictionary = arena.adv
 	leave_husk(arena)
 	adv.kits[0][slot] = id
+	if not Twist.fits(adv.twists[slot], id):
+		adv.twists[slot] = ""
 	adv.molt = []
 	arena.me.cds[slot] = 0.0
 	apply(arena)

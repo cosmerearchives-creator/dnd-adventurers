@@ -77,7 +77,7 @@ func _trade(what: String) -> void:
 
 
 func _stone() -> void:
-	var row := _heading("The Molting Stone", "It can change one part you carry into another bug's. The part keeps its growth. It works once.")
+	var row := _heading("The Molting Stone", "It can change one part you carry into another bug's. The part keeps its growth, and its twist if that still fits. It works once.")
 	var column := VBoxContainer.new()
 	column.custom_minimum_size.x = 620
 	column.add_theme_constant_override("separation", 5)  # all seven must fit

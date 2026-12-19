@@ -4,6 +4,7 @@ extends RefCounted
 ## The shape data is generated from the approved drawings; a new family (water, air) is
 ## one more entry in PARTS with the same six parts.
 
+const Twist = preload("res://twist.gd")
 const Data = preload("res://data.gd")
 
 const OUTLINE := Color("#1c1a20")
@@ -605,9 +606,13 @@ static func draw(c: CanvasItem, parts: Dictionary, center: Vector2, angle: float
 			for op in PARTS[parts[part]][part]:
 				_shape(c, op, flash)
 	for part in growth:
-		if int(growth[part]) >= 2 and SPIKES.has(part):
+		if SPIKES.has(part) and int(growth[part]) >= 2:
 			c.draw_set_transform_matrix(Transform2D(turn, Vector2(size, size), 0.0, center))
 			_spikes(c, part, int(growth[part]), Color("#c9c3b4") if part == "body" else Data.element_color(parts[part]))
+	var silk: Dictionary = growth.get("silk", {})
+	for part in silk:
+		c.draw_set_transform_matrix(Transform2D(turn, Vector2(size, size), 0.0, center))
+		Twist.mark(c, part, silk[part])
 	c.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 

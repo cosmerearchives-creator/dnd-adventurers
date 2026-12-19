@@ -126,6 +126,9 @@ func _ready() -> void:
 	if args.has("--advshots"):
 		_adv_shots.call_deferred()
 		return
+	if args.has("--cocoonshots"):
+		_cocoon_shots.call_deferred()
+		return
 	if args.has("--orchidfights"):
 		_orchid_fights.call_deferred()
 		return
@@ -302,7 +305,7 @@ func _update_changed() -> void:
 func show_help() -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("How to Play", 44, Color(1.0, 0.62, 0.25), true))
-	v.add_child(UI.label("Beetle: a heavy bruiser. Spider: quick, webs and drains. Moth: burns. Cicada: wild damage. Mantis: hits harder. Firefly: heals and lights the way. Dragonfly: fastest, frailest. Pill Bug: slow, tough. Ant: fast and fragile, its helpers do the work. Crab: sturdy, grabs and counters. Wasp: fast and fragile, stacks poison. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Ember (burning), Static (wild damage), Charge (heavy shoves), Silk (webs), Ambush (hits hard), Glow (heals), Gale (shoves), Burrow (tough), Swarm (ants that bite), Tide (grabs and counters) and Venom (stacking poison). You pick a bug, then abilities that rebuild its parts, racing your allies unless the race is off: primary and movement before round 1, then one more before each of rounds 2 to 6 (secondary, melee, utility, defensive, ultimate).\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Gales carry you and your shots, which then hurt anyone.\nAdventure: alone, as one bug with one ability. Beat rival bugs to win parts: you pick one of three and keep it for the whole run. When your shell cracks, molt (R, D-pad down or the Molt button) and choose what grows. A spare shell saves you once. Win three petals from the great sites to open the Orchid Bower, then beat the Orchid Mantis. Every run starts fresh.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, E slow attack, right click melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots. Hold Ctrl with the movement keys to turn slowly without walking, for fine aim.\nController: left stick walks, A attack, X slow attack, B melee, LB movement, D-pad up utility, Y ultimate, RB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
+	v.add_child(UI.label("Beetle: a heavy bruiser. Spider: quick, webs and drains. Moth: burns. Cicada: wild damage. Mantis: hits harder. Firefly: heals and lights the way. Dragonfly: fastest, frailest. Pill Bug: slow, tough. Ant: fast and fragile, its helpers do the work. Crab: sturdy, grabs and counters. Wasp: fast and fragile, stacks poison. Each part you take pulls your stats towards its bug.\nArena: you and two allies fight nine rounds against wild bugs and rival bugs. Attacks shove, lava burns, and the more hurt you are the further you fly. Each game draws three of Ember (burning), Static (wild damage), Charge (heavy shoves), Silk (webs), Ambush (hits hard), Glow (heals), Gale (shoves), Burrow (tough), Swarm (ants that bite), Tide (grabs and counters) and Venom (stacking poison). You pick a bug, then abilities that rebuild its parts, racing your allies unless the race is off: primary and movement before round 1, then one more before each of rounds 2 to 6 (secondary, melee, utility, defensive, ultimate).\nDuel: one on one against a rival, best of three. Before each round you take turns drafting two abilities, and what one takes the other cannot. Whoever is behind picks first.\nHeight: ramps go up, edges drop, attacks never reach up. Sky maps: falling is death. Gales carry you and your shots, which then hurt anyone.\nAdventure: alone, as one bug with one ability. Beat rival bugs to win parts: you pick one of three and keep it for the whole run. When your shell cracks, molt (R, D-pad down or the Molt button) and choose what grows. A spare shell saves you once. Win three petals from the great sites to open the Orchid Bower, then beat the Orchid Mantis. Her cocoon changes one of your abilities and takes you on to the Cinderlands. Every run starts fresh.\n\nYou face the way you walk, and every attack flies that way.\nPhone: left thumb walks. Tap the big button to attack. Hold it and swipe: right is your slow attack, down melee, left utility, up ultimate. Small buttons are movement and shield.\nPC: WASD walks. Left click attack, E slow attack, right click melee, Space movement, Q utility, F ultimate, Shift shield. Hold Z or C to bend your shots. Hold Ctrl with the movement keys to turn slowly without walking, for fine aim.\nController: left stick walks, A attack, X slow attack, B melee, LB movement, D-pad up utility, Y ultimate, RB shield. Hold the triggers to bend your shots left or right.\nMenus: left stick or D-pad to choose, A to confirm, B to go back. Start pauses.", 17))
 	back_action = show_title
 	v.add_child(UI.button("Back", show_title, 56))
 
@@ -740,7 +743,7 @@ func _on_adventure_finished(result: String) -> void:
 	Game.data.adventure = {}
 	Game.save()
 	var won := result == "won"
-	_show_end("The Orchid Falls" if won else "The Run Is Over", "Your %s reached instar %d with %d of %d abilities." % [Data.BUGS[adv.bases[0]],
+	_show_end("The Scorpion Falls" if won else "The Run Is Over", "Your %s reached instar %d with %d of %d abilities." % [Data.BUGS[adv.bases[0]],
 		Run.instar(adv), Run.owned(adv), Data.SLOTS], true)
 
 
@@ -1230,9 +1233,9 @@ func _draft_test() -> void:
 func _adventure_test() -> void:
 	# Checks the world: every exit and chest can be walked to, then keys, the seal and the boss.
 	Game.persist = false
-	# "rules", "sites", "garden", "orchid", "walks" or "world" runs only that part, so they can go side by side.
+	# "rules", "sites", "garden", "orchid", "twist", "walks" or "world" runs only that part, so they can go side by side.
 	var only := OS.get_cmdline_user_args()
-	var part := func(name: String) -> bool: return only.has(name) or not (only.has("rules") or only.has("walks") or only.has("world") or only.has("sites") or only.has("garden") or only.has("orchid"))
+	var part := func(name: String) -> bool: return only.has(name) or not (only.has("rules") or only.has("walks") or only.has("world") or only.has("sites") or only.has("garden") or only.has("orchid") or only.has("twist"))
 	if part.call("rules"):
 		await _run_test()
 	if part.call("sites"):
@@ -1241,6 +1244,8 @@ func _adventure_test() -> void:
 		await _garden_test()
 	if part.call("orchid"):
 		await _orchid_test()
+	if part.call("twist"):
+		await _twist_test()
 	if not part.call("walks") and not part.call("world"):
 		get_tree().quit()
 		return
@@ -1280,6 +1285,7 @@ func _adventure_test() -> void:
 		arena.actors = team
 		return [a.pos.distance_to(to) < 46.0, a.pos, steps / 30.0]
 	# Every site and chest of the large world, one after the other, whatever the scenery this run.
+	var land := "ember" if only.has("ember") else "bloom"
 	var tour := 0.0
 	var first := 7  # a number picks other layouts, to try many side by side
 	for word in only:
@@ -1287,14 +1293,14 @@ func _adventure_test() -> void:
 			first = int(word)
 	for run_seed in ([first, first + 1, first + 2] if part.call("walks") else []):
 		World.prepare(run_seed)
-		var map = World.make_map("bloom")
-		var at: Vector2 = World.AREAS.bloom.start
+		var map = World.make_map(land)
+		var at: Vector2 = World.AREAS[land].start
 		tour = 0.0
 		# A route over the whole world shows what can be reached; the walker then follows it in stretches.
 		map.follow(at)
 		map._scout()
 		var whole := AStarGrid2D.new()
-		var reach := Vector2i((World.half("bloom") / map.cell).floor())
+		var reach := Vector2i((World.half(land) / map.cell).floor())
 		whole.region = Rect2i(-reach, reach * 2 + Vector2i.ONE)
 		whole.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 		whole.update()
@@ -1310,9 +1316,9 @@ func _adventure_test() -> void:
 						if whole.region.has_point(c) and not whole.is_point_solid(c):
 							return c
 			return mid
-		for site in World.AREAS.bloom.sites:
+		for site in World.AREAS[land].sites:
 			var goal: Vector2 = site.at
-			for chest in World.chests("bloom"):
+			for chest in World.chests(land):
 				if chest.id == site.id:
 					goal = chest.at
 			if site.has("to"):
@@ -1320,7 +1326,7 @@ func _adventure_test() -> void:
 			elif site.id.begins_with("glade"):
 				pass  # its chest is up on the terrace
 			elif goal == site.at:
-				goal = map.safe_spot(goal) if site.id.begins_with("cross") else goal
+				goal = map.safe_spot(goal) if site.id.begins_with("cross") or site.id.begins_with("gate") else goal
 			var route: Array = whole.get_id_path(open_by.call(at), open_by.call(goal))
 			var got: Array = [not route.is_empty(), at, 0.0]
 			for k in range(12, route.size() + 12, 12):
@@ -1336,13 +1342,13 @@ func _adventure_test() -> void:
 				print("WORLD %s on the way to %s (%s), stopped at %s, seed %d" % ["no route" if route.is_empty() else "stuck", site.id, goal, got[1].round(), run_seed])
 				bad += 1
 			at = goal
-	for pair in [["den", Vector2(0, 480), Vector2(0, -100)], ["warren", World.AREAS.warren.start, Vector2(0, 0)], ["den", Vector2(0, -100), Vector2(0, 560)]]:
+	for pair in [["den", Vector2(0, 480), Vector2(0, -100)], ["warren", World.AREAS.warren.start, Vector2(0, 0)], ["den", Vector2(0, -100), Vector2(0, 560)], ["scorpion", Vector2(0, 480), Vector2(0, -100)]]:
 		total += 1
 		var got: Array = walk.call(pair[1], pair[2], World.make_map(pair[0]), 40.0)
 		if not got[0]:
 			print("WORLD stuck in %s going to %s, stopped at %s" % [pair[0], pair[2], got[1].round()])
 			bad += 1
-	print("WORLD walks: %d of %d arrive; round every site of the Bloom without a fight: %.0f s" % [total - bad, total, tour])
+	print("WORLD walks: %d of %d arrive; round every site of %s without a fight: %.0f s" % [total - bad, total, World.AREAS[land].name, tour])
 	if not part.call("world"):
 		get_tree().quit()
 		return
@@ -1437,7 +1443,68 @@ func _adventure_test() -> void:
 		if arena.paused:
 			arena.toggle_pause()
 		await _wait(0.4)
-	print("WORLD killing the boss wins: %s" % ["ok" if won[0] else "FAIL"])
+	print("WORLD killing the first boss does not end the run: %s" % ["ok" if not won[0] and arena.area == "den" else "FAIL"])
+	# The cocoon leads on.
+	arena.autoplay = false
+	arena.me.pos = World.AREAS.den.cocoon
+	arena.me.placed = false
+	await _wait(0.2)
+	print("WORLD the cocoon opens: %s" % ["ok" if arena.overlay == "cocoon" and arena.paused else "FAIL"])
+	arena.toggle_pause()
+	await _wait(0.3)
+	print("WORLD and can be left for later: %s" % ["ok" if not arena.paused and arena.area == "den" else "FAIL"])
+	arena.me.pos = Vector2(0, 300)
+	await _wait(0.2)
+	arena.me.pos = World.AREAS.den.cocoon
+	await _wait(0.2)
+	var page = arena.pause_layer.get_child(0)
+	var offers: Array = page.offers.duplicate()
+	page._choose(0)
+	var early: bool = page.chosen < 0
+	await _wait(1.3)
+	arena.me.hp = 20.0
+	page._choose(0)
+	var stage_saved: int = Game.data.adventure.stage
+	await _wait(2.0)
+	var slot := int(offers[0][0])
+	print("WORLD three twists, none chosen while the silk closes: %s" % ["ok" if offers.size() == 3 and early else "FAIL"])
+	print("WORLD your choice takes you to the Cinderlands, healed and twisted (%s): %s" % [offers[0][1],
+		"ok" if stage_saved == 2 and arena.area == "ember" and not arena.paused and arena.me.twists[slot] == offers[0][1] and arena.me.hp == arena.me.max_hp and arena.world_state().petals == 0 and not arena.world_state().boss else "FAIL"])
+	var tick = arena._make_foe("imp")
+	arena._place_sleeper(tick, arena.me.pos + Vector2(200, 0), 100.0)
+	print("WORLD foes there are tougher (%.0f health): %s" % [tick.max_hp, "ok" if is_equal_approx(tick.max_hp, Data.FOES.imp.hp * 1.4) else "FAIL"])
+	# Put away and taken out again.
+	Run.save(arena)
+	Game.data.adventure = JSON.parse_string(JSON.stringify(Game.data.adventure))
+	arena.queue_free()
+	start_adventure()
+	await _wait(0.4)
+	arena.finished.disconnect(_on_adventure_finished)
+	arena.finished.connect(func(r): won[0] = r == "won")
+	print("WORLD a saved run comes back to the Cinderlands with its twist: %s" % ["ok" if arena.area == "ember" and arena.me.twists[slot] == offers[0][1] else "FAIL"])
+	var gate: Dictionary = World.AREAS.ember.links.filter(func(l): return l.to == "scorpion")[0]
+	for chest in World.chests("ember").filter(func(c): return c.major).slice(0, 3):
+		for id in World.guards("ember", chest):
+			arena.world_state().cleared.append(id)
+		arena._open(chest)
+	await _wait(0.1)
+	if arena.paused:
+		arena.toggle_pause()
+	arena.me.pos = gate.box.get_center()
+	arena.me.placed = false
+	await _wait(0.3)
+	print("WORLD three embers open the Scorpion's Den (%s): %s" % [arena.area, "ok" if arena.area == "scorpion" and arena.boss_ref != null and arena.boss_ref.kind == "warden" else "FAIL"])
+	arena.me.pos = Vector2(0, 595)
+	await _wait(0.2)
+	print("WORLD which you can walk out of: %s" % ["ok" if arena.area == "ember" else "FAIL"])
+	arena.load_area("scorpion", "", Vector2(0, 480))
+	await _wait(0.2)
+	arena.dot(arena.boss_ref, 100000.0, Color.WHITE)
+	for i in 8:
+		if arena.paused:
+			arena.toggle_pause()
+		await _wait(0.4)
+	print("WORLD killing the last boss wins: %s" % ["ok" if won[0] else "FAIL"])
 	get_tree().quit()
 
 
@@ -1606,7 +1673,158 @@ func _orchid_test() -> void:
 	await _wait(1.6)
 	_check("and bite", me.hp < me.max_hp)
 	arena.hit(boss, 1000.0, Vector2.ZERO, me)
-	_check("beating her wins the run", arena.world_state().boss and not boss.alive)
+	_check("beating her leaves a cocoon and no flowers", arena.world_state().boss and not boss.alive and fakes.call().is_empty() and arena._cocoon_at() != Vector2.INF)
+
+
+## Every twist: what it is offered for, and what it does.
+func _twist_test() -> void:
+	_new_run("beetle")
+	await _wait(0.2)
+	var Twist = Arena.Twist
+	var adv: Dictionary = arena.adv
+	var got: Array = Twist.offers(adv).duplicate()
+	_check("with one ability, its three twists are offered", got.size() == 3 and got.all(func(o): return o[0] == 0 and Twist.fits(o[1], adv.kits[0][0])))
+	_check("and looking again changes nothing", Twist.offers(adv) == got)
+	var fine := true
+	var seen := {}
+	for i in 300:
+		for slot in Data.SLOTS:
+			adv.kits[0][slot] = Data.kit(Data.ELEMENTS.keys().pick_random())[slot]
+		adv.cocoon = []
+		var three: Array = Twist.offers(adv)
+		var slots := {}
+		for o in three:
+			seen[o[1]] = true
+			slots[o[0]] = true
+			fine = fine and Twist.fits(o[1], adv.kits[0][o[0]])
+		fine = fine and three.size() == 3 and slots.size() == 3
+	_check("with a full body, three different abilities every time, and all ten twists turn up", fine and seen.size() == 10)
+	adv.cocoon = []
+	# An open floor with foes that stand still.
+	arena.load_area("den", "", Vector2(0, 480))
+	arena.map.features.clear()
+	var me = arena.me
+	var stage := func(id: String, twist: String, spots: Array) -> Array:
+		var slot: int = Data.ABILITIES[id].slot
+		arena.actors = [me]
+		arena.boss_ref = null
+		arena.shots.clear()
+		arena.zones.clear()
+		me.twists = ["", "", "", "", "", "", ""]
+		me.spells[slot] = id
+		me.twists[slot] = twist
+		me.echoes = []
+		me.again_t = 0.0
+		me.cds[slot] = 0.0
+		me.pos = Vector2(-300, 0)
+		me.knock = Vector2.ZERO
+		me.facing = Vector2.RIGHT
+		me.hp = me.max_hp
+		var out: Array = []
+		for at in spots:
+			var foe = arena._make_foe("dummy") if Data.FOES.has("dummy") else arena._make_foe("mound")
+			foe.hp = 10000.0
+			arena._place_sleeper(foe, me.pos + at, 10.0)
+			foe.awake = true
+			foe.home = foe.pos
+			foe.kind = "dummy"
+			out.append(foe)
+		return out
+	var use := func(slot: int): me.casts.append([slot, me.pos + me.facing * 100.0])
+	var hurt := func(foe) -> float: return foe.max_hp - foe.hp
+	var foes: Array = stage.call("dung_pellet", "split", [Vector2(200, 0)])
+	use.call(0)
+	await _wait(0.08)
+	_check("splitting: three shots, the side ones weaker", arena.shots.size() == 3 and arena.shots[1].hi < arena.shots[0].hi * 0.6)
+	foes = stage.call("dung_pellet", "bounce", [Vector2(150, 0), Vector2(200, 170)])
+	use.call(0)
+	await _wait(1.5)
+	_check("bouncing: the second foe is hit too (%.0f, %.0f)" % [hurt.call(foes[0]), hurt.call(foes[1])], hurt.call(foes[0]) > 0.0 and hurt.call(foes[1]) > 0.0 and arena.shots.is_empty())
+	foes = stage.call("scythe_flick", "", [Vector2(150, 0)])
+	use.call(0)
+	await _wait(2.5)
+	var plain: float = hurt.call(foes[0])
+	foes = stage.call("scythe_flick", "return", [Vector2(150, 0)])
+	use.call(0)
+	await _wait(2.5)
+	_check("returning: a piercing shot hits again on its way back (%.0f against %.0f)" % [hurt.call(foes[0]), plain], hurt.call(foes[0]) > plain * 1.2 and arena.shots.is_empty())
+	foes = stage.call("dung_pellet", "return", [])
+	use.call(0)
+	await _wait(0.1)
+	var gone_out: bool = arena.shots.size() == 1
+	await _wait(4.0)
+	_check("and a shot that meets nobody comes home", gone_out and arena.shots.is_empty())
+	foes = stage.call("shell_bash", "", [Vector2(45, 0), Vector2(-45, 0)])
+	use.call(2)
+	await _wait(0.5)
+	var behind: float = hurt.call(foes[1])
+	plain = hurt.call(foes[0])
+	foes = stage.call("shell_bash", "round", [Vector2(45, 0), Vector2(-45, 0)])
+	use.call(2)
+	await _wait(0.5)
+	_check("sweeping: the foe behind you is hit too", behind == 0.0 and hurt.call(foes[1]) > 0.0)
+	foes = stage.call("shell_bash", "twice", [Vector2(45, 0)])
+	use.call(2)
+	await _wait(0.1)
+	var one: float = hurt.call(foes[0])
+	await _wait(0.5)
+	_check("twofold: a second blow lands (%.0f, then %.0f)" % [one, hurt.call(foes[0]) - one], one > 0.0 and hurt.call(foes[0]) > one * 1.3)
+	stage.call("roll", "double", [])
+	use.call(3)
+	await _wait(0.6)
+	var ready: bool = me.cds[3] <= 0.0
+	use.call(3)
+	await _wait(0.2)
+	_check("doubled: ready again at once, then a full recharge (%.1f s)" % me.cds[3], ready and me.cds[3] > arena.cooldown("roll") - 0.5)
+	stage.call("roll", "double", [])
+	use.call(3)
+	await _wait(3.0)
+	_check("and left unused, the recharge runs on from the first (%.1f s)" % me.cds[3], me.cds[3] > 0.0 and me.cds[3] <= arena.cooldown("roll") - 2.5)
+	foes = stage.call("roll", "burst", [Vector2(-60, 0)])
+	use.call(3)
+	await _wait(0.7)
+	_check("bursting: the place you left goes off", hurt.call(foes[0]) > 0.0)
+	var reach: float = Data.ABILITIES.wing_flare.range
+	foes = stage.call("wing_flare", "pull", [Vector2(reach * 1.2, 0)])
+	foes[0].resist = 0.0
+	use.call(4)
+	await _wait(1.5)
+	_check("gathering: a foe beyond its usual reach is dragged in (%.0f from %.0f)" % [foes[0].pos.distance_to(me.pos), reach * 1.2], hurt.call(foes[0]) > 0.0 and foes[0].pos.distance_to(me.pos) < reach * 0.7)
+	for id in ["wing_flare", "titan_slam", "silk_cocoon", "lethal_dose"]:
+		foes = stage.call(id, "echo", [Vector2(60, 0)])
+		foes[0].resist = 1.0
+		use.call(Data.ABILITIES[id].slot)
+		await _wait(0.2)
+		one = hurt.call(foes[0])
+		foes[0].venom = 0.0
+		await _wait(0.9)
+		_check("echoing: %s goes off twice" % Data.ABILITIES[id].name, one > 0.0 and hurt.call(foes[0]) > one * 1.2)
+	for id in ["hard_elytra", "raised_scythes", "curl_up", "ant_ring", "raised_claws", "wing_blur"]:
+		if not Data.ABILITIES.has(id):
+			_check("no such defensive: " + id, false)
+			continue
+		foes = stage.call(id, "rupture", [Vector2(80, 0)])
+		use.call(6)
+		await _wait(0.3)
+		one = hurt.call(foes[0])
+		for i in 60:
+			await _wait(0.2)
+			if hurt.call(foes[0]) > one:
+				break
+		_check("rupturing: %s bursts when it ends" % Data.ABILITIES[id].name, one == 0.0 and hurt.call(foes[0]) > 0.0 and me.rupture == 0.0)
+	# A part changed at the Molting Stone keeps its twist only if it fits.
+	adv.kits[0][4] = "wing_flare"
+	adv.twists[4] = "echo"
+	Run.swap(arena, 4, "ion_burst")
+	var kept: bool = adv.twists[4] == "echo"
+	Run.swap(arena, 4, "leaf_mimic")
+	_check("the Molting Stone keeps a twist that still fits and drops one that does not", kept and adv.twists[4] == "")
+	# Foes asleep are not woken by a bounce.
+	foes = stage.call("dung_pellet", "bounce", [Vector2(150, 0), Vector2(200, 170)])
+	foes[1].awake = false
+	use.call(0)
+	await _wait(1.5)
+	_check("a bounce never goes to a sleeper", hurt.call(foes[1]) == 0.0)
 
 
 ## What you might have by the time three petals are won: five parts, three molts, a spare shell.
@@ -1624,7 +1842,8 @@ func _ready_for_boss(el: String) -> void:
 	arena.me.hp = arena.me.max_hp
 
 
-## godot --headless --fixed-fps 30 --path game -- --orchidfights 4 beetle   the computer fights her.
+## godot --headless --fixed-fps 30 --path game -- --orchidfights 4 beetle   the computer fights her
+## (add "scorpion" for the Cinderlands' boss instead).
 func _orchid_fights() -> void:
 	Game.persist = false
 	autotest = true
@@ -1641,7 +1860,17 @@ func _orchid_fights() -> void:
 		for i in runs:
 			_ready_for_boss(el)
 			arena.finished.disconnect(_on_adventure_finished)
-			arena.load_area("den", "", Vector2(0, 480))
+			var den := "scorpion" if args.has("scorpion") else "den"
+			if den == "scorpion":
+				# As you would come to it: another world of molts, a fifth part and a twist.
+				arena.adv.points = 3
+				for n in 3:
+					Run.grow(arena, Run.molt_parts(arena.adv).pick_random())
+				var pick: Array = Arena.Twist.offers(arena.adv).pick_random()
+				Run.emerge(arena, int(pick[0]), pick[1])
+				arena.leaving = false
+				arena.me.hp = arena.me.max_hp
+			arena.load_area(den, "", Vector2(0, 480))
 			var boss = arena.boss_ref
 			arena.wake(boss)
 			var start: float = arena.time
@@ -1649,21 +1878,59 @@ func _orchid_fights() -> void:
 			var caught := 0
 			var found := 0
 			var was := ""
-			while arena.time - start < 300.0 and arena.me.alive and boss.alive and arena.area == "den":
+			while arena.time - start < 300.0 and arena.me.alive and boss.alive and arena.area == den:
 				await get_tree().process_frame
-				stages[int(boss.mind.stage) - 1] += 1.0 / 30.0
-				if boss.mind.state != was:
+				stages[int(boss.mind.get("stage", 1)) - 1] += 1.0 / 30.0
+				if boss.mind.get("state", "") != was:
 					was = boss.mind.state
 					caught += 1 if was == "held" else 0
 					found += 1 if was == "open" else 0
 			var did: bool = not boss.alive
 			won += 1 if did else 0
 			shells += int(arena.adv.shells)
-			print("  %s %d: %s after %.0f s (stages %.0f, %.0f, %.0f), boss %d%%, you %d%%, shells %d, found %d, caught %d, parts %s" % [el, i + 1, "won" if did else ("lost" if arena.area == "den" else "walked out"), arena.time - start,
+			print("  %s %d: %s after %.0f s (stages %.0f, %.0f, %.0f), boss %d%%, you %d%%, shells %d, found %d, caught %d, parts %s" % [el, i + 1, "won" if did else ("lost" if arena.area == den else "walked out"), arena.time - start,
 				stages[0], stages[1], stages[2], 100.0 * boss.hp / boss.max_hp, 100.0 * arena.me.hp / arena.me.max_hp, int(arena.adv.shells), found, caught, ", ".join(arena.me.spells.filter(func(s): return s != ""))])
 			arena.queue_free()
 			await get_tree().process_frame
 		print("ORCHID %s won %d of %d, spare shell kept %d" % [Data.BUGS[el], won, runs, shells])
+	get_tree().quit()
+
+
+## scripts/run_hidden.ps1 -Test cocoonshots   the cocoon, its screen, a twisted bug and the Cinderlands.
+func _cocoon_shots() -> void:
+	shots = true
+	Game.persist = false
+	_new_run("beetle")
+	arena.adv.kits[0] = ["dung_pellet", "crescent_cut", "horn_toss", "roll", "wing_flare", "", "raised_scythes"]
+	Run.apply(arena)
+	await get_tree().create_timer(0.5).timeout
+	arena.load_area("den", "", Vector2(0, 100))
+	var me = arena.me
+	arena.dot(arena.boss_ref, 100000.0, Color.WHITE)
+	arena.adv.points = 0
+	await get_tree().create_timer(1.6).timeout
+	await _shot("cocoon_den")
+	me.pos = Vector2(0, -110)
+	await get_tree().create_timer(1.8).timeout
+	await _shot("cocoon_choose")
+	arena.pause_layer.get_child(0)._choose(1)
+	await get_tree().create_timer(0.45).timeout
+	await _shot("cocoon_out")
+	await get_tree().create_timer(2.0).timeout
+	await _shot("cinder_start")
+	arena.adv.twists = ["split", "return", "twice", "double", "echo", "", "rupture"]
+	Run.apply(arena)
+	arena.load_area("ember", "", Vector2(-850, 560))
+	me.reborn_t = 60.0
+	await get_tree().create_timer(0.8).timeout
+	me.casts.append([0, me.pos + Vector2(100, 0)])
+	await get_tree().create_timer(0.35).timeout
+	await _shot("cinder_pass")
+	arena.load_area("ember", "", Vector2(700, -100))
+	await get_tree().create_timer(0.8).timeout
+	arena.toggle_pause()
+	await get_tree().create_timer(0.3).timeout
+	await _shot("cinder_menu")
 	get_tree().quit()
 
 

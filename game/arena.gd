@@ -16,6 +16,8 @@ const Layer = preload("res://layer.gd")
 const Practice = preload("res://practice.gd")
 const Maps = preload("res://maps.gd")
 const Run = preload("res://run.gd")
+const Twist = preload("res://twist.gd")
+const Cocoon = preload("res://cocoon.gd")
 const Molt = preload("res://molt.gd")
 const PartPicker = preload("res://partpicker.gd")
 const Visit = preload("res://visit.gd")
@@ -60,6 +62,7 @@ var fade := 0.0
 var banner := ""
 var banner_t := 0.0
 var adv: Dictionary = {}  # the saved Adventure run (see run.gd)
+var leaving := false       # a twist has been chosen: the next world is about to load
 var overlay := ""         # "molt" or "parts" while one of those fills the screen instead of the pause menu
 var drop_ref = null       # the parts being looked at
 var spot_ref: Dictionary = {}  # the site being visited
@@ -383,6 +386,9 @@ func _process(delta: float) -> void:
 		intro_t -= delta
 		queue_redraw()
 		return
+	if leaving:
+		_next_world()
+		return
 	time += delta
 	if actors.any(func(e): return e.kind == "errand" and not e.alive):
 		actors = actors.filter(func(e): return e.kind != "errand" or e.alive)
@@ -453,8 +459,8 @@ func _process(delta: float) -> void:
 			cam.position = cam.position.lerp(_camera_spot(), 1.0 - exp(-9.0 * delta))
 		if level_pending:
 			level_pending = false
-			banner = "Your shell is cracking!"
-			banner_t = 2.2
+			banner = "Your shell is cracking!" if _cocoon_at() == Vector2.INF else "Your shell is cracking, and a cocoon is left behind."
+			banner_t = 2.2 if _cocoon_at() == Vector2.INF else 4.0
 		if autoplay and Run.can_molt(adv) and Run.calm(self):
 			Run.grow(self, Run.molt_parts(adv).pick_random())
 	queue_redraw()
@@ -477,7 +483,7 @@ func _check_end(delta: float) -> void:
 				theirs = true
 	if adventure:
 		# The adventure is won when the boss falls.
-		theirs = not world_state().boss
+		theirs = not (world_state().boss and Run.last_world(adv))
 		mine = me.alive  # an egg left standing does not keep the run going
 	if not theirs or not mine:
 		result = "won" if mine else "lost"
@@ -545,6 +551,7 @@ func _update_actor(a, delta: float) -> void:
 		# A bug attacks the way it faces, whoever is driving it. Monsters aim as they like.
 		_cast(a, c[0], _aim_of(a, c[0]) if a.kind == "wizard" or a.kind == "errand" else c[1])
 	a.casts.clear()
+	Twist.tick(self, a, delta)
 	_update_status(a, delta)
 	if not a.alive:
 		return
@@ -813,6 +820,8 @@ func _catch_shot(a, p: Dictionary) -> bool:
 	p.from = a
 	p.hit = {}
 	p["wild"] = false
+	for key in ["bounce", "return", "back"]:
+		p.erase(key)
 	p.steer = false
 	p.life = maxf(p.life, 1.0)
 	if perfect:
@@ -834,6 +843,8 @@ func hit(a, dmg: float, kb: Vector2, _from) -> void:
 		return
 	if adventure and a.team == 1 and not a.awake:
 		wake(a)
+	if adventure and a.team == 0 and _from != null and _from.team == 1:
+		dmg *= Run.foe_damage(adv)
 	if a.kind == "orchid":
 		dmg *= Brain.Orchid.struck(a, self)
 	if a.marked_t > 0.0 and _from != null and _from.team != a.team:
@@ -975,6 +986,11 @@ func _die(a) -> void:
 		var w := world_state()
 		if a.boss():
 			w.boss = true
+			if a.kind == "orchid":
+				Brain.Orchid.finish(a, self)
+			if not Run.last_world(adv):
+				banner = "A cocoon is left behind."
+				banner_t = 4.0
 		if a.camp != "" and not actors.any(func(o): return o.alive and o.camp == a.camp) and not w.cleared.has(a.camp):
 			w.cleared.append(a.camp)
 			Run.save(self)
@@ -1001,6 +1017,33 @@ func _strike(o, lo: float, hi: float, kb: Vector2, from, burn: Array, heal_self:
 		var healed = from.owner if from.kind == "errand" else from
 		if healed != null and healed.alive:
 			heal(healed, heal_self)
+
+
+## A burst round the caster. An echoing one comes here twice.
+func _go_off(a, ab: Dictionary) -> void:
+	match ab.kind:
+		"nova":
+			_blast(a.pos, ab.range, a.team, ab.lo * cast_pow, ab.hi * cast_pow, ab.kb, a, Data.element_color(ab.el), _burn_of(ab, a), 0.0)
+			_ring(a.pos, ab.range * 0.6, Color(1.0, 0.85, 0.5))
+			shake = maxf(shake, 10.0)
+		"pulse":
+			_pulse(a, ab)
+		"cocoon":
+			_ring(a.pos, ab.range, Data.element_color(ab.el))
+			shake = maxf(shake, 4.0)
+			for o in actors:
+				if o.alive and o.team != a.team and o.kind != "errand" and o.level <= a.level + Maps.STEP and a.pos.distance_to(o.pos) <= ab.range + o.radius and not map.blocked(a.pos, o.pos):
+					_strike(o, ab.lo * cast_pow, ab.hi * cast_pow, (o.pos - a.pos).normalized() * ab.kb, a, [], 0.0)
+					if o.alive and not o.boss():
+						o.root_t = maxf(o.root_t, ab.root)
+		"dose":
+			_ring(a.pos, ab.range, Data.element_color(ab.el))
+			shake = maxf(shake, 6.0)
+			for o in actors:
+				if o.alive and o.team != a.team and o.kind != "errand" and o.level <= a.level + Maps.STEP and a.pos.distance_to(o.pos) <= ab.range + o.radius and not map.blocked(a.pos, o.pos):
+					envenom(o, ab.stacks, a)
+					var burst: float = (ab.lo + ab.per_stack * o.venom) * cast_pow
+					_strike(o, burst, burst, (o.pos - a.pos).normalized() * ab.kb, a, [], 0.0)
 
 
 func _burn_of(ab: Dictionary, a) -> Array:
@@ -1041,6 +1084,11 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 		var back: Vector2 = map.edge_push(a.pos, 60.0)
 		dir = back if back != Vector2.ZERO else (map.nearest_floor(a.pos) - a.pos).normalized()
 	a.facing = keep_facing if sideways else dir
+	var twist: String = a.twists[slot]
+	var start: Vector2 = a.pos
+	var first_shot := shots.size()
+	if twist != "":
+		ab = Twist.before(ab, twist)
 	match ab.kind:
 		"shot":
 			if ab.has("fan"):
@@ -1049,6 +1097,8 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 				_ant_shots(a, id, ab, dir)
 			else:
 				_shoot(a, id, ab, dir)
+		"nova", "pulse", "cocoon", "dose":
+			_go_off(a, ab)
 		"melee":
 			_melee(a, ab, dir)
 		"dash":
@@ -1060,12 +1110,6 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 			a.aura_r = ab.range
 			a.aura_pow = cast_pow
 			_ring(a.pos, ab.range, Data.element_color(ab.el))
-		"nova":
-			_blast(a.pos, ab.range, a.team, ab.lo * cast_pow, ab.hi * cast_pow, ab.kb, a, Data.element_color(ab.el), _burn_of(ab, a), 0.0)
-			_ring(a.pos, ab.range * 0.6, Color(1.0, 0.85, 0.5))
-			shake = maxf(shake, 10.0)
-		"pulse":
-			_pulse(a, ab)
 		"field":
 			a.field_t = ab.time
 			a.field_r = ab.range
@@ -1095,14 +1139,6 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 			zones.append({"kind": "web", "pos": web_at, "r": ab.r, "delay": ab.time, "max": ab.time, "team": a.team, "from": a,
 				"level": a.level, "tick": 0.0, "color": Data.element_color(ab.el)})
 			_ring(web_at, ab.r, Data.element_color(ab.el))
-		"cocoon":
-			_ring(a.pos, ab.range, Data.element_color(ab.el))
-			shake = maxf(shake, 4.0)
-			for o in actors:
-				if o.alive and o.team != a.team and o.kind != "errand" and o.level <= a.level + Maps.STEP and a.pos.distance_to(o.pos) <= ab.range + o.radius and not map.blocked(a.pos, o.pos):
-					_strike(o, ab.lo * cast_pow, ab.hi * cast_pow, (o.pos - a.pos).normalized() * ab.kb, a, [], 0.0)
-					if o.alive and not o.boss():
-						o.root_t = maxf(o.root_t, ab.root)
 		"cloak":
 			a.cloak_t = ab.time
 			_ring(a.pos, a.radius + 20.0, Data.element_color(ab.el))
@@ -1110,14 +1146,6 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 			a.dodge_t = ab.time
 			a.haste_t = maxf(a.haste_t, ab.time + 0.4)
 			_ring(a.pos, a.radius + 22.0, Data.element_color(ab.el))
-		"dose":
-			_ring(a.pos, ab.range, Data.element_color(ab.el))
-			shake = maxf(shake, 6.0)
-			for o in actors:
-				if o.alive and o.team != a.team and o.kind != "errand" and o.level <= a.level + Maps.STEP and a.pos.distance_to(o.pos) <= ab.range + o.radius and not map.blocked(a.pos, o.pos):
-					envenom(o, ab.stacks, a)
-					var burst: float = (ab.lo + ab.per_stack * o.venom) * cast_pow
-					_strike(o, burst, burst, (o.pos - a.pos).normalized() * ab.kb, a, [], 0.0)
 		"cloud":
 			var cloud_at: Vector2 = a.pos + dir * ab.range
 			if not map.on_floor(cloud_at):
@@ -1169,6 +1197,8 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 				for o in actors:
 					if o.alive and o.team != a.team and o != a and a.pos.distance_to(o.pos) <= ab.push[0] + o.radius:
 						shove(o, (o.pos - a.pos).normalized() * ab.push[1])
+	if twist != "":
+		Twist.after(self, a, slot, ab, twist, start, first_shot)
 	Game.sfx("cast")
 
 
@@ -1299,9 +1329,10 @@ func _blast(pos: Vector2, r: float, team: int, lo: float, hi: float, kb: float, 
 ## A swing in front of the caster.
 func _melee(a, ab: Dictionary, dir: Vector2) -> void:
 	var color: Color = Data.element_color(ab.el)
-	fx.append({"kind": "cone", "pos": a.pos, "dir": dir, "r": ab.range, "half": MELEE_HALF, "t": 0.22, "max": 0.22, "color": color})
+	fx.append({"kind": "cone", "pos": a.pos, "dir": dir, "r": ab.range, "half": ab.get("half", MELEE_HALF), "t": 0.22, "max": 0.22, "color": color})
 	Game.sfx("boom")
-	map.strike_area(a.pos, ab.range, dir, MELEE_HALF, self)
+	var half: float = ab.get("half", MELEE_HALF)
+	map.strike_area(a.pos, ab.range, dir, half, self)
 	for o in actors:
 		if not o.alive or (o.team == a.team and not teammate(o, a.team, a)):
 			continue
@@ -1311,7 +1342,7 @@ func _melee(a, ab: Dictionary, dir: Vector2) -> void:
 			continue
 		# A foe's body still counts when its centre is just outside the swing.
 		var slack: float = asin(clampf(o.radius / maxf(d, 1.0), 0.0, 1.0))
-		if absf(dir.angle_to(to)) <= MELEE_HALF + slack:
+		if absf(dir.angle_to(to)) <= half + slack:
 			if o.team == a.team:
 				shove(o, to.normalized() * ab.kb)
 				continue
@@ -1494,6 +1525,8 @@ func _update_shots(delta: float) -> void:
 			if prey != null:
 				var diff: float = angle_difference(p.vel.angle(), (prey.pos - p.pos).angle())
 				p.vel = p.vel.rotated(clampf(diff, -p.home * 3.0 * delta, p.home * 3.0 * delta))
+		if Twist.homing(self, p):
+			continue
 		p.pos += p.vel * delta
 		_catch_gale(p)
 		var wild: bool = p.get("wild", false)
@@ -1545,9 +1578,12 @@ func _update_shots(delta: float) -> void:
 					envenom(o, p.venom, p.from)
 				if p.seed > 0.0:
 					_plant(p)
+			if o.team != p.team and Twist.struck(self, p, o):
+				gone = false
+				break
 			if gone:
 				break
-		if not gone and p.life > 0.0:
+		if not gone and (p.life > 0.0 or Twist.spent(p)):
 			keep.append(p)
 		elif not gone and p.seed > 0.0:
 			_plant(p)
@@ -1849,7 +1885,7 @@ func toggle_pause() -> void:
 	if not paused:
 		swallow = true
 		drop_left = overlay == "parts"
-		spot_left = overlay in ["snail", "stone"]
+		spot_left = overlay in ["snail", "stone", "cocoon"]
 		overlay = ""
 		if adventure:
 			cam.zoom = Vector2.ONE
@@ -1871,7 +1907,7 @@ func open_menu() -> void:
 	pause_layer.layer = 10
 	add_child(pause_layer)
 	if overlay != "":
-		var page: Control = Molt.new() if overlay == "molt" else (PartPicker.new() if overlay == "parts" else Visit.new())
+		var page: Control = Cocoon.new() if overlay == "cocoon" else Molt.new() if overlay == "molt" else (PartPicker.new() if overlay == "parts" else Visit.new())
 		page.arena = self
 		pause_layer.add_child(page)
 		page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1917,6 +1953,9 @@ func _draw() -> void:
 	if adventure and area != "":
 		var w := world_state()
 		World.draw_things(self, area, w.chests + w.used, w.petals, time, view, int(w.fed))
+		var silk := _cocoon_at()
+		if silk != Vector2.INF:
+			Cocoon.draw_waiting(self, silk, time)
 		for h in w.husks:
 			if h.area == area and view.has_point(Vector2(h.x, h.y)):
 				Bugs.draw_husk(self, h.parts, Vector2(h.x, h.y), float(h.a), Art.BUG_SIZE)
@@ -2023,6 +2062,8 @@ func _make_rival(rng: RandomNumberGenerator, novice: bool = false):
 
 func _place_sleeper(m, pos: Vector2, aggro: float) -> void:
 	m.team = 1
+	if adventure:
+		m.hp *= Run.foe_health(adv)
 	m.max_hp = m.hp
 	m.pos = pos
 	m.home = pos
@@ -2036,7 +2077,7 @@ func _place_sleeper(m, pos: Vector2, aggro: float) -> void:
 ## Where the adventure has got to, kept in the save file.
 func world_state() -> Dictionary:
 	if not adv.has("world") or adv.world.is_empty():
-		adv.world = {"at": World.START, "spot": [], "cleared": [], "chests": [], "seen": [], "fog": "", "used": [], "petals": 0, "fed": 0, "boss": false, "drops": [], "husks": []}
+		adv.world = {"at": Run.world_key(adv), "spot": [], "cleared": [], "chests": [], "seen": [], "fog": "", "used": [], "petals": 0, "fed": 0, "boss": false, "drops": [], "husks": []}
 	adv.world.petals = int(adv.world.petals)
 	return adv.world
 
@@ -2255,7 +2296,7 @@ func _keep_in_area(a) -> void:
 			if link.box.has_point(a.pos) and me.alive:
 				if world_state().petals < int(link.get("petals", 0)):
 					if banner_t <= 0.0:
-						banner = "Shut tight. It opens with %d petals (you have %d)." % [link.petals, world_state().petals]
+						banner = "Shut tight. It opens with %d %ss (you have %d)." % [link.petals, World.GOAL[Run.world_key(adv)][0], world_state().petals]
 						banner_t = 2.0
 					continue
 				link_to = link
@@ -2323,9 +2364,9 @@ func _win_petal() -> void:
 	var w := world_state()
 	w.petals += 1
 	if w.petals == World.PETALS_NEEDED:
-		banner = "The third petal! The Orchid Bower in the north-east is open."
+		banner = "The third %s! %s is open." % World.GOAL[Run.world_key(adv)]
 	elif w.petals < World.PETALS_NEEDED:
-		banner += "  And a petal (%d of %d)." % [w.petals, World.PETALS_NEEDED]
+		banner += "  And %s %s (%d of %d)." % ["an" if World.GOAL[Run.world_key(adv)][0] == "ember" else "a", World.GOAL[Run.world_key(adv)][0], w.petals, World.PETALS_NEEDED]
 	banner_t = 3.0
 
 
@@ -2334,7 +2375,7 @@ func use_spot(spot: Dictionary) -> void:
 	Run.save(self)
 
 
-const SPOT_REACH := {"well": 50.0, "husk": 80.0, "egg": 62.0, "snail": 80.0, "stone": 70.0, "flower": 150.0}
+const SPOT_REACH := {"well": 50.0, "husk": 80.0, "egg": 62.0, "snail": 80.0, "stone": 70.0, "flower": 150.0, "cocoon": 70.0}
 
 
 ## Walking up to a site's well, husk, egg, snail or stone. Each works once.
@@ -2342,6 +2383,9 @@ func _visit() -> void:
 	if not me.alive or end_t >= 0.0 or egg != null or overlay != "":
 		return
 	var at: Dictionary = {}
+	var silk := _cocoon_at()
+	if silk != Vector2.INF and me.pos.distance_to(silk) < SPOT_REACH.cocoon:
+		at = {"id": "cocoon", "kind": "cocoon", "at": silk}
 	for spot in World.AREAS[area].get("spots", []):
 		if me.pos.distance_to(spot.at) < SPOT_REACH[spot.kind] and not world_state().used.has(spot.id):
 			at = spot
@@ -2371,6 +2415,12 @@ func _visit() -> void:
 			spot_left = true  # say it once each time you walk up
 			banner = "The great flower is hungry. Let the plants eat your foes (%d of %d)." % [int(world_state().fed), World.MEALS]
 			banner_t = 4.0
+		"cocoon":
+			if autoplay:
+				var pick: Array = Twist.offers(adv).pick_random()
+				Run.emerge(self, int(pick[0]), pick[1])
+			else:
+				_open_overlay("cocoon")
 		"snail", "stone":
 			if autoplay:
 				return
@@ -2381,6 +2431,23 @@ func _visit() -> void:
 				return
 			spot_ref = at
 			_open_overlay(at.kind)
+
+
+## Where the cocoon stands once the boss of any world but the last has fallen.
+func _cocoon_at() -> Vector2:
+	if leaving or not World.AREAS[area].has("cocoon") or not world_state().boss or Run.last_world(adv):
+		return Vector2.INF
+	return World.AREAS[area].cocoon
+
+
+## Out of the cocoon and into the next world, whole again.
+func _next_world() -> void:
+	leaving = false
+	load_area(Run.world_key(adv), "")
+	me.hp = me.max_hp
+	me.reborn_t = 1.5
+	banner_t = 4.0
+	Run.save(self)
 
 
 ## What is in an old husk was settled when the run began.
@@ -2671,6 +2738,8 @@ func _adventure_menu(v: VBoxContainer) -> void:
 		d_name.text = Data.ABILITIES[id].name
 		d_name.add_theme_color_override("font_color", Data.element_color(Data.ABILITIES[id].el) if Data.ABILITIES[id].el != "" else Color(0.8, 0.95, 1.0))
 		d_desc.text = Data.ABILITIES[id].desc
+		if me.twists[slot] != "":
+			d_desc.text += "\n%s: %s" % [Twist.ALL[me.twists[slot]].name, Twist.ALL[me.twists[slot]].desc]
 		demo.setup(id, Bugs.build(me.spells, me.base))
 		demo.time = 0.0
 	inner.add_child(demo)
@@ -2682,7 +2751,7 @@ func _adventure_menu(v: VBoxContainer) -> void:
 		var tint := Color(0.6, 0.56, 0.56)
 		if id != "":
 			var lv := int(adv.levels[0][slot])
-			text = "%s: %s  Lv %d%s" % [Data.SLOT_NAMES[slot], Data.ABILITIES[id].name, lv, "  max" if lv >= Data.MAX_LEVEL_ADVENTURE else ""]
+			text = "%s: %s%s  Lv %d%s" % [Data.SLOT_NAMES[slot], "" if me.twists[slot] == "" else Twist.ALL[me.twists[slot]].name + " ", Data.ABILITIES[id].name, lv, "  max" if lv >= Data.MAX_LEVEL_ADVENTURE else ""]
 			tint = Data.element_color(Data.ABILITIES[id].el) if Data.ABILITIES[id].el != "" else Color(0.8, 0.95, 1.0)
 		var b := UI.button(text, func(): pass, 46)
 		b.add_theme_font_size_override("font_size", 22)

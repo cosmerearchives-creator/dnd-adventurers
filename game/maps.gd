@@ -1714,16 +1714,16 @@ func draw_cover(c: CanvasItem, team: Array, view: Rect2 = Rect2()) -> void:
 				var at: Vector2 = f.p + Vector2.from_angle(TAU * i / 9.0) * (r - 42.0)
 				leaf_patch(c, at, 46.0, alpha, i)
 		else:
-			leaf_patch(c, f.p, r, alpha, int(absf(f.p.x + f.p.y)))
+			leaf_patch(c, f.p, r, alpha, int(absf(f.p.x + f.p.y)), Color(1.0, 0.5, 0.42) if f.get("look", "") == "lava" else Color.WHITE)
 
 
 ## One clump of leaves of radius `r`. The phone build stamps it from the atlas.
-static func leaf_patch(c: CanvasItem, p: Vector2, r: float, alpha: float, turn: int) -> void:
+static func leaf_patch(c: CanvasItem, p: Vector2, r: float, alpha: float, turn: int, tint: Color = Color.WHITE) -> void:
 	var bugs = load("res://bugs.gd")
 	var size := r / 64.0
 	var xform := Transform2D(turn * 1.3, Vector2(size, size), 0.0, p)
 	if bugs.atlas != null:
-		bugs._stamp(c, "leaves", xform, Color(1, 1, 1, alpha))
+		bugs._stamp(c, "leaves", xform, Color(tint, alpha))
 	else:
 		c.draw_set_transform_matrix(xform)
 		paint_leaves(c, alpha)

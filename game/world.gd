@@ -10,7 +10,6 @@ const HALF := Vector2(900, 600)  # a small area is 1800 x 1200
 const DOOR := 150.0              # half the width of the opening in a small area's edge
 const PETALS_NEEDED := 3         # major sites to beat before the boss's den opens
 const MEALS := 3                 # foes the garden's plants must eat before the great flower opens
-const START := "bloom"
 const FOG := 300.0
 const SIDES := {"n": Vector2i(0, -1), "s": Vector2i(0, 1), "e": Vector2i(1, 0), "w": Vector2i(-1, 0)}
 
@@ -138,7 +137,7 @@ static var SITES := {
 		{"t": "rock", "p": Vector2(-200, -40), "r": 62.0}, {"t": "rock", "p": Vector2(200, -60), "r": 58.0},
 		{"t": "rock", "p": Vector2(-110, -190), "r": 55.0}, {"t": "rock", "p": Vector2(110, -200), "r": 60.0}],
 		"links": [{"kind": "burrow", "box": Rect2(-65, -70, 130, 110), "to": "den", "at": Vector2(0, 480), "petals": PETALS_NEEDED, "msg": "One of these flowers is not a flower."}]},
-	# Not in any world yet: kept for the Static and Ember worlds. Their camps are still sized for three bugs.
+	# Not in any world yet: kept for the Static world. Their camps are still sized for three bugs.
 	"flats": {"name": "Static Flats", "theme": "trap", "chest": [720, 420, "part"],
 		"camps": [[-200, 280, {"imp": 5}], [380, -220, {"spitter": 3}], [520, 280, {"rival": 1, "imp": 2}]], "f": [
 		{"t": "pit", "box": Rect2(-430, -450, 230, 160)},
@@ -162,8 +161,15 @@ static var SITES := {
 		{"t": "stun", "p": Vector2(-190, -300)}, {"t": "stun", "p": Vector2(190, -300)}, {"t": "node", "p": Vector2(0, -60)},
 		{"t": "arc", "a": Vector2(-640, -200), "b": Vector2(-360, -360), "period": 4.5, "phase": 0.0},
 		{"t": "arc", "a": Vector2(640, -200), "b": Vector2(360, -360), "period": 4.5, "phase": 2.0}]},
-	"cinder": {"name": "Cinder Pass", "theme": "lava", "chest": [-740, -400, "shell"],
-		"camps": [[-430, 100, {"imp": 4, "spitter": 1}], [430, -120, {"brute": 2}], [-350, -350, {"spitter": 3}], [400, 320, {"brute": 1, "imp": 3}]], "f": [
+	"gate": {"name": "The Ashen Gate", "theme": "lava", "camps": [], "f": [
+		{"t": "spring", "p": Vector2(0, -40), "r": 80.0}, {"t": "rock", "p": Vector2(-230, -170), "r": 58.0}, {"t": "rock", "p": Vector2(240, -150), "r": 50.0},
+		{"t": "rock", "p": Vector2(270, 180), "r": 62.0}, {"t": "pool", "p": Vector2(60, -330), "r": 90.0}]},
+	"caldera": {"name": "The Scorpion's Den", "theme": "lava", "camps": [], "f": [
+		{"t": "rock", "p": Vector2(-200, -40), "r": 62.0}, {"t": "rock", "p": Vector2(200, -60), "r": 58.0},
+		{"t": "rock", "p": Vector2(-110, -190), "r": 55.0}, {"t": "rock", "p": Vector2(110, -200), "r": 60.0}],
+		"links": [{"kind": "burrow", "box": Rect2(-65, -70, 130, 110), "to": "scorpion", "at": Vector2(0, 480), "petals": PETALS_NEEDED, "msg": "The Scorpion's Den"}]},
+	"cinder": {"name": "Cinder Pass", "theme": "lava", "chest": [-740, -400, "part"], "major": true, "guarded": true, "hedged": true,
+		"camps": [[-430, 100, {"imp": 3}], [430, -120, {"brute": 1}], [-350, -350, {"spitter": 2}], [400, 320, {"spitter": 1, "imp": 2}]], "f": [
 		{"t": "high", "box": Rect2(-520, -500, 260, 240), "h": 1},
 		{"t": "ramp", "box": Rect2(-440, -260, 140, 110), "up": Vector2(0, -1), "h": 1},
 		{"t": "pit", "box": Rect2(560, 130, 220, 130)},
@@ -194,22 +200,34 @@ const BLOOM_BIG := ["woods", "glade", "ledge", "ring", "downs", "brambles", "egg
 const BLOOM_ALWAYS := ["nest", "nest", "nest", "pond"]
 const BLOOM_SMALL := ["well", "husk", "snail", "stone"]
 
-## Not in any world yet: the Magma Scorpion's den, kept for the Ember world.
-const SCORPION_DEN := {"name": "The Scorpion's Den", "theme": "lava", "exits": "s", "out": ["bloom", Vector2(2950, -1750)], "boss": [0, -220],
-	"camps": [], "f": [
-	{"t": "pit", "box": Rect2(-780, -90, 160, 240)}, {"t": "pit", "box": Rect2(620, -90, 160, 240)},
-	{"t": "pool", "p": Vector2(-520, -260), "r": 140.0}, {"t": "pool", "p": Vector2(520, -260), "r": 140.0},
-	{"t": "pool", "p": Vector2(-560, 260), "r": 100.0}, {"t": "pool", "p": Vector2(560, 260), "r": 100.0},
-	{"t": "rock", "p": Vector2(-240, 80), "r": 55.0}, {"t": "rock", "p": Vector2(240, 80), "r": 55.0},
-	{"t": "vent", "p": Vector2(-300, -250), "r": 80.0, "period": 5.0, "phase": 0.0},
-	{"t": "vent", "p": Vector2(300, -250), "r": 80.0, "period": 5.0, "phase": 2.5}]}
+## What a world's major sites give, and what that opens.
+const GOAL := {"bloom": ["petal", "The Orchid Bower in the north-east"], "ember": ["ember", "The Scorpion's Den in the north-west"]}
+
+## The Cinderlands: the same shape of world the other way round. BLOOM_PATHS fits both.
+const EMBER := [
+	["gate", Vector2(2600, 1650)], ["-", Vector2(700, 1780)], ["+", Vector2(-950, 1800)],
+	["+", Vector2(2700, 150)], ["-", Vector2(950, 420)], ["cinder", Vector2(-850, 350)], ["+", Vector2(-2550, 1350)],
+	["+", Vector2(2600, -1500)], ["-", Vector2(950, -750)], ["-", Vector2(700, -1900)], ["+", Vector2(-900, -1500)],
+	["-", Vector2(-2550, -50)], ["+", Vector2(-2450, -1050)], ["caldera", Vector2(-2950, -1950)],
+	["-", Vector2(1700, 900)], ["-", Vector2(-1350, -600)], ["-", Vector2(1700, -650)],
+]
+const EMBER_BIG := ["ring", "mound", "egg", "ledge", "downs", "brambles"]
 
 ## Every area you can be in. The large ones also have: half (their size), sites, paths.
 ## out: where walking out of an exit of a small area leads.
 ## aggro: how near you come before its camps wake, if not the usual.
 static var AREAS := {
 	"bloom": _bloom(1),
-	"den": {"name": "The Orchid Bower", "theme": "garden", "exits": "s", "out": ["bloom", Vector2(2950, -1750)], "boss": [0, -180], "boss_kind": "orchid",
+	"ember": _ember(1),
+	"scorpion": {"name": "The Scorpion's Den", "theme": "lava", "exits": "s", "out": ["ember", Vector2(-2950, -1750)], "boss": [0, -220],
+		"camps": [], "f": [
+		{"t": "pit", "box": Rect2(-780, -90, 160, 240)}, {"t": "pit", "box": Rect2(620, -90, 160, 240)},
+		{"t": "pool", "p": Vector2(-520, -260), "r": 140.0}, {"t": "pool", "p": Vector2(520, -260), "r": 140.0},
+		{"t": "pool", "p": Vector2(-560, 260), "r": 100.0}, {"t": "pool", "p": Vector2(560, 260), "r": 100.0},
+		{"t": "rock", "p": Vector2(-240, 80), "r": 55.0}, {"t": "rock", "p": Vector2(240, 80), "r": 55.0},
+		{"t": "vent", "p": Vector2(-300, -250), "r": 80.0, "period": 5.0, "phase": 0.0},
+		{"t": "vent", "p": Vector2(300, -250), "r": 80.0, "period": 5.0, "phase": 2.5}]},
+	"den": {"name": "The Orchid Bower", "theme": "garden", "exits": "s", "out": ["bloom", Vector2(2950, -1750)], "boss": [0, -180], "boss_kind": "orchid", "cocoon": Vector2(0, -110),
 		"camps": [], "f": [
 		{"t": "flytrap", "p": Vector2(-410, -150), "r": 52.0}, {"t": "flytrap", "p": Vector2(410, -150), "r": 52.0},
 		{"t": "flytrap", "p": Vector2(0, 40), "r": 52.0}, {"t": "flytrap", "p": Vector2(0, -270), "r": 52.0},
@@ -238,23 +256,35 @@ static var AREAS := {
 ## Lays a world out afresh for this run: which site is where, the scenery and the small camps.
 static func prepare(run_seed: int) -> void:
 	AREAS.bloom = _bloom(run_seed)
+	AREAS.ember = _ember(run_seed)
 
 
 static func _bloom(run_seed: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("sites %d" % run_seed)
-	var big := _shuffled(BLOOM_BIG, rng)
-	var small := _shuffled(BLOOM_SMALL, rng).slice(0, 3)
+	return _large("The Bloom", "meadow", _fill(BLOOM, BLOOM_BIG, 3, rng), BLOOM_PATHS, Vector2(3600, 2400), run_seed)
+
+
+static func _ember(run_seed: int) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("ember %d" % run_seed)
+	return _large("The Cinderlands", "lava", _fill(EMBER, EMBER_BIG, 4, rng), BLOOM_PATHS, Vector2(3600, 2400), run_seed)
+
+
+## Draws what stands at a world's "+" and "-" places.
+static func _fill(layout: Array, large_ones: Array, spare: int, rng: RandomNumberGenerator) -> Array:
+	var big := _shuffled(large_ones, rng)
+	var small := _shuffled(BLOOM_SMALL, rng).slice(0, spare)
 	small = _shuffled(small + BLOOM_ALWAYS, rng)
 	var places: Array = []
-	for place in BLOOM:
+	for place in layout:
 		var what: String = place[0]
 		if what == "+":
 			what = big.pop_back()
 		elif what == "-":
 			what = small.pop_back()
 		places.append([what, place[1], what == place[0]])
-	return _large("The Bloom", "meadow", places, BLOOM_PATHS, Vector2(3600, 2400), run_seed)
+	return places
 
 
 ## Array.shuffle cannot be told a seed, and a run must come out the same each time it is loaded.
@@ -298,10 +328,12 @@ static func _large(title: String, theme: String, places: Array, paths: Array, ha
 		var def: Dictionary = SITES[places[i][0]]
 		var mid: Vector2 = places[i][1]
 		var id := "%s %d" % [places[i][0], i]
-		world.sites.append({"id": id, "name": def.name, "at": mid, "reach": _reach(def), "theme": def.theme, "major": def.has("major"), "lair": false, "fixed": places[i][2]})
+		# Nothing is green in the Cinderlands.
+		var soil: String = theme if theme == "lava" and def.theme in ["meadow", "grove"] else def.theme
+		world.sites.append({"id": id, "name": def.name, "at": mid, "reach": _reach(def), "theme": soil, "major": def.has("major"), "lair": false, "fixed": places[i][2]})
 		for f in def.f:
 			var piece := _moved(f, mid)
-			piece.look = def.theme
+			piece.look = soil
 			world.f.append(piece)
 		for camp in def.camps:
 			world.camps.append([mid.x + camp[0], mid.y + camp[1], camp[2], id])
@@ -336,6 +368,7 @@ const AREAS_MAJOR := ["warren"]  # areas below a site whose chest holds a petal
 static func _scatter(world: Dictionary, run_seed: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("scatter %d" % run_seed)
+	var burnt: bool = world.theme == "lava"
 	var taken: Array = []  # [middle, room it needs]
 	var free := func(p: Vector2, room: float, from_path: float) -> bool:
 		if absf(p.x) > world.half.x - room - 60.0 or absf(p.y) > world.half.y - room - 60.0:
@@ -362,7 +395,7 @@ static func _scatter(world: Dictionary, run_seed: int) -> void:
 		var p: Vector2 = spot.call(230.0, 60.0)
 		if p == Vector2.INF:
 			continue
-		var far: float = p.distance_to(world.start) / 2000.0
+		var far: float = p.distance_to(world.start) / 2000.0 + (0.6 if burnt else 0.0)
 		var kinds: Array = [{"imp": 1}, {"imp": 2}, {"spitter": 1}] if far < 1.0 else ([{"imp": 3}, {"spitter": 1, "imp": 1}, {"brute": 1}] if far < 2.0 else [{"brute": 1, "imp": 1}, {"spitter": 2}, {"imp": 4}])
 		world.camps.append([p.x, p.y, kinds[rng.randi() % kinds.size()], ""])
 	for i in 5:
@@ -376,7 +409,17 @@ static func _scatter(world: Dictionary, run_seed: int) -> void:
 		if p != Vector2.INF:
 			var size := Vector2(rng.randf_range(150, 230), rng.randf_range(110, 170))
 			world.f.append({"t": "pit", "box": Rect2(p - size / 2.0, size), "look": world.theme})
-	for i in 46:
+	if burnt:
+		for i in 26:
+			var r := rng.randf_range(60.0, 115.0)
+			var p: Vector2 = spot.call(r, 70.0)
+			if p != Vector2.INF:
+				world.f.append({"t": "pool", "p": p, "r": r, "look": world.theme})
+		for i in 14:
+			var p: Vector2 = spot.call(80.0, 60.0)
+			if p != Vector2.INF:
+				world.f.append({"t": "vent", "p": p, "r": 75.0, "period": 5.0, "phase": rng.randf() * 5.0, "look": world.theme})
+	for i in (12 if burnt else 46):
 		var r := rng.randf_range(80.0, 125.0)
 		var p: Vector2 = spot.call(r, 20.0)
 		if p != Vector2.INF:
@@ -390,7 +433,7 @@ static func _scatter(world: Dictionary, run_seed: int) -> void:
 		var p: Vector2 = spot.call(130.0, 60.0)
 		if p != Vector2.INF:
 			var along := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(70, 120)
-			world.f.append({"t": "wall", "a": p - along, "b": p + along, "look": "grove"})
+			world.f.append({"t": "wall", "a": p - along, "b": p + along, "look": world.theme if burnt else "grove"})
 	for i in 14:
 		var p: Vector2 = spot.call(25.0, 40.0)
 		if p != Vector2.INF:
@@ -624,6 +667,8 @@ static func draw_tile(c: CanvasItem, key: String, tile: Rect2) -> void:
 	for i in 5:
 		var mid := tile.position + Vector2(rng.randf(), rng.randf()) * tile.size
 		var petal: Color = [Color(0.95, 0.6, 0.75), Color(0.98, 0.9, 0.55), Color(0.85, 0.8, 1.0)][rng.randi() % 3]
+		if area.theme == "lava":
+			petal = Color(0.75, 0.3, 0.14)  # embers in the ash
 		for k in 7:
 			var p := mid + Vector2(rng.randf_range(-70, 70), rng.randf_range(-50, 50))
 			if inside.has_point(p):

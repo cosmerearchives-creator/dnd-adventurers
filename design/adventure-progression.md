@@ -87,7 +87,19 @@ The Orchid Mantis (built 2026-12-19, `game/orchid.gd`), the Bloom's boss, in the
 - You can walk out of the bower mid-fight (she is then fresh when you return), but her blows cannot throw you out.
 - 460 health. The computer, with five parts, three molts and a spare shell, won 14 of 24, in about 100 s. It guesses at flowers, which a person need not, and it does not try to use the traps.
 
-Next: the cocoon, along with the second world; until there is one, beating her ends the run.
+The cocoon (built 2026-12-19, `game/cocoon.gd`, `game/twist.gd`). It stands in the bower once she falls. It offers three twists, for different abilities where you own enough; the choice is saved at once, heals you fully and takes you to the next world. You can walk away and come back, but not go back to the Bloom afterwards: parts left on the ground there are lost.
+- Shots: Splitting (two side shots at half strength), Bouncing (on to a second foe, 0.7), Returning (comes back, 0.6). Melee: Sweeping (all the way round), Twofold (a second blow, 0.6). Movement: Doubled (a second use within 2.5 s), Bursting (the place you left goes off). Bursts round you: Gathering (reaches 1.35 times as far and drags foes in), Echoing (again after 0.8 s, 0.6). Defensives: Rupturing (bursts when it ends or breaks).
+- Abilities that fit no type (Leaf Mimic, Web Trap, Burrow Burst and so on) are not offered.
+- A twisted part is wound in silk with coloured beads. The Molting Stone keeps a twist only if the new ability is of the same type.
+
+The Cinderlands (world `ember`, first simple version, built with the cocoon): the Bloom's shape the other way round, starting at the Ashen Gate, with Cinder Pass fixed in the middle, six big sites shared with the Bloom, lava pools and vents. Three embers open the Scorpion's Den in the north-west; beating the Magma Scorpion ends the run. Foes have 1.4 times the health and do 1.2 times the damage (`Run.FOE_HEALTH`, `FOE_DAMAGE`). With five parts, six molts and a twist the computer beat the Scorpion 11 times in 12.
+
+Agreed next, 2026-12-19, in this order:
+1. The Cinderlands' own sites (a vent field, a broken bridge over a lava river, an ash drift that hides Ticks); the landmark, the Lava Tide (about every 40 s, after a warning, lava fills the low ground in the middle, with the reward at the lowest point); the Ember Moth, which flies over lava and drops burning dust.
+2. The Magma Scorpion's new fight: its den floods in stages, and its tail sticks in the ground when it misses. It is too easy as it stands.
+- World order: always Bloom, then Ember, until there are more worlds.
+- Beating the Scorpion for the first time unlocks the Moth as a starting bug. Not built yet.
+
 
 ## Questions to settle
 - What unlocks the other eight bugs (Moth, Cicada, Spider, Dragonfly, Firefly, Ant, Crab, Wasp)?

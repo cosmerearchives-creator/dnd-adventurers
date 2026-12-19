@@ -195,7 +195,7 @@ func _draw() -> void:
 		if a.map.title != "" and not a.adventure:
 			_text(Vector2(0, mid + 86), "%s: %s" % [a.map.title, a.map.hint], 26, Color(0.75, 1.0, 0.8), s.x)
 	elif a.end_t >= 0.0:
-		_text(Vector2(0, mid), ("The Orchid Falls!" if a.adventure else "Round Won!") if a.result == "won" else ("The Rival Takes It" if a.duel else ("Your Shell Is Empty" if a.adventure else "Your Circle Fell")), 64, Color(1.0, 0.9, 0.55), s.x)
+		_text(Vector2(0, mid), ("The Scorpion Falls!" if a.adventure else "Round Won!") if a.result == "won" else ("The Rival Takes It" if a.duel else ("Your Shell Is Empty" if a.adventure else "Your Circle Fell")), 64, Color(1.0, 0.9, 0.55), s.x)
 	elif not a.me.alive:
 		_text(Vector2(0, s.y - 90), "You're down. Your allies fight on.", 24, Color.WHITE, s.x)
 	elif not a.adventure and a.time > a.SHRINK_AFTER and a.time < a.SHRINK_AFTER + 2.5:
@@ -269,7 +269,7 @@ var _fog_pic: ImageTexture
 ## behind and you. Major sites and the den show from the start, so you know which way to explore.
 func _minimap(a, at: Vector2) -> void:
 	var w: Dictionary = a.world_state()
-	var key: String = World.START
+	var key: String = a.Run.world_key(a.adv)
 	var half := World.half(key)
 	var size := World.fog_size(key)
 	if w.fog.length() != size.x * size.y:
@@ -312,7 +312,7 @@ func _minimap(a, at: Vector2) -> void:
 	var way: Vector2 = a.me.look
 	draw_colored_polygon(PackedVector2Array([me_at + way * 10.0, me_at + way.rotated(2.4) * 8.0, me_at + way.rotated(-2.4) * 8.0]), Color.BLACK)
 	draw_colored_polygon(PackedVector2Array([me_at + way * 7.5, me_at + way.rotated(2.4) * 5.5, me_at + way.rotated(-2.4) * 5.5]), Color(0.45, 0.75, 1.0))
-	_text(at + Vector2(0, MAP_SIZE.y + 20), "Petals %d/%d" % [w.petals, World.PETALS_NEEDED], 17, Color(1.0, 0.7, 0.85), MAP_SIZE.x)
+	_text(at + Vector2(0, MAP_SIZE.y + 20), "%ss %d/%d" % [World.GOAL[key][0].capitalize(), w.petals, World.PETALS_NEEDED], 17, Color(1.0, 0.7, 0.85), MAP_SIZE.x)
 
 
 func _draw_petal(p: Vector2, color: Color) -> void:

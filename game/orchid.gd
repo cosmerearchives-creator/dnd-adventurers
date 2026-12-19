@@ -95,6 +95,17 @@ static func _hide(a, arena) -> void:
 	_go(a, "hide", 0.0)
 
 
+## She has fallen: the bower goes quiet.
+static func finish(a, arena) -> void:
+	_clear(a, arena)
+	arena.shots = arena.shots.filter(func(p): return p.from != a)
+	arena.zones = arena.zones.filter(func(z): return z.get("from") != a)
+	for f in arena.map.features:
+		if f.t == "flytrap":
+			f.bud = true
+			f.erase("snap")
+
+
 # ---------------------------------------------------------------- being hurt
 
 ## Called for every blow that lands: says how much harder it hits, and finds her out if she was hiding.
