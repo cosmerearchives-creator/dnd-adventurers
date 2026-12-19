@@ -15,6 +15,8 @@ var ui_layer: CanvasLayer
 var screen: Control
 var updater: Node  # Windows self-update, once the game has started
 var update_button: Button
+var online: Node  # the lobby (online.gd)
+var screen_kind := ""  # "title" or "online" while those are showing, so the lobby can refresh them
 var title_scenes: Array = []  # the cave behind the title menu, kept while the menu is rebuilt
 var back_action := Callable()  # what B / Escape does on the current screen
 var arena: Node2D
@@ -59,6 +61,10 @@ func _ready() -> void:
 	ui_layer = CanvasLayer.new()
 	ui_layer.layer = 1
 	add_child(ui_layer)
+	online = preload("res://online.gd").new()
+	online.name = "Online"
+	add_child(online)
+	online.changed.connect(_online_changed)
 	var args := OS.get_cmdline_user_args()
 	if args.has("--autotest"):
 		autotest = true
@@ -168,6 +174,10 @@ func _ready() -> void:
 	if args.has("--mantistest"):
 		_mantis_test.call_deferred()
 		return
+	if args.has("--onlinetest"):
+		Game.persist = false
+		_online_test.call_deferred(args.has("client"))
+		return
 	if args.has("--silktest"):
 		_silk_test.call_deferred()
 		return
@@ -205,6 +215,7 @@ func _ready() -> void:
 
 
 func _new_screen() -> VBoxContainer:
+	screen_kind = ""
 	_clear_screen()
 	screen = Control.new()
 	screen.theme = Game.theme
@@ -241,6 +252,7 @@ func _narrow_box(parent: Control) -> VBoxContainer:
 
 func show_title(on_sound: bool = false, on_difficulty: bool = false, on_race: bool = false) -> void:
 	duel = {}
+	var guest: bool = online.mode == "client"
 	# A setting button rebuilds this screen; the cave behind it carries on instead of starting over.
 	var kept: Array = []
 	for s in title_scenes:
@@ -255,14 +267,16 @@ func show_title(on_sound: bool = false, on_difficulty: bool = false, on_race: bo
 	for scene in title_scenes:
 		screen.add_child(scene)
 		screen.move_child(scene, 1)
+	screen_kind = "title"
 	var logo := Control.new()
 	logo.set_script(preload("res://logo.gd"))
 	v.add_child(logo)
 	var box := _narrow_box(v)
 	box.add_theme_constant_override("separation", 6)
-	box.add_child(UI.button("Arena", start_run, 50))
-	box.add_child(UI.button("Duel (1 v 1)", start_duel, 50))
-	box.add_child(UI.button("Adventure", show_adventure_menu, 50))
+	for entry in [["Arena", start_run], ["Duel (1 v 1)", start_duel], ["Adventure", show_adventure_menu]]:
+		var go := UI.button(entry[0] + (" (the host starts)" if guest else ""), entry[1], 50)
+		go.disabled = guest
+		box.add_child(go)
 	var learn := HBoxContainer.new()
 	learn.add_theme_constant_override("separation", 6)
 	box.add_child(learn)
@@ -278,6 +292,7 @@ func show_title(on_sound: bool = false, on_difficulty: bool = false, on_race: bo
 	var tough := UI.button(Data.DIFFICULTY[level].name, func():
 		Game.data.ai = (level + 1) % Data.DIFFICULTY.size()
 		Game.save()
+		online.push_settings()
 		show_title(false, true), 46)
 	tough.text = "Computers: " + Data.DIFFICULTY[level].name
 	tough.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -295,6 +310,7 @@ func show_title(on_sound: bool = false, on_difficulty: bool = false, on_race: bo
 	var race := UI.button("Ally race: On" if Game.data.race else "Ally race: Off", func():
 		Game.data.race = not Game.data.race
 		Game.save()
+		online.push_settings()
 		show_title(false, false, true), 46)
 	if on_race:
 		race.set_meta("default_focus", true)
@@ -332,12 +348,16 @@ func show_title(on_sound: bool = false, on_difficulty: bool = false, on_race: bo
 		var tail := HBoxContainer.new()
 		tail.add_theme_constant_override("separation", 6)
 		box.add_child(tail)
+		var net := UI.button("Online" if not online.active() else "Online: %d" % online.players.size(), show_online, 40)
+		net.add_theme_font_size_override("font_size", 22)
+		net.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tail.add_child(net)
 		if can_fullscreen():
 			var full := UI.button("", func():
 				set_fullscreen(not Game.data.get("fullscreen", false))
 				show_title(), 40)
 			full.text = "Full screen: On" if Game.data.get("fullscreen", false) else "Full screen: Off"
-			full.add_theme_font_size_override("font_size", 22)
+			full.add_theme_font_size_override("font_size", 19)
 			full.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			tail.add_child(full)
 		tail.add_child(quit)
@@ -345,6 +365,57 @@ func show_title(on_sound: bool = false, on_difficulty: bool = false, on_race: bo
 	if int(Game.data.best_round) > 0:
 		note += "   |   Best: round %d/%d   |   Victories: %d" % [int(Game.data.best_round), Data.ROUNDS.size(), int(Game.data.wins)]
 	v.add_child(UI.label(note, 20, Color(0.6, 0.52, 0.55), true))
+	if online.active():
+		var lobby: String = "Online lobby: " + online.roster()
+		if guest:
+			lobby += "   |   the host's settings: computers %s, ally race %s" % [Data.DIFFICULTY[clampi(int(online.settings.get("ai", 1)), 0, 2)].name, "on" if online.settings.get("race", true) else "off"]
+		v.add_child(UI.label(lobby, 20, Color(1.0, 0.85, 0.45), true))
+
+
+func _online_changed() -> void:
+	if screen_kind == "online":
+		show_online()
+	elif screen_kind == "title":
+		show_title()
+
+
+## Connect to friends: host a lobby or join one. Everyone keeps the whole menu; only the host starts a fight.
+func show_online() -> void:
+	var v := _new_screen()
+	screen_kind = "online"
+	v.add_child(UI.label("Play Online", 44, Color(1.0, 0.62, 0.25), true))
+	var box := _narrow_box(v)
+	box.add_theme_constant_override("separation", 8)
+	if online.active():
+		box.add_child(UI.label("Lobby (%d of %d)" % [online.players.size(), online.MAX_PLAYERS], 28, Color(1.0, 0.85, 0.45), true))
+		for p in online.players:
+			box.add_child(UI.label(p.name + ("  (you)" if p.id == online.my_id else ""), 24, Color(0.93, 0.94, 0.98), true))
+		var line := UI.label(online.status, 20, Color(0.8, 0.75, 0.78), true)
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		line.custom_minimum_size.x = 460
+		box.add_child(line)
+		box.add_child(UI.button("Leave the lobby", func():
+			online.leave()
+			show_title(), 50))
+	else:
+		box.add_child(UI.button("Host a game", func(): online.host(), 50))
+		var where := LineEdit.new()
+		where.placeholder_text = "Host's address, e.g. 203.0.113.5"
+		where.text = str(Game.data.get("online_addr", ""))
+		where.custom_minimum_size.y = 46
+		where.add_theme_font_size_override("font_size", 22)
+		box.add_child(where)
+		box.add_child(UI.button("Join", func():
+			Game.data.online_addr = where.text
+			Game.save()
+			online.join(where.text), 50))
+		if online.status != "":
+			var line := UI.label(online.status, 20, Color(0.95, 0.6, 0.55), true)
+			line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			line.custom_minimum_size.x = 460
+			box.add_child(line)
+	box.add_child(UI.button("Back", show_title, 46))
+	back_action = show_title
 
 
 func _update_changed() -> void:
@@ -845,6 +916,11 @@ func _take_shots() -> void:
 	Game.persist = false
 	show_title()
 	await _shot("title")
+	show_online()
+	await _wait(0.3)
+	await _shot("online")
+	show_title()
+	await _wait(0.3)
 	show_help()
 	await _shot("help")
 	start_run()
@@ -5035,4 +5111,49 @@ func _silk_test() -> void:
 	report.call("someone who walks away in time is missed", missed and me.alive)
 	arena.map.taken = [2, 0]
 	report.call("two carried off loses the side", Silk.lost(arena.map, 0) and not Silk.lost(arena.map, 1))
+	get_tree().quit()
+
+
+## godot --headless --path game -- --onlinetest   a host and a friend (a second copy of the game) meet in the lobby and part.
+func _online_test(as_client: bool) -> void:
+	var report := func(what: String, ok: bool): print("ONLINETEST %s %s: %s" % ["friend" if as_client else "host", what, "ok" if ok else "FAIL"])
+	var file := "user://online_client.txt"
+	if as_client:
+		online.join("127.0.0.1")
+		var waited := 0.0
+		while waited < 12.0 and not (online.mode == "client" and online.players.size() == 2):
+			await _wait(0.1)
+			waited += 0.1
+		var seen: bool = online.mode == "client" and online.players.size() == 2
+		var f := FileAccess.open(file, FileAccess.WRITE)
+		f.store_string("%s|%s|%s" % ["yes" if seen else "no", online.roster(), str(online.settings.get("ai", -1))])
+		f.close()
+		await _wait(1.0)
+		online.leave()
+		get_tree().quit()
+		return
+	if FileAccess.file_exists(file):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+	report.call("opens a lobby", online.host() and online.mode == "host" and online.players.size() == 1)
+	OS.create_process(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "--", "--onlinetest", "client"])
+	var waited := 0.0
+	while waited < 20.0 and online.players.size() < 2:
+		await _wait(0.1)
+		waited += 0.1
+	report.call("a friend joins (%d in the lobby after %.1f s)" % [online.players.size(), waited], online.players.size() == 2 and online.name_of(online.players[1].id) == "Friend 2")
+	waited = 0.0
+	while waited < 10.0 and not FileAccess.file_exists(file):
+		await _wait(0.1)
+		waited += 0.1
+	var said := ""
+	if FileAccess.file_exists(file):
+		said = FileAccess.get_file_as_string(file)
+	report.call("the friend sees the lobby and the host's settings (%s)" % said, said == "yes|Host, Friend 2 (you)|%d" % int(Game.data.get("ai", 1)))
+	waited = 0.0
+	while waited < 10.0 and online.players.size() > 1:
+		await _wait(0.1)
+		waited += 0.1
+	report.call("the lobby shrinks when the friend leaves", online.players.size() == 1)
+	online.leave()
+	report.call("leaving goes back to offline", online.mode == "off" and online.players.is_empty())
 	get_tree().quit()

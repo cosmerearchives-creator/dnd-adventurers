@@ -1,0 +1,213 @@
+extends Node
+## Online play, PC only (design/online.md). This file is the lobby: one host and up to two friends
+## connected over ENet. The host runs the game; friends see the title screen like anyone and only the
+## host can start a fight. Nothing here touches the simulation yet. A node named "Online" under main,
+## so its RPC path is the same on every machine.
+
+signal changed
+
+const PORT := 24680
+const MAX_PLAYERS := 3
+
+var mode := "off"        # off, host, joining, client
+var status := ""         # a line for the screen: what is going on, or what went wrong
+var players: Array = []  # [{id, name}], the host first
+var my_id := 1
+var settings := {}       # the host's choices, shown to friends
+var address := ""        # where friends can reach the host, when UPnP found out
+var _upnp: UPNP = null
+var _thread: Thread = null
+
+
+func _ready() -> void:
+	multiplayer.peer_disconnected.connect(_left)
+	multiplayer.connected_to_server.connect(_connected)
+	multiplayer.connection_failed.connect(func(): leave("Could not connect."))
+	multiplayer.server_disconnected.connect(func(): leave("The host left."))
+
+
+func active() -> bool:
+	return mode == "host" or mode == "client"
+
+
+func is_host() -> bool:
+	return mode == "host"
+
+
+func version() -> String:
+	return str(ProjectSettings.get_setting("application/config/version", "?"))
+
+
+func name_of(id: int) -> String:
+	for p in players:
+		if p.id == id:
+			return p.name
+	return ""
+
+
+## "Host, Friend 2 (you)" for the title screen.
+func roster() -> String:
+	var out: Array = []
+	for p in players:
+		out.append(p.name + (" (you)" if p.id == my_id else ""))
+	return ", ".join(out)
+
+
+# ---------------------------------------------------------------- hosting
+
+func host(port: int = PORT) -> bool:
+	leave()
+	var peer := ENetMultiplayerPeer.new()
+	if peer.create_server(port, MAX_PLAYERS - 1) != OK:
+		status = "Could not open port %d. Is another copy of the game already hosting?" % port
+		changed.emit()
+		return false
+	multiplayer.multiplayer_peer = peer
+	mode = "host"
+	my_id = 1
+	players = [{"id": 1, "name": "Host"}]
+	push_settings()
+	status = "Hosting on port %d (UDP). Looking for a way in through your router..." % port
+	address = ""
+	_thread = Thread.new()
+	_thread.start(_open_router.bind(port))
+	changed.emit()
+	return true
+
+
+## Asks the router to let friends in (UPnP). Runs on a thread: the search takes a couple of seconds.
+func _open_router(port: int) -> void:
+	var u := UPNP.new()
+	var found := ""
+	if u.discover(2000, 2, "InternetGatewayDevice") == UPNP.UPNP_RESULT_SUCCESS and u.get_gateway() != null and u.get_gateway().is_valid_gateway():
+		if u.add_port_mapping(port, port, "Kickin Chitin", "UDP") == UPNP.UPNP_RESULT_SUCCESS:
+			_upnp = u
+			found = u.query_external_address()
+	_router_done.call_deferred(found, port)
+
+
+func _router_done(found: String, port: int) -> void:
+	if _thread != null:
+		_thread.wait_to_finish()
+		_thread = null
+	if mode != "host":
+		return
+	if found != "":
+		address = "%s:%d" % [found, port]
+		status = "Hosting. Friends join at %s" % address
+	else:
+		status = "Hosting on port %d (UDP). Your router did not open it by itself: forward that port to this PC." % port
+	changed.emit()
+
+
+## The host's choices, copied to every friend's title screen.
+func push_settings() -> void:
+	if mode != "host":
+		return
+	settings = {"ai": int(Game.data.get("ai", 1)), "race": bool(Game.data.get("race", true))}
+	_lobby.rpc(players, settings)
+	changed.emit()
+
+
+# ---------------------------------------------------------------- joining
+
+func join(where: String) -> bool:
+	leave()
+	var host_name := where.strip_edges()
+	var port := PORT
+	if host_name.contains(":"):
+		port = int(host_name.get_slice(":", 1))
+		host_name = host_name.get_slice(":", 0)
+	if host_name == "" or port <= 0:
+		status = "Type the host's address, like 203.0.113.5 or 203.0.113.5:24680."
+		changed.emit()
+		return false
+	var peer := ENetMultiplayerPeer.new()
+	if peer.create_client(host_name, port) != OK:
+		status = "Could not connect to %s." % host_name
+		changed.emit()
+		return false
+	multiplayer.multiplayer_peer = peer
+	mode = "joining"
+	status = "Connecting to %s..." % host_name
+	changed.emit()
+	return true
+
+
+func _connected() -> void:
+	_hello.rpc_id(1, version())
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _hello(their_version: String) -> void:
+	if mode != "host":
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if their_version != version():
+		_refused.rpc_id(id, "The host has version %s and you have %s. Update first." % [version(), their_version])
+		return
+	if players.size() >= MAX_PLAYERS:
+		_refused.rpc_id(id, "The lobby is full.")
+		return
+	var taken := players.map(func(p): return p.name)
+	var n := 2
+	while taken.has("Friend %d" % n):
+		n += 1
+	players.append({"id": id, "name": "Friend %d" % n})
+	_lobby.rpc(players, settings)
+	status = "%s joined." % name_of(id)
+	changed.emit()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _refused(why: String) -> void:
+	leave(why)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _lobby(list: Array, their: Dictionary) -> void:
+	if mode == "host":
+		return
+	mode = "client"
+	my_id = multiplayer.get_unique_id()
+	players = list
+	settings = their
+	status = "In the lobby. The host starts the game."
+	changed.emit()
+
+
+func _left(id: int) -> void:
+	if mode != "host":
+		return
+	var gone := name_of(id)
+	players = players.filter(func(p): return p.id != id)
+	_lobby.rpc(players, settings)
+	status = "%s left." % gone if gone != "" else status
+	changed.emit()
+
+
+# ---------------------------------------------------------------- leaving
+
+## Back to playing offline. `why` is shown on the screen afterwards.
+func leave(why: String = "") -> void:
+	if multiplayer.multiplayer_peer != null:
+		multiplayer.multiplayer_peer.close()
+		multiplayer.multiplayer_peer = null
+	if _thread != null:
+		_thread.wait_to_finish()
+		_thread = null
+	if _upnp != null:
+		_upnp.delete_port_mapping(PORT, "UDP")
+		_upnp = null
+	var was := mode
+	mode = "off"
+	players = []
+	settings = {}
+	address = ""
+	status = why
+	if was != "off" or why != "":
+		changed.emit()
+
+
+func _exit_tree() -> void:
+	leave()
