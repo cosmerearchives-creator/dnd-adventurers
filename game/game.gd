@@ -78,15 +78,25 @@ func _tone(from: float, to: float, length: float, noise: float, volume: float) -
 	return wav
 
 
+var ear := Vector2.ZERO  # where the listener is: sounds fade with distance from here
 var tapping := false
 var tap: Array = []
 
 
-func sfx(sound: String) -> void:
-	if tapping and tap.size() < 40 and not sound in tap:
-		tap.append(sound)  # an online host passes what it plays on to its friends
+const SOUND_RANGE := 1500.0  # farther than this from the listener, a sound is not heard
+
+
+## `at` is where it happened (Vector2.INF: everywhere, such as a menu sound). It fades with distance from `ear`.
+func sfx(sound: String, at: Vector2 = Vector2.INF) -> void:
+	if tapping and tap.size() < 40 and not tap.any(func(e): return e[0] == sound and (e[1] as Vector2).distance_to(at) < 60.0 if at != Vector2.INF and e[1] != Vector2.INF else e[0] == sound and e[1] == at):
+		tap.append([sound, at])  # an online host passes what it plays on to its friends
 	if not data.sound or not persist:
 		return
+	var gain := 1.0
+	if at != Vector2.INF:
+		gain = pow(clampf(1.0 - at.distance_to(ear) / SOUND_RANGE, 0.0, 1.0), 1.5)
+		if gain < 0.04:
+			return
 	var now := Time.get_ticks_msec()
 	if now - int(_last.get(sound, 0)) < 60:
 		return
@@ -94,6 +104,7 @@ func sfx(sound: String) -> void:
 	var p: AudioStreamPlayer = _players[_next]
 	_next = (_next + 1) % _players.size()
 	p.stream = _sounds[sound]
+	p.volume_db = linear_to_db(gain)
 	p.play()
 
 

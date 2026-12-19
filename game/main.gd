@@ -5861,8 +5861,10 @@ func _net_adventure_test(as_client: bool) -> void:
 		if tw != "":
 			host_twists += 1
 	report.call("at the cocoon the friend chose a twist of their own (%d), the world stays (stage %d, leaving %s, host twists %d)" % [twisted, int(arena.adv.stage), str(arena.leaving), host_twists], twisted == 1 and not arena.leaving and host_twists == 0)
-	Game.sfx("boom")
-	report.call("sounds the host plays are passed to the friend", arena._net_pack(peer).get("snd", []).has("boom"))
+	Game.sfx("boom", friend.pos + Vector2(300, 0))
+	Game.sfx("hit", friend.pos + Vector2(5000, 0))
+	var heard: Array = arena._net_pack(peer).get("snd", []).map(func(e): return e[0])
+	report.call("a friend is sent sounds next to their bug, not far-off ones (%s)" % str(heard), heard.has("boom") and not heard.has("hit"))
 	var saved: Dictionary = Run.saved()
 	report.call("the friend's run is in the save", saved.has("friends") and saved.friends.has("Friend 2"))
 	# Doors take the whole party, and only when it is together.

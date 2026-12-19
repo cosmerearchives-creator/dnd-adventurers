@@ -406,6 +406,8 @@ func boss_actor():
 ## A fixed 60 Hz step would show the same picture on some frames and jump on others.
 func _process(delta: float) -> void:
 	delta = minf(delta, 1.0 / 30.0)  # a long hitch must not teleport anyone
+	if me != null:
+		Game.ear = me.pos
 	_turn_looks(delta)
 	lava_age += delta
 	platform_age += delta
@@ -787,7 +789,7 @@ func _slide(a) -> void:
 ## Down a pit: monsters are gone, everyone else climbs back out hurt.
 func _fall(a) -> void:
 	fx.append({"kind": "fall", "pos": a.pos, "t": 0.5, "max": 0.5, "color": Art.tint(a), "r": a.radius * 1.5})
-	Game.sfx("die")
+	Game.sfx("die", a.pos)
 	var back: Vector2 = a.safe if map.height(a.safe) >= 0.0 else map.nearest_floor(a.safe)
 	if map.height(back) < 0.0 or map.opening_at(back):
 		back = map.dry_spot(a.pos)
@@ -919,11 +921,11 @@ func _counted(a) -> bool:
 		say(a.pos, "PERFECT", Color(1.0, 0.9, 0.3))
 		shake = maxf(shake, 8.0)
 		_ring(a.pos, a.radius + 34.0, Color(1.0, 0.9, 0.3))
-		Game.sfx("win")
+		Game.sfx("win", a.pos)
 	else:
 		say(a.pos, "CAUGHT", Color(0.7, 0.9, 1.0))
 		_ring(a.pos, a.radius + 26.0, Color(0.6, 0.85, 1.0))
-		Game.sfx("hit")
+		Game.sfx("hit", a.pos)
 	return perfect
 
 
@@ -1024,7 +1026,7 @@ func hit(a, dmg: float, kb: Vector2, _from) -> void:
 				if a.ring.all(func(h): return h <= 0.0):
 					a.ring_t = 0.0
 			if dmg < 0.5:
-				Game.sfx("hit")
+				Game.sfx("hit", a.pos)
 				return
 	if a.shield_hp > 0.0:
 		var soaked := minf(a.shield_hp, dmg)
@@ -1040,7 +1042,7 @@ func hit(a, dmg: float, kb: Vector2, _from) -> void:
 		if a.shield_hp <= 0.0:
 			a.shield_t = 0.0
 		if dmg < 0.5:
-			Game.sfx("hit")
+			Game.sfx("hit", a.pos)
 			return
 	if a.steady and a.rush_t > 0.0:
 		kb = Vector2.ZERO
@@ -1066,7 +1068,7 @@ func hit(a, dmg: float, kb: Vector2, _from) -> void:
 			"color": Color(1, 0.5, 0.45) if a.team == 0 else Color.WHITE})
 	if a == me:
 		shake = maxf(shake, 6.0)
-	Game.sfx("hit")
+	Game.sfx("hit", a.pos)
 	if a.hp <= 0.0:
 		_die(a)
 
@@ -1090,7 +1092,7 @@ func shove(a, kb: Vector2) -> void:
 		a.reveal_t = maxf(a.reveal_t, 0.8)
 		if a == me:
 			shake = maxf(shake, 5.0)
-	Game.sfx("hit")
+	Game.sfx("hit", a.pos)
 
 
 ## Damage over time: no flinch, no shove, no sound.
@@ -1161,7 +1163,7 @@ func _die(a) -> void:
 	for i in 14:
 		var off := Vector2.from_angle(TAU * i / 14.0) * randf_range(8, 40)
 		fx.append({"kind": "spark", "pos": a.pos + off, "t": 0.6, "max": 0.6, "color": Art.tint(a), "r": 6.0})
-	Game.sfx("die")
+	Game.sfx("die", a.pos)
 
 
 # ---------------------------------------------------------------- abilities
@@ -1372,7 +1374,7 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 							o.thrown_t = 0.9
 	if twist != "":
 		Twist.after(self, a, slot, ab, twist, start, first_shot)
-	Game.sfx("cast")
+	Game.sfx("cast", a.pos)
 
 
 ## Sends ants dressed in the caster's melee part. One at first, two from level 3, three from level 5.
@@ -1404,7 +1406,7 @@ func _errand(a, ab: Dictionary, lv: int) -> void:
 		e.placed = false
 		actors.append(e)
 		fx.append({"kind": "ring", "pos": e.pos, "r": 18.0, "t": 0.3, "max": 0.3, "color": Color(0.85, 0.5, 0.3)})
-	Game.sfx("cast")
+	Game.sfx("cast", a.pos)
 
 
 ## An errand ant is finished: it burrows into the ground and is gone.
@@ -1505,7 +1507,7 @@ func _ring(pos: Vector2, r: float, color: Color) -> void:
 func _blast(pos: Vector2, r: float, team: int, lo: float, hi: float, kb: float, from, color: Color, burn: Array, heal_self: float, wild: bool = false) -> void:
 	_ring(pos, r, color)
 	shake = maxf(shake, 7.0)
-	Game.sfx("boom")
+	Game.sfx("boom", pos)
 	for o in actors:
 		if o.alive and (wild or o.team != team or teammate(o, team, from)) and pos.distance_to(o.pos) <= r + o.radius and not map.blocked(pos, o.pos):
 			var away: Vector2 = (o.pos - pos).normalized()
@@ -1521,7 +1523,7 @@ func _blast(pos: Vector2, r: float, team: int, lo: float, hi: float, kb: float, 
 func _melee(a, ab: Dictionary, dir: Vector2) -> void:
 	var color: Color = Data.element_color(ab.el)
 	fx.append({"kind": "cone", "pos": a.pos, "dir": dir, "r": ab.range, "half": ab.get("half", MELEE_HALF), "t": 0.22, "max": 0.22, "color": color})
-	Game.sfx("boom")
+	Game.sfx("boom", a.pos)
 	var half: float = ab.get("half", MELEE_HALF)
 	map.strike_area(a.pos, ab.range, dir, half, self)
 	for o in actors:
@@ -1606,7 +1608,7 @@ func _pulse(a, ab: Dictionary) -> void:
 	var color: Color = Data.element_color(ab.el)
 	_ring(a.pos, ab.range, color)
 	shake = maxf(shake, 5.0)
-	Game.sfx("boom")
+	Game.sfx("boom", a.pos)
 	map.strike_area(a.pos, ab.range, Vector2.ZERO, PI, self)
 	if ab.has("reflect"):
 		_throw_back(a, ab.range)
@@ -1690,7 +1692,7 @@ func _catch_gale(p: Dictionary) -> void:
 func _beam(a, ab: Dictionary, dir: Vector2) -> void:
 	fx.append({"kind": "beam", "pos": a.pos, "dir": dir, "len": ab.range, "w": ab.r, "t": 0.35, "max": 0.35, "color": Data.element_color(ab.el)})
 	shake = maxf(shake, 9.0)
-	Game.sfx("boom")
+	Game.sfx("boom", a.pos)
 	map.strike_area(a.pos, ab.range, dir, 0.08, self)
 	for o in actors:
 		if not o.alive or (o.team == a.team and not teammate(o, a.team, a)):
@@ -3391,7 +3393,7 @@ func _net_pack(peer: int = 0) -> Dictionary:
 				"spits": f.spits.map(func(s): return {"pos": s.pos})}
 		feats.append(d)
 	var out := {"t": time, "i": intro_t, "e": end_t, "r": result, "rad": radius, "mt": map.time, "tk": map.taken,
-		"snd": Game.tap.duplicate(), "a": list, "claims": claims, "sh": sh, "z": zs, "fx": fxs, "nums": ns, "f": feats,
+		"snd": Game.tap.filter(func(e): return focus == null or e[1] == Vector2.INF or e[1].distance_to(focus.pos) < Game.SOUND_RANGE), "a": list, "claims": claims, "sh": sh, "z": zs, "fx": fxs, "nums": ns, "f": feats,
 		"fruit": map.fruits.map(func(f): return {"pos": f.pos, "t": f.t})}
 	if focus != null:
 		out["ad"] = _net_adventure(peer, focus)
@@ -3413,8 +3415,8 @@ func _net_adventure(peer: int, focus) -> Dictionary:
 ## A friend's screen takes in what the host says.
 func net_apply(s: Dictionary) -> void:
 	for snd in s.get("snd", []):
-		if Game._sounds.has(snd):
-			Game.sfx(snd)
+		if Game._sounds.has(snd[0]):
+			Game.sfx(snd[0], snd[1])
 	if _fresh == null:
 		_fresh = Actor.new()
 	time = s.t
