@@ -9,6 +9,7 @@ const Maps = preload("res://maps.gd")
 const HALF := Vector2(900, 600)  # a small area is 1800 x 1200
 const DOOR := 150.0              # half the width of the opening in a small area's edge
 const PETALS_NEEDED := 3         # major sites to beat before the boss's den opens
+const MEALS := 3                 # foes the garden's plants must eat before the great flower opens
 const START := "bloom"
 const FOG := 300.0
 const SIDES := {"n": Vector2i(0, -1), "s": Vector2i(0, 1), "e": Vector2i(1, 0), "w": Vector2i(-1, 0)}
@@ -18,7 +19,8 @@ const SIDES := {"n": Vector2i(0, -1), "s": Vector2i(0, 1), "e": Vector2i(1, 0), 
 ## ability. chest: [x, y, reward]: "xp", "part" (three to choose from) or "shell" (a spare).
 ## guarded: the chest stays shut while anything in the site's camps is alive.
 ## major: its chest also holds a petal. links: ways into other areas.
-## spot: something to visit in the middle: "well", "husk", "egg", "snail" or "stone" (arena.gd, _visit).
+## spot: something to visit in the middle: "well", "husk", "egg", "snail", "stone" or "flower" (arena.gd, _visit).
+## hedged: paths stop at its edge instead of running through the middle.
 static var SITES := {
 	"crossroads": {"name": "The Crossroads", "theme": "meadow", "camps": [], "f": [
 		{"t": "high", "box": Rect2(-760, -500, 380, 250), "h": 1},
@@ -101,6 +103,17 @@ static var SITES := {
 		{"t": "wall", "a": Vector2(-260, -190), "b": Vector2(-260, 190)}, {"t": "wall", "a": Vector2(260, -190), "b": Vector2(260, 190)},
 		{"t": "wall", "a": Vector2(-260, 190), "b": Vector2(260, 190)},
 		{"t": "leaves", "p": Vector2(-410, -290), "r": 95.0}, {"t": "leaves", "p": Vector2(410, 290), "r": 95.0}, {"t": "bloom", "p": Vector2(0, -300)}]},
+	"garden": {"name": "The Hungry Garden", "theme": "garden", "spot": "flower", "major": true, "hedged": true,
+		# The Bloom's landmark. Its plants eat anyone; three foes fed to them open the great flower.
+		"camps": [[-400, 20, {"imp": 2}], [400, -30, {"spitter": 1, "imp": 1}], [-40, -400, {"brute": 1}]], "f": [
+		{"t": "flytrap", "p": Vector2(-230, -70), "r": 50.0}, {"t": "flytrap", "p": Vector2(235, 60), "r": 50.0},
+		{"t": "flytrap", "p": Vector2(60, -235), "r": 50.0}, {"t": "flytrap", "p": Vector2(-90, 290), "r": 50.0},
+		{"t": "flytrap", "p": Vector2(-440, 230), "r": 50.0}, {"t": "flytrap", "p": Vector2(450, -230), "r": 50.0},
+		{"t": "sundew", "p": Vector2(-270, -290), "r": 85.0}, {"t": "sundew", "p": Vector2(250, 290), "r": 85.0},
+		{"t": "pitcher", "p": Vector2(-250, 130), "r": 42.0}, {"t": "pitcher", "p": Vector2(260, -150), "r": 42.0}, {"t": "pitcher", "p": Vector2(440, 190), "r": 42.0},
+		{"t": "bloom", "p": Vector2(-560, -90)}, {"t": "bloom", "p": Vector2(570, 60)},
+		{"t": "leaves", "p": Vector2(-520, -340), "r": 95.0}, {"t": "leaves", "p": Vector2(520, 370), "r": 95.0},
+		{"t": "wall", "a": Vector2(-620, 390), "b": Vector2(-390, 440)}, {"t": "wall", "a": Vector2(390, -440), "b": Vector2(620, -390)}]},
 	"well": {"name": "Nectar Well", "theme": "meadow", "spot": "well", "camps": [], "f": [
 		{"t": "leaves", "p": Vector2(-190, -120), "r": 95.0}, {"t": "rock", "p": Vector2(180, -110), "r": 44.0}, {"t": "rock", "p": Vector2(130, 180), "r": 36.0}]},
 	"husk": {"name": "Old Husk", "theme": "grove", "spot": "husk", "camps": [], "f": [
@@ -168,14 +181,14 @@ static var SITES := {
 ## "+" is a place for one of BLOOM_BIG and "-" for one of BLOOM_SMALL, drawn afresh each run.
 const BLOOM := [
 	["crossroads", Vector2(-2600, 1650)], ["meadow", Vector2(-700, 1780)], ["burrow", Vector2(950, 1800)],
-	["+", Vector2(-2700, 150)], ["-", Vector2(-950, 420)], ["+", Vector2(850, 350)], ["+", Vector2(2550, 1350)],
+	["+", Vector2(-2700, 150)], ["-", Vector2(-950, 420)], ["garden", Vector2(850, 350)], ["+", Vector2(2550, 1350)],
 	["+", Vector2(-2600, -1500)], ["-", Vector2(-950, -750)], ["-", Vector2(-700, -1900)], ["+", Vector2(900, -1500)],
 	["-", Vector2(2550, -50)], ["+", Vector2(2450, -1050)], ["lair", Vector2(2950, -1950)],
 	["-", Vector2(-1700, 900)], ["-", Vector2(1350, -600)], ["-", Vector2(-1700, -650)],
 ]
 ## Worn paths between them, by place in the list above.
 const BLOOM_PATHS := [[0, 1], [1, 2], [0, 3], [1, 4], [0, 14], [14, 4], [4, 5], [2, 5], [2, 6], [5, 6], [3, 7], [4, 8], [8, 9], [7, 9], [3, 16], [16, 8], [9, 10], [5, 15], [15, 10], [5, 11], [6, 11], [11, 12], [12, 13]]
-## Six of these eight, and seven of the small ones: the first four of those are in every run,
+## Five of these eight, and seven of the small ones: the first four of those are in every run,
 ## because you need the rivals' parts and somewhere to heal.
 const BLOOM_BIG := ["woods", "glade", "ledge", "ring", "downs", "brambles", "egg", "mound"]
 const BLOOM_ALWAYS := ["nest", "nest", "nest", "pond"]
@@ -300,7 +313,7 @@ static func _large(title: String, theme: String, places: Array, paths: Array, ha
 			var way: Vector2 = places[pair[1 - k]][1] - from
 			var reach: Vector2 = world.sites[pair[k]].reach
 			var share: float = minf(reach.x / maxf(absf(way.x), 1.0), reach.y / maxf(absf(way.y), 1.0))
-			ends.append(from if places[pair[k]][2] else from + way * minf(share, 0.45))
+			ends.append(from if places[pair[k]][2] and not SITES[places[pair[k]][0]].has("hedged") else from + way * minf(share, 0.45))
 		if ends[0].distance_to(ends[1]) > 260.0:
 			world.paths.append(ends)
 	_scatter(world, run_seed)
@@ -581,7 +594,7 @@ static func draw_land(c: CanvasItem, key: String) -> void:
 			line.append(way[0].lerp(way[1], i / 24.0) + bend * sin(TAU * i / 24.0))
 		c.draw_polyline(line, path, 110.0)  # one draw call a path
 	for site in area.sites:
-		if site.fixed:
+		if site.fixed and not site.id.begins_with("garden"):
 			_blob(c, site.at, 130.0, path if site.theme == area.theme else Maps.THEMES[site.theme].floor.lightened(0.09))
 
 
@@ -631,7 +644,7 @@ static func draw_tile(c: CanvasItem, key: String, tile: Rect2) -> void:
 
 
 ## Chests, open or shut, and the ways into other areas. Drawn every frame.
-static func draw_things(c: CanvasItem, key: String, opened: Array, petals: int, t: float, view: Rect2 = Rect2()) -> void:
+static func draw_things(c: CanvasItem, key: String, opened: Array, petals: int, t: float, view: Rect2 = Rect2(), fed: int = 0) -> void:
 	var area: Dictionary = AREAS[key]
 	for chest in chests(key):
 		var p: Vector2 = chest.at
@@ -648,7 +661,10 @@ static func draw_things(c: CanvasItem, key: String, opened: Array, petals: int, 
 			c.draw_circle(p + Vector2(0, -1), 6.0, glow.lightened(0.3))
 			c.draw_arc(p, 34.0 + sin(t * 3.0) * 3.0, 0, TAU, 32, Color(glow, 0.5), 2.0, true)
 	for spot in area.get("spots", []):
-		if not view.has_area() or view.grow(90.0).has_point(spot.at):
+		if not view.has_area() or view.grow(150.0).has_point(spot.at):
+			if spot.kind == "flower":
+				Maps.Garden.draw_flower(c, spot.at, spot.id in opened, fed, MEALS, t)
+				continue
 			_draw_spot(c, spot, spot.id in opened, t)
 	for link in area.get("links", []):
 		var box: Rect2 = link.box

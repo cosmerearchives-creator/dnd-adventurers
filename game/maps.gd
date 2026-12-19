@@ -28,14 +28,18 @@ extends RefCounted
 ##   shift  box, period, phase, up, d   ground that moves: for `up` seconds (after a warning) it
 ##                                 rises a level (d 1, whoever stands on it is lifted) or opens
 ##                                 into a pit (d -1, whoever stands on it falls)
+##   flytrap, sundew, pitcher p, r the garden's plants (garden.gd)
 ##   wall   a, b                   a wall (a log in the grove); with period, phase and up it
 ##                                 rises out of the floor for `up` seconds, then sinks
+
+const Garden = preload("res://garden.gd")
 
 const THEMES := {
 	"lava": {"name": "Ember", "floor": Color(0.34, 0.26, 0.27), "lines": Color(0.26, 0.19, 0.21)},
 	"trap": {"name": "Static", "floor": Color(0.25, 0.27, 0.36), "lines": Color(0.19, 0.2, 0.29)},
 	"grove": {"name": "Grove", "floor": Color(0.27, 0.34, 0.22), "lines": Color(0.21, 0.27, 0.17)},
 	"meadow": {"name": "Meadow", "floor": Color(0.36, 0.42, 0.25), "lines": Color(0.29, 0.34, 0.19)},
+	"garden": {"name": "Garden", "floor": Color(0.38, 0.27, 0.27), "lines": Color(0.3, 0.2, 0.21)},
 	"earth": {"name": "Burrow", "floor": Color(0.42, 0.33, 0.25), "lines": Color(0.33, 0.25, 0.18)},
 	"sky": {"name": "Sky", "floor": Color(0.38, 0.43, 0.52), "lines": Color(0.31, 0.36, 0.45)},
 }
@@ -809,6 +813,8 @@ func danger(p: Vector2, clever: bool) -> bool:
 	for f in here(p):
 		if f.t == "shift" and f.d < 0 and (shift_live(f) or shift_warn(f)) and f.box.grow(10.0).has_point(p):
 			return true
+		if Garden.danger(f, p, clever):
+			return true
 	if not clever:
 		return false
 	for f in here(p):
@@ -890,6 +896,9 @@ func _build_static() -> void:
 
 ## Can a bug never stand here?
 func _shut(p: Vector2) -> bool:
+	for f in here(p):
+		if f.t == "pitcher" and p.distance_to(f.p) < f.r + Garden.RIM:
+			return true
 	return not on_floor(p) or burning(p, false, true) or solid_at(p, 16.0, true) != null or _edge_below(p)
 
 
@@ -1061,6 +1070,9 @@ func _bad_start(p: Vector2) -> bool:
 			return true
 	for f in here(p):
 		match f.t:
+			"flytrap", "sundew", "pitcher":
+				if p.distance_to(f.p) < f.r + 44.0:
+					return true
 			"pool", "bumper", "tree":
 				if p.distance_to(f.p) < f.r + 26.0:
 					return true
@@ -1089,7 +1101,15 @@ func covered(p: Vector2) -> bool:
 
 
 func has_cover() -> bool:
-	return features.any(func(f): return f.t == "leaves" or f.t == "tree")
+	return features.any(func(f): return f.t == "leaves" or f.t == "tree" or f.t == "flytrap")
+
+
+## The sticky sundew at `p`, or null.
+func sundew_at(p: Vector2):
+	for f in here(p):
+		if f.t == "sundew" and p.distance_to(f.p) < f.r:
+			return f
+	return null
 
 
 ## The solid thing a shot at `p` runs into, or null.
@@ -1151,6 +1171,7 @@ func update(delta: float, arena) -> void:
 		f.wait = maxf(0.0, f.wait - delta)
 	for fruit in fruits:
 		fruit.t -= delta
+	Garden.update(self, delta, arena)
 	for a in arena.actors:
 		if a.alive:
 			_touch(a, delta, arena)
@@ -1504,6 +1525,8 @@ func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 					c.draw_arc(f.p, f.r * k, 0, TAU, 36, Color(0.75, 1.0, 0.95, 0.7 * (1.0 - k)), 3.0, true)
 			"bloom":
 				_draw_bloom(c, f)
+			"flytrap", "sundew", "pitcher":
+				Garden.draw(c, f, time)
 			"tree":
 				c.draw_circle(f.p + Vector2(0, 8), f.r + 6.0, Color(0, 0, 0, 0.3))
 				for i in 7:
@@ -1678,6 +1701,8 @@ func _bolt(c: CanvasItem, p: Vector2, size: float, color: Color) -> void:
 ## Drawn over the bugs. A patch with one of your team in it turns see-through.
 func draw_cover(c: CanvasItem, team: Array, view: Rect2 = Rect2()) -> void:
 	for f in features:
+		if f.t == "flytrap" and _seen(f, view):
+			Garden.draw_over(c, f, time)
 		if (f.t != "leaves" and f.t != "tree") or not _seen(f, view):
 			continue
 		var r: float = f.r if f.t == "leaves" else f.canopy

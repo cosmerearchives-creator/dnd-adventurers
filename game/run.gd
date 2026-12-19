@@ -6,7 +6,7 @@ extends RefCounted
 const Data = preload("res://data.gd")
 const Bugs = preload("res://bugs.gd")
 
-const VERSION := 4            # saved runs from before the sites moved about cannot be continued
+const VERSION := 5            # saved runs from before the garden cannot be continued
 const CHOICES := 3
 const OWN_KIND := 0.5         # how often a dropped part is of the beaten rival's own kind
 const UPGRADED := 0.25        # how often a part of its own kind comes upgraded

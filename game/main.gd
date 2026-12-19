@@ -126,6 +126,9 @@ func _ready() -> void:
 	if args.has("--advshots"):
 		_adv_shots.call_deferred()
 		return
+	if args.has("--gardenshots"):
+		_garden_shots.call_deferred()
+		return
 	if args.has("--advpadtest"):
 		_adv_pad_test.call_deferred()
 		return
@@ -1221,13 +1224,15 @@ func _draft_test() -> void:
 func _adventure_test() -> void:
 	# Checks the world: every exit and chest can be walked to, then keys, the seal and the boss.
 	Game.persist = false
-	# "rules", "walks" or "world" runs only that part, so they can go side by side.
+	# "rules", "sites", "garden", "walks" or "world" runs only that part, so they can go side by side.
 	var only := OS.get_cmdline_user_args()
-	var part := func(name: String) -> bool: return only.has(name) or not (only.has("rules") or only.has("walks") or only.has("world") or only.has("sites"))
+	var part := func(name: String) -> bool: return only.has(name) or not (only.has("rules") or only.has("walks") or only.has("world") or only.has("sites") or only.has("garden"))
 	if part.call("rules"):
 		await _run_test()
 	if part.call("sites"):
 		await _sites_test()
+	if part.call("garden"):
+		await _garden_test()
 	if not part.call("walks") and not part.call("world"):
 		get_tree().quit()
 		return
@@ -1465,6 +1470,173 @@ func _leaf_check() -> void:
 			me.pos = here
 			await _wait(0.3)
 			_check("and finds you again once you show yourself", foe.seen.distance_to(me.pos) < 60.0)
+
+
+## scripts/run_hidden.ps1 -Test gardenshots   the garden, its plants at work and the great flower.
+func _garden_shots() -> void:
+	shots = true
+	Game.persist = false
+	_new_run("grass")
+	await get_tree().create_timer(0.5).timeout
+	var flower: Dictionary = Arena.World.AREAS.bloom.spots.filter(func(s): return s.kind == "flower")[0]
+	arena.load_area("bloom", "", flower.at + Vector2(0, 170))
+	var me = arena.me
+	await get_tree().create_timer(1.0).timeout
+	await _shot("garden_middle")
+	me.pos = flower.at + Vector2(-330, 30)
+	me.reborn_t = 0.0
+	var traps: Array = arena.map.features.filter(func(f): return f.t == "flytrap")
+	var trap: Dictionary = traps[0]
+	var foe = arena._make_foe("brute")
+	arena._place_sleeper(foe, trap.p, 0.0)
+	foe.awake = true
+	await get_tree().create_timer(0.15).timeout
+	await _shot("garden_warning")
+	await get_tree().create_timer(0.35).timeout
+	await _shot("garden_shut")
+	arena.world_state().fed = 2
+	await get_tree().create_timer(1.6).timeout
+	me.pos = flower.at + Vector2(330, 0)
+	await get_tree().create_timer(0.8).timeout
+	await _shot("garden_right")
+	me.pos = flower.at + Vector2(0, 30)
+	arena.use_spot(flower)
+	await get_tree().create_timer(0.8).timeout
+	await _shot("garden_open")
+	get_tree().quit()
+
+
+## The hungry garden: what each plant does to you and to a foe, and feeding the great flower.
+func _garden_test() -> void:
+	var World = Arena.World
+	_new_run("earth")
+	await _wait(0.2)
+	var flower: Dictionary = World.AREAS.bloom.spots.filter(func(s): return s.kind == "flower")[0]
+	World.AREAS.bloom.camps = []
+	_to_meadow(flower.at + Vector2(0, 400))
+	await _wait(0.2)
+	var me = arena.me
+	var w: Dictionary = arena.world_state()
+	var plant := func(kind: String, n: int = 0) -> Dictionary:
+		return arena.map.features.filter(func(f): return f.t == kind and f.p.distance_to(flower.at) < 700.0)[n]
+	var put := func(at: Vector2):
+		me.pos = at
+		me.last_pos = at
+		me.placed = false
+		me.knock = Vector2.ZERO
+		me.root_t = 0.0
+		me.hp = me.max_hp
+	var foe_at := func(kind: String, at: Vector2):
+		arena.actors = [me]
+		var foe = arena._make_foe(kind)
+		arena._place_sleeper(foe, at, 0.0)
+		foe.camp = "test"
+		return foe
+	var fresh := func(f: Dictionary):
+		for key in ["open", "snap", "held"]:
+			f.erase(key)
+		f.wait = 0.0
+	# The flytrap.
+	var trap: Dictionary = plant.call("flytrap")
+	arena.scent_t = 99.0
+	put.call(trap.p)
+	await _wait(0.85)
+	_check("a flytrap bites and holds you (%d of %d)" % [me.hp, me.max_hp], me.hp < me.max_hp * 0.9 and me.root_t > 0.0)
+	put.call(flower.at + Vector2(0, 400))
+	fresh.call(trap)
+	put.call(trap.p + Vector2(-90, 0))
+	arena.stick_vec = Vector2.RIGHT
+	me.facing = Vector2.RIGHT
+	await _wait(1.6)
+	arena.stick_vec = Vector2.ZERO
+	_check("the slowest bug can walk straight across in time", me.hp == me.max_hp and me.pos.x > trap.p.x + trap.r)
+	put.call(flower.at + Vector2(0, 400))
+	fresh.call(trap)
+	var foe = foe_at.call("brute", trap.p)
+	await _wait(0.7)
+	_check("a sleeping foe does not set it off", foe.hp == foe.max_hp)
+	foe.awake = true
+	await _wait(0.8)
+	_check("a waking one is bitten and held", foe.hp < foe.max_hp and foe.stun_t > 0.0 and int(w.fed) == 0)
+	arena.dot(foe, 1000.0, Color.WHITE)
+	_check("finishing it in the jaws feeds the flower", int(w.fed) == 1)
+	# Leading ticks across it, which is what the garden is for.
+	var caught := 0
+	w.fed = -99  # not counted, or the flower would open here
+	for n in 6:
+		var way := Vector2.from_angle(TAU * n / 6.0)
+		fresh.call(trap)
+		foe = foe_at.call("imp", trap.p - way * 190.0)
+		foe.awake = true
+		put.call(trap.p - way * 100.0)
+		me.facing = way
+		me.reborn_t = 0.0
+		arena.stick_vec = way
+		await _wait(2.2)
+		arena.stick_vec = Vector2.ZERO
+		caught += 0 if foe.alive else 1
+	w.fed = 1
+	_check("leading a tick over it works %d times in 6" % caught, caught >= 4)
+	# The sundew.
+	var dew: Dictionary = plant.call("sundew")
+	put.call(dew.p)
+	await _wait(0.1)
+	_check("a sundew slows you", me.slow_t > 0.0)
+	put.call(dew.p + Vector2(dew.r + 90.0, 0))
+	me.facing = Vector2.LEFT
+	me.cds[0] = 0.0
+	foe = foe_at.call("brute", dew.p + Vector2(-dew.r - 60.0, 0))
+	arena._cast(me, 0, me.pos + Vector2.LEFT * 100.0)
+	await _wait(1.0)
+	_check("it catches a shot that flies in", foe.hp == foe.max_hp and arena.shots.is_empty())
+	foe = foe_at.call("brute", dew.p + Vector2(-dew.r - 60.0, 0))
+	put.call(dew.p)
+	me.facing = Vector2.LEFT
+	me.cds[0] = 0.0
+	arena._cast(me, 0, me.pos + Vector2.LEFT * 100.0)
+	await _wait(0.7)
+	_check("but not one fired from inside it", foe.hp < foe.max_hp)
+	# The pitcher.
+	var cup: Dictionary = plant.call("pitcher")
+	foe = foe_at.call("imp", cup.p + Vector2(cup.r + 70.0, 0))
+	put.call(cup.p + Vector2(cup.r + 190.0, 0))
+	foe.awake = true
+	arena.hit(foe, 1.0, Vector2.LEFT * 750.0, me)
+	await _wait(0.8)
+	_check("a foe shoved into a pitcher is gone, and that feeds the flower", not foe.alive and int(w.fed) == 2)
+	await _wait(2.0)
+	put.call(cup.p)
+	await _wait(0.3)
+	_check("you are spat out hurt", me.hp < me.max_hp * 0.95 and me.pos.distance_to(cup.p) > cup.r + 40.0)
+	arena.actors = [me]
+	foe = foe_at.call("imp", cup.p + Vector2(170, 0))
+	foe.awake = true
+	put.call(cup.p + Vector2(-170, 0))
+	me.reborn_t = 9.0
+	await _wait(4.0)
+	_check("a chasing tick goes round the pitcher", foe.alive and int(w.fed) == 2)
+	me.reborn_t = 0.0
+	# With nobody left, more come; the third meal opens the flower.
+	arena.actors = [me]
+	arena.scent_t = 0.5
+	put.call(flower.at + Vector2(0, 130))
+	await _wait(1.0)
+	var drawn: Array = arena.actors.filter(func(a): return a.bred)
+	_check("the scent draws more ticks when none are left", drawn.size() == 2)
+	fresh.call(trap)
+	var before: int = int(w.petals)
+	var xp: int = int(arena.adv.xp)
+	drawn[0].pos = trap.p + (trap.p - me.pos).normalized() * 45.0  # it runs at you, over the trap
+	drawn[0].knock = Vector2.ZERO
+	me.reborn_t = 9.0
+	await _wait(0.8)
+	_check("the third meal opens it: a petal and parts", w.used.has(flower.id) and int(w.petals) == before + 1 and Run.drops_here(arena).size() == 1)
+	_check("drawn ticks give no growth", int(arena.adv.xp) == xp)
+	arena.actors = [me]
+	arena.scent_t = 0.2
+	await _wait(1.0)
+	_check("and the scent is gone", arena.actors.size() == 1)
+	World.prepare(int(arena.adv.seed))
 
 
 ## The rules of a run: one bug with one ability, locked parts, molting, the spare shell, the end.

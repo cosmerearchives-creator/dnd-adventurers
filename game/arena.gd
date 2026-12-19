@@ -421,6 +421,7 @@ func _process(delta: float) -> void:
 		_stir(delta)
 		_visit()
 		_guard_egg(delta)
+		_scent(delta)
 	_update_shots(delta)
 	_update_zones(delta)
 	map.radius = radius
@@ -965,6 +966,8 @@ func _die(a) -> void:
 	if adventure and a.team == 1:
 		if not a.bred:
 			_add_xp(int(Data.XP.get(a.kind, 10)))
+		if Maps.Garden.holding(map, a):
+			_feed(a)
 		var w := world_state()
 		if a.kind == "warden":
 			w.boss = true
@@ -1478,6 +1481,8 @@ func _update_shots(delta: float) -> void:
 	var keep: Array = []
 	for p in shots:
 		p.life -= delta
+		if not p.has("dew"):
+			p.dew = map.sundew_at(p.pos)  # one fired from inside a sundew gets out
 		if p.steer:
 			p.vel = p.vel.rotated(p.from.curve_in * CURVE_RATE * delta)
 		if p.get("home", 0.0) > 0.0:
@@ -1492,6 +1497,10 @@ func _update_shots(delta: float) -> void:
 		var wall = map.solid_at(p.pos, p.r)
 		if wall == null and map.height(p.pos) > p.h + Maps.STEP:
 			wall = {"t": "wall"}  # the face of a cliff
+		if wall == null:
+			var dew = map.sundew_at(p.pos)
+			if dew != null and not is_same(dew, p.dew):
+				wall = dew
 		if wall != null:
 			if wall.t == "wall":
 				p.pos -= p.vel.normalized() * (p.r + 16.0)
@@ -1903,7 +1912,7 @@ func _draw() -> void:
 	map.draw_floor(self, view)
 	if adventure and area != "":
 		var w := world_state()
-		World.draw_things(self, area, w.chests + w.used, w.petals, time, view)
+		World.draw_things(self, area, w.chests + w.used, w.petals, time, view, int(w.fed))
 		for h in w.husks:
 			if h.area == area and view.has_point(Vector2(h.x, h.y)):
 				Bugs.draw_husk(self, h.parts, Vector2(h.x, h.y), float(h.a), Art.BUG_SIZE)
@@ -2021,7 +2030,7 @@ func _place_sleeper(m, pos: Vector2, aggro: float) -> void:
 ## Where the adventure has got to, kept in the save file.
 func world_state() -> Dictionary:
 	if not adv.has("world") or adv.world.is_empty():
-		adv.world = {"at": World.START, "spot": [], "cleared": [], "chests": [], "seen": [], "fog": "", "used": [], "petals": 0, "boss": false, "drops": [], "husks": []}
+		adv.world = {"at": World.START, "spot": [], "cleared": [], "chests": [], "seen": [], "fog": "", "used": [], "petals": 0, "fed": 0, "boss": false, "drops": [], "husks": []}
 	adv.world.petals = int(adv.world.petals)
 	return adv.world
 
@@ -2311,7 +2320,7 @@ func use_spot(spot: Dictionary) -> void:
 	Run.save(self)
 
 
-const SPOT_REACH := {"well": 50.0, "husk": 80.0, "egg": 62.0, "snail": 80.0, "stone": 70.0}
+const SPOT_REACH := {"well": 50.0, "husk": 80.0, "egg": 62.0, "snail": 80.0, "stone": 70.0, "flower": 150.0}
 
 
 ## Walking up to a site's well, husk, egg, snail or stone. Each works once.
@@ -2344,6 +2353,10 @@ func _visit() -> void:
 			_search_husk(at)
 		"egg":
 			_start_egg(at)
+		"flower":
+			spot_left = true  # say it once each time you walk up
+			banner = "The great flower is hungry. Let the plants eat your foes (%d of %d)." % [int(world_state().fed), World.MEALS]
+			banner_t = 4.0
 		"snail", "stone":
 			if autoplay:
 				return
@@ -2412,6 +2425,59 @@ func breed(mound) -> void:
 	tick.awake = true
 	tick.bred = true
 	_ring(tick.pos, 22.0, Color(0.8, 0.5, 0.3))
+
+
+# ---------------------------------------------------------------- the hungry garden
+
+const SCENT_FROM := 400.0   # how far out the foes it draws come from
+var scent_t := 0.0
+
+
+func _great_flower() -> Dictionary:
+	for spot in World.AREAS[area].get("spots", []):
+		if spot.kind == "flower" and not world_state().used.has(spot.id):
+			return spot
+	return {}
+
+
+## With nobody left to feed it, the flower's scent draws more ticks while you stand near it,
+## so beating the garden's bugs yourself never shuts you out. They are worth no XP.
+func _scent(delta: float) -> void:
+	var flower := _great_flower()
+	if flower.is_empty() or not me.alive or me.pos.distance_to(flower.at) > 420.0 or actors.any(func(a): return a.team == 1 and a.alive and a.pos.distance_to(flower.at) < 750.0):
+		scent_t = 3.0
+		return
+	scent_t -= delta
+	if scent_t > 0.0:
+		return
+	for tick in _ambush({"imp": 2}, flower.at, SCENT_FROM):
+		tick.bred = true
+	if banner_t <= 0.0:
+		banner = "The scent draws more of them."
+		banner_t = 2.0
+
+
+## A plant has eaten a foe.
+func _feed(a) -> void:
+	var flower := _great_flower()
+	if flower.is_empty() or a.pos.distance_to(flower.at) > 900.0:
+		return
+	var w := world_state()
+	w.fed = int(w.fed) + 1
+	for i in 10:
+		fx.append({"kind": "spark", "pos": a.pos.lerp(flower.at, i / 9.0), "t": 0.3 + i * 0.05, "max": 0.8, "color": Color(1.0, 0.6, 0.8), "r": 6.0})
+	_ring(flower.at, 130.0, Color(1.0, 0.6, 0.8))
+	if int(w.fed) < World.MEALS:
+		banner = "The great flower feeds (%d of %d)." % [int(w.fed), World.MEALS]
+		banner_t = 2.2
+		Run.save(self)
+		return
+	banner = "The great flower opens!"
+	use_spot(flower)
+	Game.sfx("win")
+	Run.drop(self, flower.at + Vector2(0, 150), "")
+	_win_petal()
+	Run.save(self)
 
 
 const WAVES := [{"imp": 3}, {"imp": 2, "spitter": 1}, {"imp": 2, "brute": 1}]
