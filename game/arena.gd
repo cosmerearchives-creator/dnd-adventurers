@@ -430,7 +430,7 @@ func _process(delta: float) -> void:
 					online.send_snapshot_to(online.players[i].id, _net_pack(online.players[i].id))
 			else:
 				online.send_snapshot(_net_pack())
-	if paused:
+	if paused and not _live_pause():
 		return
 	if radial_id >= 0:
 		radial_t += delta
@@ -449,7 +449,12 @@ func _process(delta: float) -> void:
 		var least: float = maxf(MIN_RADIUS, map.min_radius) if time < SUDDEN_DEATH else 50.0
 		radius = maxf(least, radius - SHRINK_SPEED * delta)
 	if me.control == "local":
-		_read_local()
+		if paused:
+			me.move = Vector2.ZERO   # in a menu while the game goes on for friends
+			me.turn_only = Vector2.ZERO
+			me.casts.clear()
+		else:
+			_read_local()
 		_turn(me, delta)
 	for a in actors:
 		if a.alive:
@@ -3308,6 +3313,8 @@ func _net_pack(peer: int = 0) -> Dictionary:
 			var fixed := {}
 			for f in NET_FIXED:
 				fixed[f] = a.get(f)
+			if a.control == "local" and a.team == 0:
+				fixed["title"] = "Host"   # on a friend's screen "You" is them
 			d["fx"] = fixed
 		for f in NET_LIVE:
 			var v = a.get(f)
@@ -3391,6 +3398,8 @@ func net_apply(s: Dictionary) -> void:
 		seen[d.n] = true
 		if d.has("fx"):
 			for f in d.fx:
+				if f == "title" and a == me:
+					continue
 				a.set(f, d.fx[f])
 		for f in NET_LIVE:
 			if f == "move" and a == me:
@@ -3407,6 +3416,7 @@ func net_apply(s: Dictionary) -> void:
 		me = nets[mine]
 		me.control = "local"
 		me.net_peer = online.my_id
+		me.title = "You"
 	shots = s.sh.map(func(p): return p.duplicate())
 	zones = s.z
 	fx = s.fx
@@ -3527,6 +3537,11 @@ func _client_step(delta: float) -> void:
 # Everyone shares one world, camps and chests. Each player has a run of their own (parts, molts, XP,
 # shells), kept on their actor as `run`. The host works one player's turn out by swapping `me` and `adv`
 # for theirs (`_as`), so every rule written for a single player works for each of them unchanged.
+
+## With friends in the game a menu does not stop the world for them.
+func _live_pause() -> bool:
+	return net == "host" and online != null and online.players.size() > 1
+
 
 const GATHER := 900.0  # the party has to be this close to go through a door together
 

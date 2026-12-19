@@ -5487,7 +5487,7 @@ func _net_test(as_client: bool) -> void:
 	report.call("the friend's ability press was cast", casts_seen)
 	var there := Vector2(said.get("me", [0, 0])[0], said.get("me", [0, 0])[1])
 	report.call("both screens agree where it is (%.0f px apart)" % there.distance_to(ally.pos), there.distance_to(ally.pos) < 90.0)
-	report.call("the friend is named", String(said.get("title", "")) == "Friend 2")
+	report.call("the friend is named", String(said.get("title", "")) == "You")
 	online.leave()
 	await _wait(0.3)
 	report.call("when the friend is gone the computer takes the wizard back", ally.control == "ai")
@@ -5657,6 +5657,32 @@ func _net_adventure_test(as_client: bool) -> void:
 	report.call("the friend took a part from theirs (%d owned), the host has %d" % [Run.owned(friend.run), Run.owned(arena.adv)], Run.owned(friend.run) == 2 and Run.owned(arena.adv) == 1)
 	var saved: Dictionary = Run.saved()
 	report.call("the friend's run is in the save", saved.has("friends") and saved.friends.has("Friend 2"))
+	# Doors take the whole party, and only when it is together.
+	var host_at: Vector2 = arena.me.pos
+	friend.pos = host_at + Vector2(2500, 0)
+	report.call("a door will not open for one when the party is spread out", not arena._gathered(arena.me))
+	friend.pos = host_at + Vector2(200, 0)
+	report.call("but does when it is together", arena._gathered(arena.me))
+	arena.load_area("bloom", "", Vector2(100, 100))
+	report.call("a new area brings the friend along (%.0f px from the host)" % friend.pos.distance_to(arena.me.pos), friend in arena.actors and friend.pos.distance_to(arena.me.pos) < 300.0)
+	# A spare shell, then a fall; the host carries on.
+	friend.run.shells = 1
+	arena._die(friend)
+	report.call("a spare shell saves a fallen friend and is theirs alone", friend.alive and int(friend.run.shells) == 0 and int(arena.adv.shells) == 1)
+	arena._die(friend)
+	arena._check_end(0.1)
+	report.call("a friend with no shell left falls, and the run goes on while the host stands", not friend.alive and arena.end_t < 0.0)
+	# A friend who leaves and comes back finds their bug as it was.
+	var parts_before: int = Run.owned(friend.run)
+	arena.actors.erase(friend)
+	arena.friends.erase(peer)
+	await _wait(0.3)
+	var back = arena.friends.get(peer)
+	report.call("a returning friend gets their own run back (%d parts, was %d)" % [Run.owned(back.run) if back != null else -1, parts_before], back != null and Run.owned(back.run) == parts_before and back != friend)
+	arena.me.alive = false
+	back.alive = false
+	arena._check_end(0.1)
+	report.call("when everyone has fallen the run is lost", arena.end_t >= 0.0 and arena.result == "lost")
 	FileAccess.open(done, FileAccess.WRITE).store_string("done")
 	waited = 0.0
 	while waited < 10.0 and not FileAccess.file_exists(file):
