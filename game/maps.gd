@@ -50,8 +50,11 @@ var colony: Colony
 
 const Shore = preload("res://shore.gd")
 var shore: Shore
+const Nest = preload("res://nest.gd")
+var nest: Nest
 
 const THEMES := {
+	"venom": {"name":"Venom", "floor":Color("856145"), "lines":Color("533c39")},
 	"tide": {"name": "Tide", "floor": Color("bc9367"), "lines": Color("a27d5b")},
 	"swarm": {"name": "Swarm", "floor": Color("674437"), "lines": Color("54362e")},
 	"glow": {"name": "Glow", "floor": Color("203c53"), "lines": Color("284b61")},
@@ -65,7 +68,7 @@ const THEMES := {
 	"sky": {"name": "Sky", "floor": Color(0.38, 0.43, 0.52), "lines": Color(0.31, 0.36, 0.45)},
 	"silk": {"name": "Silk", "floor": Color(0.3, 0.29, 0.38), "lines": Color(0.24, 0.23, 0.32)},
 }
-const THEME_ORDER := ["lava", "trap", "grove", "sky", "earth", "silk", "charge", "glow", "swarm", "tide"]
+const THEME_ORDER := ["lava", "trap", "grove", "sky", "earth", "silk", "charge", "glow", "swarm", "tide", "venom"]
 const GALE_PUSH := 340.0  # faster than any bug walks, so a gale only goes one way
 
 const LAVA_DPS := 18.0
@@ -165,6 +168,25 @@ static var LAYOUTS := [
 		{"t": "rock", "p": Vector2(-270, -150), "r": 28.0}, {"t": "rock", "p": Vector2(270, 150), "r": 28.0},
 		{"t": "rock", "p": Vector2(270, -150), "r": 28.0}, {"t": "rock", "p": Vector2(-270, 150), "r": 28.0},
 ]},
+	# Venom
+	{"id": "palace", "theme": "venom", "name": "The Paper Palace", "hint": "Break a paper cell to open a shortcut. Its guard will chase the closest bug.",
+		"shape": [["oct",0,0,1060,606,96]], "spawns": [Vector2(-398,0),Vector2(398,0)],
+		"f": [{"t":"rock", "p":Vector2(0,-144), "r":36.0}, {"t":"rock", "p":Vector2(0,-72), "r":36.0}, {"t":"rock", "p":Vector2(0,0), "r":36.0}, {"t":"rock", "p":Vector2(0,72), "r":36.0}, {"t":"rock", "p":Vector2(0,144), "r":36.0}]},
+	{"id": "bitter", "theme": "venom", "name": "Bitter Bloom", "hint": "Dodge the swelling blooms. Strike one to spray venom away from you.",
+		"shape": [["ell",0,0,548,316]], "spawns": [Vector2(-398,0),Vector2(398,0)],
+		"f": []},
+	{"id": "gallery", "theme": "venom", "name": "The Stinger Gallery", "hint": "Bait the striped sights, then sidestep. Stingers pierce every bug in a line.",
+		"shape": [["oct",0,0,1090,544,50]], "spawns": [Vector2(-398,0),Vector2(398,0)],
+		"f": []},
+	{"id": "orchard", "theme": "venom", "name": "Toxic Orchard", "hint": "Shoot down fruit. Gold nectar heals, violet fruit spills venom.",
+		"shape": [["oct",0,0,1050,624,146]], "spawns": [Vector2(-398,0),Vector2(398,0)],
+		"f": []},
+	{"id": "intruder", "theme": "venom", "name": "The Intruder", "hint": "Marked by the scout? Hide behind a rock until the hunters lose your trail.",
+		"shape": [["oct",0,0,1080,610,100]], "spawns": [Vector2(-398,0),Vector2(398,0)],
+		"f": [{"t":"rock", "p":Vector2(-180,-104), "r":48.0}, {"t":"rock", "p":Vector2(-180,104), "r":48.0}, {"t":"rock", "p":Vector2(180,-104), "r":48.0}, {"t":"rock", "p":Vector2(180,104), "r":48.0}]},
+	{"id": "disturb", "theme": "venom", "name": "Do Not Disturb", "hint": "Heavy hits and blasts wake the nest. Ease off to calm it or dodge the angry swarm.",
+		"shape": [["oct",0,0,1090,628,163]], "spawns": [Vector2(-398,0),Vector2(398,0)],
+		"f": []},
 	# Tide
 	{"id": "breakers", "theme": "tide", "name": "Breaker Bay", "hint": "Waves sweep in from alternating shores. Shelter behind a rock or brace with a shield.",
 		"shape": [["oct", 0, 0, 1072, 600, 95]], "spawns": [Vector2(-398, 0), Vector2(398, 0)],
@@ -746,6 +768,8 @@ static func make(map_id: String):
 		m.title = layout.name
 		m.hint = layout.hint
 		m.theme = layout.theme
+		if layout.theme == "venom":
+			m.nest = Nest.new()
 		if layout.theme == "tide":
 			m.shore = Shore.new()
 		if layout.theme == "swarm":
@@ -1064,6 +1088,8 @@ func standing(f: Dictionary) -> bool:
 
 ## Somewhere a computer player should not walk. Monsters only know to avoid fire.
 func danger(p: Vector2, clever: bool) -> bool:
+	if nest and nest.danger(self, p):
+		return true
 	if shore and shore.danger(self, p):
 		return true
 	if glow and glow.danger(self, p):
@@ -1472,6 +1498,8 @@ func shake_tree(f: Dictionary, from: Vector2, arena) -> void:
 
 ## An attack that reaches `reach` from `from` (a swing or a burst) also shakes the tree.
 func strike_area(from: Vector2, reach: float, dir: Vector2, half: float, arena, source = null) -> void:
+	if nest and source != null:
+		nest.hit(self, arena, from, reach, dir, half, true)
 	if id == "kinggrip" and source != null:
 		shore.rescue(self, arena, from, reach, dir, half)
 	if colony and source != null:
@@ -1513,6 +1541,8 @@ func update(delta: float, arena) -> void:
 			_touch(a, delta, arena)
 	if shore:
 		shore.update(self, arena, delta)
+	if nest:
+		nest.update(self, arena, delta)
 	if colony:
 		colony.update(self, arena, delta)
 	if glow:
@@ -1681,6 +1711,9 @@ func edge_color(t: float) -> Color:
 func draw_platform(c: CanvasItem, t: float) -> void:
 	if shore:
 		shore.beach(c, self)
+		return
+	if nest:
+		nest.platform(c, self)
 		return
 	if colony:
 		colony.floor_art(c, self)
@@ -1886,6 +1919,8 @@ func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 	Works.draw(c, self, view)
 	if shore:
 		shore.draw(c, self)
+	if nest:
+		nest.draw(c, self)
 	if colony:
 		colony.draw(c, self)
 	if glow:
@@ -1962,7 +1997,7 @@ func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 	for f in features:
 		if not _seen(f, view):
 			continue
-		if f.t == "rock":
+		if f.t == "rock" and id != "palace":
 			_draw_rock(c, f)
 		elif f.t == "wall":
 			_draw_wall(c, f)

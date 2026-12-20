@@ -185,6 +185,8 @@ func _ready() -> void:
 			var half: Vector2 = get_viewport_rect().size / 2.0 + Vector2(220, 220)
 			if map.backdrop == "lava":
 				Art.lava(c, age, 1.0, cam.position, half)
+			elif map.nest:
+				map.nest.forest(c, cam.position, half)
 			elif map.shore:
 				map.shore.ocean(c, age, cam.position, half)
 			elif map.colony:
@@ -1076,6 +1078,8 @@ func hit(a, dmg: float, kb: Vector2, _from) -> void:
 		a.hp = a.max_hp
 	# The more hurt you are, the further you fly.
 	var hurt: float = 1.0 + (1.0 - clampf(a.hp / a.max_hp, 0.0, 1.0)) * 0.9
+	if map.id == "disturb" and (dmg >= 15 or kb.length() >= 300):
+		map.nest.noise(map.time, 11)
 	a.knock += kb * hurt * (1.0 - a.resist)
 	if adventure and a.team == 1 and _from != null and _from.team == 0 and kb.length() > 60.0:
 		a.thrown = kb.length() * hurt
@@ -1108,6 +1112,8 @@ func shove(a, kb: Vector2) -> void:
 		_ring(a.pos, a.radius + 14.0, Color(0.8, 0.95, 1.0))
 	elif not (a.steady and a.rush_t > 0.0):
 		var hurt: float = 1.0 + (1.0 - clampf(a.hp / a.max_hp, 0.0, 1.0)) * 0.9
+		if map.id == "disturb" and kb.length() >= 300:
+			map.nest.noise(map.time, 11)
 		a.knock += kb * hurt * (1.0 - a.resist) * (a.guard_shove if a.guard_t > 0.0 else 1.0)
 		a.reveal_t = maxf(a.reveal_t, 0.8)
 		if a == me:
@@ -1530,6 +1536,8 @@ func _ring(pos: Vector2, r: float, color: Color) -> void:
 
 func _blast(pos: Vector2, r: float, team: int, lo: float, hi: float, kb: float, from, color: Color, burn: Array, heal_self: float, wild: bool = false) -> void:
 	_ring(pos, r, color)
+	if map.nest:
+		map.nest.hit(map, self, pos, r, Vector2.ZERO, PI, true)
 	if map.id == "kinggrip":
 		map.shore.rescue(map, self, pos, r, Vector2.ZERO, PI)
 	if map.colony and from != null:
@@ -1774,6 +1782,8 @@ func _update_shots(delta: float) -> void:
 		var wall = map.solid_at(p.pos, p.r)
 		if map.theme == "charge":
 			wall = Maps.Charge.shot(map, p, wall)
+		if map.nest and (wall == null or map.id == "palace") and map.nest.hit(map, self, p.pos, p.r, p.vel.normalized(), PI, false):
+			wall = {"t":"nest"}
 		if wall == null and map.id == "pearls" and map.shore.catch_pearl(map, p):
 			continue
 		if wall == null and map.id == "kinggrip" and map.shore.rescue(map, self, p.pos, p.r, p.vel.normalized(), PI):
@@ -3471,6 +3481,8 @@ func _net_pack(peer: int = 0) -> Dictionary:
 		"fruit": map.fruits.map(func(f): return {"pos": f.pos, "t": f.t})}
 	if map.shore:
 		out["shore"] = map.shore.state
+	if map.nest:
+		out["nest"] = map.nest.state
 	if map.colony:
 		out["colony"] = map.colony.state
 	if map.glow:
@@ -3512,6 +3524,9 @@ func net_apply(s: Dictionary) -> void:
 	map.time = s.mt
 	if map.shore and s.has("shore"):
 		map.shore.state = s.shore
+	if map.nest and s.has("nest"):
+		map.nest.state = s.nest
+		map.nest.sync_cells(map)
 	if map.colony and s.has("colony"):
 		map.colony.state = s.colony
 	if map.glow and s.has("glow"):

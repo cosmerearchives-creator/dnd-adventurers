@@ -4960,6 +4960,54 @@ func _hazard_test() -> void:
 	claw_tick.call(13.7)
 	claw_tick.call(15.4)
 	report.call("shore throw", arena.map.shore.state.phase == "thrown" and me.knock.y > 0)
+	for nest_id in ["palace","bitter","gallery","orchard","intruder","disturb"]:
+		var hive = Maps.make(nest_id)
+		report.call("nest safe "+nest_id,hive.nest != null and hive.spawns.all(func(at): return hive.on_floor(at) and not hive._bad_start(at)))
+	fresh.call("palace",Vector2(-100,0))
+	var n_tick := func(t: float):
+		arena.map.time = t
+		arena.map.nest.update(arena.map,arena,0.03)
+	arena.map.strike_area(me.pos,80,Vector2.RIGHT,0.1,arena,me)
+	report.call("nest breach",arena.map.solid_at(Vector2.ZERO,10)==null and arena.map.nest.state.guards.size()==1)
+	fresh.call("bitter",Maps.Nest.BUD[0]+Vector2(100,0))
+	me.venom = 0
+	arena.map.nest.hit(arena.map,arena,Maps.Nest.BUD[0],10,Vector2.RIGHT,PI,false)
+	n_tick.call(0.1)
+	report.call("nest spray",me.venom>0)
+	fresh.call("gallery",Vector2.ZERO)
+	n_tick.call(1.6)
+	me.venom = 0
+	n_tick.call(2.8)
+	report.call("nest pierce",me.venom>0)
+	fresh.call("orchard",Vector2.ZERO)
+	me.venom = 0
+	arena.map.nest.hit(arena.map,arena,Vector2.ZERO,10,Vector2.ZERO,PI,false)
+	n_tick.call(0.5)
+	report.call("nest fruit",me.venom>0)
+	me.pos = Maps.Nest.FRUIT[3]
+	me.hp = me.max_hp-15
+	arena.map.nest.hit(arena.map,arena,me.pos,10,Vector2.ZERO,PI,false)
+	n_tick.call(1.6)
+	report.call("nest nectar",me.hp > me.max_hp-15)
+	fresh.call("intruder",Vector2.ZERO)
+	n_tick.call(2.0)
+	report.call("nest scout",arena.map.nest.marked==me and arena.map.nest.state.guards.size()==3)
+	me.pos = Vector2(-300,-85)
+	for step in 23:
+		n_tick.call(2.0)
+	report.call("nest lost sight",arena.map.nest.marked==null and arena.map.nest.state.guards.is_empty())
+	fresh.call("disturb",Vector2.ZERO)
+	arena.map.nest.noise(0,40)
+	n_tick.call(1.2)
+	report.call("nest quiet",arena.map.nest.state.heat<40)
+	arena.map.nest.noise(1.2,80)
+	n_tick.call(1.3)
+	report.call("nest eruption",arena.map.nest.state.guards.size()==16)
+	for step in 60:
+		n_tick.call(6.5+step*0.03)
+	report.call("nest settles",arena.map.nest.state.guards.is_empty())
+	me.venom = 0
+	me.venom_t = 0
 	# fired into the wind from inside it, it comes straight back
 	fresh.call("crosswinds", Vector2(100, -182))
 	arena.practice = false

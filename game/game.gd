@@ -21,6 +21,8 @@ func _ready() -> void:
 	Bugs.bake(self)
 	theme = _make_theme()
 	_sounds = {
+		"rustle": _tone(185.0, 212.0, 0.36, 0.18, 0.08),
+		"buzz": _tone(208.0, 268.0, 0.48, 0.24, 0.19),
 		"cast": _tone(520.0, 880.0, 0.09, 0.0, 0.16),
 		"hit": _tone(220.0, 90.0, 0.10, 0.5, 0.25),
 		"boom": _tone(120.0, 40.0, 0.35, 0.7, 0.35),
