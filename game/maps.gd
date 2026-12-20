@@ -45,7 +45,11 @@ const Charge = preload("res://charge.gd")
 const Glow = preload("res://glow.gd")
 var glow: Glow
 
+const Colony = preload("res://colony.gd")
+var colony: Colony
+
 const THEMES := {
+	"swarm": {"name": "Swarm", "floor": Color("674437"), "lines": Color("54362e")},
 	"glow": {"name": "Glow", "floor": Color("203c53"), "lines": Color("284b61")},
 	"charge": {"name": "Charge", "floor": Color("655039"), "lines": Color("513e2c")},
 	"lava": {"name": "Ember", "floor": Color(0.34, 0.26, 0.27), "lines": Color(0.26, 0.19, 0.21)},
@@ -57,7 +61,7 @@ const THEMES := {
 	"sky": {"name": "Sky", "floor": Color(0.38, 0.43, 0.52), "lines": Color(0.31, 0.36, 0.45)},
 	"silk": {"name": "Silk", "floor": Color(0.3, 0.29, 0.38), "lines": Color(0.24, 0.23, 0.32)},
 }
-const THEME_ORDER := ["lava", "trap", "grove", "sky", "earth", "silk", "charge", "glow"]
+const THEME_ORDER := ["lava", "trap", "grove", "sky", "earth", "silk", "charge", "glow", "swarm"]
 const GALE_PUSH := 340.0  # faster than any bug walks, so a gale only goes one way
 
 const LAVA_DPS := 18.0
@@ -157,6 +161,38 @@ static var LAYOUTS := [
 		{"t": "rock", "p": Vector2(-270, -150), "r": 28.0}, {"t": "rock", "p": Vector2(270, 150), "r": 28.0},
 		{"t": "rock", "p": Vector2(270, -150), "r": 28.0}, {"t": "rock", "p": Vector2(-270, 150), "r": 28.0},
 ]},
+	# Swarm
+	{"id": "harvest", "theme": "swarm", "name": "The Harvest Trail", "hint": "Hit a carrier to drop its cargo. Collect leaves for speed, seeds for armor or berries for healing.",
+		"shape": [["oct", 0, 0, 1090, 610, 110]], "spawns": [Vector2(-395, 0), Vector2(395, 0)],
+		"f": [{"t": "rock", "p": Vector2(-183, -94), "r": 32.0},
+			{"t": "rock", "p": Vector2(183, 94), "r": 32.0}]},
+	{"id": "excavation", "theme": "swarm", "name": "The Excavation", "hint": "Workers raise dirt walls and dig passages. Enter an open tunnel to cross the chamber.",
+		"shape": [["oct", 0, 0, 1080, 622, 78]], "spawns": [Vector2(-395, 0), Vector2(395, 0)],
+		"f": [{"t": "wall", "a": Vector2(-230, -95), "b": Vector2(-230, 222), "period": 7.5, "phase": 0, "up": 3.6},
+			{"t": "wall", "a": Vector2(0, -222), "b": Vector2(0, 95), "period": 7.5, "phase": 2.5, "up": 3.6},
+			{"t": "wall", "a": Vector2(230, -95), "b": Vector2(230, 222), "period": 7.5, "phase": 5, "up": 3.6}]},
+	{"id": "antbridges", "theme": "swarm", "name": "Living Bridges", "hint": "More weight makes ants scatter sooner. Leave a shaking bridge before it breaks!",
+		"shape": [["oct", 0, 0, 1080, 610, 78]], "spawns": [Vector2(-395, 0), Vector2(395, 0)],
+		"f": [{"t": "pit", "box": Rect2(-126, -133, 252, 80)},
+			{"t": "pit", "box": Rect2(-126, 53, 252, 80)},
+			{"t": "shift", "box": Rect2(-126, -240, 252, 107), "d": -1, "bridge": 0, "period": 8.0, "phase": 5.0, "up": 2.6},
+			{"t": "shift", "box": Rect2(-126, -53, 252, 106), "d": -1, "bridge": 1, "period": 8.0, "phase": 5.0, "up": 2.6},
+			{"t": "shift", "box": Rect2(-126, 133, 252, 107), "d": -1, "bridge": 2, "period": 8.0, "phase": 5.0, "up": 2.6},
+			{"t": "pit", "box": Rect2(-126, -320, 252, 80)},
+			{"t": "pit", "box": Rect2(-126, 240, 252, 80)}]},
+	{"id": "nursery", "theme": "swarm", "name": "The Nursery", "hint": "Shots and hard impacts break eggs. Soldiers hunt the bug that broke one. Strike them to escape.",
+		"shape": [["ell", 0, 0, 536, 307]], "spawns": [Vector2(-395, 0), Vector2(395, 0)],
+		"f": []},
+	{"id": "scent", "theme": "swarm", "name": "Pheromone Panic", "hint": "The scent pods attract biting ants. Touch another bug to pass the mark or outrun it.",
+		"shape": [["oct", 0, 0, 1090, 622, 133]], "spawns": [Vector2(-395, 0), Vector2(395, 0)],
+		"f": [{"t": "rock", "p": Vector2(-161, 0), "r": 41.0},
+			{"t": "rock", "p": Vector2(161, 0), "r": 41.0}]},
+	{"id": "queenhall", "theme": "swarm", "name": "The Queen's Chamber", "hint": "Protect eggs and the queen. Kill purple raiders or bring food to the queen for favor. Red guards attack.",
+		"shape": [["oct", 0, 0, 1110, 636, 103]], "spawns": [Vector2(-395, 0), Vector2(395, 0)],
+		"f": [{"t": "wall", "a": Vector2(-103, -216), "b": Vector2(-103, -80), "period": 16.0, "phase": 12.0, "up": 3.1},
+			{"t": "wall", "a": Vector2(103, -216), "b": Vector2(103, -80), "period": 16.0, "phase": 12.0, "up": 3.1},
+			{"t": "shift", "box": Rect2(-135, 12, 270, 72), "d": -1, "period": 16.0, "phase": 4.0, "up": 2.7},
+			{"t": "shift", "box": Rect2(-135, 148, 270, 91), "d": -1, "period": 16.0, "phase": 4.0, "up": 2.7}]},
 	# Glow
 	{"id": "lantern", "theme": "glow", "name": "Lantern Grove", "hint": "Share the mushroom light to heal. Give dim caps time to recharge.",
 		"shape": [["oct", 0, 0, 1080, 620, 140]], "spawns": [Vector2(-386, 0), Vector2(386, 0)],
@@ -684,6 +720,8 @@ static func make(map_id: String):
 		m.title = layout.name
 		m.hint = layout.hint
 		m.theme = layout.theme
+		if layout.theme == "swarm":
+			m.colony = Colony.new()
 		if layout.theme == "glow":
 			m.glow = Glow.new()
 		m.backdrop = layout.get("backdrop", "")
@@ -905,7 +943,7 @@ func dry_spot(p: Vector2) -> Vector2:
 
 ## Burrow maps are walled in: the edge is a straight wall, not a drop or lava.
 func walled() -> bool:
-	return theme == "earth" or theme == "silk" or (theme == "charge" and id != "titan")
+	return theme == "swarm" or theme == "earth" or theme == "silk" or (theme == "charge" and id != "titan")
 
 
 ## A silk map's edge is a wall of webs: whatever walks into it is caught, and shots stop.
@@ -942,6 +980,8 @@ static func _near_line(p: Vector2, a: Vector2, b: Vector2) -> float:
 
 ## Seconds into this feature's cycle: it warns first, is live next, then rests.
 func _cycle(f: Dictionary) -> float:
+	if f.has("bridge"):
+		return colony.bridge_cycle(time, f.bridge)
 	return fposmod(time + f.phase, f.period)
 
 
@@ -1386,7 +1426,9 @@ func shake_tree(f: Dictionary, from: Vector2, arena) -> void:
 
 
 ## An attack that reaches `reach` from `from` (a swing or a burst) also shakes the tree.
-func strike_area(from: Vector2, reach: float, dir: Vector2, half: float, arena) -> void:
+func strike_area(from: Vector2, reach: float, dir: Vector2, half: float, arena, source = null) -> void:
+	if colony and source != null:
+		colony.hit(self, arena, source, from, reach, dir, half)
 	if id == "constellation":
 		glow.strike(self, from, reach, dir, half)
 	for f in features:
@@ -1422,6 +1464,8 @@ func update(delta: float, arena) -> void:
 	for a in arena.actors:
 		if a.alive:
 			_touch(a, delta, arena)
+	if colony:
+		colony.update(self, arena, delta)
 	if glow:
 		glow.update(self, arena, delta)
 	fruits = fruits.filter(func(fruit): return fruit.t > 0.0)
@@ -1585,6 +1629,9 @@ func edge_color(t: float) -> Color:
 
 
 func draw_platform(c: CanvasItem, t: float) -> void:
+	if colony:
+		colony.floor_art(c, self)
+		return
 	if glow:
 		glow.platform(c, self)
 		return
@@ -1784,6 +1831,8 @@ func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 		if f.t == "shift" and id != "titan" and _seen(f, view):
 			_draw_shift(c, f)
 	Works.draw(c, self, view)
+	if colony:
+		colony.draw(c, self)
 	if glow:
 		glow.draw(c, self)
 	if theme == "charge":
@@ -2050,6 +2099,9 @@ func _bar(c: CanvasItem, a: Vector2, b: Vector2, w: float, color: Color) -> void
 
 
 func _draw_wall(c: CanvasItem, f: Dictionary) -> void:
+	if colony:
+		colony.wall(c, self, f)
+		return
 	if theme == "charge":
 		Charge.draw_wall(c, f)
 		return

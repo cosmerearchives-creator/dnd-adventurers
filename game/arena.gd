@@ -185,6 +185,8 @@ func _ready() -> void:
 			var half: Vector2 = get_viewport_rect().size / 2.0 + Vector2(220, 220)
 			if map.backdrop == "lava":
 				Art.lava(c, age, 1.0, cam.position, half)
+			elif map.colony:
+				map.colony.soil(c, cam.position, half)
 			elif map.glow:
 				map.glow.pond(c, age, cam.position, half)
 			elif map.webbed():
@@ -1526,6 +1528,8 @@ func _ring(pos: Vector2, r: float, color: Color) -> void:
 
 func _blast(pos: Vector2, r: float, team: int, lo: float, hi: float, kb: float, from, color: Color, burn: Array, heal_self: float, wild: bool = false) -> void:
 	_ring(pos, r, color)
+	if map.colony and from != null:
+		map.colony.hit(map, self, from, pos, r, Vector2.ZERO, PI, true)
 	if map.id == "constellation":
 		map.glow.strike(map, pos, r, Vector2.ZERO, PI)
 	shake = maxf(shake, 7.0)
@@ -1547,7 +1551,7 @@ func _melee(a, ab: Dictionary, dir: Vector2) -> void:
 	fx.append({"kind": "cone", "pos": a.pos, "dir": dir, "r": ab.range, "half": ab.get("half", MELEE_HALF), "t": 0.22, "max": 0.22, "color": color})
 	Game.sfx("boom", a.pos)
 	var half: float = ab.get("half", MELEE_HALF)
-	map.strike_area(a.pos, ab.range, dir, half, self)
+	map.strike_area(a.pos, ab.range, dir, half, self, a)
 	for o in actors:
 		if not o.alive or (o.team == a.team and not teammate(o, a.team, a)):
 			continue
@@ -1631,7 +1635,7 @@ func _pulse(a, ab: Dictionary) -> void:
 	_ring(a.pos, ab.range, color)
 	shake = maxf(shake, 5.0)
 	Game.sfx("boom", a.pos)
-	map.strike_area(a.pos, ab.range, Vector2.ZERO, PI, self)
+	map.strike_area(a.pos, ab.range, Vector2.ZERO, PI, self, a)
 	if ab.has("reflect"):
 		_throw_back(a, ab.range)
 	for o in actors:
@@ -1727,7 +1731,7 @@ func _beam(a, ab: Dictionary, dir: Vector2) -> void:
 	fx.append({"kind": "beam", "pos": a.pos, "dir": dir, "len": ab.range, "w": ab.r, "t": 0.35, "max": 0.35, "color": Data.element_color(ab.el)})
 	shake = maxf(shake, 9.0)
 	Game.sfx("boom", a.pos)
-	map.strike_area(a.pos, ab.range, dir, 0.08, self)
+	map.strike_area(a.pos, ab.range, dir, 0.08, self, a)
 	for o in actors:
 		if not o.alive or (o.team == a.team and not teammate(o, a.team, a)):
 			continue
@@ -1766,6 +1770,8 @@ func _update_shots(delta: float) -> void:
 		var wall = map.solid_at(p.pos, p.r)
 		if map.theme == "charge":
 			wall = Maps.Charge.shot(map, p, wall)
+		if wall == null and map.colony and map.colony.hit(map, self, p.from, p.pos, p.r, p.vel.normalized(), PI) and not p.get("pierce", false):
+			wall = {"t": "colony"}
 		if wall == null and map.height(p.pos) > p.h + Maps.STEP:
 			wall = {"t": "wall"}  # the face of a cliff
 		if wall == null and map.webbed() and not map.on_floor(p.pos):
@@ -2238,6 +2244,8 @@ func _draw() -> void:
 	var view := Rect2(cam.position - half, half * 2.0)
 	if map.glow:
 		map.glow.viewer = me.team
+	if map.colony:
+		map.colony.viewer = me.team
 	map.draw_floor(self, view)
 	if adventure and area != "":
 		var w := world_state()
@@ -2307,6 +2315,8 @@ func _draw() -> void:
 			continue
 		draw_string_outline(font, n.pos - Vector2(80, 0), n.text, HORIZONTAL_ALIGNMENT_CENTER, 160, 19, 5, Color(0, 0, 0, 0.8))
 		draw_string(font, n.pos - Vector2(80, 0), n.text, HORIZONTAL_ALIGNMENT_CENTER, 160, 19, n.color)
+	if map.id == "queenhall":
+		map.colony.orders(self, map.time)
 
 
 func _draw_aim() -> void:
@@ -3449,6 +3459,8 @@ func _net_pack(peer: int = 0) -> Dictionary:
 	var out := {"t": time, "i": intro_t, "e": end_t, "r": result, "rad": radius, "mt": map.time, "tk": map.taken,
 		"ds": duel_score, "snd": Game.tap.filter(func(e): return focus == null or e[1] == Vector2.INF or e[1].distance_to(focus.pos) < Game.SOUND_RANGE), "a": list, "claims": claims, "sh": sh, "z": zs, "fx": fxs, "nums": ns, "f": feats,
 		"fruit": map.fruits.map(func(f): return {"pos": f.pos, "t": f.t})}
+	if map.colony:
+		out["colony"] = map.colony.state
 	if map.glow:
 		out["glow"] = map.glow.snapshot()
 	if focus != null:
@@ -3486,6 +3498,8 @@ func net_apply(s: Dictionary) -> void:
 	radius = s.rad
 	map.radius = radius
 	map.time = s.mt
+	if map.colony and s.has("colony"):
+		map.colony.state = s.colony
 	if map.glow and s.has("glow"):
 		map.glow.restore(s.glow)
 	map.taken = s.tk

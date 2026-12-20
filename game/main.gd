@@ -4828,6 +4828,82 @@ func _hazard_test() -> void:
 	report.call("glow eclipse pulses", me.stun_t > 0.5)
 	me.stun_t = 0
 	me.knock = Vector2.ZERO
+	for key in ["harvest", "excavation", "antbridges", "nursery", "scent", "queenhall"]:
+		var anthill = Maps.make(key)
+		report.call("colony fresh " + key, anthill.colony != null and anthill.colony.state.rep == [0,0] and anthill.spawns.all(func(at): return anthill.on_floor(at) and not anthill._bad_start(at)))
+	fresh.call("harvest", Maps.Colony.cargo(0, 3))
+	var colony = arena.map.colony
+	colony.hit(arena.map, arena, me, me.pos, 4, Vector2.ZERO, PI)
+	report.call("colony dropped food", colony.state.goods.size() == 1)
+	colony.update(arena.map, arena, 0.02)
+	report.call("colony leaf boosts speed", me.haste_t > 2 and colony.state.goods.is_empty())
+	fresh.call("excavation", Maps.Colony.tunnel(0,0))
+	arena.map.update(0.01, arena)
+	report.call("colony tunnel crosses chamber", me.pos.distance_to(Maps.Colony.tunnel(0,1)) < 2)
+	var dirt: Dictionary = arena.map.features[0]
+	var dug: bool = not arena.map.standing(dirt)
+	arena.map.time = 1.4
+	report.call("colony wall rises", dug and arena.map.standing(dirt))
+	fresh.call("antbridges", Vector2.ZERO)
+	colony = arena.map.colony
+	colony.traffic(arena.map, arena, 2.5)
+	report.call("colony bridge warns under load", arena.map.shift_warn(arena.map.features[3]))
+	arena.map.time = 1.1
+	report.call("colony bridge falls independently", arena.map.height(Vector2.ZERO) < 0 and arena.map.height(Vector2(0,180)) == 0)
+	arena.map.time = 4.2
+	report.call("colony bridge reforms", arena.map.height(Vector2.ZERO) == 0)
+	fresh.call("nursery", Vector2.ZERO)
+	colony = arena.map.colony
+	arena.map.strike_area(Maps.Colony.EGGS[0], 5, Vector2.ZERO, PI, arena, me)
+	report.call("colony guards pursue the culprit", colony.state.guards.size() == 3 and colony.targets[1] == me)
+	fresh.call("scent", Vector2.ZERO)
+	colony = arena.map.colony
+	colony.update(arena.map, arena, 0.01)
+	var rival = Arena.Actor.new()
+	rival.team = 1
+	rival.pos = me.pos
+	arena.actors.append(rival)
+	arena.map.time = 1.0
+	colony.update(arena.map, arena, 0.01)
+	report.call("colony mark passes by touch", colony.marked == rival)
+	arena.map.time = 6.5
+	colony.update(arena.map, arena, 0.01)
+	report.call("colony mark expires", colony.marked == null)
+	arena.actors.erase(rival)
+	fresh.call("queenhall", Maps.Colony.FOOD[0])
+	colony = arena.map.colony
+	colony.update(arena.map, arena, 0.01)
+	report.call("colony theft causes suspicion", colony.state.rep == [-1,0] and colony.thieves.has(me))
+	me.pos = Maps.Colony.NEST + Vector2(70,0)
+	colony.update(arena.map, arena, 0.01)
+	report.call("colony return earns favor", colony.state.rep == [2,0] and not colony.thieves.has(me))
+	colony.hit(arena.map, arena, rival, Maps.Colony.NEST + Vector2(0, 88), 85, Vector2.ZERO, PI, true)
+	report.call("colony nearby blasts spare queen", colony.state.rep[1] == 0)
+	colony.hit(arena.map, arena, rival, Maps.Colony.NEST, 5, Vector2.ZERO, PI)
+	report.call("colony reputation independent", colony.state.rep[0] > 0 and colony.state.rep[1] <= -2)
+	colony.hit(arena.map, arena, me, Maps.Colony.NEST, 5, Vector2.ZERO, PI)
+	report.call("colony both teams hostile", colony.state.rep[0] <= -2 and colony.state.rep[1] <= -2)
+	arena.map.time = 5
+	report.call("colony fortification blocks shots", arena.map.solid_at(Vector2(103,-150), 4) != null)
+	arena.map.time = 8.5
+	colony.update(arena.map, arena, 0.01)
+	report.call("colony defend dispatch", colony.state.guards.size() >= 3)
+	arena.map.time = 13.5
+	report.call("colony evacuation collapses floor", arena.map.height(Vector2(0,180)) < 0)
+	fresh.call("queenhall", Vector2(-390,0))
+	colony = arena.map.colony
+	colony.update(arena.map, arena, 0.01)
+	report.call("colony fresh queen round resets both teams", colony.state.rep == [0,0] and colony.state.guards.is_empty())
+	colony.hit(arena.map, arena, me, colony.state.raid[0].p, 2, Vector2.ZERO, PI)
+	report.call("colony protecting the nest earns favor", colony.state.rep == [2,0])
+	var shuffled: bool = true
+	for trial in 24:
+		var picks: Array = Maps.run_order(Data.ROUNDS.size())
+		var distinct := {}
+		for pick in picks:
+			distinct[Maps.make(pick).theme] = true
+		shuffled = shuffled and distinct.size() == mini(Maps.THEME_ORDER.size(), Data.ROUNDS.size())
+	report.call("colony independent shuffled rounds", shuffled)
 	# fired into the wind from inside it, it comes straight back
 	fresh.call("crosswinds", Vector2(100, -182))
 	arena.practice = false
