@@ -4754,6 +4754,80 @@ func _hazard_test() -> void:
 	arena.map.time = 9.0
 	report.call("wing cases close", arena.map.height(Vector2.ZERO) == 0)
 	me.knock = Vector2.ZERO
+	for key in ["lantern", "lightsout", "chasing", "afterglow", "moonflower", "constellation"]:
+		var night = Maps.make(key)
+		report.call("glow spawn " + key, night.glow != null and night.spawns.all(func(at): return night.on_floor(at) and not night._bad_start(at)))
+	fresh.call("lantern", Vector2.ZERO)
+	var light = arena.map.glow
+	me.hp -= 20.0
+	light.update(arena.map, arena, 1.0)
+	report.call("glow mushroom spends light", light.fuel[2] == 21 and me.hp == me.max_hp - 11)
+	me.pos = Vector2(-395,0)
+	light.update(arena.map, arena, 1.0)
+	report.call("glow mushroom recharges", light.fuel[2] == 24)
+	fresh.call("lightsout", Vector2.ZERO)
+	arena.map.time = 5.0
+	me.knock = Vector2.ZERO
+	me.move = Vector2.ZERO
+	me.rush_t = 0
+	me.act_t = 0
+	me.reveal_t = 0
+	arena.map.update(0.02, arena)
+	var unseen: bool = me.hidden
+	me.move = Vector2.RIGHT
+	arena.map.update(0.02, arena)
+	report.call("glow hiding and movement", unseen and not me.hidden)
+	me.move = Vector2.ZERO
+	me.reveal_t = 0
+	arena.dot(me, 1.0, Color.WHITE)
+	arena.map.update(0.02, arena)
+	report.call("glow damage reveals", not me.hidden)
+	fresh.call("chasing", Vector2.ZERO)
+	me.hp -= 20
+	arena.map.glow.update(arena.map, arena, 0.5)
+	report.call("glow swarm heals", me.hp == me.max_hp - 15)
+	fresh.call("afterglow", Vector2.ZERO)
+	light = arena.map.glow
+	arena.practice = false
+	light.traces = [[Vector2.LEFT, Vector2.RIGHT, me.team, 0.0]]
+	light.update(arena.map, arena, 0.05)
+	var safe: bool = me.hp == me.max_hp
+	light.traces[0][2] = 1 - me.team
+	light.update(arena.map, arena, 0.05)
+	report.call("glow only enemy trails hurt", safe and me.hp < me.max_hp)
+	arena.practice = true
+	fresh.call("moonflower", Vector2(-215,0))
+	arena.map.time = 5.1
+	arena.map.glow.update(arena.map, arena, 0.02)
+	report.call("glow closing flower traps", me.root_t > 1.0)
+	me.root_t = 0
+	fresh.call("constellation", Vector2.ZERO)
+	light = arena.map.glow
+	me.hp -= 20
+	light.update(arena.map, arena, 0.5)
+	report.call("glow crown heals", me.hp == me.max_hp - 17)
+	arena.map.time = 8.2
+	var node: Vector2 = Maps.Glow.node_pos(8.2, 0)
+	var beam: bool = light.beam_at(8.2, node, 5)
+	arena.map.strike_area(node, 8.0, Vector2.ZERO, PI, arena)
+	report.call("glow web breaks and reconnects", beam and not light.linked(8.2, 0, 3) and light.linked(11, 0, 3))
+	var remote_light = Maps.make("constellation").glow
+	remote_light.restore(light.snapshot().duplicate(true))
+	report.call("glow remote disruption", not remote_light.linked(8.2, 0, 3) and remote_light.offsets[0] == light.offsets[0])
+	me.pos = Maps.Glow.node_pos(8.2, 1)
+	arena.practice = false
+	var before_beam: float = me.hp
+	light.update(arena.map, arena, 0.04)
+	arena.practice = true
+	report.call("glow linked beams hurt", me.hp < before_beam)
+	me.pos = Vector2.ZERO
+	report.call("glow spiral rotates", Maps.Glow.node_pos(15, 4).distance_to(Maps.Glow.node_pos(16, 4)) > 50)
+	arena.map.time = 26.51
+	me.stun_guard = 0
+	light.update(arena.map, arena, 0.02)
+	report.call("glow eclipse pulses", me.stun_t > 0.5)
+	me.stun_t = 0
+	me.knock = Vector2.ZERO
 	# fired into the wind from inside it, it comes straight back
 	fresh.call("crosswinds", Vector2(100, -182))
 	arena.practice = false

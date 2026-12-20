@@ -42,7 +42,11 @@ const Silk = preload("res://silk.gd")
 
 const Charge = preload("res://charge.gd")
 
+const Glow = preload("res://glow.gd")
+var glow: Glow
+
 const THEMES := {
+	"glow": {"name": "Glow", "floor": Color("203c53"), "lines": Color("284b61")},
 	"charge": {"name": "Charge", "floor": Color("655039"), "lines": Color("513e2c")},
 	"lava": {"name": "Ember", "floor": Color(0.34, 0.26, 0.27), "lines": Color(0.26, 0.19, 0.21)},
 	"trap": {"name": "Static", "floor": Color(0.25, 0.27, 0.36), "lines": Color(0.19, 0.2, 0.29)},
@@ -53,7 +57,7 @@ const THEMES := {
 	"sky": {"name": "Sky", "floor": Color(0.38, 0.43, 0.52), "lines": Color(0.31, 0.36, 0.45)},
 	"silk": {"name": "Silk", "floor": Color(0.3, 0.29, 0.38), "lines": Color(0.24, 0.23, 0.32)},
 }
-const THEME_ORDER := ["lava", "trap", "grove", "sky", "earth", "silk", "charge"]
+const THEME_ORDER := ["lava", "trap", "grove", "sky", "earth", "silk", "charge", "glow"]
 const GALE_PUSH := 340.0  # faster than any bug walks, so a gale only goes one way
 
 const LAVA_DPS := 18.0
@@ -153,6 +157,25 @@ static var LAYOUTS := [
 		{"t": "rock", "p": Vector2(-270, -150), "r": 28.0}, {"t": "rock", "p": Vector2(270, 150), "r": 28.0},
 		{"t": "rock", "p": Vector2(270, -150), "r": 28.0}, {"t": "rock", "p": Vector2(-270, 150), "r": 28.0},
 ]},
+	# Glow
+	{"id": "lantern", "theme": "glow", "name": "Lantern Grove", "hint": "Share the mushroom light to heal. Give dim caps time to recharge.",
+		"shape": [["oct", 0, 0, 1080, 620, 140]], "spawns": [Vector2(-386, 0), Vector2(386, 0)],
+		"f": [{"t": "rock", "p": Vector2(0, -143), "r": 32.0}, {"t": "rock", "p": Vector2(0, 143), "r": 32.0}]},
+	{"id": "lightsout", "theme": "glow", "name": "Lights Out", "hint": "Stand still in the dark to disappear. Moving, attacking or taking damage reveals you.",
+		"shape": [["ell", 0, 0, 545, 316]], "spawns": [Vector2(-386, 0), Vector2(386, 0)],
+		"f": [{"t": "rock", "p": Vector2(-190, -110), "r": 32.0}, {"t": "rock", "p": Vector2(190, 110), "r": 32.0}, {"t": "rock", "p": Vector2(-190, 110), "r": 32.0}, {"t": "rock", "p": Vector2(190, -110), "r": 32.0}]},
+	{"id": "chasing", "theme": "glow", "name": "Chasing Starlight", "hint": "Follow the migrating fireflies. Their glow heals both sides.",
+		"shape": [["ell", -263, 0, 273, 290], ["ell", 263, 0, 273, 290], ["oct", 0, 0, 425, 442, 82]], "spawns": [Vector2(-386, 0), Vector2(386, 0)],
+		"f": []},
+	{"id": "afterglow", "theme": "glow", "name": "The Afterglow", "hint": "Your team leaves blue light. Crossing a rival’s pink trail burns.",
+		"shape": [["oct", 0, 0, 1090, 630, 89]], "spawns": [Vector2(-386, 0), Vector2(386, 0)],
+		"f": [{"t": "rock", "p": Vector2(-235, 0), "r": 32.0}, {"t": "rock", "p": Vector2(235, 0), "r": 32.0}, {"t": "rock", "p": Vector2(0, 155), "r": 32.0}, {"t": "rock", "p": Vector2(0, -155), "r": 32.0}]},
+	{"id": "moonflower", "theme": "glow", "name": "Moonflower Hollow", "hint": "Open flowers heal. Get out when the petals turn pink or they will hold you.",
+		"shape": [["ell", 0, 0, 540, 315]], "spawns": [Vector2(-386, 0), Vector2(386, 0)],
+		"f": []},
+	{"id": "constellation", "theme": "glow", "name": "The Living Constellation", "hint": "Green heals. Pink beams hurt. Hit fireflies to break links. Leave the center during Eclipse.",
+		"shape": [["poly", -538, 0, -504, -120, -397, -212, -227, -287, -60, -316, -10, -208, 40, -318, 236, -284, 400, -209, 502, -112, 536, 0, 492, 132, 368, 239, 198, 300, 0, 320, -191, 301, -369, 240, -495, 128]], "spawns": [Vector2(-386, 0), Vector2(386, 0)],
+		"f": []},
 	# Charge
 	{"id": "stampede", "theme": "charge", "name": "Stampede", "hint": "Watch the dust. A herd of horned beetles is coming through!",
 		"shape": [["oct", 0, 0, 1080, 620, 100]], "spawns": [Vector2(-410, 0), Vector2(410, 0)], "f": [
@@ -661,6 +684,8 @@ static func make(map_id: String):
 		m.title = layout.name
 		m.hint = layout.hint
 		m.theme = layout.theme
+		if layout.theme == "glow":
+			m.glow = Glow.new()
 		m.backdrop = layout.get("backdrop", "")
 		m.min_radius = layout.get("min_radius", 185.0)
 		m.spawns = layout.spawns
@@ -971,6 +996,8 @@ func standing(f: Dictionary) -> bool:
 
 ## Somewhere a computer player should not walk. Monsters only know to avoid fire.
 func danger(p: Vector2, clever: bool) -> bool:
+	if glow and glow.danger(self, p):
+		return true
 	if theme == "charge" and Charge.danger(self, p):
 		return true
 	if burning(p, true) or height(p) < 0.0:
@@ -1360,6 +1387,8 @@ func shake_tree(f: Dictionary, from: Vector2, arena) -> void:
 
 ## An attack that reaches `reach` from `from` (a swing or a burst) also shakes the tree.
 func strike_area(from: Vector2, reach: float, dir: Vector2, half: float, arena) -> void:
+	if id == "constellation":
+		glow.strike(self, from, reach, dir, half)
 	for f in features:
 		if f.t != "tree":
 			continue
@@ -1393,6 +1422,8 @@ func update(delta: float, arena) -> void:
 	for a in arena.actors:
 		if a.alive:
 			_touch(a, delta, arena)
+	if glow:
+		glow.update(self, arena, delta)
 	fruits = fruits.filter(func(fruit): return fruit.t > 0.0)
 
 
@@ -1547,12 +1578,16 @@ func edge_color(t: float) -> Color:
 		return Color(1.0, 0.55 + 0.1 * sin(t * 4.0), 0.15, 0.95)
 	match theme:
 		"lava": return Color("b9a9a4")
+		"glow": return Color("57d8bd")
 		"grove": return Color("9dd578")
 		"trap": return Color("76deff")
 		_: return Color(0.8, 0.9 + 0.05 * sin(t * 2.0), 1.0, 0.95)
 
 
 func draw_platform(c: CanvasItem, t: float) -> void:
+	if glow:
+		glow.platform(c, self)
+		return
 	if id == "titan":
 		Charge.titan(c, self)
 		return
@@ -1749,6 +1784,8 @@ func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 		if f.t == "shift" and id != "titan" and _seen(f, view):
 			_draw_shift(c, f)
 	Works.draw(c, self, view)
+	if glow:
+		glow.draw(c, self)
 	if theme == "charge":
 		Charge.draw(c, self)
 	if id == "dandelion":

@@ -185,6 +185,8 @@ func _ready() -> void:
 			var half: Vector2 = get_viewport_rect().size / 2.0 + Vector2(220, 220)
 			if map.backdrop == "lava":
 				Art.lava(c, age, 1.0, cam.position, half)
+			elif map.glow:
+				map.glow.pond(c, age, cam.position, half)
 			elif map.webbed():
 				Silk.backdrop(c, age, cam.position, half)
 			elif map.deadly():
@@ -683,6 +685,8 @@ func _update_actor(a, delta: float) -> void:
 		elif a.kind != "wizard":
 			burn *= 2.0
 		a.hp -= burn * delta
+		if map.id == "lightsout":
+			a.reveal_t = 0.8
 		if practice and a.team == 0:
 			a.hp = a.max_hp
 		a.lava_t -= delta
@@ -1120,6 +1124,8 @@ func dot(a, amount: float, color: Color) -> void:
 	if not a.grown.is_empty():
 		amount *= 1.0 - Growth.of(a, "shell")
 	a.hp -= amount
+	if map.id == "lightsout" and amount > 0:
+		a.reveal_t = maxf(a.reveal_t, 0.8)
 	a.since_hit = 0.0
 	if practice and a.team == 0:
 		a.hp = a.max_hp
@@ -1491,6 +1497,8 @@ func _shoot(a, id: String, ab: Dictionary, dir: Vector2) -> Dictionary:
 
 ## A monster's projectile.
 func spit(a, dir: Vector2, speed: float, dmg: float, kb: float) -> void:
+	if map.id == "lightsout":
+		a.reveal_t = 1.2
 	shots.append({"pos": a.pos + dir * a.radius, "vel": dir * speed, "team": a.team, "from": a, "id": "spit",
 		"lo": dmg, "hi": dmg, "kb": kb, "r": 10.0, "life": 2.2, "color": Color(0.75, 0.35, 0.95),
 		"burn": [], "h": a.level, "heal_self": 0.0, "blast": 0.0, "seed": 0.0, "steer": false, "hit": {}, "pow": 1.0, "heal": 1.0})
@@ -1518,6 +1526,8 @@ func _ring(pos: Vector2, r: float, color: Color) -> void:
 
 func _blast(pos: Vector2, r: float, team: int, lo: float, hi: float, kb: float, from, color: Color, burn: Array, heal_self: float, wild: bool = false) -> void:
 	_ring(pos, r, color)
+	if map.id == "constellation":
+		map.glow.strike(map, pos, r, Vector2.ZERO, PI)
 	shake = maxf(shake, 7.0)
 	Game.sfx("boom", pos)
 	for o in actors:
@@ -1751,6 +1761,8 @@ func _update_shots(delta: float) -> void:
 		_catch_gale(p, delta)
 		var wild: bool = p.get("wild", false)
 		var gone := false
+		if map.id == "constellation":
+			map.glow.strike(map, p.pos, p.r, p.vel.normalized(), PI)
 		var wall = map.solid_at(p.pos, p.r)
 		if map.theme == "charge":
 			wall = Maps.Charge.shot(map, p, wall)
@@ -2224,6 +2236,8 @@ func _draw() -> void:
 	# Anything off screen is skipped: the island is much bigger than the view.
 	var half: Vector2 = get_viewport_rect().size / 2.0 + Vector2(130, 130)
 	var view := Rect2(cam.position - half, half * 2.0)
+	if map.glow:
+		map.glow.viewer = me.team
 	map.draw_floor(self, view)
 	if adventure and area != "":
 		var w := world_state()
@@ -2247,7 +2261,17 @@ func _draw() -> void:
 	var order := actors.filter(func(a): return a.alive and view.has_point(a.pos))
 	order.sort_custom(func(a, b): return a.pos.y < b.pos.y)
 	for a in order:
+		if map.glow and a.hidden and a.team != me.team and a.pos.distance_to(me.pos) > Brain.HIDDEN_SIGHT:
+			continue
 		Art.actor(self, a, a == me, not map.on_floor(a.pos))
+		if a == me and map.id == "lightsout" and a.hidden:
+			var label := "Concealed"
+			for enemy in actors:
+				if enemy.alive and enemy.team != a.team and a.pos.distance_to(enemy.pos) <= Brain.HIDDEN_SIGHT:
+					label = "Spotted"
+					break
+			draw_string_outline(ThemeDB.fallback_font, a.pos + Vector2(-55, 49), label, HORIZONTAL_ALIGNMENT_CENTER, 110, 15, 4, Color.BLACK)
+			draw_string(ThemeDB.fallback_font, a.pos + Vector2(-55, 49), label, HORIZONTAL_ALIGNMENT_CENTER, 110, 15, Maps.Glow.MINT)
 	if map.webbed():
 		Silk.draw_over(self, map, time)
 	if me.alive and me.force_t <= 0.0 and Growth.has_trait(me, "gun"):
@@ -3425,6 +3449,8 @@ func _net_pack(peer: int = 0) -> Dictionary:
 	var out := {"t": time, "i": intro_t, "e": end_t, "r": result, "rad": radius, "mt": map.time, "tk": map.taken,
 		"ds": duel_score, "snd": Game.tap.filter(func(e): return focus == null or e[1] == Vector2.INF or e[1].distance_to(focus.pos) < Game.SOUND_RANGE), "a": list, "claims": claims, "sh": sh, "z": zs, "fx": fxs, "nums": ns, "f": feats,
 		"fruit": map.fruits.map(func(f): return {"pos": f.pos, "t": f.t})}
+	if map.glow:
+		out["glow"] = map.glow.snapshot()
 	if focus != null:
 		out["ad"] = _net_adventure(peer, focus)
 	return out
@@ -3460,6 +3486,8 @@ func net_apply(s: Dictionary) -> void:
 	radius = s.rad
 	map.radius = radius
 	map.time = s.mt
+	if map.glow and s.has("glow"):
+		map.glow.restore(s.glow)
 	map.taken = s.tk
 	var seen := {}
 	for d in s.a:
