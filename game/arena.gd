@@ -1674,7 +1674,15 @@ func _throw_back(a, reach: float) -> void:
 
 ## A shot that meets a gale is carried off along it: quicker, harder, and no longer
 ## anybody's friend. It only gains once, however many gales it crosses.
-func _catch_gale(p: Dictionary) -> void:
+func _catch_gale(p: Dictionary, delta: float) -> void:
+	if map.id == "dandelion":
+		if Maps.clock_wind(p.pos) == Vector2.ZERO or p.vel.length() < 1.0:
+			return
+		if not p.get("wild", false):
+			_take_shot(p, p.vel.normalized())
+			p.life = maxf(p.life, TAU * p.pos.length() / p.vel.length() + 0.08)
+		p.vel = Maps.clock_velocity(p.pos, p.vel.length(), delta)
+		return
 	for f in map.features:
 		if f.t != "gale" or not f.box.has_point(p.pos):
 			continue
@@ -1683,18 +1691,22 @@ func _catch_gale(p: Dictionary) -> void:
 			continue
 		seen[f.box] = true
 		p.gales = seen
-		var speed: float = p.vel.length()
-		if not p.get("wild", false):
-			p.wild = true
-			speed *= GALE_BOOST_SPEED
-			p.lo *= GALE_BOOST
-			p.hi *= GALE_BOOST
-			p.kb *= GALE_BOOST
-			p.life += 0.35
-		p.vel = f.dir * speed
-		p.steer = false
-		p.hit = {}
-		_ring(p.pos, p.r * 2.6, Color(0.85, 0.98, 1.0))
+		_take_shot(p, f.dir)
+
+
+func _take_shot(p: Dictionary, direction: Vector2) -> void:
+	var speed: float = p.vel.length()
+	if not p.get("wild", false):
+		p.wild = true
+		speed *= GALE_BOOST_SPEED
+		p.lo *= GALE_BOOST
+		p.hi *= GALE_BOOST
+		p.kb *= GALE_BOOST
+		p.life += 0.35
+	p.vel = direction * speed
+	p.steer = false
+	p.hit = {}
+	_ring(p.pos, p.r * 2.6, Color(0.85, 0.98, 1.0))
 
 
 ## A piercing beam: everything along its length is struck.
@@ -1733,7 +1745,7 @@ func _update_shots(delta: float) -> void:
 		if Twist.homing(self, p):
 			continue
 		p.pos += p.vel * delta
-		_catch_gale(p)
+		_catch_gale(p, delta)
 		var wild: bool = p.get("wild", false)
 		var gone := false
 		var wall = map.solid_at(p.pos, p.r)

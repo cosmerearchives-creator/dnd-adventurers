@@ -4664,6 +4664,24 @@ func _hazard_test() -> void:
 	var base_kb: float = shot.kb
 	await _wait(0.2)
 	report.call("gale turns a shot and powers it up", shot.get("wild", false) and shot.vel.x > 500.0 and shot.lo > base_lo and shot.kb > base_kb)
+	for key in ["bellows", "switchback", "dandelion", "loom"]:
+		var layout = Maps.make(key)
+		report.call(key + " safe starts", layout.spawns.all(func(at): return layout.on_floor(at) and not layout._bad_start(at)))
+	fresh.call("bellows", Vector2.ZERO)
+	report.call("bellows converge", arena.map.wind_at(Vector2(-200, 0)) == Vector2.RIGHT and arena.map.wind_at(Vector2(200, 0)) == Vector2.LEFT)
+	fresh.call("switchback", Vector2(-240, 0))
+	report.call("switchback splits", arena.map.wind_at(me.pos) == Vector2.DOWN and arena.map.wind_at(-me.pos) == Vector2.UP)
+	fresh.call("dandelion", Vector2(180, 0))
+	report.call("clock calm eye and rim", arena.map.wind_at(Vector2.ZERO).is_zero_approx() and arena.map.wind_at(Vector2(265, 0)).is_zero_approx())
+	arena.map._touch(me, 0.05, arena)
+	report.call("clock carries clockwise", me.pos.y > 10.0)
+	var orbit: Dictionary = arena._shoot(me, "ember_dart", Data.ABILITIES.ember_dart, Vector2.UP)
+	orbit.pos = Vector2(180, 0)
+	var original: float = orbit.lo
+	for frame in 48:
+		arena._catch_gale(orbit, 1.0 / 60.0)
+		orbit.pos += orbit.vel / 60.0
+	report.call("clock reaches opposite side with one boost", orbit.pos.distance_to(Vector2(-180, 0)) < 12.0 and is_equal_approx(orbit.lo, original * Arena.GALE_BOOST) and orbit.life > 1.6)
 	# fired into the wind from inside it, it comes straight back
 	fresh.call("crosswinds", Vector2(100, -182))
 	arena.practice = false
@@ -5339,12 +5357,12 @@ func _silk_test() -> void:
 		me.wrap_t = 0.0
 		me.stun_t = 0.0
 		me.move = Vector2.ZERO
-	var ids: Array = ["wheel", "funnel", "gossamer", "larder", "weaver"]
+	var ids: Array = ["wheel", "funnel", "gossamer", "larder", "loom", "weaver"]
 	var spawned := true
 	for id in ids:
 		var m = Maps.make(id)
 		spawned = spawned and m.on_floor(m.spawns[0]) and m.on_floor(m.spawns[1]) and m.theme == "silk"
-	report.call("five silk maps, spawns on the floor", spawned and Maps.THEME_ORDER.has("silk"))
+	report.call("six silk maps, spawns on the floor", spawned and Maps.THEME_ORDER.has("silk"))
 	fresh.call("larder", Vector2(440, 0))
 	me.move = Vector2.RIGHT
 	await _wait(0.4)

@@ -175,6 +175,27 @@ static var LAYOUTS := [
 		{"t": "gale", "box": Rect2(-160, 100, 320, 150), "dir": Vector2(-1, 0)},
 		{"t": "rock", "p": Vector2(-330, 0), "r": 30.0}, {"t": "rock", "p": Vector2(330, 0), "r": 30.0},
 ]},
+	{"id": "bellows", "theme": "sky", "name": "The Bellows", "hint": "Two gusts meet at the flower. Slip out above or below before the shots arrive.",
+		"shape": [["ell", 0, 0, 305, 310], ["oct", 0, 0, 1090, 370, 80]],
+		"spawns": [Vector2(-435, 0), Vector2(435, 0)], "f": [
+		{"t": "gale", "box": Rect2(-335, -62, 265, 124), "dir": Vector2.RIGHT},
+		{"t": "gale", "box": Rect2(70, -62, 265, 124), "dir": Vector2.LEFT},
+		{"t": "bloom", "p": Vector2.ZERO},
+		{"t": "rock", "p": Vector2(0, -157), "r": 33.0}, {"t": "rock", "p": Vector2(0, 157), "r": 33.0},
+]},
+	{"id": "switchback", "theme": "sky", "name": "Switchback", "hint": "Catch a sideways gust to change lanes. Step off early to fire down the gap.",
+		"shape": [["oct", 0, 0, 1080, 600, 95]],
+		"spawns": [Vector2(-425, 0), Vector2(425, 0)], "ways": [Vector2(0, -190), Vector2(0, 190)], "f": [
+		{"t": "pit", "box": Rect2(-105, -95, 210, 190)},
+		{"t": "gale", "box": Rect2(-300, -165, 115, 325), "dir": Vector2.DOWN},
+		{"t": "gale", "box": Rect2(185, -160, 115, 325), "dir": Vector2.UP},
+		{"t": "rock", "p": Vector2(-115, -232), "r": 29.0}, {"t": "rock", "p": Vector2(115, 232), "r": 29.0},
+]},
+	{"id": "dandelion", "theme": "sky", "name": "The Dandelion Clock", "hint": "Shots orbit clockwise and can hit you on the way back. Cut across the calm center to escape.",
+		"shape": [["ell", 0, 0, 338, 323], ["ell", -350, 0, 192, 202], ["ell", 350, 0, 192, 202]],
+		"spawns": [Vector2(-415, 0), Vector2(415, 0)], "f": [
+		{"t": "bloom", "p": Vector2.ZERO},
+]},
 	# ------------------------------------------------ silk: the edge is a wall of webs, and so are some patches of floor
 	{"id": "wheel", "theme": "silk", "name": "The Spinning Wheel", "hint": "A ring of webs round the hub. Touch a web and you are stuck for half a second.",
 		"shape": [["oct", 0, 0, 1040, 620, 150]],
@@ -209,6 +230,14 @@ static var LAYOUTS := [
 		{"t": "cobweb", "p": Vector2(0, 0), "r": 50.0},
 		{"t": "cobweb", "p": Vector2(0, -230), "r": 36.0}, {"t": "cobweb", "p": Vector2(0, 230), "r": 36.0},
 		{"t": "spring", "p": Vector2(-330, -170), "r": 40.0}, {"t": "spring", "p": Vector2(330, 170), "r": 40.0},
+]},
+	{"id": "loom", "theme": "silk", "name": "The Loom", "hint": "Weave between the staggered webs or take the long way around the stones.",
+		"shape": [["oct", 0, 0, 1080, 630, 115]],
+		"spawns": [Vector2(-430, 0), Vector2(430, 0)], "f": [
+		{"t": "cobweb", "p": Vector2(-205, -155), "r": 52.0}, {"t": "cobweb", "p": Vector2(-205, 50), "r": 52.0},
+		{"t": "cobweb", "p": Vector2(0, -105), "r": 48.0}, {"t": "cobweb", "p": Vector2(0, 105), "r": 48.0},
+		{"t": "cobweb", "p": Vector2(205, -50), "r": 52.0}, {"t": "cobweb", "p": Vector2(205, 155), "r": 52.0},
+		{"t": "rock", "p": Vector2(-205, 200), "r": 34.0}, {"t": "rock", "p": Vector2(205, -200), "r": 34.0},
 ]},
 	{"id": "weaver", "theme": "silk", "name": "The Weaver's Web", "hint": "A giant spider walks outside. Touch any web and it spits at you: break free, or walk away before it lands. Two of a side carried off loses.",
 		"shape": [["oct", 0, 0, 820, 480, 100]],
@@ -1048,6 +1077,8 @@ func _free_cell(p: Vector2, on_foot := false) -> Vector2i:
 
 ## Which way the wind blows at `p`; zero where it is still.
 func wind_at(p: Vector2) -> Vector2:
+	if id == "dandelion":
+		return clock_wind(p)
 	for f in here(p):
 		if f.t == "gale" and f.box.has_point(p) or f.t == "span" and f.box.has_point(p) and Works.blowing(self, f):
 			return f.dir
@@ -1116,6 +1147,16 @@ func steer(a, move: Vector2, goal) -> Vector2:
 				if not danger(a.pos + out * reach, clever) and on_floor(a.pos + out * reach):
 					return out
 		return move
+	# Swim across the current when chasing someone in still air. A direct
+	# pursuit would keep turning back toward the center on the far side.
+	if id == "dandelion" and goal != null and move.dot(goal.pos - a.pos) > 0.0 and not clock_wind(a.pos).is_zero_approx():
+		if goal.pos.length() > CLOCK_OUTER:
+			var ahead := fposmod(a.pos.angle_to(goal.pos), TAU)
+			if ahead < 1.1 or ahead > TAU - 0.2:
+				return a.pos.normalized() * move.length()
+			return clock_wind(a.pos) * move.length()
+		if goal.pos.length() < CLOCK_INNER:
+			return -a.pos.normalized() * move.length()
 	# Anyone who has been walking without getting anywhere tries another way for a moment.
 	if time >= a.stuck_check:
 		if a.wanted and a.pos.distance_to(a.stuck_from) < 14.0:
@@ -1640,6 +1681,8 @@ func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 		if f.t == "shift" and _seen(f, view):
 			_draw_shift(c, f)
 	Works.draw(c, self, view)
+	if id == "dandelion":
+		_draw_clock(c)
 	for f in features:
 		if f.t == "gale" and _seen(f, view):
 			_draw_gale(c, f)
@@ -1719,6 +1762,64 @@ func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 		c.draw_circle(at, 9.0, Color(0.93, 0.22, 0.33))
 		c.draw_circle(at + Vector2(-3, -3), 2.6, Color(1.0, 0.8, 0.8))
 		c.draw_line(at + Vector2(0, -8), at + Vector2(4, -13), Color(0.4, 0.75, 0.25), 3.0, true)
+
+
+## A calm seed head inside a clockwise current. The breeze draws riders gently
+## toward the middle of the ring, weakly enough to walk out on either side.
+const CLOCK_INNER := 118.0
+const CLOCK_OUTER := 240.0
+
+static func clock_wind(p: Vector2) -> Vector2:
+	var r := p.length()
+	if r < CLOCK_INNER or r > CLOCK_OUTER:
+		return Vector2.ZERO
+	return p.rotated(PI * 0.5 + (r - (CLOCK_INNER + CLOCK_OUTER) * 0.5) * 0.003).normalized()
+
+
+## Aim along a chord so the next point lies on the same orbit at any frame rate.
+static func clock_velocity(p: Vector2, speed: float, delta: float) -> Vector2:
+	var half_angle := asin(minf(1.0, speed * delta / (2.0 * p.length())))
+	return p.normalized().rotated(PI * 0.5 + half_angle) * speed
+
+
+func _draw_clock(c: CanvasItem) -> void:
+	var stems := PackedVector2Array()
+	var tufts := PackedVector2Array()
+	var tips := PackedVector2Array()
+	for i in 32:
+		var a := i * 2.4
+		var root := Vector2.from_angle(a + 0.045 * sin(time * 2.0 + a))
+		var stem := root * (61.0 + 16.0 * sin(a * 5.1))
+		stems.append(root * 20.0)
+		stems.append(stem)
+		for j in 5:
+			var tip := stem + root.rotated((j - 2) * 0.54) * 12.0
+			tufts.append(stem)
+			tufts.append(tip)
+			tips.append(tip)
+			tips.append(tip + root * 2.4)
+	c.draw_multiline(stems, Color(0.75, 0.91, 0.56, 0.52), 1.6)
+	c.draw_multiline(tufts, Color(1.0, 0.98, 0.88, 0.55), 1.2)
+	c.draw_multiline(tips, Color(1.0, 0.98, 0.82, 0.85), 2.7)
+	# Loose parachutes rise from the flower, then follow ripples in the ring.
+	for i in 36:
+		var phase := i * 2.4
+		var age := fposmod(time * 0.16 + i * 0.618, 1.0)
+		var r := lerpf(72.0, CLOCK_INNER + (CLOCK_OUTER - CLOCK_INNER) * fposmod(i * 0.373, 1.0), smoothstep(0.0, 0.15, age))
+		var angle := phase + time * (1.72 + 0.29 * sin(phase))
+		var radial := Vector2.from_angle(angle)
+		var head := radial * (r + 5.0 * sin(time * 3.0 + phase))
+		var fade := smoothstep(0.0, 0.1, age) * smoothstep(0.0, 0.14, 1.0 - age)
+		var tangent := radial.rotated(PI * 0.5 + 0.38 * sin(phase + time * 3.0))
+		if i % 3 == 0:
+			c.draw_line(head, head - tangent * 14.0, Color(1.0, 0.94, 0.7, fade), 1.5, true)
+			c.draw_line(head - tangent * 14.0, head - tangent * 19.0, Color(0.94, 0.63, 0.22, fade), 3.0, true)
+			for j in 5:
+				c.draw_line(head, head + tangent.rotated((j - 2) * 0.62) * 8.0, Color(1.0, 1.0, 0.9, fade), 1.4, true)
+		else:
+			var arc_len := 0.45 + 0.23 * sin(phase)
+			c.draw_arc(Vector2.ZERO, head.length(), angle - arc_len, angle, 14, Color(0.76, 0.95, 1.0, fade * 0.26), 2.0, true)
+			c.draw_circle(head, 2.1, Color(1.0, 0.97, 0.78, fade))
 
 
 ## Wind picks up leaves and pollen. Stable phases keep the artwork independent of gameplay RNG.

@@ -410,6 +410,10 @@ static func _fly(a, arena, ab: Dictionary, t, heading: float, w: float, speed: f
 			wild = true
 			turn = 0.0
 			vel = wind * speed * 1.25
+			if arena.map.id == "dandelion":
+				life = maxf(life, time + TAU * pos.length() / maxf(1.0, vel.length()) + 0.08)
+		if wild and arena.map.id == "dandelion" and wind != Vector2.ZERO:
+			vel = Maps.clock_velocity(pos, vel.length(), step)
 		pos += vel * step
 		time += step
 		if arena.map.solid_at(pos, rad) != null or arena.map.height(pos) > a.level + Maps.STEP:
