@@ -145,6 +145,9 @@ func _ready() -> void:
 		return
 	if args.has("--cindershots"):
 		_cinder_shots.call_deferred()
+	if args.has("--reachtest") or args.has("--reachshots"):
+		_reach_test.call_deferred(args.has("--reachshots"))
+		return
 	if args.has("--depthstest") or args.has("--depthsshots"):
 		_depths_test.call_deferred(args.has("--depthsshots"))
 		return
@@ -2654,6 +2657,139 @@ func _fell(den: String, boss) -> void:
 
 
 ## scripts/run_hidden.ps1 -Test latershots   the new worlds' sites and foes; bossshots: their bosses.
+func _reach_test(capture:bool) -> void:
+	Game.persist=false
+	shots=capture
+	var island=Arena.Maps.Reach.Island
+	var seen:={}
+	for i in 80:
+		seen[Run.draw_worlds(i).find("reach")]=true
+	_check("reach shuffled",seen.has(1) and seen.has(2) and seen.has(-1))
+	for key in ["vanishing","mangrove","shellbed","pearlbeds"]:
+		var mid:=_to_world("reach","beetle",key,Vector2(-214,17) if key=="vanishing" else Vector2(-64,30))
+		var sea=arena.map.coast
+		var me=arena.me
+		sea.tick(arena,0.01)
+		me.reborn_t=90
+		if capture:
+			await _wait(0.65)
+			arena.set_process(false)
+			arena.cam.position=mid
+			arena.cam.reset_smoothing()
+			sea.visited[key]=true
+			arena.banner_t=0
+			for phase in ([0.03,0.48] if key=="vanishing" else [0.32]):
+				sea.state.phase=phase
+				sea.tick(arena,0.01)
+				arena.queue_redraw()
+				await _shot("reach_"+key+("_high" if phase>0.4 else ""))
+			continue
+		match key:
+			"vanishing":
+				sea.state.phase=0.5
+				sea.tick(arena,0.01)
+				_check("flooded bar",sea.unsafe(mid))
+				sea.state.phase=0
+				me.pos=mid
+				var old:int=arena.adv.jelly
+				sea.tick(arena,0.01)
+				sea.tick(arena,0.01)
+				_check("one low tide treasure",not sea.unsafe(mid) and arena.adv.jelly==old+1)
+				var foe=arena._make_foe("fiddler")
+				arena._place_sleeper(foe,mid+Vector2(100,0),250)
+				_check("claw blocks front",sea.blocks(foe,me))
+				foe.facing=Vector2.RIGHT
+				_check("flanking",not sea.blocks(foe,me))
+				foe.facing=Vector2.LEFT
+				for j in 60:
+					Arena.Maps.Reach.crab(foe,arena,0.03,me)
+				_check("grab and throw",me.knock.length()>50 and foe.mind.mode=="exposed")
+			"mangrove":
+				var v:Vector2=sea.current(mid)
+				sea.state.phase=0.78
+				sea.tick(arena,0.01)
+				_check("roots reverse",v.dot(sea.current(mid))<0)
+			"shellbed":
+				me.pos=sea.state.shells[0].p
+				_check("shelter",sea.blocks(me,{"pos":mid}))
+				me.pos=sea.state.shells[1].p
+				sea.tick(arena,0.01)
+				_check("shell wakes",arena.actors.any(func(a):return a.kind=="hermit"))
+			"pearlbeds":
+				var p=arena._shoot(me,"dung_pellet",Data.ABILITIES.dung_pellet,Vector2.RIGHT)
+				p.pos=sea.state.clams[0].p
+				arena._update_shots(0.01)
+				_check("clam catches",sea.held.has(0))
+				sea.tick(arena,1.0)
+				_check("clam returns",p.get("wild",false) and p.vel.x<0 and not sea.catch_shot(p))
+				me.hp-=30
+				var before:float=me.hp
+				me.pos=sea.state.clams[1].p
+				sea.tick(arena,0.01)
+				_check("pearl restores",me.hp>before)
+				var w=arena.world_state()
+				for chest in Arena.World.chests("reach"):
+					if chest.major and w.petals<3:
+						w.cleared.append_array(Arena.World.guards("reach",chest))
+						arena._open(chest)
+				_check("three pearls",w.petals==3 and Arena.World.AREAS.reach.links.any(func(link):return link.to=="cay" and link.petals==3))
+	var boss=await _in_den("cay")
+	arena.set_process(false)
+	arena.fade=0
+	arena.cam.position=Vector2.ZERO
+	arena.cam.reset_smoothing()
+	var sea=arena.map.coast
+	var me=arena.me
+	var m:Dictionary=boss.mind
+	me.reborn_t=99
+	_put(boss,Vector2(0,-35))
+	_put(me,Vector2(30,256))
+	boss.facing=Vector2.DOWN
+	_check("island waits",m.state=="sleep")
+	for phase in ["sleep","walk","surge","rush"]:
+		if phase=="walk":
+			me.pos=Vector2(0,190)
+			island.think(boss,arena,0.01,me)
+			_check("treasure wakes island",m.state=="rise")
+			island.think(boss,arena,1.7,me)
+		if phase in ["surge","rush"]:
+			sea.state.phase=0.49 if phase=="surge" else 0.03
+			sea.tick(arena,0.01)
+			island.think(boss,arena,1.55,me)
+			_check("tide chooses "+phase,m.state==("surge" if phase=="surge" else "windup"))
+			island.think(boss,arena,1.4,me)
+			if phase=="surge":
+				island.think(boss,arena,0.4,me)
+		if capture:
+			arena.banner_t=0
+			arena.fx.clear()
+			if phase=="surge":
+				for shot in arena.shots:
+					shot.pos+=shot.vel*0.53
+			arena.queue_redraw()
+			await _shot("reach_"+phase)
+		if phase=="surge":
+			island.think(boss,arena,1.6,me)
+			island.think(boss,arena,3.1,me)
+	if not capture:
+		arena.dot(boss,99999,Color.WHITE)
+		_check("cay cocoon",arena.world_state().boss and arena._cocoon_at()!=Vector2.INF)
+		arena.adv.worlds=["bloom","depths","reach"]
+		arena.adv.stage=3
+		arena.adv.world={}
+		arena.load_area("reach","")
+		arena.map.coast.tick(arena,1.0)
+		_check("faster final tide",arena.map.coast.state.phase>1.0/25)
+		arena.load_area("cay","",Vector2(0,480))
+		boss=arena.boss_ref
+		me.pos=boss.pos+Vector2(0,210)
+		island.think(boss,arena,0.01,me)
+		island.think(boss,arena,1.7,me)
+		arena.dot(boss,99999,Color.WHITE)
+		_check("last cay wins",arena.world_state().boss and arena._cocoon_at()==Vector2.INF)
+	get_tree().quit()
+
+
 func _depths_test(capture:bool) -> void:
 	Game.persist = false
 	shots = capture
@@ -3343,7 +3479,7 @@ func _orchid_fights() -> void:
 			_ready_for_boss(el)
 			arena.finished.disconnect(_on_adventure_finished)
 			var den := "den"
-			for other in ["scorpion", "pit", "eyrie", "chamber", "court_den"]:
+			for other in ["scorpion", "pit", "eyrie", "chamber", "court_den", "cay"]:
 				if args.has(other):
 					den = other
 			if den != "den":

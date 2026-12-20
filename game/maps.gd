@@ -55,7 +55,10 @@ var nest: Nest
 
 const Depths = preload("res://depths.gd")
 var weave: Depths
+const Reach = preload("res://reach.gd")
+var coast: Reach
 const THEMES := {
+	"reach":{"name":"Saltwater Reach","floor":Color("e6be83"),"lines":Color("dab078")},
 	"depths":{"name":"Silken Depths","floor":Color("302e49"),"lines":Color("403b58")},
 	"venom": {"name":"Venom", "floor":Color("856145"), "lines":Color("533c39")},
 	"tide": {"name": "Tide", "floor": Color("bc9367"), "lines": Color("a27d5b")},
@@ -1091,6 +1094,8 @@ func standing(f: Dictionary) -> bool:
 
 ## Somewhere a computer player should not walk. Monsters only know to avoid fire.
 func danger(p: Vector2, clever: bool) -> bool:
+	if coast and coast.unsafe(p):
+		return true
 	if weave and weave.unsafe(p):
 		return true
 	if nest and nest.danger(self, p):
@@ -1539,6 +1544,8 @@ func update(delta: float, arena) -> void:
 	Tide.update(self, arena)
 	Cinders.update(self, arena)
 	Works.update(self, delta, arena)
+	if coast:
+		coast.tick(arena,delta)
 	if weave:
 		weave.tick(arena,delta)
 	if theme == "charge":
@@ -1926,6 +1933,8 @@ func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 		if f.t == "shift" and id != "titan" and id != "sandbars" and _seen(f, view):
 			_draw_shift(c, f)
 	Works.draw(c, self, view)
+	if coast:
+		coast.draw(c,view)
 	if weave:
 		weave.draw(c,view,time)
 	if shore:
@@ -2009,7 +2018,10 @@ func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 		if not _seen(f, view):
 			continue
 		if f.t == "rock" and id != "palace":
-			_draw_rock(c, f)
+			if f.has("root"):
+				Reach.tree(c,f.p)
+			else:
+				_draw_rock(c, f)
 		elif f.t == "wall":
 			_draw_wall(c, f)
 	for fruit in fruits:

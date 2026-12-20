@@ -14,9 +14,27 @@ static func _arch() -> Array:
 		{"t": "rock", "p": Vector2(-110, -190), "r": 55.0}, {"t": "rock", "p": Vector2(110, -200), "r": 60.0}]
 
 
+static func _roots() -> Array:
+	var out := []
+	for side in [-1,1]:
+		for j in 3:
+			out.append({"t":"rock","root":true,"r":62.0,"p":Vector2((j-1)*229,side*145+(-54 if j==1 else 32))})
+	return out
+
+
 static func all() -> Dictionary:
 	return {
 	# ------------------------------------------------ the Hollows
+	"jetty":{"name":"Driftwood Landing","theme":"reach","camps":[],"f":[{"t":"spring","p":Vector2.ZERO,"r":88.0}]},
+	"caygate":{"name":"The Sleeping Cay","theme":"reach","camps":[],"f":_arch(),"links":_door("cay","The Sleeping Cay")},
+	"vanishing":{"name":"The Vanishing Coast","theme":"reach","chest":[307,0,"shell"],"major":true,"guarded":true,
+		"camps":[[305,-142,{"fiddler":1}],[-266,175,{"spitter":2}]],"f":[{"t":"coast","p":Vector2.ZERO,"r":490.0}]},
+	"mangrove":{"name":"The Mangrove Maze","theme":"reach","chest":[345,100,"xp"],"major":true,"guarded":true,
+		"camps":[[310,25,{"fiddler":1}],[-348,-110,{"imp":3}]],"f":_roots()},
+	"shellbed":{"name":"The Shell Graveyard","theme":"reach","chest":[0,-94,"part"],"major":true,"guarded":true,
+		"camps":[[-250,-85,{"fiddler":1}],[305,150,{"spitter":2}]],"f":[{"t":"coast","p":Vector2.ZERO,"r":470.0}]},
+	"pearlbeds":{"name":"The Pearl Gardens","theme":"reach","chest":[0,0,"part"],"major":true,"guarded":true,
+		"camps":[[-348,10,{"spitter":2}],[348,-45,{"spitter":2}],[50,253,{"fiddler":1}]],"f":[{"t":"coast","p":Vector2.ZERO,"r":445.0}]},
 	"veil": {"name":"The Veil", "theme":"depths", "camps":[], "f":[{"t":"spring","p":Vector2.ZERO,"r":85.0}]},
 	"courtgate": {"name":"The Hanging Court","theme":"depths","camps":[],"f":_arch(),"links":_door("court_den","The Hanging Court")},
 	"whisper": {"name":"The Whispering Web","theme":"depths","chest":[0,0,"shell"],"major":true,"guarded":true,

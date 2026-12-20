@@ -993,6 +993,12 @@ func _catch_shot(a, p: Dictionary) -> bool:
 
 
 func hit(a, dmg: float, kb: Vector2, _from) -> void:
+	if a.kind=="islander" and a.mind.get("state","")=="rest" and _from!=null:
+		var front:bool=a.mind.dir.dot(a.pos.direction_to(_from.pos))>0
+		dmg *= 1.45 if front!=a.mind.wet else 0.4
+	if map.coast and map.coast.blocks(a,_from):
+		_ring(a.pos,a.radius+7,Color("fef0bd"))
+		return
 	if not a.alive or end_t >= 0.0 or a.reborn_t > 0.0 or a.under:
 		return
 	if a.wrap_t > 0.0:
@@ -1786,6 +1792,8 @@ func _update_shots(delta: float) -> void:
 		var wall = map.solid_at(p.pos, p.r)
 		if map.theme == "charge":
 			wall = Maps.Charge.shot(map, p, wall)
+		if map.coast and wall==null and map.coast.catch_shot(p):
+			continue
 		if map.weave and wall == null and p.from != null and map.weave.hit(self,p.from,p.pos,p.r,p.vel.normalized(),PI,true) and not p.get("pierce",false):
 			wall = {"t":"strand"}
 		if map.nest and (wall == null or map.id == "palace") and map.nest.hit(map, self, p.pos, p.r, p.vel.normalized(), PI, false):
@@ -3449,7 +3457,7 @@ func _net_pack(peer: int = 0) -> Dictionary:
 			var v = a.get(f)
 			if v != _fresh.get(f):
 				d[f] = v
-		if a.kind in ["seamstress","trapdoor"]:
+		if a.kind in ["seamstress","trapdoor","fiddler","hermit","islander"]:
 			d["silk_mind"] = a.mind
 		list.append(d)
 		if a.control == "net":
@@ -3495,6 +3503,8 @@ func _net_pack(peer: int = 0) -> Dictionary:
 		out["shore"] = map.shore.state
 	if map.weave:
 		out["weave"] = map.weave.state
+	if map.coast:
+		out["coast"]=map.coast.state
 	if map.nest:
 		out["nest"] = map.nest.state
 	if map.colony:
@@ -3614,6 +3624,9 @@ func net_apply(s: Dictionary) -> void:
 	map.fruits = s.fruit.duplicate()
 	if s.has("ad"):
 		_net_adv_apply(s.ad)
+		if map.coast and s.has("coast"):
+			map.coast.state=s.coast
+			boss_ref=nets.get(s.ad.boss)
 		if map.weave and s.has("weave"):
 			map.weave.state = s.weave
 			boss_ref = nets.get(s.ad.boss)
