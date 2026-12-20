@@ -23,6 +23,7 @@ static func tint(a) -> Color:
 		"warden": return Bugs.MONSTER_COLORS["warden"]
 		"emoth", "cricket", "lacewing", "clicker": return Bugs.MONSTER_COLORS[a.kind]
 		"antlion": return Color(0.8, 0.6, 0.36)
+		"seamstress","trapdoor": return Color("c399fe")
 		"emperor": return Color(0.3, 0.75, 0.9)
 		"cicada": return Color(1.0, 0.9, 0.35)
 		"dummy": return Color(0.75, 0.6, 0.38)
@@ -235,6 +236,9 @@ static func mound(c: CanvasItem, p: Vector2, r: float, flash: bool, t: float) ->
 
 static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 	# In hiding she looks just like the false flowers: no shadow, no health bar.
+	if a.kind == "trapdoor":
+		preload("res://depths.gd").draw_trap(c,a)
+		return
 	if a.kind == "falseflower" or Orchid.hiding(a):
 		Orchid.draw_flower(c, a.pos, a.anim, a.kind == "orchid", a.kind == "falseflower" and a.attack_t > 1.4)
 		return
@@ -289,7 +293,7 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 			Bugs.draw_monster(c, a.kind, p, a.look.angle(), r, body, sin(a.anim * (70.0 if a.windup > 0.0 else 30.0)), a.windup > 0.0, false, a.hurt_t > 0.0)
 		"emoth":
 			Bugs.draw_monster(c, a.kind, p, a.look.angle(), r, body, sin(a.anim * 24.0), a.windup > 0.0 or a.mind.get("swoop", 0.0) > 0.0, false, a.hurt_t > 0.0)
-		"antlion", "emperor", "cicada":
+		"antlion", "emperor", "cicada", "seamstress":
 			Bosses.of(a).draw(c, a)
 		"imp", "spitter", "brute", "warden", "cricket", "clicker":
 			var walk: float = sin(a.anim * 15.0) if a.move != Vector2.ZERO else 0.0

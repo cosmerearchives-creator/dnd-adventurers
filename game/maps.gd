@@ -53,7 +53,10 @@ var shore: Shore
 const Nest = preload("res://nest.gd")
 var nest: Nest
 
+const Depths = preload("res://depths.gd")
+var weave: Depths
 const THEMES := {
+	"depths":{"name":"Silken Depths","floor":Color("302e49"),"lines":Color("403b58")},
 	"venom": {"name":"Venom", "floor":Color("856145"), "lines":Color("533c39")},
 	"tide": {"name": "Tide", "floor": Color("bc9367"), "lines": Color("a27d5b")},
 	"swarm": {"name": "Swarm", "floor": Color("674437"), "lines": Color("54362e")},
@@ -1088,6 +1091,8 @@ func standing(f: Dictionary) -> bool:
 
 ## Somewhere a computer player should not walk. Monsters only know to avoid fire.
 func danger(p: Vector2, clever: bool) -> bool:
+	if weave and weave.unsafe(p):
+		return true
 	if nest and nest.danger(self, p):
 		return true
 	if shore and shore.danger(self, p):
@@ -1498,6 +1503,8 @@ func shake_tree(f: Dictionary, from: Vector2, arena) -> void:
 
 ## An attack that reaches `reach` from `from` (a swing or a burst) also shakes the tree.
 func strike_area(from: Vector2, reach: float, dir: Vector2, half: float, arena, source = null) -> void:
+	if weave and source != null:
+		weave.hit(arena,source,from,reach,dir,half)
 	if nest and source != null:
 		nest.hit(self, arena, from, reach, dir, half, true)
 	if id == "kinggrip" and source != null:
@@ -1532,6 +1539,8 @@ func update(delta: float, arena) -> void:
 	Tide.update(self, arena)
 	Cinders.update(self, arena)
 	Works.update(self, delta, arena)
+	if weave:
+		weave.tick(arena,delta)
 	if theme == "charge":
 		Charge.update(self, arena, delta)
 	if webbed():
@@ -1917,6 +1926,8 @@ func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 		if f.t == "shift" and id != "titan" and id != "sandbars" and _seen(f, view):
 			_draw_shift(c, f)
 	Works.draw(c, self, view)
+	if weave:
+		weave.draw(c,view,time)
 	if shore:
 		shore.draw(c, self)
 	if nest:

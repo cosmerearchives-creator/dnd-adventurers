@@ -23,7 +23,7 @@ const SAFE_DISTANCE := 520.0  # no molting with a waking foe nearer than this
 const TOLL := 0.1             # the share of your full health the Trader Snail keeps
 ## The worlds of a run in order, and how much tougher foes are in each.
 ## A run starts in the Bloom and goes on through two of the others, drawn when it begins.
-const WORLDS := ["ember", "hollows", "windshelf", "yard"]
+const WORLDS := ["ember", "hollows", "windshelf", "yard", "depths"]
 const FOE_HEALTH := [1.0, 1.4, 1.8]
 const FOE_DAMAGE := [1.0, 1.2, 1.35]
 const REACH := 46.0           # how close you stand to a part to look at it

@@ -234,6 +234,7 @@ const BLOOM_SMALL := ["well", "husk", "snail", "stone"]
 ## What a world's major sites give, and what that opens.
 const GOAL := {"bloom": ["petal", "The Orchid Bower in the north-east"], "ember": ["ember", "The Scorpion's Den in the north-west"],
 	"hollows": ["geode", "The Antlion's Pit in the south-east"], "windshelf": ["feather", "The Emperor's Eyrie in the south-west"],
+	"depths": ["silk spool", "The Hanging Court in the north-west"],
 	"yard": ["spark", "The Resonance Chamber in the north-east"]}
 
 ## The Cinderlands: the same shape of world the other way round. BLOOM_PATHS fits both.
@@ -255,6 +256,8 @@ static var AREAS := {
 	"ember": _ember(1),
 	"hollows": _later("hollows", 1),
 	"windshelf": _later("windshelf", 1),
+	"depths": _later("depths", 1),
+	"court_den": {"name":"The Hanging Court", "theme":"depths", "exits":"s", "out":["depths",Vector2(-2950,-1750)], "boss":[0,-160], "boss_kind":"seamstress", "cocoon":Vector2(0,-110), "camps":[], "f":[]},
 	"yard": _later("yard", 1),
 	"pit": Sites.dens().pit,
 	"eyrie": Sites.dens().eyrie,
@@ -317,11 +320,12 @@ static func _ember(run_seed: int) -> Dictionary:
 ## The Hollows, the Windshelf and the Humming Yard: the Cinderlands' places turned another way round,
 ## with sites of their own (worldsites.gd) and a foe found nowhere else.
 const LATER := {
+	"depths": {"name":"The Silken Depths", "theme":"depths", "flip":Vector2.ONE, "gate":"veil", "tide":"whisper", "caldera":"courtgate", "own":["bundles","crossing","brood"]},
 	"hollows": {"name": "The Hollows", "theme": "earth", "flip": Vector2(-1, -1), "gate": "rootdoor", "tide": "heave", "caldera": "sandpit", "own": ["cavein", "quake", "boulders"]},
 	"windshelf": {"name": "The Windshelf", "theme": "sky", "flip": Vector2(1, -1), "gate": "landing", "tide": "spans", "caldera": "aerie", "own": ["stones", "ledges", "court"]},
 	"yard": {"name": "The Humming Yard", "theme": "trap", "flip": Vector2(-1, 1), "gate": "switch", "tide": "pylons", "caldera": "chamber_door", "own": ["yardflats", "yardcircuit", "coils"]},
 }
-const NATIVE := {"lava": "emoth", "earth": "cricket", "sky": "lacewing", "trap": "clicker"}
+const NATIVE := {"depths":"trapdoor", "lava": "emoth", "earth": "cricket", "sky": "lacewing", "trap": "clicker"}
 
 
 static func _later(key: String, run_seed: int) -> Dictionary:
@@ -677,6 +681,9 @@ static func make_map(key: String):
 	m.id = "area " + key
 	m.title = area.name
 	m.theme = area.theme
+	if m.theme == "depths":
+		m.weave = Maps.Depths.new()
+		m.weave.setup(area)
 	m.shapes.append(PackedVector2Array([-size, Vector2(size.x, -size.y), size, Vector2(-size.x, size.y)]))
 	m.cell = 32.0
 	m.extent = Vector2i((HALF / 32.0).ceil())
@@ -695,7 +702,7 @@ static func make_map(key: String):
 
 # ---------------------------------------------------------------- drawing
 
-const EDGE := {"garden": Color(0.1, 0.19, 0.12), "earth": Color(0.2, 0.14, 0.1), "meadow": Color(0.11, 0.2, 0.11), "grove": Color(0.08, 0.16, 0.08), "trap": Color(0.09, 0.1, 0.16), "lava": Color(0.16, 0.09, 0.09), "sky": Color(0.2, 0.3, 0.44)}
+const EDGE := {"depths":Color("111427"), "garden": Color(0.1, 0.19, 0.12), "earth": Color(0.2, 0.14, 0.1), "meadow": Color(0.11, 0.2, 0.11), "grove": Color(0.08, 0.16, 0.08), "trap": Color(0.09, 0.1, 0.16), "lava": Color(0.16, 0.09, 0.09), "sky": Color(0.2, 0.3, 0.44)}
 
 
 static var disc: ImageTexture = null
@@ -798,6 +805,15 @@ static func draw_tile(c: CanvasItem, key: String, tile: Rect2) -> void:
 		var petal: Color = [Color(0.95, 0.6, 0.75), Color(0.98, 0.9, 0.55), Color(0.85, 0.8, 1.0)][rng.randi() % 3]
 		if area.theme == "lava":
 			petal = Color(0.75, 0.3, 0.14)  # embers in the ash
+		elif area.theme == "depths":
+			petal = Color("81acbb")
+			if inside.grow(-100).has_point(mid):
+				for j in 5:
+					var d:=Vector2.from_angle(j*2.4+mid.x)
+					_blob(c,mid+d*40,26,Color("253349"))
+					c.draw_line(mid,mid+d*54,Color("444060"),3)
+				if i%2==0:
+					Maps.Depths.web(c,mid,68,7,0)
 		elif area.theme == "earth":
 			petal = [Color(0.5, 0.85, 0.8), Color(0.75, 0.6, 0.95)][rng.randi() % 2]  # crystals and glow-worms
 		elif area.theme == "sky":

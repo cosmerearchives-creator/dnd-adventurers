@@ -652,6 +652,9 @@ static func _monster(a, arena, delta: float) -> void:
 	a.move = Vector2.ZERO
 	if a.kind == "dummy" or a.kind == "egg" or a.kind == "falseflower":
 		return
+	if a.kind == "trapdoor":
+		preload("res://depths.gd").ambush(a,arena,delta,nearest_foe(a,arena))
+		return
 	if Bosses.of(a) != null:
 		Bosses.of(a).think(a, arena, delta, nearest_foe(a, arena))
 		return

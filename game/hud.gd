@@ -376,7 +376,7 @@ func _minimap(a, at: Vector2) -> void:
 
 
 const GOAL_COLOR := {"bloom": Color(1.0, 0.55, 0.75), "ember": Color(1.0, 0.6, 0.25), "hollows": Color(0.45, 0.9, 0.8),
-	"windshelf": Color(0.8, 0.95, 1.0), "yard": Color(1.0, 0.95, 0.4)}
+	"windshelf": Color(0.8, 0.95, 1.0), "depths": Color("e9c3ff"), "yard": Color(1.0, 0.95, 0.4)}
 
 
 ## What marks a great site on the map: a flower in the Bloom, a cut gem in its world's colour elsewhere.

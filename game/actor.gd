@@ -194,4 +194,4 @@ func flies() -> bool:
 
 
 func boss() -> bool:
-	return kind in ["warden", "orchid", "antlion", "emperor", "cicada"]
+	return kind in ["warden", "orchid", "antlion", "emperor", "cicada", "seamstress"]

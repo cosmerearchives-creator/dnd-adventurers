@@ -145,6 +145,9 @@ func _ready() -> void:
 		return
 	if args.has("--cindershots"):
 		_cinder_shots.call_deferred()
+	if args.has("--depthstest") or args.has("--depthsshots"):
+		_depths_test.call_deferred(args.has("--depthsshots"))
+		return
 	if args.has("--latershots"):
 		_later_shots.call_deferred()
 	if args.has("--bossshots"):
@@ -2313,7 +2316,7 @@ func _later_test() -> void:
 		sound = sound and order.size() == 3 and order[0] == "bloom" and order[1] != order[2] and order == Run.draw_worlds(i)
 		seen[order[1]] = true
 		seen[order[2]] = true
-	_check("a run is the Bloom and two of the other four, set by its seed", sound and seen.size() == 4)
+	_check("a run is the Bloom and two distinct later worlds, set by its seed", sound and seen.size() == Run.WORLDS.size())
 	var full := true
 	for i in 30:
 		World.prepare(i)
@@ -2651,6 +2654,135 @@ func _fell(den: String, boss) -> void:
 
 
 ## scripts/run_hidden.ps1 -Test latershots   the new worlds' sites and foes; bossshots: their bosses.
+func _depths_test(capture:bool) -> void:
+	Game.persist = false
+	shots = capture
+	var court = Arena.Maps.Depths.Court
+	var slots := {}
+	for seed_value in 60:
+		slots[Run.draw_worlds(seed_value).find("depths")] = true
+	_check("depths in either later slot",slots.has(1) and slots.has(2) and slots.has(-1))
+	for key in ["whisper","bundles","crossing","brood"]:
+		var mid := _to_world("depths","beetle",key,Vector2(-255,50) if key=="crossing" else Vector2(0,85))
+		arena.me.reborn_t = 90
+		var w = arena.map.weave
+		w.restore(arena)
+		if capture:
+			await _wait(0.7)
+			arena.banner_t=0
+			if key=="whisper":
+				w.cooldown=0
+				w.sound(mid+Vector2(-140,-90),true)
+			if key=="brood":
+				w.sound(mid,true)
+				w.state.pods[-4].warm=0.79
+			if key=="crossing":
+				w.state.bridges[0].repair=2.2
+				arena.cam.position=mid
+				arena.cam.reset_smoothing()
+			await _wait(0.18)
+			await _shot("depths_"+key)
+		else:
+			match key:
+				"whisper":
+					w.sound(mid,true)
+					_check("whisper warns before strike",w.state.jaw>0)
+					var spider=arena._make_foe("trapdoor")
+					arena._place_sleeper(spider,arena.me.pos+Vector2(120,0),330)
+					arena.wake(spider)
+					Arena.Maps.Depths.ambush(spider,arena,0.1,arena.me)
+					_check("trapdoor tells",spider.mind.mode=="warn")
+				"bundles":
+					var pod=w.state.pods[0]
+					arena.map.strike_area(pod.p,40,Vector2.ZERO,PI,arena,arena.me)
+					_check("cocoon rescue",w.state.pals.size()==1 and arena.world_state().used.has(pod.id))
+					arena.load_area("depths","",mid)
+					arena.map.weave.restore(arena)
+					_check("opened bundles stay open",arena.map.weave.state.pods.size()==11)
+				"crossing":
+					w.hit(arena,arena.me,mid+Vector2(203,-51),10,Vector2.ZERO,PI)
+					_check("severed crossing",w.unsafe(mid))
+					arena.me.pos=mid
+					w.tick(arena,0.02)
+					_check("land on safe bank",not w.unsafe(arena.me.pos))
+					w.tick(arena,5.1)
+					_check("bridge rebuilt",not w.unsafe(mid))
+				"brood":
+					w.sound(mid,true)
+					w.tick(arena,0.5)
+					_check("single clutch incubates",w.state.pods.filter(func(p):return p.warm>0).size()==1)
+					arena.adv.stage=3
+					arena.adv.worlds=["bloom","ember","depths"]
+					arena.load_area("depths","",mid)
+					w=arena.map.weave
+					w.sound(mid,true)
+					w.tick(arena,0.5)
+					_check("multiple clutches in final world",w.state.pods.filter(func(p):return p.warm>0).size()==4)
+					var ws=arena.world_state()
+					for chest in Arena.World.chests("depths"):
+						if chest.major and ws.petals<3:
+							ws.cleared.append_array(Arena.World.guards("depths",chest))
+							arena._open(chest)
+					_check("three silk spools open court",ws.petals==3 and Arena.World.AREAS.depths.links.any(func(link):return link.to=="court_den" and link.petals==ws.petals))
+	var boss=await _in_den("court_den")
+	arena.me.reborn_t=90
+	arena.set_process(false)
+	arena.fade=0
+	arena.cam.position=Vector2.ZERO
+	arena.cam.reset_smoothing()
+	_put(arena.me,Vector2(30,186))
+	_put(boss,Vector2(0,-65))
+	boss.look=Vector2.DOWN
+	var m:Dictionary=boss.mind
+	for i in 4:
+		m.lines.append({"a":court.NODES[i],"b":court.NODES[(i+1)%4]})
+	if capture:
+		for phase in ["weaver","puppets","pull"]:
+			if phase=="puppets":
+				boss.hp=boss.max_hp*0.62
+				court.think(boss,arena,0.02,arena.me)
+				m.air=65
+			if phase=="pull":
+				boss.hp=boss.max_hp*0.28
+				court.think(boss,arena,0.02,arena.me)
+			arena.banner_t=0
+			arena.fx.clear()
+			arena.queue_redraw()
+			await _shot("depths_"+phase)
+	else:
+		_put(arena.me,m.lines[0].a+Vector2(0,110))
+		arena._shoot(arena.me,"pebble_flick",Data.ABILITIES.pebble_flick,Vector2.UP)
+		for step in 10:
+			arena._update_shots(1.0/30)
+		_check("starter pebble cuts a strand",m.lines.size()==3)
+		boss.hp=boss.max_hp*0.63
+		court.think(boss,arena,0.02,arena.me)
+		_check("puppets",m.dolls.size()==2)
+		for doll in m.dolls.duplicate():
+			court.cut(arena,doll.p,15,Vector2.ZERO,PI)
+		_check("rescue and crash",m.state=="rest" and m.ally>0)
+		boss.hp=boss.max_hp*0.27
+		court.think(boss,arena,0.02,arena.me)
+		_check("surviving threads tighten",m.lines.size()==5 and m.state=="pull")
+		for line in m.lines.duplicate():
+			court.cut(arena,line.a,5,Vector2.ZERO,PI)
+		_check("last anchor exposes boss",m.lines.is_empty() and court.struck(boss,arena)>1)
+		arena.dot(boss,99999,Color.WHITE)
+		_check("cocoon after court",arena.world_state().boss and arena._cocoon_at()!=Vector2.INF)
+		arena.adv.worlds=["bloom","ember","depths"]
+		arena.adv.stage=3
+		arena.adv.world={}
+		arena.load_area("depths","")
+		arena.load_area("court_den","",Vector2(0,480))
+		boss=arena.boss_ref
+		boss.hp=boss.max_hp*0.55
+		court.think(boss,arena,0.01,arena.me)
+		_check("final world adds a puppet",boss.mind.dolls.size()==3)
+		arena.dot(boss,99999,Color.WHITE)
+		_check("final boss leaves no cocoon",arena.world_state().boss and arena._cocoon_at()==Vector2.INF)
+	get_tree().quit()
+
+
 func _later_shots() -> void:
 	shots = true
 	Game.persist = false
@@ -3211,7 +3343,7 @@ func _orchid_fights() -> void:
 			_ready_for_boss(el)
 			arena.finished.disconnect(_on_adventure_finished)
 			var den := "den"
-			for other in ["scorpion", "pit", "eyrie", "chamber"]:
+			for other in ["scorpion", "pit", "eyrie", "chamber", "court_den"]:
 				if args.has(other):
 					den = other
 			if den != "den":

@@ -1496,6 +1496,8 @@ func bend_of(a, id: String) -> float:
 
 
 func _shoot(a, id: String, ab: Dictionary, dir: Vector2) -> Dictionary:
+	if map.weave:
+		map.weave.sound(a.pos,true)
 	var p := {"pos": a.pos + dir * (a.radius + ab.r), "vel": dir * ab.speed, "team": a.team, "from": a, "id": id,
 		"lo": ab.lo * cast_pow, "hi": ab.hi * cast_pow, "kb": ab.kb, "r": ab.r, "life": ab.range / ab.speed,
 		"color": Data.element_color(ab.el), "burn": _burn_of(ab, a), "heal_self": ab.get("heal_self", 0.0) * cast_heal, "h": a.level,
@@ -1536,6 +1538,8 @@ func _ring(pos: Vector2, r: float, color: Color) -> void:
 
 func _blast(pos: Vector2, r: float, team: int, lo: float, hi: float, kb: float, from, color: Color, burn: Array, heal_self: float, wild: bool = false) -> void:
 	_ring(pos, r, color)
+	if map.weave and from != null:
+		map.weave.hit(self,from,pos,r,Vector2.ZERO,PI)
 	if map.nest:
 		map.nest.hit(map, self, pos, r, Vector2.ZERO, PI, true)
 	if map.id == "kinggrip":
@@ -1782,6 +1786,8 @@ func _update_shots(delta: float) -> void:
 		var wall = map.solid_at(p.pos, p.r)
 		if map.theme == "charge":
 			wall = Maps.Charge.shot(map, p, wall)
+		if map.weave and wall == null and p.from != null and map.weave.hit(self,p.from,p.pos,p.r,p.vel.normalized(),PI,true) and not p.get("pierce",false):
+			wall = {"t":"strand"}
 		if map.nest and (wall == null or map.id == "palace") and map.nest.hit(map, self, p.pos, p.r, p.vel.normalized(), PI, false):
 			wall = {"t":"nest"}
 		if wall == null and map.id == "pearls" and map.shore.catch_pearl(map, p):
@@ -2507,8 +2513,12 @@ func _spawn_camp(n: int) -> void:
 	for kind in camp[2]:
 		for k in int(camp[2][kind]):
 			members.append(_make_rival(rng, kind == "novice") if kind in ["rival", "novice"] else _make_foe(kind))
+	if area=="depths" and int(adv.stage)==3 and camp[2].has("trapdoor") and members.size()==1:
+		members.append(_make_foe("trapdoor"))
 	for k in members.size():
 		var spot: Vector2 = Vector2(camp[0], camp[1]) + Vector2.from_angle(TAU * k / members.size()) * (20.0 + 12.0 * members.size())
+		if members[k].kind=="trapdoor" and int(adv.stage)==3:
+			spot += Vector2.from_angle(TAU*k/members.size())*84
 		members[k].camp = id
 		var lies: Vector2 = map.safe_spot(spot)
 		var sight: float = def.get("aggro", 260.0 if members[k].kind == "brute" else 310.0)
@@ -3439,6 +3449,8 @@ func _net_pack(peer: int = 0) -> Dictionary:
 			var v = a.get(f)
 			if v != _fresh.get(f):
 				d[f] = v
+		if a.kind in ["seamstress","trapdoor"]:
+			d["silk_mind"] = a.mind
 		list.append(d)
 		if a.control == "net":
 			claims[a.net_peer] = a.nid
@@ -3481,6 +3493,8 @@ func _net_pack(peer: int = 0) -> Dictionary:
 		"fruit": map.fruits.map(func(f): return {"pos": f.pos, "t": f.t})}
 	if map.shore:
 		out["shore"] = map.shore.state
+	if map.weave:
+		out["weave"] = map.weave.state
 	if map.nest:
 		out["nest"] = map.nest.state
 	if map.colony:
@@ -3552,6 +3566,8 @@ func net_apply(s: Dictionary) -> void:
 			if f == "move" and a == me:
 				continue
 			a.set(f, d[f] if d.has(f) else _fresh.get(f))
+		if d.has("silk_mind"):
+			a.mind = d.silk_mind
 		a.net_pos = d.pos
 		if a == me and a.control == "local":
 			_predict_sync(d.pos)
@@ -3598,6 +3614,9 @@ func net_apply(s: Dictionary) -> void:
 	map.fruits = s.fruit.duplicate()
 	if s.has("ad"):
 		_net_adv_apply(s.ad)
+		if map.weave and s.has("weave"):
+			map.weave.state = s.weave
+			boss_ref = nets.get(s.ad.boss)
 
 
 ## Adventure on a friend's screen: the area, their own run and the shared world, as the host says.
@@ -3609,6 +3628,7 @@ func _net_adv_apply(ad: Dictionary) -> void:
 		World.prepare(int(ad.seed))
 		net_area = ""
 	if ad.area != net_area:
+		boss_ref = null
 		net_area = ad.area
 		area = ad.area
 		map = World.make_map(area)

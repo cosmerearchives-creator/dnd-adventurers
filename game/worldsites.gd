@@ -17,6 +17,18 @@ static func _arch() -> Array:
 static func all() -> Dictionary:
 	return {
 	# ------------------------------------------------ the Hollows
+	"veil": {"name":"The Veil", "theme":"depths", "camps":[], "f":[{"t":"spring","p":Vector2.ZERO,"r":85.0}]},
+	"courtgate": {"name":"The Hanging Court","theme":"depths","camps":[],"f":_arch(),"links":_door("court_den","The Hanging Court")},
+	"whisper": {"name":"The Whispering Web","theme":"depths","chest":[0,0,"shell"],"major":true,"guarded":true,
+		"camps":[[-315,30,{"trapdoor":1}],[295,-80,{"spitter":2}],[0,-265,{"brute":1}]],
+		"f":[{"t":"silkwood","p":Vector2.ZERO,"r":500.0}]},
+	"bundles": {"name":"The Cocoon Orchard","theme":"depths","chest":[0,-190,"part"],"major":true,"guarded":true,
+		"camps":[[-280,80,{"trapdoor":1}],[250,-140,{"imp":3}]],"f":[{"t":"silkwood","p":Vector2.ZERO,"r":455.0}]},
+	"crossing": {"name":"The Weaver's Crossing","theme":"depths","chest":[345,0,"xp"],"major":true,"guarded":true,
+		"camps":[[320,60,{"brute":1}],[335,-220,{"spitter":1}],[-350,130,{"trapdoor":1}]],
+		"f":[{"t":"silkwood","p":Vector2.ZERO,"r":470.0}]},
+	"brood": {"name":"The Nursery","theme":"depths","chest":[0,-90,"part"],"major":true,"guarded":true,
+		"camps":[[-310,-70,{"trapdoor":1}],[310,70,{"trapdoor":1}]],"f":[{"t":"silkwood","p":Vector2.ZERO,"r":450.0}]},
 	"rootdoor": {"name": "The Root Door", "theme": "earth", "camps": [], "f": [
 		{"t": "spring", "p": Vector2(0, -40), "r": 80.0}, {"t": "rock", "p": Vector2(-240, -150), "r": 56.0}, {"t": "rock", "p": Vector2(240, -170), "r": 50.0},
 		{"t": "wall", "a": Vector2(-330, 120), "b": Vector2(-250, 230)}, {"t": "wall", "a": Vector2(330, 110), "b": Vector2(260, 230)}]},
