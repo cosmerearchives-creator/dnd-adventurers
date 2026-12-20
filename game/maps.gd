@@ -4,7 +4,7 @@ extends RefCounted
 ##
 ## To change a map, edit it in LAYOUTS. Positions are from the middle of the screen, which
 ## shows about x -640..640 and y -360..360.
-##   shape   the floor: the union of these pieces. Outside is lava, or on a sky map open air:
+##   shape   the floor: the union of these pieces. The theme sets the surroundings:
 ##           there, the edge and every hole are death pits.
 ##             ["oct", x, y, width, height, corner cut]   ["ell", x, y, rx, ry]
 ##             ["poly", x1, y1, x2, y2, ...]
@@ -40,7 +40,10 @@ const Cinders = preload("res://cinders.gd")
 const Works = preload("res://works.gd")
 const Silk = preload("res://silk.gd")
 
+const Charge = preload("res://charge.gd")
+
 const THEMES := {
+	"charge": {"name": "Charge", "floor": Color("655039"), "lines": Color("513e2c")},
 	"lava": {"name": "Ember", "floor": Color(0.34, 0.26, 0.27), "lines": Color(0.26, 0.19, 0.21)},
 	"trap": {"name": "Static", "floor": Color(0.25, 0.27, 0.36), "lines": Color(0.19, 0.2, 0.29)},
 	"grove": {"name": "Grove", "floor": Color(0.27, 0.34, 0.22), "lines": Color(0.21, 0.27, 0.17)},
@@ -50,7 +53,7 @@ const THEMES := {
 	"sky": {"name": "Sky", "floor": Color(0.38, 0.43, 0.52), "lines": Color(0.31, 0.36, 0.45)},
 	"silk": {"name": "Silk", "floor": Color(0.3, 0.29, 0.38), "lines": Color(0.24, 0.23, 0.32)},
 }
-const THEME_ORDER := ["lava", "trap", "grove", "sky", "earth", "silk"]
+const THEME_ORDER := ["lava", "trap", "grove", "sky", "earth", "silk", "charge"]
 const GALE_PUSH := 340.0  # faster than any bug walks, so a gale only goes one way
 
 const LAVA_DPS := 18.0
@@ -149,6 +152,45 @@ static var LAYOUTS := [
 		{"t": "wall", "a": Vector2(0, -315), "b": Vector2(0, 315), "period": 14.0, "phase": 6.0, "up": 5.0},
 		{"t": "rock", "p": Vector2(-270, -150), "r": 28.0}, {"t": "rock", "p": Vector2(270, 150), "r": 28.0},
 		{"t": "rock", "p": Vector2(270, -150), "r": 28.0}, {"t": "rock", "p": Vector2(-270, 150), "r": 28.0},
+]},
+	# Charge
+	{"id": "stampede", "theme": "charge", "name": "Stampede", "hint": "Watch the dust. A herd of horned beetles is coming through!",
+		"shape": [["oct", 0, 0, 1080, 620, 100]], "spawns": [Vector2(-410, 0), Vector2(410, 0)], "f": [
+		{"t": "herd", "p": Vector2(0, -160), "dir": 1, "period": 8.4, "phase": 7.0},
+		{"t": "herd", "p": Vector2.ZERO, "dir": -1, "period": 8.4, "phase": 4.2},
+		{"t": "herd", "p": Vector2(0, 160), "dir": 1, "period": 8.4, "phase": 1.4},
+]},
+	{"id": "ricochet", "theme": "charge", "name": "Ricochet", "hint": "Angled shell plates bounce shots and amplify knockback. Bank a shot around cover.",
+		"shape": [["oct", 0, 0, 1080, 630, 130]], "spawns": [Vector2(-420, 0), Vector2(420, 0)], "f": [
+		{"t": "wall", "rail": true, "a": Vector2(270, 80), "b": Vector2(125, 215)},
+		{"t": "wall", "rail": true, "a": Vector2(270, -80), "b": Vector2(125, -215)},
+		{"t": "wall", "rail": true, "a": Vector2(-270, 80), "b": Vector2(-125, 215)},
+		{"t": "wall", "rail": true, "a": Vector2(-270, -80), "b": Vector2(-125, -215)},
+		{"t": "rock", "p": Vector2.ZERO, "r": 44.0},
+]},
+	{"id": "splinter", "theme": "charge", "name": "Splinterwood", "hint": "Three shots break a log. Dash through one or slam a rival into it to smash it instantly.",
+		"shape": [["oct", 0, 0, 1080, 620, 75]], "spawns": [Vector2(-425, 0), Vector2(425, 0)], "f": [
+		{"t": "wall", "wood": 3, "a": Vector2(-215, -208), "b": Vector2(-215, -72)},
+		{"t": "wall", "wood": 3, "a": Vector2(-215, -55), "b": Vector2(-215, 80)},
+		{"t": "wall", "wood": 3, "a": Vector2(0, -200), "b": Vector2(0, -85)},
+		{"t": "wall", "wood": 3, "a": Vector2(0, 85), "b": Vector2(0, 200)},
+		{"t": "wall", "wood": 3, "a": Vector2(215, -80), "b": Vector2(215, 55)},
+		{"t": "wall", "wood": 3, "a": Vector2(215, 72), "b": Vector2(215, 208)},
+]},
+	{"id": "boulders", "theme": "charge", "name": "Boulder Run", "hint": "Shoot or dash into a rolling stone to send it toward a rival. Watch the rebound!",
+		"shape": [["oct", 0, 0, 1060, 610, 85]], "spawns": [Vector2(-425, 0), Vector2(425, 0)], "f": [
+		{"t": "ball", "p": Vector2(-140, -135), "v": Vector2(195, 73), "r": 33.0},
+		{"t": "ball", "p": Vector2(140, 135), "v": Vector2(-195, -73), "r": 33.0},
+]},
+	{"id": "gauntlet", "theme": "charge", "name": "The Gauntlet", "hint": "Pass between the stone jaws while they are apart. A closing pair will crush you.",
+		"shape": [["oct", 0, 0, 1100, 610, 65]], "spawns": [Vector2(-440, 0), Vector2(440, 0)], "f": [
+		{"t": "press", "p": Vector2(-235, 0), "period": 5.4, "phase": 0},
+		{"t": "press", "p": Vector2(0, 0), "period": 5.4, "phase": 1.8},
+		{"t": "press", "p": Vector2(235, 0), "period": 5.4, "phase": 3.6},
+]},
+	{"id": "titan", "theme": "charge", "name": "The Titan's Back", "hint": "Brace when the Titan bucks. Its wing cases split down the gold seam. Dash across or run around the ends.",
+		"shape": [["ell", 0, 0, 482, 273]], "spawns": [Vector2(-355, 0), Vector2(355, 0)], "min_radius": 305.0, "f": [
+		{"t": "shift", "box": Rect2(-273, -44, 546, 88), "d": -1, "period": 10.0, "phase": 5.0, "up": 2.8},
 ]},
 	# ------------------------------------------------ wind
 	{"id": "crosswinds", "theme": "sky", "name": "Crosswinds", "hint": "Fall and you are gone. The wind takes you, and your shots.",
@@ -262,7 +304,7 @@ static var LAYOUTS := [
 		{"t": "rock", "p": Vector2(-135, -40), "r": 26.0},
 		{"t": "rock", "p": Vector2(135, 40), "r": 26.0},
 ]},
-	{"id": "crucible", "theme": "lava", "name": "The Crucible", "hint": "A diamond round a lake of fire. The points are a long fall.", "min_radius": 230.0,
+	{"id": "crucible", "theme": "lava", "backdrop": "lava", "name": "The Crucible", "hint": "A diamond round a lake of fire. The points are a long fall.", "min_radius": 230.0,
 		"shape": [["poly", -560, 0, 0, -325, 560, 0, 0, 325]],
 		"spawns": [Vector2(-370, 0), Vector2(360, 0)], "f": [
 		{"t": "pool", "p": Vector2(0, 0), "r": 112.0},
@@ -271,7 +313,7 @@ static var LAYOUTS := [
 		{"t": "rock", "p": Vector2(-200, 95), "r": 28.0},
 		{"t": "rock", "p": Vector2(200, 95), "r": 28.0},
 ]},
-	{"id": "rivers", "theme": "lava", "name": "Rivers of Fire", "hint": "Cross at the gaps, or burn.",
+	{"id": "rivers", "theme": "lava", "backdrop": "lava", "name": "Rivers of Fire", "hint": "Cross at the gaps, or burn.",
 		"shape": [["oct", 0, 0, 1100, 320, 0], ["oct", 0, 0, 500, 650, 0]],
 		"spawns": [Vector2(-390, 0), Vector2(390, 0)], "ways": [Vector2(-90, -138), Vector2(90, -138), Vector2(-90, 138), Vector2(90, 138)], "f": [
 		{"t": "river", "a": Vector2(0, -325), "b": Vector2(0, -215), "w": 28.0},
@@ -297,7 +339,7 @@ static var LAYOUTS := [
 		{"t": "rock", "p": Vector2(-125, 0), "r": 24.0},
 		{"t": "rock", "p": Vector2(125, 0), "r": 24.0},
 ]},
-	{"id": "furnace", "theme": "lava", "name": "The Turning Furnace", "hint": "Arms of fire sweep the floor. The far corners are safe, for now.",
+	{"id": "furnace", "theme": "lava", "backdrop": "lava", "name": "The Turning Furnace", "hint": "Arms of fire sweep the floor. The far corners are safe, for now.",
 		"shape": [["poly", -560, 0, -300, -325, 300, -325, 560, 0, 300, 325, -300, 325]],
 		"spawns": [Vector2(-420, 0), Vector2(420, 0)], "f": [
 		{"t": "arm", "angle": PI / 2.0, "spin": 0.5, "len": 335.0},
@@ -470,6 +512,7 @@ var id := ""
 var title := ""
 var hint := ""
 var theme := ""
+var backdrop := ""  # Optional setting independent of combat theme.
 var min_radius := 140.0
 var shapes: Array = []   # polygons making up the floor; empty means a plain circle
 var spawns: Array = []
@@ -618,6 +661,7 @@ static func make(map_id: String):
 		m.title = layout.name
 		m.hint = layout.hint
 		m.theme = layout.theme
+		m.backdrop = layout.get("backdrop", "")
 		m.min_radius = layout.get("min_radius", 185.0)
 		m.spawns = layout.spawns
 		m.ways = layout.get("ways", [])
@@ -836,7 +880,7 @@ func dry_spot(p: Vector2) -> Vector2:
 
 ## Burrow maps are walled in: the edge is a straight wall, not a drop or lava.
 func walled() -> bool:
-	return theme == "earth" or theme == "silk"
+	return theme == "earth" or theme == "silk" or (theme == "charge" and id != "titan")
 
 
 ## A silk map's edge is a wall of webs: whatever walks into it is caught, and shots stop.
@@ -846,7 +890,7 @@ func webbed() -> bool:
 
 ## Sky maps hang over nothing: whatever goes down there is gone.
 func deadly() -> bool:
-	return theme == "sky" and not id.begins_with("area")  # in the adventure a fall only hurts
+	return id == "titan" or (theme == "sky" and not id.begins_with("area"))  # in the adventure a fall only hurts
 
 
 ## Can a step from `from` land on `to`? Down is always fine; a cliff or a pit is not.
@@ -917,6 +961,8 @@ func burning(p: Vector2, soon: bool = false, fixed_only: bool = false) -> bool:
 
 ## Is a wall standing right now? Permanent walls always are.
 func standing(f: Dictionary) -> bool:
+	if f.has("wood"):
+		return f.wood > 0
 	if not f.has("period"):
 		return true
 	var c := _cycle(f)
@@ -925,6 +971,8 @@ func standing(f: Dictionary) -> bool:
 
 ## Somewhere a computer player should not walk. Monsters only know to avoid fire.
 func danger(p: Vector2, clever: bool) -> bool:
+	if theme == "charge" and Charge.danger(self, p):
+		return true
 	if burning(p, true) or height(p) < 0.0:
 		return true
 	for f in here(p):
@@ -1338,6 +1386,8 @@ func update(delta: float, arena) -> void:
 	Tide.update(self, arena)
 	Cinders.update(self, arena)
 	Works.update(self, delta, arena)
+	if theme == "charge":
+		Charge.update(self, arena, delta)
 	if webbed():
 		Silk.update(self, delta, arena)
 	for a in arena.actors:
@@ -1450,6 +1500,8 @@ func _push_off_wall(a, f: Dictionary) -> void:
 		n = a.last_pos - near
 	if n == Vector2.ZERO:
 		n = (f.b - f.a).orthogonal()
+	if theme == "charge" and Charge.wall_contact(self, f, a, n.normalized()):
+		return
 	a.pos = near + n.normalized() * gap
 
 
@@ -1490,7 +1542,20 @@ func _random_effect(a, f: Dictionary, arena) -> void:
 # ---------------------------------------------------------------- drawing the floor
 
 ## The platform of a shaped map: a dark underside, a glowing rim and the floor itself.
+func edge_color(t: float) -> Color:
+	if backdrop == "lava":
+		return Color(1.0, 0.55 + 0.1 * sin(t * 4.0), 0.15, 0.95)
+	match theme:
+		"lava": return Color("b9a9a4")
+		"grove": return Color("9dd578")
+		"trap": return Color("76deff")
+		_: return Color(0.8, 0.9 + 0.05 * sin(t * 2.0), 1.0, 0.95)
+
+
 func draw_platform(c: CanvasItem, t: float) -> void:
+	if id == "titan":
+		Charge.titan(c, self)
+		return
 	var k := radius / 345.0
 	var look: Dictionary = THEMES[theme]
 	var pieces: Array = []
@@ -1537,7 +1602,7 @@ func draw_platform(c: CanvasItem, t: float) -> void:
 			if on_floor(q) and on_floor(q + Vector2(10, 10)) and on_floor(q - Vector2(10, 10)):
 				c.draw_rect(Rect2(q, Vector2(6, 6) if i % 3 else Vector2(10, 4)), look.lines)
 		return
-	var rim := Color(0.8, 0.9 + 0.05 * sin(t * 2.0), 1.0, 0.95) if deadly() else Color(1.0, 0.55 + 0.1 * sin(t * 4.0), 0.15, 0.95)
+	var rim := edge_color(t)
 	for i in pieces.size():
 		c.draw_polyline(outlines[i], rim, 14.0, true)
 		for p in pieces[i]:
@@ -1681,9 +1746,11 @@ func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 		if f.t == "tide" and _seen(f, view):
 			Tide.draw_over(c, self, f)
 	for f in features:
-		if f.t == "shift" and _seen(f, view):
+		if f.t == "shift" and id != "titan" and _seen(f, view):
 			_draw_shift(c, f)
 	Works.draw(c, self, view)
+	if theme == "charge":
+		Charge.draw(c, self)
 	if id == "dandelion":
 		_draw_clock(c)
 	for f in features:
@@ -1946,6 +2013,9 @@ func _bar(c: CanvasItem, a: Vector2, b: Vector2, w: float, color: Color) -> void
 
 
 func _draw_wall(c: CanvasItem, f: Dictionary) -> void:
+	if theme == "charge":
+		Charge.draw_wall(c, f)
+		return
 	if f.get("look", theme) == "grove":
 		_bar(c, f.a + Vector2(0, 7), f.b + Vector2(0, 7), WALL_HALF, Color(0, 0, 0, 0.3))
 		_bar(c, f.a, f.b, WALL_HALF + 2.0, Color(0.12, 0.08, 0.05))

@@ -33,6 +33,38 @@ static func tint(a) -> Color:
 
 
 ## On a big map only the part around `center` (half the screen plus a margin) is painted.
+## Unassigned arenas and Practice get a cool, quiet ground. Lava is selected explicitly by individual layouts.
+static func surroundings(c: CanvasItem, theme: String, t: float, center: Vector2, half: Vector2) -> void:
+	var base: Color = {"charge": Color("182d2b"), "earth": Color("211e2c"), "lava": Color("27232e"), "trap": Color("101c39"), "grove": Color("122b26")}.get(theme, Color("182033"))
+	c.draw_rect(Rect2(center - half, half * 2.0), base)
+	for i in 128:
+		var p := Vector2(fposmod(i * 317.7, 1680.0) - 840.0, fposmod(i * 103.6 + i * i * 0.71, 980.0) - 490.0)
+		if absf(p.x) < 220 and absf(p.y) < 125:
+			continue
+		var r := 14.0 + fposmod(i * 17.0, 32.0)
+		match theme:
+			"trap":
+				var turn := p + Vector2(r * 1.8, 0)
+				c.draw_polyline(PackedVector2Array([p, turn, turn + Vector2(r,r)]), Color("20375a"), 3, true)
+				c.draw_circle(p, 4, Color(0.32,0.79,1.0,0.42 + 0.27 * sin(i + t * 2.2)))
+			"grove":
+				var stem := Vector2.from_angle(i * 2.4 + sin(t + i) * 0.1) * r
+				var side := stem.orthogonal() * 0.52
+				c.draw_colored_polygon(PackedVector2Array([p - stem, p + side, p + stem, p - side]), Color("275542") if i % 2 else Color("1a4338"))
+				c.draw_line(p - stem, p + stem * 0.6, Color("396850"), 2.0)
+			"earth", "charge", "lava":
+				var rock := PackedVector2Array()
+				for j in 6:
+					rock.append(p + Vector2.from_angle(j * TAU / 6 + i) * r * (0.85 + 0.15 * sin(i + j)))
+				c.draw_colored_polygon(rock, base.lightened(0.045 + 0.022 * (i % 3)))
+				c.draw_line(rock[4], rock[5], base.lightened(0.16), 2.0)
+				if theme == "charge" and i % 3 == 0:
+					for j in 3:
+						c.draw_line(p, p + Vector2(j * 10 - 10, -24 + 4 * j), Color("52735b"), 3.0, true)
+			_:
+				c.draw_circle(p, r * 0.65, base.lightened(0.035))
+
+
 static func lava(c: CanvasItem, t: float, k: float = 1.0, center: Vector2 = Vector2.ZERO, half: Vector2 = Vector2(1400, 800)) -> void:
 	if k <= 1.0:
 		c.draw_rect(Rect2(-1400, -800, 2800, 1600), Color(0.55, 0.13, 0.06))
@@ -64,17 +96,17 @@ static func platform(c: CanvasItem, r: float, full: float, t: float, floor_color
 	if OS.has_feature("web"):
 		# Phone build only: rims as rings, so just the platform itself fills the screen.
 		c.draw_arc(Vector2(0, 14), r + 1.0, 0, TAU, 96, Color(0.13, 0.09, 0.1), 10.0, true)
-		c.draw_arc(Vector2.ZERO, r + 3.5, 0, TAU, 96, Color(1.0, 0.55 + 0.1 * sin(t * 4.0), 0.15, 0.8), 8.0, true)
+		c.draw_arc(Vector2.ZERO, r + 3.5, 0, TAU, 96, Color(0.55, 0.77 + 0.06 * sin(t * 2.0), 0.92, 0.8), 8.0, true)
 	else:
 		c.draw_circle(Vector2(0, 14), r + 4.0, Color(0.13, 0.09, 0.1))
-		c.draw_circle(Vector2.ZERO, r + 7.0, Color(1.0, 0.55 + 0.1 * sin(t * 4.0), 0.15, 0.8))
+		c.draw_circle(Vector2.ZERO, r + 7.0, Color(0.55, 0.77 + 0.06 * sin(t * 2.0), 0.92, 0.8))
 	c.draw_circle(Vector2.ZERO, r, floor_color)
 	for ring in [0.72, 0.42]:
 		c.draw_arc(Vector2.ZERO, r * ring, 0, TAU, 72, line_color, 3.0, true)
 	for i in 12:
 		var d := Vector2.from_angle(TAU * i / 12.0)
 		c.draw_line(d * r * 0.42, d * r, line_color, 3.0, true)
-	c.draw_arc(Vector2.ZERO, r * 0.2, 0, TAU, 48, Color(0.9, 0.55, 0.25, 0.35), 5.0, true)
+	c.draw_arc(Vector2.ZERO, r * 0.2, 0, TAU, 48, Color(0.55, 0.77, 0.92, 0.35), 5.0, true)
 
 
 static func zone(c: CanvasItem, z: Dictionary) -> void:

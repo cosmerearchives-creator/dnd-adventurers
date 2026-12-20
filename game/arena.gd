@@ -183,12 +183,14 @@ func _ready() -> void:
 		else:
 			var age: float = time + INTRO - maxf(0.0, intro_t)
 			var half: Vector2 = get_viewport_rect().size / 2.0 + Vector2(220, 220)
-			if map.webbed():
+			if map.backdrop == "lava":
+				Art.lava(c, age, 1.0, cam.position, half)
+			elif map.webbed():
 				Silk.backdrop(c, age, cam.position, half)
 			elif map.deadly():
 				Art.sky(c, age, 1.0, cam.position, half)
 			else:
-				Art.lava(c, age, 1.0, cam.position, half)
+				Art.surroundings(c, map.theme, age, cam.position, half)
 	add_child(lava_layer)
 	platform_layer = Layer.new()
 	platform_layer.show_behind_parent = true
@@ -394,6 +396,7 @@ func _load_map(id: String) -> void:
 		a.placed = false
 	if platform_layer != null:
 		platform_layer.queue_redraw()
+		lava_layer.queue_redraw()
 		cover_layer.queue_redraw()
 
 
@@ -424,7 +427,7 @@ func _process(delta: float) -> void:
 		lava_age = 0.0
 		lava_layer.queue_redraw()
 	# The island never shrinks, so its picture only needs repainting once.
-	if (platform_age > 0.12 and not adventure) or absf(radius - drawn_radius) > 0.6:
+	if map.id == "titan" or (platform_age > 0.12 and not adventure) or absf(radius - drawn_radius) > 0.6:
 		platform_age = 0.0
 		drawn_radius = radius
 		platform_layer.queue_redraw()
@@ -685,7 +688,7 @@ func _update_actor(a, delta: float) -> void:
 		a.lava_t -= delta
 		if a.lava_t <= 0.0:
 			a.lava_t = 0.12
-			fx.append({"kind": "spark", "pos": a.pos + Vector2(randf_range(-12, 12), randf_range(-6, 10)), "t": 0.4, "max": 0.4, "color": Color(1.0, 0.75, 0.2), "r": 4.0})
+			fx.append({"kind": "spark", "pos": a.pos + Vector2(randf_range(-12, 12), randf_range(-6, 10)), "t": 0.4, "max": 0.4, "color": map.edge_color(time), "r": 4.0})
 		if map.shapes.is_empty():
 			a.pos = a.pos.limit_length(full_radius + 60.0)
 		else:
@@ -1749,6 +1752,8 @@ func _update_shots(delta: float) -> void:
 		var wild: bool = p.get("wild", false)
 		var gone := false
 		var wall = map.solid_at(p.pos, p.r)
+		if map.theme == "charge":
+			wall = Maps.Charge.shot(map, p, wall)
 		if wall == null and map.height(p.pos) > p.h + Maps.STEP:
 			wall = {"t": "wall"}  # the face of a cliff
 		if wall == null and map.webbed() and not map.on_floor(p.pos):
@@ -3407,6 +3412,10 @@ func _net_pack(peer: int = 0) -> Dictionary:
 		for k in NET_FLOOR:
 			if f.has(k) and f[k] != 0.0 and f[k] != -9.0:
 				d[k] = f[k]
+		if f.t == "ball":
+			d.ball = [f.p, f.v]
+		if f.has("wood"):
+			d.wood = f.wood
 		if f.t == "weaver" and f.has("ang"):
 			d["wv"] = {"p": f.p, "look": f.look, "mode": f.mode, "timer": f.timer, "aim": f.aim_at != null,
 				"grabs": f.grabs.map(func(g): return {"spot": g.spot, "t": g.t}),
@@ -3499,6 +3508,11 @@ func net_apply(s: Dictionary) -> void:
 		for k in NET_FLOOR:
 			if f.has(k):
 				f[k] = d.get(k, 0.0)
+		if d.has("ball"):
+			f.p = d.ball[0]
+			f.v = d.ball[1]
+		if d.has("wood"):
+			f.wood = d.wood
 		if d.has("wv"):
 			var w: Dictionary = d.wv
 			f.ang = 0.0

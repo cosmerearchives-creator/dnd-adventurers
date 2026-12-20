@@ -78,9 +78,11 @@ Godot 4.5.1 is at `D:\The Amnesia Dimension\Local Toolchain\Godot451\` (newer th
 - Ability picks: draft cards show the short `desc` and a looping demonstration of the attack hitting a training dummy (`abilitydemo.gd`, drawn from the ability's kind and fields: a new ability needs no extra art; check with `run_hidden.ps1 -Test demoshots`). No damage numbers there; the Practice Range still shows them.
 
 ## Maps
-- `game/maps.gd` holds the arena maps (36 layouts, six each for lava, trap, grove, sky, earth and silk) as data in `LAYOUTS`, plus how each feature behaves and is drawn. Arena mode takes a new one each round (`Maps.run_order`); the Practice Range menu steps through them; Adventure has none yet.
+- `game/maps.gd` holds the arena maps (42 layouts, six each for lava, trap, grove, sky, earth, silk and charge) as data in `LAYOUTS`, plus how each feature behaves and is drawn. Arena mode takes a new one each round (`Maps.run_order`); the Practice Range menu steps through them; Adventure has none yet.
+- Reserve lava and fire outside the arena for levels explicitly themed around them. Any theme can opt in with `"backdrop": "lava"` on a specific layout. Rivers of Fire feeds its channels from the surrounding lava, The Crucible sits in a molten basin and The Turning Furnace stands above its fire. Theme alone never selects `Art.lava`. Use `Art.surroundings` or a dedicated backdrop for other themes, with a neutral default for Practice and new maps. Match the edge and off-floor particles to the theme.
+- Charge (`game/charge.gd`) includes Stampede (beetle herds), Ricochet (angled rails), Splinterwood (breakable logs), Boulder Run (redirect stones with shots or dashes), The Gauntlet (closing jaws) and The Titan's Back (bucks, then opens a deadly seam). Host snapshots carry log durability and rolling stone positions and velocities.
 - `--headless -- --hazardtest` checks each map mechanic; `scripts/run_hidden.ps1 -Test "maptest --baked"` screenshots them all.
-- Maps are not circles: each has a `shape` (union of polygons; outside is lava), `spawns`, and `ways` for computer players to get round gaps. Use `map.on_floor(pos)`, never `pos.length() > radius`. The plain practice platform and Adventure are still circles (empty `shapes`).
+- Maps are not circles: each has a `shape` (union of polygons), `spawns`, and `ways` for computer players to get round gaps. Use `map.on_floor(pos)`, never `pos.length() > radius`. The plain practice platform and Adventure are still circles (empty `shapes`).
 - Friendly hits: a bug's attacks land on teammate bugs with knockback only (`arena.teammate` / `arena.shove`), never damage, burn or self-heal. Monsters don't hit each other. Healing bursts and patches don't push teammates.
 
 ## Duel

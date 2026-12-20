@@ -4566,6 +4566,8 @@ func _map_test() -> void:
 		if arena:
 			arena.queue_free()
 		start_round()
+		# A quick elimination during a screenshot must not start a draft.
+		arena.finished.disconnect(_on_round_finished)
 		await _wait(5.0)
 		print("PERF map %s: %.0f draw calls, %d bugs alive" % [all[i], Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 			arena.actors.filter(func(a): return a.alive).size()])
@@ -4692,6 +4694,65 @@ func _hazard_test() -> void:
 	arena.map.time += Maps.CLOCK_REST
 	arena._catch_gale(orbit, 0.02)
 	report.call("wind returns without recapturing the shot", not arena.map.wind_at(me.pos).is_zero_approx() and orbit.vel.normalized().dot(orbit.pos.normalized()) > 0.99)
+	me.knock = Vector2.ZERO
+	for key in ["stampede", "ricochet", "splinter", "boulders", "gauntlet", "titan"]:
+		var charge_map = Maps.make(key)
+		report.call(key + " safe starts", charge_map.theme == "charge" and charge_map.spawns.all(func(at): return charge_map.on_floor(at) and not charge_map._bad_start(at)))
+	fresh.call("stampede", Vector2(0, -160))
+	arena.map.time = 1.4 + Maps.Charge.HERD_WARN + 615.0 / 490.0
+	me.knock = Vector2.ZERO
+	arena.map.update(0.01, arena)
+	report.call("herd carries a bug", me.knock.x > 0.0)
+	fresh.call("ricochet", Vector2.ZERO)
+	var rail: Dictionary = arena.map.features[0]
+	var normal: Vector2 = (rail.b - rail.a).orthogonal().normalized()
+	var bolt := {"pos": rail.a.lerp(rail.b, 0.5) + normal * 12, "vel": -normal * 400, "r": 8.0}
+	var bank = Maps.Charge.shot(arena.map, bolt, rail)
+	me.knock = -normal * 300.0
+	Maps.Charge.wall_contact(arena.map, rail, me, normal)
+	report.call("rail banks shots and amplifies shoves", bank == null and bolt.vel.dot(normal) > 390 and me.knock.dot(normal) > 400)
+	fresh.call("splinter", Vector2.ZERO)
+	var log_wall: Dictionary = arena.map.features[0]
+	for i in 3:
+		Maps.Charge.shot(arena.map, bolt, log_wall)
+	report.call("timber breaks on third hit", arena.map.solid_at(log_wall.a, 1.0) == null)
+	var other_log: Dictionary = arena.map.features[1]
+	me.rush_t = 0.1
+	Maps.Charge.wall_contact(arena.map, other_log, me, Vector2.LEFT)
+	me.rush_t = 0.0
+	report.call("dash breaks timber and clears route", other_log.wood == 0 and arena.map.grid == null)
+	fresh.call("boulders", Vector2.ZERO)
+	var ball: Dictionary = arena.map.features[0]
+	bolt.pos = ball.p
+	bolt.vel = Vector2.DOWN * 400
+	Maps.Charge.shot(arena.map, bolt, null)
+	report.call("shot redirects a stone", ball.v == Vector2.DOWN * 450)
+	ball.p = Vector2(496, 0)
+	ball.v = Vector2.RIGHT * 440
+	Maps.Charge.roll(arena.map, ball, 0.03)
+	report.call("boulder rebounds inside the rim", ball.v.x < 0 and ball.p.x <= 497.1)
+	me.pos = ball.p + Vector2(0, 12)
+	me.rush_dir = Vector2.UP
+	me.rush_t = 0.15
+	arena.map.update(0.01, arena)
+	me.rush_t = 0.0
+	report.call("dash steers a boulder", ball.v.y < -500)
+	fresh.call("gauntlet", Vector2(-235, 0))
+	me.knock = Vector2.ZERO
+	arena.map.time = 2.45
+	arena.practice = false
+	arena.map.update(0.01, arena)
+	arena.practice = true
+	report.call("jaws crush and eject", me.knock.length() > 300 and me.hp < me.max_hp)
+	fresh.call("titan", Vector2(-350, 0))
+	me.knock = Vector2.ZERO
+	arena.map.time = 3.99
+	arena.map.update(0.02, arena)
+	report.call("titan bucks before opening", me.knock.length() > 150)
+	arena.map.time = 6.2
+	report.call("wing gap and end bridge", arena.map.height(Vector2.ZERO) < 0 and arena.map.height(me.pos) == 0)
+	arena.map.time = 9.0
+	report.call("wing cases close", arena.map.height(Vector2.ZERO) == 0)
 	me.knock = Vector2.ZERO
 	# fired into the wind from inside it, it comes straight back
 	fresh.call("crosswinds", Vector2(100, -182))
