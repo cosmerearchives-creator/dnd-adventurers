@@ -124,6 +124,14 @@ var net_next := 1
 var net_known := {}    # host: which actors have had their fixed details sent
 var nets := {}         # client: the actors it has been told about, by nid
 var net_send_t := 0.0
+# A friend's own bug is moved at once by their keys, then eased towards where the host says it is:
+# the host's position is old by the round trip, so the walking done since then is added to it.
+var pred_hist: Array = []     # [time, displacement] for each recent frame
+var pred_gain := 1.0          # how much of the intended walking the host really lets happen (walls, roots)
+var pred_intent := 0.0        # intended walking since the last snapshot
+var pred_last := Vector2.INF  # the host's position at the last snapshot
+var pred_speed := 0.0
+var pred_key := ""
 
 # Touch controls: left stick walks, the big button attacks (tap = primary,
 # hold and swipe = the others), and two small buttons for movement and shield.
@@ -3448,7 +3456,12 @@ func net_apply(s: Dictionary) -> void:
 				continue
 			a.set(f, d[f] if d.has(f) else _fresh.get(f))
 		a.net_pos = d.pos
-		a.facing = d.face
+		if a == me and a.control == "local":
+			_predict_sync(d.pos)
+			var off: float = a.facing.angle_to(d.face)
+			a.facing = d.face if absf(off) > 0.7 or a.rush_t > 0.0 else a.facing.rotated(off * 0.08)
+		else:
+			a.facing = d.face
 	for nid in nets.keys():
 		if not seen.has(nid):
 			actors.erase(nets[nid])
@@ -3527,6 +3540,44 @@ func _net_adv_apply(ad: Dictionary) -> void:
 		w.spot = ad.w.spot
 
 
+## One frame of the friend's own walking, remembered so it can be added to the host's older position.
+func _predict_step(delta: float) -> void:
+	var key: String = "%s%s" % [str(me.spells), me.base]
+	if key != pred_key:
+		pred_key = key
+		pred_speed = Bugs.stats(me.spells, me.base).speed * Data.PACE_SPEED
+	var walk: Vector2 = me.move.limit_length(1.0) * pred_speed * (0.45 if me.slow_t > 0.0 else 1.0) * (1.45 if me.haste_t > 0.0 else 1.0)
+	if me.root_t > 0.0 or me.stun_t > 0.0 or me.rush_t > 0.0 or me.wrap_t > 0.0:
+		walk = Vector2.ZERO
+	var now := Time.get_ticks_msec() / 1000.0
+	pred_hist.append([now, walk * delta])
+	pred_intent += walk.length() * delta
+	while pred_hist.size() > 0 and now - float(pred_hist[0][0]) > 0.6:
+		pred_hist.pop_front()
+
+
+## A snapshot arrived: how much of the walking we wanted did the host really do?
+func _predict_sync(host_pos: Vector2) -> void:
+	if pred_last != Vector2.INF and pred_intent > 8.0:
+		var real: float = host_pos.distance_to(pred_last)
+		pred_gain = lerpf(pred_gain, clampf(real / pred_intent, 0.0, 1.0), 0.5)
+		pred_intent = 0.0
+	elif pred_last == Vector2.INF:
+		pred_intent = 0.0
+	pred_last = host_pos
+
+
+## Where the friend's bug should be on screen: the host's position plus what they have walked since it was true.
+func _predicted() -> Vector2:
+	var lag: float = minf(online.rtt() + NET_STEP * 0.5, 0.35)
+	var now := Time.get_ticks_msec() / 1000.0
+	var extra := Vector2.ZERO
+	for h in pred_hist:
+		if now - float(h[0]) < lag:
+			extra += h[1]
+	return me.net_pos + extra * pred_gain
+
+
 ## What a friend's arena does each frame in place of the simulation.
 func _client_step(delta: float) -> void:
 	_turn_looks(delta)
@@ -3553,7 +3604,10 @@ func _client_step(delta: float) -> void:
 	for a in actors:
 		a.anim += delta
 		a.hurt_t = maxf(0.0, a.hurt_t - delta)
-		a.pos = a.net_pos if a.pos.distance_to(a.net_pos) > 160.0 else a.pos.lerp(a.net_pos, glide)
+		var want: Vector2 = a.net_pos
+		if a == me and a.alive and a.control == "local":
+			want = _predicted()
+		a.pos = want if a.pos.distance_to(want) > 160.0 else a.pos.lerp(want, glide)
 	if adventure and me.alive and net_area != "":
 		cam.position = cam.position.lerp(_camera_spot(), 1.0 - exp(-9.0 * delta))
 	if net_prompt_layer != null or paused:
@@ -3562,6 +3616,8 @@ func _client_step(delta: float) -> void:
 		online.send_input(Vector2.ZERO, Vector2.ZERO, 0.0)
 	elif me.alive and end_t < 0.0 and intro_t <= 0.0:
 		_read_local()
+		_predict_step(delta)
+		_turn(me, delta)
 		net_send_t -= delta
 		if net_send_t <= 0.0:
 			net_send_t = 1.0 / 30.0

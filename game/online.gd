@@ -276,6 +276,16 @@ func send_act(what: String) -> void:
 		_act.rpc_id(1, what)
 
 
+## Round trip to the host in seconds (0 when not a friend).
+func rtt() -> float:
+	if mode != "client" or multiplayer.multiplayer_peer == null:
+		return 0.0
+	var p = multiplayer.multiplayer_peer.get_peer(1)
+	if p == null:
+		return 0.0
+	return float(p.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME)) / 1000.0
+
+
 func send_input(move: Vector2, turn: Vector2, curve: float) -> void:
 	if mode == "client":
 		_ctl.rpc_id(1, move, turn, curve)
