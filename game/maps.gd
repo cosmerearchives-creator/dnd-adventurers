@@ -1721,7 +1721,7 @@ func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 		c.draw_line(at + Vector2(0, -8), at + Vector2(4, -13), Color(0.4, 0.75, 0.25), 3.0, true)
 
 
-## A pale band with arrows streaming the way it blows.
+## Wind picks up leaves and pollen. Stable phases keep the artwork independent of gameplay RNG.
 func _draw_gale(c: CanvasItem, f: Dictionary) -> void:
 	var box: Rect2 = f.box
 	var dir: Vector2 = f.dir
@@ -1729,18 +1729,48 @@ func _draw_gale(c: CanvasItem, f: Dictionary) -> void:
 	var long: float = absf(dir.x) * box.size.x + absf(dir.y) * box.size.y
 	var wide: float = absf(dir.y) * box.size.x + absf(dir.x) * box.size.y
 	var start: Vector2 = box.get_center() - dir * long / 2.0
-	c.draw_rect(box, Color(0.75, 0.95, 1.0, 0.14))
-	for edge in [-0.5, 0.5]:
-		c.draw_line(start + side * wide * edge, start + side * wide * edge + dir * long, Color(0.85, 0.98, 1.0, 0.55), 3.0, true)
-	var lanes := maxi(1, int(wide / 45.0))
-	for lane in lanes:
-		var across: float = (lane + 0.5) / lanes - 0.5
-		var along: float = fposmod(time * 230.0 + lane * 47.0, 95.0)
-		while along < long - 6.0:
-			var tip: Vector2 = start + dir * along + side * wide * across
-			c.draw_polyline(PackedVector2Array([tip - dir * 13.0 + side * 9.0, tip, tip - dir * 13.0 - side * 9.0]), Color(0.9, 0.99, 1.0, 0.6), 4.0, true)
-			c.draw_line(tip - dir * 36.0, tip - dir * 10.0, Color(0.9, 0.99, 1.0, 0.22), 3.0, true)
-			along += 95.0
+	var phase := start.dot(Vector2(0.017, 0.031))
+	var count := maxi(8, roundi(long * wide / 2600.0))
+	for i in count:
+		var seed_angle := phase + i * 2.4
+		var wave := time * (2.6 + sin(seed_angle)) + seed_angle
+		var across := fposmod(i * 0.618 + phase, 1.0) - 0.5
+		var offset := side * (wide * across + 6.0 * sin(wave))
+		var speed := 222.0 + 62.0 * cos(seed_angle * 1.7)
+		var x := fposmod(time * speed + long * sin(seed_angle * 3.1), long)
+		var p := start + dir * x + offset
+		var fade := smoothstep(0.0, 32.0, minf(x, long - x))
+		if i % 3 == 0:
+			# A broad, translucent wake with a fine tapered highlight.
+			var reach := minf(x, 108.0 + 51.0 * cos(seed_angle))
+			if reach < 2.0:
+				continue
+			var spine := PackedVector2Array()
+			var ribbon := PackedVector2Array()
+			for j in 11:
+				var u := j * 0.1
+				var bend := (sin(wave - u * 4.0) - sin(wave)) * reach * 0.055
+				var mid := p - dir * reach * u + side * bend
+				spine.append(mid)
+				var radius := 0.1 + 1.35 * sin(PI * u) * (1.6 - u)
+				ribbon.append(mid + side * radius)
+			for j in range(10, -1, -1):
+				ribbon.append(2.0 * spine[j] - ribbon[j])
+			var wake := ribbon.duplicate()
+			for j in 11:
+				var spread := (ribbon[j] - spine[j]) * 3.5
+				wake[j] = spine[j] + spread
+				wake[21 - j] = spine[j] - spread
+			c.draw_colored_polygon(wake, Color(0.68, 0.95, 1.0, fade * 0.13))
+			c.draw_colored_polygon(ribbon, Color(0.88, 1.0, 1.0, fade * 0.68))
+		elif i % 3 == 1 and i % 2 == 1:
+			var axis := dir.rotated(0.62 * sin(wave * 1.8)) * (8.5 + sin(seed_angle))
+			var fold := axis.orthogonal() * (0.36 + 0.16 * cos(wave * 2.3))
+			var leaf := Color(0.78, 0.94, 0.37, fade) if sin(seed_angle) > 0.0 else Color(1.0, 0.76, 0.29, fade)
+			c.draw_colored_polygon(PackedVector2Array([p - axis, p + fold, p + axis, p - fold]), leaf.darkened(0.32))
+			c.draw_colored_polygon(PackedVector2Array([p - axis, p + fold, p + axis]), leaf)
+		else:
+			c.draw_circle(p, 1.6 + 0.6 * sin(wave), Color(1.0, 0.98, 0.78, fade * 0.85), true, -1.0, true)
 
 
 func _draw_rock(c: CanvasItem, f: Dictionary) -> void:
