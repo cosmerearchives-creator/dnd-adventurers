@@ -4682,6 +4682,17 @@ func _hazard_test() -> void:
 		arena._catch_gale(orbit, 1.0 / 60.0)
 		orbit.pos += orbit.vel / 60.0
 	report.call("clock reaches opposite side with one boost", orbit.pos.distance_to(Vector2(-180, 0)) < 12.0 and is_equal_approx(orbit.lo, original * Arena.GALE_BOOST) and orbit.life > 1.6)
+	me.knock = Vector2.ZERO
+	arena.map.time = Maps.CLOCK_PERIOD - 0.01
+	arena.map.update(0.02, arena)
+	report.call("burst shoves outward and releases the shot", me.knock.x > 0.0 and orbit.get("released", false) and orbit.vel.normalized().dot(orbit.pos.normalized()) > 0.99)
+	var impulse: Vector2 = me.knock
+	arena.map.update(0.02, arena)
+	report.call("one impulse and a lull", me.knock == impulse and arena.map.wind_at(me.pos).is_zero_approx())
+	arena.map.time += Maps.CLOCK_REST
+	arena._catch_gale(orbit, 0.02)
+	report.call("wind returns without recapturing the shot", not arena.map.wind_at(me.pos).is_zero_approx() and orbit.vel.normalized().dot(orbit.pos.normalized()) > 0.99)
+	me.knock = Vector2.ZERO
 	# fired into the wind from inside it, it comes straight back
 	fresh.call("crosswinds", Vector2(100, -182))
 	arena.practice = false

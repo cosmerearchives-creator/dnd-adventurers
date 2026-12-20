@@ -191,7 +191,7 @@ static var LAYOUTS := [
 		{"t": "gale", "box": Rect2(185, -160, 115, 325), "dir": Vector2.UP},
 		{"t": "rock", "p": Vector2(-115, -232), "r": 29.0}, {"t": "rock", "p": Vector2(115, 232), "r": 29.0},
 ]},
-	{"id": "dandelion", "theme": "sky", "name": "The Dandelion Clock", "hint": "Shots orbit clockwise and can hit you on the way back. Cut across the calm center to escape.",
+	{"id": "dandelion", "theme": "sky", "name": "The Dandelion Clock", "hint": "Shots orbit clockwise. When the flower glows gold, get beyond the seeds or brace for the burst!",
 		"shape": [["ell", 0, 0, 338, 323], ["ell", -350, 0, 192, 202], ["ell", 350, 0, 192, 202]],
 		"spawns": [Vector2(-415, 0), Vector2(415, 0)], "f": [
 		{"t": "bloom", "p": Vector2.ZERO},
@@ -1078,7 +1078,7 @@ func _free_cell(p: Vector2, on_foot := false) -> Vector2i:
 ## Which way the wind blows at `p`; zero where it is still.
 func wind_at(p: Vector2) -> Vector2:
 	if id == "dandelion":
-		return clock_wind(p)
+		return Vector2.ZERO if clock_rest(time) else clock_wind(p)
 	for f in here(p):
 		if f.t == "gale" and f.box.has_point(p) or f.t == "span" and f.box.has_point(p) and Works.blowing(self, f):
 			return f.dir
@@ -1149,7 +1149,7 @@ func steer(a, move: Vector2, goal) -> Vector2:
 		return move
 	# Swim across the current when chasing someone in still air. A direct
 	# pursuit would keep turning back toward the center on the far side.
-	if id == "dandelion" and goal != null and move.dot(goal.pos - a.pos) > 0.0 and not clock_wind(a.pos).is_zero_approx():
+	if id == "dandelion" and goal != null and move.dot(goal.pos - a.pos) > 0.0 and not wind_at(a.pos).is_zero_approx():
 		if goal.pos.length() > CLOCK_OUTER:
 			var ahead := fposmod(a.pos.angle_to(goal.pos), TAU)
 			if ahead < 1.1 or ahead > TAU - 0.2:
@@ -1325,7 +1325,10 @@ func strike_area(from: Vector2, reach: float, dir: Vector2, half: float, arena) 
 # ---------------------------------------------------------------- every frame
 
 func update(delta: float, arena) -> void:
+	var before := time
 	time += delta
+	if id == "dandelion" and floori(time / CLOCK_PERIOD) > floori(before / CLOCK_PERIOD):
+		_clock_burst(arena)
 	fruit_wait -= delta
 	for f in features:
 		f.wait = maxf(0.0, f.wait - delta)
@@ -1768,6 +1771,28 @@ func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 ## toward the middle of the ring, weakly enough to walk out on either side.
 const CLOCK_INNER := 118.0
 const CLOCK_OUTER := 240.0
+const CLOCK_PERIOD := 8.0
+const CLOCK_WARN := 1.5
+const CLOCK_REST := 1.0
+
+
+static func clock_rest(t: float) -> bool:
+	return t >= CLOCK_PERIOD and fposmod(t, CLOCK_PERIOD) < CLOCK_REST
+
+
+func _clock_burst(arena) -> void:
+	for a in arena.actors:
+		if not a.alive or a.under or not a.hop.is_empty() or a.pos.length() > CLOCK_OUTER:
+			continue
+		var outward: Vector2 = a.pos.normalized() if not a.pos.is_zero_approx() else Vector2.UP
+		arena.shove(a, outward * lerpf(660.0, 350.0, a.pos.length() / CLOCK_OUTER))
+	for p in arena.shots:
+		if p.get("wild", false) and not p.get("released", false) and not clock_wind(p.pos).is_zero_approx():
+			p.released = true
+			p.vel = p.pos.normalized() * p.vel.length()
+			p.home = 0.0
+			p.life = maxf(p.life, 0.65)
+
 
 static func clock_wind(p: Vector2) -> Vector2:
 	var r := p.length()
@@ -1783,13 +1808,41 @@ static func clock_velocity(p: Vector2, speed: float, delta: float) -> Vector2:
 
 
 func _draw_clock(c: CanvasItem) -> void:
+	var cycle := fposmod(time, CLOCK_PERIOD)
+	var charge := smoothstep(CLOCK_PERIOD - CLOCK_WARN, CLOCK_PERIOD, cycle)
+	var release := clock_rest(time)
+	var growth := 1.0
+	var glow := charge * (0.78 + 0.22 * cos(18.0 * cycle))
+	if charge > 0.0:
+		c.draw_circle(Vector2.ZERO, 86.0 + 14.0 * glow, Color(1.0, 0.64, 0.1, 0.24 * glow))
+		for i in 24:
+			var angle := i * TAU / 24.0 + cycle * 0.24
+			var dist := CLOCK_OUTER - 35.0 * (1.0 - charge)
+			c.draw_arc(Vector2.ZERO, dist, angle, angle + 0.17, 6, Color(1.0, 0.82, 0.27, glow), 3.0, true)
+	if release:
+		var progress := cycle / CLOCK_REST
+		var spray := PackedVector2Array()
+		var stalks := PackedVector2Array()
+		for i in 54:
+			var way := Vector2.from_angle(i * 2.4 + 0.14 * sin(i + progress * 5.0))
+			var head: Vector2 = way * (55.0 + (365.0 + 80.0 * sin(i * 3.7)) * (1.0 - pow(1.0 - progress, 2.0)))
+			stalks.append(head - way * 25.0)
+			stalks.append(head)
+			for j in 5:
+				spray.append(head)
+				spray.append(head + way.rotated((j - 2) * 0.58) * 10.0)
+		c.draw_multiline(stalks, Color(1.0, 0.76, 0.32, 1.0 - progress), 2.5)
+		c.draw_multiline(spray, Color(1.0, 0.99, 0.86, 1.0 - progress * progress), 2.0)
+		if progress < 0.5:
+			return
+		growth = smoothstep(0.49, 1.0, progress)
 	var stems := PackedVector2Array()
 	var tufts := PackedVector2Array()
 	var tips := PackedVector2Array()
 	for i in 32:
 		var a := i * 2.4
 		var root := Vector2.from_angle(a + 0.045 * sin(time * 2.0 + a))
-		var stem := root * (61.0 + 16.0 * sin(a * 5.1))
+		var stem := root * (61.0 + 16.0 * sin(a * 5.1)) * (1.0 - 0.33 * charge) * growth
 		stems.append(root * 20.0)
 		stems.append(stem)
 		for j in 5:
@@ -1800,7 +1853,9 @@ func _draw_clock(c: CanvasItem) -> void:
 			tips.append(tip + root * 2.4)
 	c.draw_multiline(stems, Color(0.75, 0.91, 0.56, 0.52), 1.6)
 	c.draw_multiline(tufts, Color(1.0, 0.98, 0.88, 0.55), 1.2)
-	c.draw_multiline(tips, Color(1.0, 0.98, 0.82, 0.85), 2.7)
+	c.draw_multiline(tips, Color(1.0, 0.98 - 0.24 * charge, 0.82 - 0.66 * charge, 0.85), 2.7 + glow * 3.0)
+	if release:
+		return
 	# Loose parachutes rise from the flower, then follow ripples in the ring.
 	for i in 36:
 		var phase := i * 2.4

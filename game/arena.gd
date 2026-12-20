@@ -1676,7 +1676,7 @@ func _throw_back(a, reach: float) -> void:
 ## anybody's friend. It only gains once, however many gales it crosses.
 func _catch_gale(p: Dictionary, delta: float) -> void:
 	if map.id == "dandelion":
-		if Maps.clock_wind(p.pos) == Vector2.ZERO or p.vel.length() < 1.0:
+		if p.get("released", false) or map.wind_at(p.pos) == Vector2.ZERO or p.vel.length() < 1.0:
 			return
 		if not p.get("wild", false):
 			_take_shot(p, p.vel.normalized())

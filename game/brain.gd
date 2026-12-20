@@ -405,7 +405,16 @@ static func _fly(a, arena, ab: Dictionary, t, heading: float, w: float, speed: f
 	while time < life:
 		if turn != 0.0:
 			vel = vel.rotated(turn * step)
+		var clock: bool = arena.map.id == "dandelion"
 		var wind: Vector2 = arena.map.wind_at(pos)
+		if clock:
+			var at: float = arena.map.time + time
+			wind = Maps.clock_wind(pos)
+			if Maps.clock_rest(at):
+				if wild and wind != Vector2.ZERO and not Maps.clock_rest(at - step):
+					vel = pos.normalized() * vel.length()
+					life = maxf(life, time + 0.65)
+				wind = Vector2.ZERO
 		if wind != Vector2.ZERO and not wild:
 			wild = true
 			turn = 0.0
