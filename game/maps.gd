@@ -48,7 +48,11 @@ var glow: Glow
 const Colony = preload("res://colony.gd")
 var colony: Colony
 
+const Shore = preload("res://shore.gd")
+var shore: Shore
+
 const THEMES := {
+	"tide": {"name": "Tide", "floor": Color("bc9367"), "lines": Color("a27d5b")},
 	"swarm": {"name": "Swarm", "floor": Color("674437"), "lines": Color("54362e")},
 	"glow": {"name": "Glow", "floor": Color("203c53"), "lines": Color("284b61")},
 	"charge": {"name": "Charge", "floor": Color("655039"), "lines": Color("513e2c")},
@@ -61,7 +65,7 @@ const THEMES := {
 	"sky": {"name": "Sky", "floor": Color(0.38, 0.43, 0.52), "lines": Color(0.31, 0.36, 0.45)},
 	"silk": {"name": "Silk", "floor": Color(0.3, 0.29, 0.38), "lines": Color(0.24, 0.23, 0.32)},
 }
-const THEME_ORDER := ["lava", "trap", "grove", "sky", "earth", "silk", "charge", "glow", "swarm"]
+const THEME_ORDER := ["lava", "trap", "grove", "sky", "earth", "silk", "charge", "glow", "swarm", "tide"]
 const GALE_PUSH := 340.0  # faster than any bug walks, so a gale only goes one way
 
 const LAVA_DPS := 18.0
@@ -161,6 +165,28 @@ static var LAYOUTS := [
 		{"t": "rock", "p": Vector2(-270, -150), "r": 28.0}, {"t": "rock", "p": Vector2(270, 150), "r": 28.0},
 		{"t": "rock", "p": Vector2(270, -150), "r": 28.0}, {"t": "rock", "p": Vector2(-270, 150), "r": 28.0},
 ]},
+	# Tide
+	{"id": "breakers", "theme": "tide", "name": "Breaker Bay", "hint": "Waves sweep in from alternating shores. Shelter behind a rock or brace with a shield.",
+		"shape": [["oct", 0, 0, 1072, 600, 95]], "spawns": [Vector2(-398, 0), Vector2(398, 0)],
+		"f": [{"t": "rock", "p": Vector2(-210,-102), "r": 44.0}, {"t": "rock", "p": Vector2(210,102), "r": 44.0},
+			{"t": "rock", "p": Vector2(-35,150), "r": 31.0}, {"t": "rock", "p": Vector2(35,-150), "r": 31.0}]},
+	{"id": "drains", "theme": "tide", "name": "Twin Drains", "hint": "Swim across the current to escape. The whirlpool's eye spits you out of the other pool.",
+		"shape": [["ell", -247, 0, 297, 295], ["ell", 247, 0, 297, 295], ["oct", 0, 0, 320, 420, 65]],
+		"spawns": [Vector2(-422, 0), Vector2(422, 0)], "f": []},
+	{"id": "pearls", "theme": "tide", "name": "Pearl Exchange", "hint": "Open clams catch shots. A glowing pearl fires the shot back toward its owner. Dodge!",
+		"shape": [["ell", 0, 0, 538, 315]], "spawns": [Vector2(-406, 0), Vector2(406, 0)],
+		"f": [{"t": "rock", "p": Vector2(-240,110), "r": 32.0}, {"t": "rock", "p": Vector2(240,-110), "r": 32.0}]},
+	{"id": "shellrush", "theme": "tide", "name": "Shell Rush", "hint": "Dash into a striped shell to wear it. The next bug you run into gets knocked away.",
+		"shape": [["oct", 0, 0, 1090, 620, 145]], "spawns": [Vector2(-406, 0), Vector2(406, 0)],
+		"f": [{"t": "rock", "p": Vector2(0,-128), "r": 38.0}, {"t": "rock", "p": Vector2(0,128), "r": 38.0}]},
+	{"id": "sandbars", "theme": "tide", "name": "Shifting Sands", "hint": "Foam gathers before a sandbar sinks. Change crossings or dash over the deep water.",
+		"shape": [["oct", -321, 0, 438, 606, 68], ["oct", 321, 0, 438, 606, 68], ["oct", 0, 0, 272, 468, 0]],
+		"spawns": [Vector2(-390, 0), Vector2(390, 0)], "ways": [Vector2(0,-156),Vector2(0,156)],
+		"f": [{"t": "shift", "box": Rect2(-102,-234,204,156), "d": -1, "period": 9.0, "phase": 7.0, "up": 3.9},
+			{"t": "shift", "box": Rect2(-102,-78,204,156), "d": -1, "period": 9.0, "phase": 4.0, "up": 3.9},
+			{"t": "shift", "box": Rect2(-102,78,204,156), "d": -1, "period": 9.0, "phase": 1.0, "up": 3.9}]},
+	{"id": "kinggrip", "theme": "tide", "name": "The King's Grip", "hint": "Dodge the claw's closing shadow. Attack the claw to escape or rescue a friend before the throw.",
+		"shape": [["oct", 0, 50, 1070, 486, 110]], "spawns": [Vector2(-398, 48), Vector2(398, 48)], "f": []},
 	# Swarm
 	{"id": "harvest", "theme": "swarm", "name": "The Harvest Trail", "hint": "Hit a carrier to drop its cargo. Collect leaves for speed, seeds for armor or berries for healing.",
 		"shape": [["oct", 0, 0, 1090, 610, 110]], "spawns": [Vector2(-395, 0), Vector2(395, 0)],
@@ -720,6 +746,8 @@ static func make(map_id: String):
 		m.title = layout.name
 		m.hint = layout.hint
 		m.theme = layout.theme
+		if layout.theme == "tide":
+			m.shore = Shore.new()
 		if layout.theme == "swarm":
 			m.colony = Colony.new()
 		if layout.theme == "glow":
@@ -1036,6 +1064,8 @@ func standing(f: Dictionary) -> bool:
 
 ## Somewhere a computer player should not walk. Monsters only know to avoid fire.
 func danger(p: Vector2, clever: bool) -> bool:
+	if shore and shore.danger(self, p):
+		return true
 	if glow and glow.danger(self, p):
 		return true
 	if theme == "charge" and Charge.danger(self, p):
@@ -1255,6 +1285,21 @@ func steer(a, move: Vector2, goal) -> Vector2:
 		var dry: Vector2 = Tide.escape(self, a)
 		if dry != Vector2.ZERO:
 			return dry
+	# Counter the swirl and skirt the eye instead of repeatedly swimming into it.
+	if id == "drains" and a.port_t <= 0 and not move.is_zero_approx():
+		for i in 2:
+			var offset: Vector2 = Shore.DRAINS[i] - a.pos
+			if offset.length() >= 145:
+				continue
+			var inward := offset.normalized()
+			var across := inward.orthogonal() * (1 if i else -1)
+			var course := move.normalized()
+			if offset.length() < 85 and course.dot(inward) > 0.2:
+				course = across if course.dot(across) >= 0 else -across
+			var current := inward * 105 + across * 72
+			var drift := current - course * current.dot(course)
+			var speed: float = maxf(a.speed, 1.0)
+			return (course * sqrt(maxf(1.0, speed * speed - drift.length_squared())) - drift).normalized()
 	if danger(a.pos, clever):
 		for reach in [45.0, 90.0]:
 			for i in 8:
@@ -1427,6 +1472,8 @@ func shake_tree(f: Dictionary, from: Vector2, arena) -> void:
 
 ## An attack that reaches `reach` from `from` (a swing or a burst) also shakes the tree.
 func strike_area(from: Vector2, reach: float, dir: Vector2, half: float, arena, source = null) -> void:
+	if id == "kinggrip" and source != null:
+		shore.rescue(self, arena, from, reach, dir, half)
 	if colony and source != null:
 		colony.hit(self, arena, source, from, reach, dir, half)
 	if id == "constellation":
@@ -1464,6 +1511,8 @@ func update(delta: float, arena) -> void:
 	for a in arena.actors:
 		if a.alive:
 			_touch(a, delta, arena)
+	if shore:
+		shore.update(self, arena, delta)
 	if colony:
 		colony.update(self, arena, delta)
 	if glow:
@@ -1622,6 +1671,7 @@ func edge_color(t: float) -> Color:
 		return Color(1.0, 0.55 + 0.1 * sin(t * 4.0), 0.15, 0.95)
 	match theme:
 		"lava": return Color("b9a9a4")
+		"tide": return Color("baf9fc")
 		"glow": return Color("57d8bd")
 		"grove": return Color("9dd578")
 		"trap": return Color("76deff")
@@ -1629,6 +1679,9 @@ func edge_color(t: float) -> Color:
 
 
 func draw_platform(c: CanvasItem, t: float) -> void:
+	if shore:
+		shore.beach(c, self)
+		return
 	if colony:
 		colony.floor_art(c, self)
 		return
@@ -1828,9 +1881,11 @@ func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 		if f.t == "tide" and _seen(f, view):
 			Tide.draw_over(c, self, f)
 	for f in features:
-		if f.t == "shift" and id != "titan" and _seen(f, view):
+		if f.t == "shift" and id != "titan" and id != "sandbars" and _seen(f, view):
 			_draw_shift(c, f)
 	Works.draw(c, self, view)
+	if shore:
+		shore.draw(c, self)
 	if colony:
 		colony.draw(c, self)
 	if glow:

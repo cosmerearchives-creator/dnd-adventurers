@@ -185,6 +185,8 @@ func _ready() -> void:
 			var half: Vector2 = get_viewport_rect().size / 2.0 + Vector2(220, 220)
 			if map.backdrop == "lava":
 				Art.lava(c, age, 1.0, cam.position, half)
+			elif map.shore:
+				map.shore.ocean(c, age, cam.position, half)
 			elif map.colony:
 				map.colony.soil(c, cam.position, half)
 			elif map.glow:
@@ -1528,6 +1530,8 @@ func _ring(pos: Vector2, r: float, color: Color) -> void:
 
 func _blast(pos: Vector2, r: float, team: int, lo: float, hi: float, kb: float, from, color: Color, burn: Array, heal_self: float, wild: bool = false) -> void:
 	_ring(pos, r, color)
+	if map.id == "kinggrip":
+		map.shore.rescue(map, self, pos, r, Vector2.ZERO, PI)
 	if map.colony and from != null:
 		map.colony.hit(map, self, from, pos, r, Vector2.ZERO, PI, true)
 	if map.id == "constellation":
@@ -1770,6 +1774,10 @@ func _update_shots(delta: float) -> void:
 		var wall = map.solid_at(p.pos, p.r)
 		if map.theme == "charge":
 			wall = Maps.Charge.shot(map, p, wall)
+		if wall == null and map.id == "pearls" and map.shore.catch_pearl(map, p):
+			continue
+		if wall == null and map.id == "kinggrip" and map.shore.rescue(map, self, p.pos, p.r, p.vel.normalized(), PI):
+			continue
 		if wall == null and map.colony and map.colony.hit(map, self, p.from, p.pos, p.r, p.vel.normalized(), PI) and not p.get("pierce", false):
 			wall = {"t": "colony"}
 		if wall == null and map.height(p.pos) > p.h + Maps.STEP:
@@ -2315,6 +2323,8 @@ func _draw() -> void:
 			continue
 		draw_string_outline(font, n.pos - Vector2(80, 0), n.text, HORIZONTAL_ALIGNMENT_CENTER, 160, 19, 5, Color(0, 0, 0, 0.8))
 		draw_string(font, n.pos - Vector2(80, 0), n.text, HORIZONTAL_ALIGNMENT_CENTER, 160, 19, n.color)
+	if map.shore:
+		map.shore.over(self, map)
 	if map.id == "queenhall":
 		map.colony.orders(self, map.time)
 
@@ -3459,6 +3469,8 @@ func _net_pack(peer: int = 0) -> Dictionary:
 	var out := {"t": time, "i": intro_t, "e": end_t, "r": result, "rad": radius, "mt": map.time, "tk": map.taken,
 		"ds": duel_score, "snd": Game.tap.filter(func(e): return focus == null or e[1] == Vector2.INF or e[1].distance_to(focus.pos) < Game.SOUND_RANGE), "a": list, "claims": claims, "sh": sh, "z": zs, "fx": fxs, "nums": ns, "f": feats,
 		"fruit": map.fruits.map(func(f): return {"pos": f.pos, "t": f.t})}
+	if map.shore:
+		out["shore"] = map.shore.state
 	if map.colony:
 		out["colony"] = map.colony.state
 	if map.glow:
@@ -3498,6 +3510,8 @@ func net_apply(s: Dictionary) -> void:
 	radius = s.rad
 	map.radius = radius
 	map.time = s.mt
+	if map.shore and s.has("shore"):
+		map.shore.state = s.shore
 	if map.colony and s.has("colony"):
 		map.colony.state = s.colony
 	if map.glow and s.has("glow"):

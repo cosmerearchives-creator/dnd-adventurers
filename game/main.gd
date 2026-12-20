@@ -4904,6 +4904,62 @@ func _hazard_test() -> void:
 			distinct[Maps.make(pick).theme] = true
 		shuffled = shuffled and distinct.size() == mini(Maps.THEME_ORDER.size(), Data.ROUNDS.size())
 	report.call("colony independent shuffled rounds", shuffled)
+	for inlet_id in ["breakers","drains","pearls","shellrush","sandbars","kinggrip"]:
+		var inlet = Maps.make(inlet_id)
+		report.call("shore starts "+inlet_id, inlet.shore != null and inlet.spawns.all(func(at): return inlet.on_floor(at) and not inlet._bad_start(at)))
+	fresh.call("breakers", Vector2.ZERO)
+	me.shield_hp = 0
+	me.rush_t = 0
+	me.dodge_t = 0
+	me.knock = Vector2.ZERO
+	arena.map.time = 2.46
+	arena.map.shore.wave(arena.map, arena)
+	var eastward: bool = me.knock.x > 0
+	me.knock = Vector2.ZERO
+	arena.map.time += 5
+	arena.map.shore.wave(arena.map, arena)
+	report.call("shore alternating breakers", eastward and me.knock.x < 0)
+	fresh.call("drains", Maps.Shore.DRAINS[0])
+	arena.map.shore.update(arena.map, arena, 0.02)
+	report.call("shore drain exit", me.pos == Maps.Shore.DRAINS[1] and me.port_t > 0)
+	fresh.call("pearls", Vector2(-310,0))
+	arena._shoot(me, "ember_dart", Data.ABILITIES.ember_dart, Vector2.RIGHT)
+	var pearl_shot = arena.shots.pop_back()
+	pearl_shot.pos = Vector2.ZERO
+	var caught_pearl: bool = arena.map.shore.catch_pearl(arena.map, pearl_shot)
+	arena.map.time = 0.95
+	arena.map.shore.release(arena.map, arena)
+	report.call("shore pearl returns once", caught_pearl and arena.shots.has(pearl_shot) and pearl_shot.vel.x < 0 and pearl_shot.wild and not arena.map.shore.catch_pearl(arena.map, pearl_shot))
+	fresh.call("shellrush", Maps.Shore.SHELLS[0])
+	me.rush_t = 0.1
+	arena.map.shore.update(arena.map, arena, 0.02)
+	rival.pos = me.pos + Vector2(18,0)
+	rival.knock = Vector2.ZERO
+	arena.actors.append(rival)
+	arena.map.shore.update(arena.map, arena, 0.02)
+	report.call("shore shell ram", rival.knock.x > 0 and arena.map.shore.worn.is_empty())
+	arena.actors.erase(rival)
+	me.rush_t = 0
+	fresh.call("sandbars", Vector2.ZERO)
+	arena.map.time = 3.2
+	report.call("shore staggered sand", arena.map.shift_live(arena.map.features[0]) != arena.map.shift_live(arena.map.features[1]))
+	fresh.call("kinggrip", Vector2.ZERO)
+	var claw_tick := func(t: float):
+		arena.map.time = t
+		arena.map.shore.king(arena.map, arena)
+	claw_tick.call(1.2)
+	me.pos.x = 225
+	claw_tick.call(2.4)
+	report.call("shore dodge", arena.map.shore.state.phase == "miss")
+	claw_tick.call(6.8)
+	claw_tick.call(8.1)
+	report.call("shore grab", arena.map.shore.victim == me)
+	arena.map.strike_area(me.pos, 44, Vector2.RIGHT, PI, arena, me)
+	report.call("shore rescue", arena.map.shore.state.phase == "free")
+	claw_tick.call(12.4)
+	claw_tick.call(13.7)
+	claw_tick.call(15.4)
+	report.call("shore throw", arena.map.shore.state.phase == "thrown" and me.knock.y > 0)
 	# fired into the wind from inside it, it comes straight back
 	fresh.call("crosswinds", Vector2(100, -182))
 	arena.practice = false
