@@ -128,13 +128,23 @@ func _draw() -> void:
 	_text(Vector2(18, 36), heading, 28, Color.WHITE, 260, HORIZONTAL_ALIGNMENT_LEFT)
 	_text(Vector2(18, 64), def.name if a.map.title == "" or a.adventure else "%s  ·  %s" % [def.name, a.map.title], 21, Color(1.0, 0.85, 0.5), 420, HORIZONTAL_ALIGNMENT_LEFT)
 	var y := 90.0
-	for w in a.actors:
-		if w.team != 0 or w.kind == "errand":
-			continue
-		_text(Vector2(18, y + 13), w.title, 17, w.color, 60, HORIZONTAL_ALIGNMENT_LEFT)
-		draw_rect(Rect2(80, y, 130, 14), Color(0, 0, 0, 0.6))
-		draw_rect(Rect2(80, y, 130 * clampf(w.hp / w.max_hp, 0.0, 1.0), 14), w.color)
+	var team: Array = a.party_view()
+	var many: bool = team.size() > 1
+	for w in team:
+		var up: bool = w.al
+		var tint: Color = w.c if up else w.c.darkened(0.55)
+		var label: String = w.n
+		_text(Vector2(18, y + 13), label, 17, tint, 90, HORIZONTAL_ALIGNMENT_LEFT)
+		draw_rect(Rect2(112, y, 130, 14), Color(0, 0, 0, 0.6))
+		draw_rect(Rect2(112, y, 130 * clampf(w.hp / w.mx, 0.0, 1.0) if up else 0.0, 14), tint)
+		if not up:
+			_text(Vector2(112, y + 13), "down", 14, Color(1, 1, 1, 0.7), 130)
+		elif a.adventure and many and int(w.sh) >= 0:
+			# Instar and spare shells of each friend, small, at the end of the bar.
+			_text(Vector2(250, y + 13), "%d" % int(w.lv) + ("  " + "o".repeat(mini(int(w.sh), 4)) if int(w.sh) > 0 else ""), 14, Color(0.85, 0.8, 0.65), 70, HORIZONTAL_ALIGNMENT_LEFT)
 		y += 24.0
+	if a.adventure and many:
+		_teammate_arrows(a, team, s)
 
 	_text(Vector2(18, s.y - 14), "%d fps" % Engine.get_frames_per_second(), 16, Color(1, 1, 1, 0.5), 120, HORIZONTAL_ALIGNMENT_LEFT)
 
@@ -290,6 +300,28 @@ var _fog_pic: ImageTexture
 
 ## The world you are in, uncovered where you have been: sites, chests still to open, parts left
 ## behind and you. Major sites and the den show from the start, so you know which way to explore.
+## Arrows at the screen's edge towards teammates who are off screen.
+func _teammate_arrows(a, team: Array, s: Vector2) -> void:
+	var centre: Vector2 = s / 2.0
+	var margin := 46.0
+	var zoom: float = a.cam.zoom.x
+	for w in team:
+		if w.you:
+			continue
+		var screen: Vector2 = (w.p - a.cam.position) * zoom + centre
+		var inside := Rect2(Vector2(margin, margin), s - Vector2(margin, margin) * 2.0).has_point(screen)
+		if inside:
+			continue
+		var off: Vector2 = screen - centre
+		var scale: float = minf((s.x / 2.0 - margin) / maxf(absf(off.x), 1.0), (s.y / 2.0 - margin) / maxf(absf(off.y), 1.0))
+		var at: Vector2 = centre + off * scale
+		var way: Vector2 = off.normalized()
+		var col: Color = w.c if w.al else w.c.darkened(0.55)
+		draw_colored_polygon(PackedVector2Array([at + way * 17.0, at + way.rotated(2.5) * 13.0, at + way.rotated(-2.5) * 13.0]), Color(0, 0, 0, 0.7))
+		draw_colored_polygon(PackedVector2Array([at + way * 13.0, at + way.rotated(2.5) * 9.0, at + way.rotated(-2.5) * 9.0]), col)
+		_text(at - way * 22.0 + Vector2(-40, 5), w.n, 14, col, 80)
+
+
 func _minimap(a, at: Vector2) -> void:
 	var w: Dictionary = a.world_state()
 	var key: String = a.Run.world_key(a.adv)
@@ -331,6 +363,11 @@ func _minimap(a, at: Vector2) -> void:
 	for d in w.drops:
 		if d.area == key and int(d.get("who", 0)) == a.me.net_peer:
 			World._blob(self, on_map.call(Vector2(d.x, d.y)), 4.0, Color(0.6, 1.0, 0.6))
+	if a.area == key:
+		for m in a.party_view():
+			if not m.you:
+				World._blob(self, on_map.call(m.p), 4.5, Color(0, 0, 0, 0.8))
+				World._blob(self, on_map.call(m.p), 3.2, m.c if m.al else m.c.darkened(0.55))
 	var me_at: Vector2 = on_map.call(you)
 	var way: Vector2 = a.me.look
 	draw_colored_polygon(PackedVector2Array([me_at + way * 10.0, me_at + way.rotated(2.4) * 8.0, me_at + way.rotated(-2.4) * 8.0]), Color.BLACK)

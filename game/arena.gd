@@ -126,6 +126,7 @@ var nets := {}         # client: the actors it has been told about, by nid
 var net_send_t := 0.0
 # A friend's own bug is moved at once by their keys, then eased towards where the host says it is:
 # the host's position is old by the round trip, so the walking done since then is added to it.
+var net_party: Array = []     # a friend's screen: everyone in the party, as the host lists them (see party_view)
 var pred_hist: Array = []     # [time, displacement] for each recent frame
 var pred_gain := 1.0          # how much of the intended walking the host really lets happen (walls, roots)
 var pred_intent := 0.0        # intended walking since the last snapshot
@@ -3401,7 +3402,7 @@ func _net_pack(peer: int = 0) -> Dictionary:
 				"spits": f.spits.map(func(s): return {"pos": s.pos})}
 		feats.append(d)
 	var out := {"t": time, "i": intro_t, "e": end_t, "r": result, "rad": radius, "mt": map.time, "tk": map.taken,
-		"snd": Game.tap.filter(func(e): return focus == null or e[1] == Vector2.INF or e[1].distance_to(focus.pos) < Game.SOUND_RANGE), "a": list, "claims": claims, "sh": sh, "z": zs, "fx": fxs, "nums": ns, "f": feats,
+		"ds": duel_score, "snd": Game.tap.filter(func(e): return focus == null or e[1] == Vector2.INF or e[1].distance_to(focus.pos) < Game.SOUND_RANGE), "a": list, "claims": claims, "sh": sh, "z": zs, "fx": fxs, "nums": ns, "f": feats,
 		"fruit": map.fruits.map(func(f): return {"pos": f.pos, "t": f.t})}
 	if focus != null:
 		out["ad"] = _net_adventure(peer, focus)
@@ -3410,7 +3411,9 @@ func _net_pack(peer: int = 0) -> Dictionary:
 
 ## What only an Adventure adds: where you are, your own run, the banner and (now and then) the shared world.
 func _net_adventure(peer: int, focus) -> Dictionary:
-	var out := {"area": area, "seed": int(host_adv.seed), "stage": int(host_adv.stage), "bn": banner if banner_t > 0.0 else "", "mine": _net_mine(focus), "boss": boss_ref.nid if boss_ref != null else 0}
+	var out := {"area": area, "seed": int(host_adv.seed), "stage": int(host_adv.stage), "bn": banner if banner_t > 0.0 else "", "mine": _net_mine(focus), "boss": boss_ref.nid if boss_ref != null else 0,
+		"party": party().map(func(m): return {"n": "You" if m == focus else ("Host" if m == host_me else m.title), "hp": m.hp, "mx": m.max_hp, "al": m.alive,
+			"c": m.color, "p": m.pos, "you": m == focus, "lv": Run.instar(m.run), "sh": int(m.run.shells)})}
 	if net_tick % 20 == peer % 20 or not net_sent_world.has(peer) or net_sent_world[peer] != area:
 		net_sent_world[peer] = area
 		var w: Dictionary = world_state()
@@ -3422,6 +3425,8 @@ func _net_adventure(peer: int, focus) -> Dictionary:
 
 ## A friend's screen takes in what the host says.
 func net_apply(s: Dictionary) -> void:
+	if s.has("ds"):
+		duel_score = [s.ds[1], s.ds[0]]  # this friend plays the rival: their wins first
 	for snd in s.get("snd", []):
 		if Game._sounds.has(snd[0]):
 			Game.sfx(snd[0], snd[1])
@@ -3521,6 +3526,7 @@ func _net_adv_apply(ad: Dictionary) -> void:
 	elif ad.bn != "" and ad.bn != banner:
 		banner = ad.bn
 		banner_t = 1.0
+	net_party = ad.get("party", [])
 	net_mine = ad.mine
 	adv.xp = net_mine.xp
 	adv.shells = net_mine.shells
@@ -3538,6 +3544,23 @@ func _net_adv_apply(ad: Dictionary) -> void:
 			w[k] = ad.w[k]
 		w.at = area
 		w.spot = ad.w.spot
+
+
+## Everyone on your side, for the HUD: name, health, whether down, colour, where they are. A friend's screen gets this
+## from the host, so teammates far outside what is sent to it are still on the list.
+func party_view() -> Array:
+	if net == "client" and adventure and not net_party.is_empty():
+		return net_party
+	var out: Array = []
+	for w in actors:
+		if w.team != 0 or w.kind == "errand":
+			continue
+		var d := {"n": w.title, "hp": w.hp, "mx": w.max_hp, "al": w.alive, "c": w.color, "p": w.pos, "you": w == me, "lv": 0, "sh": -1}
+		if adventure and not w.run.is_empty():
+			d.lv = Run.instar(w.run)
+			d.sh = int(w.run.shells)
+		out.append(d)
+	return out
 
 
 ## One frame of the friend's own walking, remembered so it can be added to the host's older position.

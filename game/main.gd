@@ -5744,6 +5744,7 @@ func _net_adventure_test(as_client: bool) -> void:
 				arena._net_choose(1 if k == "starter" else 0)
 			elif arena.me.nid > 0 and arena.net_area != "":
 				log.area = arena.net_area
+				log["party"] = arena.party_view().map(func(m): return m.n)
 				if log.has("rel") and not log.has("drift") and Time.get_ticks_msec() - int(log.rel) > 1500:
 					log["drift"] = arena.me.pos.distance_to(arena.me.net_pos)
 				log.actors = arena.actors.size()
@@ -5905,6 +5906,7 @@ func _net_adventure_test(as_client: bool) -> void:
 	if FileAccess.file_exists(file):
 		said = JSON.parse_string(FileAccess.get_file_as_string(file))
 	report.call("the friend's screen showed the same area (%s) with the host's actors (%s)" % [str(said.get("area", "")), str(said.get("actors", 0))], String(said.get("area", "")) == arena.area and int(said.get("actors", 0)) >= 2)
+	report.call("the friend's HUD lists the whole party: %s" % str(said.get("party", [])), said.get("party", []).has("Host") and said.get("party", []).has("You"))
 	report.call("the friend's predicted bug settles on the host's position when it stops (%.1f px apart)" % float(said.get("drift", 99.0)), float(said.get("drift", 99.0)) < 6.0)
 	report.call("the friend's menu opened with the game going on", bool(said.get("menu", false)) and bool(said.get("live", false)))
 	report.call("they were asked starter, molt, parts, snail, stone, cocoon: %s" % str(said.get("prompts", [])), said.get("prompts", []) == ["starter", "molt", "parts", "snail", "stone", "stone2", "cocoon"])
