@@ -145,6 +145,9 @@ func _ready() -> void:
 		return
 	if args.has("--cindershots"):
 		_cinder_shots.call_deferred()
+	if args.has("--frontiertest"):
+		_frontier_test.call_deferred()
+		return
 	if args.has("--fentest") or args.has("--fenshots"):
 		_fen_test.call_deferred(args.has("--fenshots"))
 		return
@@ -2659,7 +2662,63 @@ func _fell(den: String, boss) -> void:
 	_check("beating the boss of %s leaves a cocoon" % Arena.World.AREAS[den].name, not boss.alive and arena.world_state().boss and arena.shots.filter(func(p): return p.from == boss).is_empty() and arena._cocoon_at() != Vector2.INF)
 
 
-## scripts/run_hidden.ps1 -Test latershots   the new worlds' sites and foes; bossshots: their bosses.
+## --frontiertest exercises both world slots and their boss gates.
+func _frontier_test() -> void:
+	Game.persist=false
+	var Foe=preload("res://frontier.gd")
+	for key in Arena.Maps.Trails.THEMES:
+		_to_world(key,"beetle",key+"0")
+		var trail=arena.map.trails
+		var me=arena.me
+		_check(key+" four sites",trail.sites.size()==4)
+		me.reborn_t=0
+		for site in trail.sites:
+			trail.clock+=2.0
+			var h=trail.hazards(site.pattern).filter(func(x):return x.active)[0]
+			_put(me,site.at+h.p)
+			trail.tick(arena,0.001)
+			_check(key+" hazard "+str(site.pattern),trail.cooldown.get(me.get_instance_id(),0)>trail.clock)
+			if key=="thorn":
+				_check("venom bloom",me.venom>0)
+				_put(me,site.at+Vector2(0,280))
+				trail.tick(arena,0.01)
+				_check("antidote",me.venom==0)
+		me.reborn_t=90
+		_put(me,trail.sites[0].at)
+		await _wait(3.5)
+		for stage in [2,3]:
+			arena.adv.worlds=["bloom",key,"ember"] if stage==2 else ["bloom","ember",key]
+			arena.adv.stage=stage
+			arena.adv.world={}
+			arena.load_area(key,"")
+			var gate:Dictionary=Arena.World.AREAS[key].links.filter(func(l): return l.to==key+"den")[0]
+			_put(arena.me,gate.box.get_center())
+			arena.world_state().petals=2
+			arena._keep_in_area(arena.me)
+			_check(key+" locked",arena.link_to.is_empty())
+			arena.world_state().petals=3
+			arena._keep_in_area(arena.me)
+			_check(key+" open",arena.link_to==gate)
+			arena.link_to={}
+			arena.load_area(gate.to,"",gate.at)
+			var boss=arena.boss_ref
+			me=arena.me
+			me.reborn_t=90
+			_put(me,Vector2(0,140))
+			arena.wake(boss)
+			await _wait(4.0)
+			_check(key+" live boss attack",boss.mind.round>0)
+			for phase in [1,2,3]:
+				boss.hp=boss.max_hp*[1.0,0.55,0.2][phase-1]
+				for frame in 320:
+					Foe.think(boss,arena,0.033,me)
+					boss.rush_t=maxf(0,boss.rush_t-0.033)
+				_check(key+" phase "+str(phase),boss.mind.stage==phase and boss.mind.round>0)
+			arena.dot(boss,99999,Color.WHITE)
+			_check(key+" clear "+str(stage),arena.world_state().boss and (arena._cocoon_at()==Vector2.INF)==(stage==3))
+	get_tree().quit()
+
+
 func _fen_test(capture:bool) -> void:
 	Game.persist=false
 	shots=capture

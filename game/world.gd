@@ -232,7 +232,7 @@ const BLOOM_ALWAYS := ["nest", "nest", "nest", "pond"]
 const BLOOM_SMALL := ["well", "husk", "snail", "stone"]
 
 ## What a world's major sites give, and what that opens.
-const GOAL := {"fen":["moon drop","Moonfall Lake in the north-east"], "reach":["sea pearl","The Sleeping Cay in the south-east"], "bloom": ["petal", "The Orchid Bower in the north-east"], "ember": ["ember", "The Scorpion's Den in the north-west"],
+const GOAL := {"thorn":["sting barb","The Hanging Hive in the north-east"], "colony":["amber bead","The Royal Vault in the south-east"], "stampede":["horn shard","The Thunder Bowl in the north-west"], "fen":["moon drop","Moonfall Lake in the north-east"], "reach":["sea pearl","The Sleeping Cay in the south-east"], "bloom": ["petal", "The Orchid Bower in the north-east"], "ember": ["ember", "The Scorpion's Den in the north-west"],
 	"hollows": ["geode", "The Antlion's Pit in the south-east"], "windshelf": ["feather", "The Emperor's Eyrie in the south-west"],
 	"depths": ["silk spool", "The Hanging Court in the north-west"],
 	"yard": ["spark", "The Resonance Chamber in the north-east"]}
@@ -256,6 +256,12 @@ static var AREAS := {
 	"ember": _ember(1),
 	"hollows": _later("hollows", 1),
 	"windshelf": _later("windshelf", 1),
+	"stampede": _later("stampede",1),
+	"stampededen": {"name":"The Thunder Bowl","theme":"stampede","exits":"s","out":["stampede",Vector2(-2950,-1750)],"boss":[0,-118],"boss_kind":"ironhorn","cocoon":Vector2(0,-110),"camps":[],"f":[]},
+	"colony": _later("colony",1),
+	"colonyden": {"name":"The Royal Vault","theme":"colony","exits":"s","out":["colony",Vector2(2950,1750)],"boss":[0,-118],"boss_kind":"regent","cocoon":Vector2(0,-110),"camps":[],"f":[]},
+	"thorn": _later("thorn",1),
+	"thornden": {"name":"The Hanging Hive","theme":"thorn","exits":"s","out":["thorn",Vector2(2950,-1750)],"boss":[0,-118],"boss_kind":"widowqueen","cocoon":Vector2(0,-110),"camps":[],"f":[]},
 	"fen": _later("fen",1),
 	"moonlake": {"name":"Moonfall Lake","theme":"fen","exits":"s","out":["fen",Vector2(2950,-1750)],"boss":[0,-118],"boss_kind":"falsemoon","cocoon":Vector2(0,-110),"camps":[],"f":Sites.shelters()},
 	"reach": _later("reach",1),
@@ -324,6 +330,9 @@ static func _ember(run_seed: int) -> Dictionary:
 ## The Hollows, the Windshelf and the Humming Yard: the Cinderlands' places turned another way round,
 ## with sites of their own (worldsites.gd) and a foe found nowhere else.
 const LATER := {
+	"thorn":{"name":"The Thorn Canopy","theme":"thorn","flip":Vector2(-1,1),"gate":"thornstart","tide":"thorn0","caldera":"thorndoor","own":["thorn1", "thorn2", "thorn3"]},
+	"colony":{"name":"The Amber Colony","theme":"colony","flip":Vector2(-1,-1),"gate":"colonystart","tide":"colony0","caldera":"colonydoor","own":["colony1", "colony2", "colony3"]},
+	"stampede":{"name":"The Thunder Plains","theme":"stampede","flip":Vector2(1,1),"gate":"stampedestart","tide":"stampede0","caldera":"stampededoor","own":["stampede1", "stampede2", "stampede3"]},
 	"fen":{"name":"The Midnight Fen","theme":"fen","flip":Vector2(-1,1),"gate":"reedgate","tide":"lanterns","caldera":"moongate","own":["cathedral","mirrorpool","festival"]},
 	"reach":{"name":"The Saltwater Reach","theme":"reach","flip":Vector2(-1,-1),"gate":"jetty","tide":"vanishing","caldera":"caygate","own":["mangrove","shellbed","pearlbeds"]},
 	"depths": {"name":"The Silken Depths", "theme":"depths", "flip":Vector2.ONE, "gate":"veil", "tide":"whisper", "caldera":"courtgate", "own":["bundles","crossing","brood"]},
@@ -331,7 +340,7 @@ const LATER := {
 	"windshelf": {"name": "The Windshelf", "theme": "sky", "flip": Vector2(1, -1), "gate": "landing", "tide": "spans", "caldera": "aerie", "own": ["stones", "ledges", "court"]},
 	"yard": {"name": "The Humming Yard", "theme": "trap", "flip": Vector2(-1, 1), "gate": "switch", "tide": "pylons", "caldera": "chamber_door", "own": ["yardflats", "yardcircuit", "coils"]},
 }
-const NATIVE := {"fen":"lure", "reach":"fiddler", "depths":"trapdoor", "lava": "emoth", "earth": "cricket", "sky": "lacewing", "trap": "clicker"}
+const NATIVE := {"thorn":"needlewing", "colony":"marshal", "stampede":"tumbler", "fen":"lure", "reach":"fiddler", "depths":"trapdoor", "lava": "emoth", "earth": "cricket", "sky": "lacewing", "trap": "clicker"}
 
 
 static func _later(key: String, run_seed: int) -> Dictionary:
@@ -687,6 +696,9 @@ static func make_map(key: String):
 	m.id = "area " + key
 	m.title = area.name
 	m.theme = area.theme
+	if m.theme in Maps.Trails.THEMES:
+		m.trails=Maps.Trails.new()
+		m.trails.setup(area)
 	if m.theme=="fen":
 		m.fen=Maps.Fen.new()
 		m.fen.setup(area)
@@ -714,7 +726,7 @@ static func make_map(key: String):
 
 # ---------------------------------------------------------------- drawing
 
-const EDGE := {"fen":Color("0a132d"), "reach":Color("166979"), "depths":Color("111427"), "garden": Color(0.1, 0.19, 0.12), "earth": Color(0.2, 0.14, 0.1), "meadow": Color(0.11, 0.2, 0.11), "grove": Color(0.08, 0.16, 0.08), "trap": Color(0.09, 0.1, 0.16), "lava": Color(0.16, 0.09, 0.09), "sky": Color(0.2, 0.3, 0.44)}
+const EDGE := {"thorn":Color("191326"), "colony":Color("21180e"), "stampede":Color("301e13"), "fen":Color("0a132d"), "reach":Color("166979"), "depths":Color("111427"), "garden": Color(0.1, 0.19, 0.12), "earth": Color(0.2, 0.14, 0.1), "meadow": Color(0.11, 0.2, 0.11), "grove": Color(0.08, 0.16, 0.08), "trap": Color(0.09, 0.1, 0.16), "lava": Color(0.16, 0.09, 0.09), "sky": Color(0.2, 0.3, 0.44)}
 
 
 static var disc: ImageTexture = null
@@ -817,6 +829,10 @@ static func draw_tile(c: CanvasItem, key: String, tile: Rect2) -> void:
 		var petal: Color = [Color(0.95, 0.6, 0.75), Color(0.98, 0.9, 0.55), Color(0.85, 0.8, 1.0)][rng.randi() % 3]
 		if area.theme == "lava":
 			petal = Color(0.75, 0.3, 0.14)  # embers in the ash
+		elif area.theme in Maps.Trails.THEMES:
+			petal=Maps.Trails.Foe.PALETTE[Maps.Trails.THEMES.find(area.theme)]
+			if inside.grow(-90).has_point(mid):
+				Maps.Trails.scenery(c,mid,area.theme,petal)
 		elif area.theme=="fen":
 			petal=Color("65e9ca")
 			if inside.grow(-64).has_point(mid):

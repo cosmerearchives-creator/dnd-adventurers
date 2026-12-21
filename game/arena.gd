@@ -3465,7 +3465,7 @@ func _net_pack(peer: int = 0) -> Dictionary:
 			var v = a.get(f)
 			if v != _fresh.get(f):
 				d[f] = v
-		if a.kind in ["seamstress","trapdoor","fiddler","hermit","islander","lure","falsemoon"]:
+		if a.kind in ["seamstress","trapdoor","fiddler","hermit","islander","lure","tumbler","ironhorn","marshal","regent","needlewing","widowqueen","falsemoon"]:
 			d["silk_mind"] = a.mind
 		list.append(d)
 		if a.control == "net":
@@ -3513,6 +3513,8 @@ func _net_pack(peer: int = 0) -> Dictionary:
 		out["weave"] = map.weave.state
 	if map.coast:
 		out["coast"]=map.coast.state
+	if map.trails:
+		out["trail_time"]=map.trails.clock
 	if map.fen:
 		out["fen"]=map.fen.state
 	if map.nest:
@@ -3634,6 +3636,8 @@ func net_apply(s: Dictionary) -> void:
 	map.fruits = s.fruit.duplicate()
 	if s.has("ad"):
 		_net_adv_apply(s.ad)
+		if map.trails:
+			map.trails.clock=s.get("trail_time",0.0)
 		if map.fen and s.has("fen"):
 			map.fen.state=s.fen
 			boss_ref=nets.get(s.ad.boss)

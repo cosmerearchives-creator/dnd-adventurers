@@ -57,9 +57,14 @@ const Depths = preload("res://depths.gd")
 var weave: Depths
 const Reach = preload("res://reach.gd")
 var coast: Reach
+const Trails = preload("res://trails.gd")
+var trails: Trails
 const Fen = preload("res://fen.gd")
 var fen: Fen
 const THEMES := {
+	"stampede":{"name":"The Thunder Plains","floor":Color("68412e"),"lines":Color("794f35")},
+	"colony":{"name":"The Amber Colony","floor":Color("483124"),"lines":Color("573d28")},
+	"thorn":{"name":"The Thorn Canopy","floor":Color("36264d"),"lines":Color("45335f")},
 	"fen":{"name":"Midnight Fen","floor":Color("20334c"),"lines":Color("284360")},
 	"reach":{"name":"Saltwater Reach","floor":Color("e6be83"),"lines":Color("dab078")},
 	"depths":{"name":"Silken Depths","floor":Color("302e49"),"lines":Color("403b58")},
@@ -1549,6 +1554,8 @@ func update(delta: float, arena) -> void:
 	Tide.update(self, arena)
 	Cinders.update(self, arena)
 	Works.update(self, delta, arena)
+	if trails:
+		trails.tick(arena,delta)
 	if fen:
 		fen.tick(arena,delta)
 	if coast:
@@ -1940,6 +1947,8 @@ func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 		if f.t == "shift" and id != "titan" and id != "sandbars" and _seen(f, view):
 			_draw_shift(c, f)
 	Works.draw(c, self, view)
+	if trails:
+		trails.draw(c,view,time)
 	if fen:
 		fen.draw(c,view,time)
 	if coast:

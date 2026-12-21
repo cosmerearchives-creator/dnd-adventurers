@@ -282,7 +282,7 @@ const STARTERS := ["beetle", "grass", "earth"]  # the bugs Adventure offers befo
 ## round up to the ultimate, and the last rounds pick nothing.
 const ARENA_PICKS := [[0, 3], [1], [2], [4], [6], [5], [], [], []]
 ## Experience for a kill, by foe kind ("wizard" for rival wizards).
-const XP := {"lure":13,"falsemoon":120, "fiddler":14,"hermit":9,"islander":120, "trapdoor":12, "seamstress":120, "imp": 4, "spitter": 7, "brute": 18, "warden": 120, "wizard": 25, "mound": 24, "orchid": 120, "falseflower": 0, "emoth": 9, "cricket": 10, "lacewing": 8, "clicker": 10, "antlion": 120, "emperor": 120, "cicada": 120}
+const XP := {"widowqueen":120, "needlewing":12, "regent":120, "marshal":12, "ironhorn":120, "tumbler":12, "lure":13,"falsemoon":120, "fiddler":14,"hermit":9,"islander":120, "trapdoor":12, "seamstress":120, "imp": 4, "spitter": 7, "brute": 18, "warden": 120, "wizard": 25, "mound": 24, "orchid": 120, "falseflower": 0, "emoth": 9, "cricket": 10, "lacewing": 8, "clicker": 10, "antlion": 120, "emperor": 120, "cicada": 120}
 const TEAM_NAMES := ["You", "Wren", "Bram"]
 const TEAM_COLORS := [Color(0.3, 0.6, 1.0), Color(0.35, 0.85, 0.45), Color(1.0, 0.75, 0.25)]
 ## The ultimate starts this many seconds from ready, so it is not available on the first frame.
@@ -315,6 +315,12 @@ const FOES := {
 	"clicker": {"name": "Click Beetle", "hp": 40.0, "speed": 78.0, "r": 18.0, "resist": 0.2},
 	"antlion": {"name": "The Antlion", "hp": 460.0, "speed": 85.0, "r": 42.0, "resist": 0.9},
 	"lure":{"name":"Lantern Lure","hp":42.0,"speed":120.0,"r":23.0,"resist":0.25},
+	"tumbler":{"name":"Tumbler","hp":40.0,"speed":135.0,"r":21.0,"resist":0.18},
+	"ironhorn":{"name":"Ironhorn the Unbroken","hp":435.0,"speed":134.0,"r":51.0,"resist":0.88},
+	"marshal":{"name":"Ant Marshal","hp":28.0,"speed":164.0,"r":21.0,"resist":0.18},
+	"regent":{"name":"The Amber Regent","hp":375.0,"speed":134.0,"r":51.0,"resist":0.88},
+	"needlewing":{"name":"Needlewing","hp":25.0,"speed":188.0,"r":21.0,"resist":0.18},
+	"widowqueen":{"name":"The Briar Queen","hp":360.0,"speed":134.0,"r":51.0,"resist":0.88},
 	"falsemoon":{"name":"The False Moon","hp":380.0,"speed":142.0,"r":51.0,"resist":0.88},
 	"fiddler":{"name":"Fiddler Crab","hp":49.0,"speed":98.0,"r":25.0,"resist":0.5},
 	"hermit":{"name":"Hermit Crab","hp":32.0,"speed":128.0,"r":21.0,"resist":0.36},
