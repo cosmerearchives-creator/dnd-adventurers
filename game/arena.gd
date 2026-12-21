@@ -1440,7 +1440,7 @@ func _errand(a, ab: Dictionary, lv: int) -> void:
 		e.spells[Data.MELEE] = a.spells[Data.MELEE] if a.spells[Data.MELEE] != "" else "pincer_snap"
 		e.levels = a.levels.duplicate()
 		e.power = a.power
-		e.might = a.might  # what its sender has grown counts too (growth.gd, doer)
+		e.might = a.might * 0.9  # what its sender has grown counts too (growth.gd, doer)
 		var side: float = (i - (count - 1) * 0.5) * 22.0
 		e.pos = a.pos + a.facing * (a.radius + 14.0) + a.facing.orthogonal() * side
 		e.facing = a.facing

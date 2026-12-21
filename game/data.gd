@@ -42,17 +42,17 @@ const ELEMENT_ORDER := ["fire", "plasma", "grass", "air", "earth", "ant", "crab"
 # Distances are in game units; the arena is 345 from the middle to the lava.
 const ABILITIES := {
 	# ---- Fire
-	"ember_dart": {"slot": 0, "el": "fire", "name": "Ember Dart", "kind": "shot", "cd": 0.9, "lo": 4.0, "hi": 4.0, "kb": 160.0, "speed": 560.0, "range": 480.0, "r": 9.0, "burn": [3.0, 3.0],
+	"ember_dart": {"slot": 0, "el": "fire", "name": "Ember Dart", "kind": "shot", "cd": 0.9, "lo": 4.0, "hi": 4.0, "kb": 160.0, "speed": 560.0, "range": 480.0, "r": 9.0, "burn": [2.7, 3.0],
 		"desc": "A fast dart that sets the target alight."},
-	"fireball": {"slot": 1, "el": "fire", "name": "Fireball", "kind": "shot", "cd": 5.0, "lo": 8.0, "hi": 8.0, "kb": 520.0, "speed": 400.0, "range": 520.0, "r": 15.0, "blast": 80.0, "burn": [4.0, 4.0],
+	"fireball": {"slot": 1, "el": "fire", "name": "Fireball", "kind": "shot", "cd": 5.0, "lo": 8.0, "hi": 8.0, "kb": 520.0, "speed": 400.0, "range": 520.0, "r": 15.0, "blast": 80.0, "burn": [3.6, 4.0],
 		"desc": "Slow. Explodes on the first foe and ignites everyone in the blast."},
-	"cinder_lash": {"slot": 2, "el": "fire", "name": "Cinder Lash", "kind": "melee", "cd": 1.4, "lo": 8.0, "hi": 8.0, "kb": 260.0, "range": 90.0, "burn": [3.0, 3.0],
+	"cinder_lash": {"slot": 2, "el": "fire", "name": "Cinder Lash", "kind": "melee", "cd": 1.4, "lo": 8.0, "hi": 8.0, "kb": 260.0, "range": 90.0, "burn": [2.7, 3.0],
 		"desc": "A close sweep in front of you. Ignites."},
 	"flame_dash": {"slot": 3, "el": "fire", "name": "Cinder Skitter", "kind": "dash", "cd": 6.0, "dist": 220.0, "trail": "fire",
 		"desc": "Dash forward, leaving a trail of fire that burns anyone crossing it."},
-	"smolder_aura": {"slot": 4, "el": "fire", "name": "Smolder Aura", "kind": "aura", "cd": 10.0, "time": 4.0, "range": 90.0, "burn": [5.0, 2.0],
+	"smolder_aura": {"slot": 4, "el": "fire", "name": "Smolder Aura", "kind": "aura", "cd": 10.0, "time": 4.0, "range": 90.0, "burn": [4.5, 2.0],
 		"desc": "A ring of flame follows you for four seconds and ignites anyone it touches."},
-	"pyre_nova": {"slot": 5, "el": "fire", "name": "Pyre Nova", "kind": "nova", "cd": 45.0, "lo": 10.0, "hi": 10.0, "kb": 700.0, "range": 300.0, "burn": [6.0, 5.0],
+	"pyre_nova": {"slot": 5, "el": "fire", "name": "Pyre Nova", "kind": "nova", "cd": 45.0, "lo": 10.0, "hi": 10.0, "kb": 700.0, "range": 300.0, "burn": [5.4, 5.0],
 		"desc": "A huge wave of fire out from you. Heavy shove and a long burn."},
 	# ---- Grass
 	"thorn_shot": {"slot": 0, "el": "firefly", "name": "Glow Mote", "kind": "shot", "cd": 1.0, "lo": 6.0, "hi": 6.0, "kb": 160.0, "speed": 520.0, "range": 460.0, "r": 9.0, "heal_self": 2.0,
@@ -68,32 +68,32 @@ const ABILITIES := {
 	"overgrowth": {"slot": 5, "el": "firefly", "name": "Daybreak", "kind": "field", "cd": 45.0, "time": 5.0, "range": 220.0, "dps": 6.0, "hps": 8.0,
 		"desc": "For five seconds the light around you heals allies and slows foes."},
 	# ---- Beetle (Charge): the bruiser. Big shoves, a long charge and a thick shell.
-	"dung_pellet": {"slot": 0, "el": "beetle", "name": "Dung Pellet", "kind": "shot", "cd": 1.0, "lo": 7.0, "hi": 7.0, "kb": 320.0, "speed": 480.0, "range": 420.0, "r": 12.0,
+	"dung_pellet": {"slot": 0, "el": "beetle", "name": "Dung Pellet", "kind": "shot", "cd": 1.0, "lo": 7.0, "hi": 7.0, "kb": 256.0, "speed": 480.0, "range": 420.0, "r": 12.0,
 		"desc": "A hard rolled pellet that hits with a heavy shove."},
-	"dung_roller": {"slot": 1, "el": "beetle", "name": "Dung Roller", "kind": "shot", "cd": 7.0, "lo": 16.0, "hi": 16.0, "kb": 650.0, "speed": 250.0, "range": 480.0, "r": 30.0, "pierce": true,
+	"dung_roller": {"slot": 1, "el": "beetle", "name": "Dung Roller", "kind": "shot", "cd": 7.0, "lo": 16.0, "hi": 16.0, "kb": 520.0, "speed": 250.0, "range": 480.0, "r": 30.0, "pierce": true,
 		"desc": "A huge ball you roll slowly forward. It flattens everything in its way and shoves it far."},
-	"horn_toss": {"slot": 2, "el": "beetle", "name": "Horn Toss", "kind": "melee", "cd": 1.5, "lo": 13.0, "hi": 13.0, "kb": 750.0, "range": 100.0,
+	"horn_toss": {"slot": 2, "el": "beetle", "name": "Horn Toss", "kind": "melee", "cd": 1.5, "lo": 13.0, "hi": 13.0, "kb": 600.0, "range": 100.0,
 		"desc": "Hook a foe on your horn and fling it away."},
-	"rhino_charge": {"slot": 3, "el": "beetle", "name": "Rhino Charge", "kind": "dash", "cd": 7.0, "dist": 320.0, "steady": true, "ram": {"lo": 14.0, "hi": 14.0, "kb": 650.0},
+	"rhino_charge": {"slot": 3, "el": "beetle", "name": "Rhino Charge", "kind": "dash", "cd": 7.0, "dist": 320.0, "steady": true, "ram": {"lo": 14.0, "hi": 14.0, "kb": 520.0},
 		"desc": "A long charge head down. Nothing stops you, and every foe in the way is thrown aside."},
-	"wing_flare": {"slot": 4, "el": "beetle", "name": "Wing-Case Flare", "kind": "pulse", "cd": 10.0, "lo": 4.0, "hi": 4.0, "kb": 750.0, "range": 190.0,
+	"wing_flare": {"slot": 4, "el": "beetle", "name": "Wing-Case Flare", "kind": "pulse", "cd": 10.0, "lo": 4.0, "hi": 4.0, "kb": 600.0, "range": 190.0,
 		"desc": "Fling your wing cases wide. A pulse that blows everything near you away."},
-	"titan_slam": {"slot": 5, "el": "beetle", "name": "Titan Slam", "kind": "nova", "cd": 45.0, "lo": 22.0, "hi": 28.0, "kb": 950.0, "range": 280.0,
+	"titan_slam": {"slot": 5, "el": "beetle", "name": "Titan Slam", "kind": "nova", "cd": 45.0, "lo": 22.0, "hi": 28.0, "kb": 760.0, "range": 280.0,
 		"desc": "Rear up and crash down. A huge shockwave that hurts and hurls everything around you."},
 	"hard_elytra": {"slot": 6, "el": "beetle", "name": "Hardened Elytra", "kind": "shield", "cd": 13.0, "time": 3.5, "absorb": 32.0, "thorns": 8.0,
 		"desc": "Close your wing cases. A thick shell that soaks a great deal and jabs back."},
 	# ---- Spider (Silk): binds and drains.
-	"silk_shot": {"slot": 0, "el": "spider", "name": "Silk Shot", "kind": "shot", "cd": 1.0, "lo": 5.0, "hi": 5.0, "kb": 90.0, "speed": 560.0, "range": 460.0, "r": 8.0, "slow": 0.8,
+	"silk_shot": {"slot": 0, "el": "spider", "name": "Silk Shot", "kind": "shot", "cd": 1.0, "lo": 5.0, "hi": 5.0, "kb": 90.0, "speed": 560.0, "range": 460.0, "r": 8.0, "slow": 0.96,
 		"desc": "A thread of silk. Whatever it hits is slowed for a moment."},
-	"web_snare": {"slot": 1, "el": "spider", "name": "Web Snare", "kind": "shot", "cd": 7.0, "lo": 4.0, "hi": 4.0, "kb": 40.0, "speed": 420.0, "range": 480.0, "r": 18.0, "root": 1.4,
+	"web_snare": {"slot": 1, "el": "spider", "name": "Web Snare", "kind": "shot", "cd": 7.0, "lo": 4.0, "hi": 4.0, "kb": 40.0, "speed": 420.0, "range": 480.0, "r": 18.0, "root": 1.68,
 		"desc": "A sticky net that pins a foe in place for over a second."},
 	"fang_bite": {"slot": 2, "el": "spider", "name": "Fang Bite", "kind": "melee", "cd": 1.3, "lo": 10.0, "hi": 10.0, "kb": 140.0, "range": 85.0, "heal_self": 6.0,
 		"desc": "A quick bite that drains: you heal for each foe you bite."},
 	"web_swing": {"slot": 3, "el": "spider", "name": "Web Swing", "kind": "dash", "cd": 6.0, "dist": 300.0, "haste": 1.0,
 		"desc": "Fling a line and swing across the arena, then keep running faster for a moment."},
-	"web_trap": {"slot": 4, "el": "spider", "name": "Web Trap", "kind": "web", "cd": 13.0, "time": 6.0, "range": 140.0, "r": 95.0,
+	"web_trap": {"slot": 4, "el": "spider", "name": "Web Trap", "kind": "web", "cd": 13.0, "time": 6.0, "range": 140.0, "r": 114.0,
 		"desc": "Spin a web on the ground ahead. Foes caught in it are slowed to a crawl."},
-	"silk_cocoon": {"slot": 5, "el": "spider", "name": "Silk Cocoon", "kind": "cocoon", "cd": 45.0, "range": 320.0, "lo": 12.0, "hi": 12.0, "kb": 60.0, "root": 2.2,
+	"silk_cocoon": {"slot": 5, "el": "spider", "name": "Silk Cocoon", "kind": "cocoon", "cd": 45.0, "range": 320.0, "lo": 12.0, "hi": 12.0, "kb": 60.0, "root": 2.64,
 		"desc": "Wrap every foe near you in silk: they are bound in place for over two seconds."},
 	"sticky_silk": {"slot": 6, "el": "spider", "name": "Sticky Silk", "kind": "shield", "cd": 12.0, "time": 3.0, "absorb": 20.0, "snare": 1.0,
 		"desc": "A silk coat that soaks damage and pins whoever strikes you."},
@@ -113,30 +113,30 @@ const ABILITIES := {
 	"raised_scythes": {"slot": 6, "el": "grass", "name": "Raised Scythes", "kind": "shield", "cd": 14.0, "time": 3.0, "absorb": 20.0, "thorns": 18.0,
 		"desc": "Hold your scythes up in prayer. They soak damage and cut whoever strikes you."},
 	# ---- Plasma
-	"arc_bolt": {"slot": 0, "el": "plasma", "name": "Arc Bolt", "kind": "shot", "cd": 0.7, "lo": 1.0, "hi": 14.0, "kb": 200.0, "speed": 900.0, "range": 520.0, "r": 8.0,
+	"arc_bolt": {"slot": 0, "el": "plasma", "name": "Arc Bolt", "kind": "shot", "cd": 0.7, "lo": 3.5, "hi": 14.0, "kb": 200.0, "speed": 900.0, "range": 520.0, "r": 8.0,
 		"desc": "A very fast bolt. Damage swings wildly."},
-	"plasma_orb": {"slot": 1, "el": "plasma", "name": "Plasma Orb", "kind": "shot", "cd": 5.0, "lo": 2.0, "hi": 40.0, "kb": 400.0, "speed": 380.0, "range": 520.0, "r": 14.0, "blast": 60.0,
+	"plasma_orb": {"slot": 1, "el": "plasma", "name": "Plasma Orb", "kind": "shot", "cd": 5.0, "lo": 10.0, "hi": 40.0, "kb": 400.0, "speed": 380.0, "range": 520.0, "r": 14.0, "blast": 60.0,
 		"desc": "A slow orb that bursts on the first foe. Damage swings wildly."},
-	"static_slash": {"slot": 2, "el": "plasma", "name": "Static Slash", "kind": "melee", "cd": 1.2, "lo": 1.0, "hi": 24.0, "kb": 240.0, "range": 90.0,
+	"static_slash": {"slot": 2, "el": "plasma", "name": "Static Slash", "kind": "melee", "cd": 1.2, "lo": 6.0, "hi": 24.0, "kb": 240.0, "range": 90.0,
 		"desc": "A close slash. Damage swings wildly."},
-	"phase_step": {"slot": 3, "el": "plasma", "name": "Phase Step", "kind": "teleport", "cd": 5.0, "dist": 200.0, "lo": 1.0, "hi": 10.0, "kb": 300.0, "range": 80.0,
+	"phase_step": {"slot": 3, "el": "plasma", "name": "Phase Step", "kind": "teleport", "cd": 5.0, "dist": 200.0, "lo": 2.5, "hi": 10.0, "kb": 300.0, "range": 80.0,
 		"desc": "Teleport forward. Foes where you land get zapped."},
-	"ion_burst": {"slot": 4, "el": "plasma", "name": "Ion Burst", "kind": "pulse", "cd": 10.0, "lo": 1.0, "hi": 15.0, "kb": 350.0, "range": 150.0,
+	"ion_burst": {"slot": 4, "el": "plasma", "name": "Ion Burst", "kind": "pulse", "cd": 10.0, "lo": 3.75, "hi": 15.0, "kb": 350.0, "range": 150.0,
 		"desc": "A ring of lightning around you. Damage swings wildly."},
-	"plasma_lance": {"slot": 5, "el": "plasma", "name": "Plasma Lance", "kind": "beam", "cd": 45.0, "lo": 10.0, "hi": 70.0, "kb": 800.0, "range": 700.0, "r": 22.0,
+	"plasma_lance": {"slot": 5, "el": "plasma", "name": "Plasma Lance", "kind": "beam", "cd": 45.0, "lo": 17.5, "hi": 70.0, "kb": 800.0, "range": 700.0, "r": 22.0,
 		"desc": "A piercing beam. Damage swings wildly."},
 	# ---- Air
-	"needle_gust": {"slot": 0, "el": "air", "name": "Needle Gust", "kind": "shot", "cd": 0.8, "lo": 3.0, "hi": 3.0, "kb": 250.0, "speed": 700.0, "range": 470.0, "r": 9.0,
+	"needle_gust": {"slot": 0, "el": "air", "name": "Needle Gust", "kind": "shot", "cd": 0.8, "lo": 3.0, "hi": 3.0, "kb": 337.5, "speed": 700.0, "range": 470.0, "r": 9.0,
 		"desc": "A quick puff that barely hurts and shoves well."},
-	"cyclone": {"slot": 1, "el": "air", "name": "Cyclone", "kind": "shot", "cd": 5.5, "lo": 6.0, "hi": 6.0, "kb": 540.0, "speed": 360.0, "range": 500.0, "r": 15.0, "blast": 95.0,
+	"cyclone": {"slot": 1, "el": "air", "name": "Cyclone", "kind": "shot", "cd": 5.5, "lo": 6.0, "hi": 6.0, "kb": 729.0, "speed": 360.0, "range": 500.0, "r": 15.0, "blast": 95.0,
 		"desc": "A slow ball of wind that bursts wide and throws everyone back."},
-	"wing_buffet": {"slot": 2, "el": "air", "name": "Wing Buffet", "kind": "melee", "cd": 1.4, "lo": 6.0, "hi": 6.0, "kb": 450.0, "range": 100.0,
+	"wing_buffet": {"slot": 2, "el": "air", "name": "Wing Buffet", "kind": "melee", "cd": 1.4, "lo": 6.0, "hi": 6.0, "kb": 607.5, "range": 100.0,
 		"desc": "A slap of the wings. A very hard shove up close."},
 	"slipstream": {"slot": 3, "el": "air", "name": "Slipstream", "kind": "dash", "cd": 5.0, "dist": 250.0, "steady": true, "haste": 1.5,
 		"desc": "A long dart that nothing can knock off course, then a burst of speed."},
-	"wing_storm": {"slot": 4, "el": "air", "name": "Wing Storm", "kind": "pulse", "cd": 10.0, "lo": 4.0, "hi": 4.0, "kb": 520.0, "range": 150.0, "reflect": true,
+	"wing_storm": {"slot": 4, "el": "air", "name": "Wing Storm", "kind": "pulse", "cd": 10.0, "lo": 4.0, "hi": 4.0, "kb": 702.0, "range": 150.0, "reflect": true,
 		"desc": "A blast of wind all round you. Throws back foes and their shots."},
-	"tornado": {"slot": 5, "el": "air", "name": "Tornado", "kind": "twister", "cd": 45.0, "time": 3.5, "speed": 120.0, "range": 115.0, "dps": 6.0, "lo": 12.0, "hi": 12.0, "kb": 760.0,
+	"tornado": {"slot": 5, "el": "air", "name": "Tornado", "kind": "twister", "cd": 45.0, "time": 3.5, "speed": 120.0, "range": 115.0, "dps": 6.0, "lo": 12.0, "hi": 12.0, "kb": 1026.0,
 		"desc": "A whirlwind that drifts ahead, drags foes in, then flings them out."},
 	# ---- Earth
 	"pebble_flick": {"slot": 0, "el": "earth", "name": "Pebble Flick", "kind": "shot", "cd": 1.0, "lo": 5.0, "hi": 5.0, "kb": 170.0, "speed": 560.0, "range": 440.0, "r": 10.0,
@@ -183,15 +183,15 @@ const ABILITIES := {
 	"raised_claws": {"slot": 6, "el": "crab", "name": "Raised Claws", "kind": "counter", "cd": 10.0, "wind": 0.25, "window": 0.17, "hold": 1.2,
 		"desc": "Raise your claws, then catch the next attack and throw it back. Catch it right as the claws come up and the recharge resets."},
 	# ---- Ant. Most of its attacks are small ants that run (and curve) towards a foe and bite once.
-	"scout_ants": {"slot": 0, "el": "ant", "name": "Scout Ants", "kind": "shot", "cd": 0.9, "lo": 3.0, "hi": 3.0, "kb": 90.0, "speed": 300.0, "range": 420.0, "r": 7.0, "ants": 2, "home": 2.4,
+	"scout_ants": {"slot": 0, "el": "ant", "name": "Scout Ants", "kind": "shot", "cd": 0.9, "lo": 2.7, "hi": 2.7, "kb": 90.0, "speed": 300.0, "range": 420.0, "r": 7.0, "ants": 2, "home": 2.4,
 		"desc": "Sends two ants that run at the nearest foe and bite."},
-	"marching_column": {"slot": 1, "el": "ant", "name": "Marching Column", "kind": "shot", "cd": 5.0, "lo": 3.5, "hi": 3.5, "kb": 150.0, "speed": 340.0, "range": 540.0, "r": 8.0, "ants": 6, "column": true, "home": 1.6,
+	"marching_column": {"slot": 1, "el": "ant", "name": "Marching Column", "kind": "shot", "cd": 5.0, "lo": 3.15, "hi": 3.15, "kb": 150.0, "speed": 340.0, "range": 540.0, "r": 8.0, "ants": 6, "column": true, "home": 1.6,
 		"desc": "Six ants in a line march ahead. Each one bites whoever it meets."},
 	"pincer_snap": {"slot": 2, "el": "ant", "name": "Pincer Snap", "kind": "melee", "cd": 1.4, "lo": 9.0, "hi": 9.0, "kb": 200.0, "range": 85.0, "mark": 4.0,
 		"desc": "A hard bite. The foe is marked: your ants chase it first and everything hurts it more."},
-	"scatter": {"slot": 3, "el": "ant", "name": "Scatter", "kind": "dash", "cd": 6.0, "dist": 210.0, "leave": 3, "lo": 3.0, "hi": 3.0, "kb": 90.0, "speed": 300.0, "range": 360.0, "r": 7.0, "home": 3.0,
+	"scatter": {"slot": 3, "el": "ant", "name": "Scatter", "kind": "dash", "cd": 6.0, "dist": 210.0, "leave": 3, "lo": 2.7, "hi": 2.7, "kb": 90.0, "speed": 300.0, "range": 360.0, "r": 7.0, "home": 3.0,
 		"desc": "Skitter forward. Three ants spill out where you started and go for the nearest foe."},
-	"the_swarm": {"slot": 5, "el": "ant", "name": "The Swarm", "kind": "swarm", "cd": 45.0, "time": 6.0, "lo": 2.5, "hi": 2.5, "kb": 110.0, "speed": 320.0, "range": 380.0, "r": 7.0, "home": 3.0,
+	"the_swarm": {"slot": 5, "el": "ant", "name": "The Swarm", "kind": "swarm", "cd": 45.0, "time": 6.0, "lo": 2.25, "hi": 2.25, "kb": 110.0, "speed": 320.0, "range": 380.0, "r": 7.0, "home": 3.0,
 		"desc": "For six seconds a flood of ants pours out of you and hunts everything nearby."},
 	"ant_ring": {"slot": 6, "el": "ant", "name": "Ant Ring", "kind": "ringguard", "cd": 12.0, "time": 7.0, "count": 8, "ant_hp": 5.0,
 		"desc": "A ring of ants circles you. Each soaks a few hits where it stands, leaving holes as they fall."},
@@ -208,7 +208,7 @@ const ABILITIES := {
 		"desc": "A cloak of light that soaks damage and mends you as it forms."},
 	"static_veil": {"slot": 6, "el": "plasma", "name": "Static Veil", "kind": "shield", "cd": 10.0, "time": 2.5, "absorb": 14.0, "thorns": 12.0,
 		"desc": "A crackling veil. Soaks a little, but whoever hits it is zapped hard."},
-	"gust_veil": {"slot": 6, "el": "air", "name": "Gust Veil", "kind": "shield", "cd": 10.0, "time": 2.5, "absorb": 12.0, "push": [150.0, 520.0],
+	"gust_veil": {"slot": 6, "el": "air", "name": "Gust Veil", "kind": "shield", "cd": 10.0, "time": 2.5, "absorb": 12.0, "push": [150.0, 702.0],
 		"desc": "A whirl of wind that throws nearby foes back, then shields you for a moment."},
 	"curl_up": {"slot": 6, "el": "earth", "name": "Curl Up", "kind": "shield", "cd": 14.0, "time": 3.0, "absorb": 45.0, "slow": 3.0,
 		"desc": "Curl into your shell and soak a huge amount of damage, but you walk slowly."},
@@ -261,11 +261,11 @@ const BASE_SPEED := 175.0
 const STATS := {
 	"fire": {"hp": 90.0, "speed": 195.0, "damage": 1.0},    # moth: light and quick, burns do the work
 	"plasma": {"hp": 90.0, "speed": 195.0, "damage": 1.0},   # cicada: wild damage
-	"beetle": {"hp": 125.0, "speed": 160.0, "damage": 1.1},   # beetle: a bruiser
-	"spider": {"hp": 95.0, "speed": 205.0, "damage": 0.95},   # spider: quick, binds and drains
-	"grass": {"hp": 90.0, "speed": 175.0, "damage": 1.3},   # mantis: hits hard
+	"beetle": {"hp": 110.0, "speed": 160.0, "damage": 1.1},   # beetle: a bruiser
+	"spider": {"hp": 95.0, "speed": 205.0, "damage": 1.0925},   # spider: quick, binds and drains
+	"grass": {"hp": 90.0, "speed": 175.0, "damage": 1.15},   # mantis: hits hard
 	"firefly": {"hp": 100.0, "speed": 190.0, "damage": 0.8},   # firefly: the healer hits lightly
-	"air": {"hp": 80.0, "speed": 220.0, "damage": 0.85},    # dragonfly: fastest, frailest
+	"air": {"hp": 95.0, "speed": 220.0, "damage": 1.02},    # dragonfly: fast and light
 	"earth": {"hp": 130.0, "speed": 150.0, "damage": 1.0},    # pill bug: tough and slow
 	"wasp": {"hp": 85.0, "speed": 215.0, "damage": 1.0},     # wasp: fast and fragile, venom does the rest
 	"crab": {"hp": 115.0, "speed": 165.0, "damage": 1.05},   # crab: sturdy, hits hard up close
