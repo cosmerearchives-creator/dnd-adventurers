@@ -2,7 +2,7 @@ extends RefCounted
 ## Which script runs which boss. Everything outside asks here, so a new boss is one more line.
 
 const Orchid = preload("res://orchid.gd")
-const SCRIPTS := {"islander":preload("res://islander.gd"), "seamstress": preload("res://seamstress.gd"), "orchid": Orchid, "warden": preload("res://scorpion.gd"), "antlion": preload("res://antlion.gd"),
+const SCRIPTS := {"falsemoon":preload("res://falsemoon.gd"), "islander":preload("res://islander.gd"), "seamstress": preload("res://seamstress.gd"), "orchid": Orchid, "warden": preload("res://scorpion.gd"), "antlion": preload("res://antlion.gd"),
 	"emperor": preload("res://emperor.gd"), "cicada": preload("res://cicada.gd")}
 
 

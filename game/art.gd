@@ -23,6 +23,7 @@ static func tint(a) -> Color:
 		"warden": return Bugs.MONSTER_COLORS["warden"]
 		"emoth", "cricket", "lacewing", "clicker": return Bugs.MONSTER_COLORS[a.kind]
 		"antlion": return Color(0.8, 0.6, 0.36)
+		"lure","falsemoon": return Color("88fff3")
 		"fiddler","hermit","islander": return Color("ff7149")
 		"seamstress","trapdoor": return Color("c399fe")
 		"emperor": return Color(0.3, 0.75, 0.9)
@@ -237,6 +238,12 @@ static func mound(c: CanvasItem, p: Vector2, r: float, flash: bool, t: float) ->
 
 static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 	# In hiding she looks just like the false flowers: no shadow, no health bar.
+	if a.kind=="lure":
+		preload("res://fen.gd").draw_lure(c,a)
+		return
+	if a.kind=="falsemoon":
+		preload("res://falsemoon.gd").draw(c,a)
+		return
 	if a.kind in ["fiddler","hermit","islander"]:
 		preload("res://islander.gd").draw(c,a)
 		return

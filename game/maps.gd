@@ -57,7 +57,10 @@ const Depths = preload("res://depths.gd")
 var weave: Depths
 const Reach = preload("res://reach.gd")
 var coast: Reach
+const Fen = preload("res://fen.gd")
+var fen: Fen
 const THEMES := {
+	"fen":{"name":"Midnight Fen","floor":Color("20334c"),"lines":Color("284360")},
 	"reach":{"name":"Saltwater Reach","floor":Color("e6be83"),"lines":Color("dab078")},
 	"depths":{"name":"Silken Depths","floor":Color("302e49"),"lines":Color("403b58")},
 	"venom": {"name":"Venom", "floor":Color("856145"), "lines":Color("533c39")},
@@ -1508,6 +1511,8 @@ func shake_tree(f: Dictionary, from: Vector2, arena) -> void:
 
 ## An attack that reaches `reach` from `from` (a swing or a burst) also shakes the tree.
 func strike_area(from: Vector2, reach: float, dir: Vector2, half: float, arena, source = null) -> void:
+	if fen and source!=null:
+		fen.hit(arena,source,from,reach,dir,half)
 	if weave and source != null:
 		weave.hit(arena,source,from,reach,dir,half)
 	if nest and source != null:
@@ -1544,6 +1549,8 @@ func update(delta: float, arena) -> void:
 	Tide.update(self, arena)
 	Cinders.update(self, arena)
 	Works.update(self, delta, arena)
+	if fen:
+		fen.tick(arena,delta)
 	if coast:
 		coast.tick(arena,delta)
 	if weave:
@@ -1933,6 +1940,8 @@ func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 		if f.t == "shift" and id != "titan" and id != "sandbars" and _seen(f, view):
 			_draw_shift(c, f)
 	Works.draw(c, self, view)
+	if fen:
+		fen.draw(c,view,time)
 	if coast:
 		coast.draw(c,view)
 	if weave:
@@ -2018,7 +2027,9 @@ func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 		if not _seen(f, view):
 			continue
 		if f.t == "rock" and id != "palace":
-			if f.has("root"):
+			if f.has("cap"):
+				Fen.cap(c,f.p,Color("69eee3"),time)
+			elif f.has("root"):
 				Reach.tree(c,f.p)
 			else:
 				_draw_rock(c, f)

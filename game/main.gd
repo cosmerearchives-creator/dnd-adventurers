@@ -145,6 +145,9 @@ func _ready() -> void:
 		return
 	if args.has("--cindershots"):
 		_cinder_shots.call_deferred()
+	if args.has("--fentest") or args.has("--fenshots"):
+		_fen_test.call_deferred(args.has("--fenshots"))
+		return
 	if args.has("--reachtest") or args.has("--reachshots"):
 		_reach_test.call_deferred(args.has("--reachshots"))
 		return
@@ -2657,6 +2660,147 @@ func _fell(den: String, boss) -> void:
 
 
 ## scripts/run_hidden.ps1 -Test latershots   the new worlds' sites and foes; bossshots: their bosses.
+func _fen_test(capture:bool) -> void:
+	Game.persist=false
+	shots=capture
+	var Moon=Arena.Maps.Fen.Moon
+	var slots:={}
+	for i in 80:
+		slots[Run.draw_worlds(i).find("fen")]=true
+	_check("fen can be skipped or drawn in either slot",slots.has(1) and slots.has(2) and slots.has(-1))
+	for key in ["lanterns","cathedral","mirrorpool","festival"]:
+		var mid:=_to_world("fen","beetle",key,Vector2(-84,30))
+		var f=arena.map.fen
+		var me=arena.me
+		me.reborn_t=99
+		f.tick(arena,0.01)
+		if capture:
+			await _wait(0.75)
+			arena.set_process(false)
+			arena.cam.position=mid
+			arena.cam.reset_smoothing()
+			arena.banner_t=0
+			if key=="cathedral":
+				for i in [0,3]:
+					f.hit(arena,me,f.state.caps[i].p,22,Vector2.ZERO,PI)
+					f.state.caps[i].age=1.1
+			if key=="mirrorpool":
+				f.state.ghosts=[{"p":mid+Vector2(85,-90),"dir":Vector2.LEFT,"r":25},{"p":mid+Vector2(58,127),"dir":Vector2.UP,"r":20}]
+			arena.queue_redraw()
+			await _shot("fen_"+key)
+			continue
+		match key:
+			"lanterns":
+				f.attack(arena,me,Vector2.RIGHT,0)
+				_check("guides scatter",f.state.scatter>0)
+				me.pos=f.state.stars[0].p
+				f.tick(arena,3)
+				_check("lights return and yield XP",f.state.stars[0].used)
+				var foe=arena._make_foe("lure")
+				arena._place_sleeper(foe,me.pos+Vector2(117,0),260)
+				Arena.Maps.Fen.hunt(foe,arena,0.03,me)
+				_check("lure telegraphs",foe.mind.mode=="open")
+			"cathedral":
+				me.pos=f.state.caps[0].p
+				me.hp-=20
+				var old:float=me.hp
+				arena.map.strike_area(me.pos,42,Vector2.ZERO,PI,arena,me)
+				f.tick(arena,0.75)
+				_check("mint heals",me.hp>old)
+				me.pos=f.state.caps[1].p
+				me.reborn_t=0
+				old=me.hp
+				f.hit(arena,me,me.pos,22,Vector2.ZERO,PI)
+				f.tick(arena,0.8)
+				_check("pink burns",me.hp<old)
+			"mirrorpool":
+				f.attack(arena,me,Vector2.RIGHT,0)
+				var old:Vector2=me.pos
+				me.pos+=Vector2(100,0)
+				arena.map.time+=1.7
+				f.tick(arena,0.05)
+				_check("delayed reflection",f.state.ghosts.any(func(g):return g.p==old))
+				_check("echo fires",arena.shots.any(func(p):return p.get("wild",false)))
+			"festival":
+				f.attack(arena,me,Vector2.RIGHT,0)
+				_check("disturbance attracts predators",f.state.rest>0)
+				f.state.rest=0
+				for i in f.order:
+					me.pos=f.pad(mid,i)
+					f.festival(arena,me)
+				_check("light pattern",f.state.done)
+				var w=arena.world_state()
+				for chest in Arena.World.chests("fen"):
+					if chest.major and w.petals<3:
+						w.cleared.append_array(Arena.World.guards("fen",chest))
+						arena._open(chest)
+				_check("three moon drops",w.petals==3 and Arena.World.AREAS.fen.links.any(func(link):return link.to=="moonlake" and link.petals==3))
+	var boss=await _in_den("moonlake")
+	arena.set_process(false)
+	arena.fade=0
+	arena.cam.position=Vector2.ZERO
+	arena.cam.reset_smoothing()
+	var me=arena.me
+	me.reborn_t=99
+	_put(me,Vector2(52,222))
+	_put(boss,Vector2(0,-90))
+	boss.look=Vector2.DOWN
+	var m:Dictionary=boss.mind
+	for stage in ["still","beam","eclipse","shards","flash"]:
+		match stage:
+			"beam":
+				Moon.think(boss,arena,0.05,me)
+				Moon.think(boss,arena,1.3,me)
+				Moon.think(boss,arena,1.1,me)
+				for i in 7:
+					Moon.think(boss,arena,0.25,me)
+				_check("sweeping light leaves fire",m.fires.size()>3)
+			"eclipse":
+				boss.hp=boss.max_hp*0.6
+				Moon.think(boss,arena,0.01,me)
+				_check("eclipse",m.state=="eclipse")
+				Moon.think(boss,arena,1.7,me)
+				_check("swarm reveals moth",m.lit)
+			"shards":
+				boss.hp=boss.max_hp*0.25
+				Moon.think(boss,arena,0.02,me)
+				_check("six moons",m.moons.size()==6)
+				_check("moons clear of cover",m.moons.all(func(orb):return arena.map.solid_at(orb.p,42)==null))
+			"flash":
+				var armor:float=Moon.struck(boss,arena)
+				arena.map.strike_area(m.moons[0].p,22,Vector2.ZERO,PI,arena,me)
+				_check("shattering weakens armor",m.moons.size()==5 and Moon.struck(boss,arena)>armor)
+				Moon.think(boss,arena,8.1,me)
+				Moon.think(boss,arena,1.25,me)
+				_put(me,Vector2(374,245))
+		if capture:
+			arena.banner_t=0
+			arena.fx.clear()
+			arena.queue_redraw()
+			await _shot("fen_"+stage)
+	if not capture:
+		_check("cover blocks flash",Moon.sheltered(arena.map,me.pos,boss.pos) and not Moon.sheltered(arena.map,Vector2(0,310),boss.pos))
+		me.reborn_t=0
+		var health:float=me.hp
+		Moon.think(boss,arena,3,me)
+		_check("flash survived",m.state=="rest" and me.hp==health)
+		arena.dot(boss,99999,Color.WHITE)
+		_check("second world cocoon",arena.world_state().boss and arena._cocoon_at()!=Vector2.INF)
+		arena.adv.worlds=["bloom","reach","fen"]
+		arena.adv.stage=3
+		arena.adv.world={}
+		arena.load_area("fen","")
+		arena.load_area("moonlake","",Vector2(0,480))
+		boss=arena.boss_ref
+		boss.hp=boss.max_hp*0.23
+		Moon.think(boss,arena,0.03,me)
+		_check("eight final moons",boss.mind.moons.size()==8)
+		_check("final moons clear of cover",boss.mind.moons.all(func(orb):return arena.map.solid_at(orb.p,42)==null))
+		arena.dot(boss,99999,Color.WHITE)
+		_check("final boss victory",arena.world_state().boss and arena._cocoon_at()==Vector2.INF)
+	get_tree().quit()
+
+
 func _reach_test(capture:bool) -> void:
 	Game.persist=false
 	shots=capture
@@ -3479,7 +3623,7 @@ func _orchid_fights() -> void:
 			_ready_for_boss(el)
 			arena.finished.disconnect(_on_adventure_finished)
 			var den := "den"
-			for other in ["scorpion", "pit", "eyrie", "chamber", "court_den", "cay"]:
+			for other in ["scorpion", "pit", "eyrie", "chamber", "court_den", "cay", "moonlake"]:
 				if args.has(other):
 					den = other
 			if den != "den":

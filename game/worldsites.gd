@@ -22,9 +22,27 @@ static func _roots() -> Array:
 	return out
 
 
+static func shelters() -> Array:
+	var out: Array = []
+	for x in [-1,1]:
+		for y in [-1,1]:
+			out.append({"t":"rock","cap":true,"p":Vector2(248*x,162*y),"r":52.0})
+	return out
+
+
 static func all() -> Dictionary:
 	return {
 	# ------------------------------------------------ the Hollows
+	"reedgate":{"name":"Reed Landing","theme":"fen","camps":[],"f":[{"t":"spring","p":Vector2.ZERO,"r":85.0}]},
+	"moongate":{"name":"Moonfall Lake","theme":"fen","camps":[],"f":_arch(),"links":_door("moonlake","Moonfall Lake")},
+	"lanterns":{"name":"The Lantern Marsh","theme":"fen","chest":[320,-60,"shell"],"major":true,"guarded":true,
+		"camps":[[274,98,{"lure":1}],[-206,160,{"imp":2}]],"f":[{"t":"marsh","p":Vector2.ZERO,"r":500.0}]},
+	"cathedral":{"name":"The Mushroom Cathedral","theme":"fen","chest":[0,-158,"part"],"major":true,"guarded":true,
+		"camps":[[-170,-72,{"lure":1}],[174,-36,{"brute":1}]],"f":[{"t":"marsh","p":Vector2.ZERO,"r":465.0}]},
+	"mirrorpool":{"name":"The Mirror Pools","theme":"fen","chest":[310,0,"xp"],"major":true,"guarded":true,
+		"camps":[[-305,-120,{"spitter":2}],[255,85,{"lure":1}]],"f":[{"t":"marsh","p":Vector2.ZERO,"r":475.0}]},
+	"festival":{"name":"The Festival of Lights","theme":"fen","chest":[0,-158,"part"],"major":true,"guarded":true,
+		"camps":[[-410,-175,{"lure":1}],[401,170,{"imp":2}]],"f":[{"t":"marsh","p":Vector2.ZERO,"r":455.0}]},
 	"jetty":{"name":"Driftwood Landing","theme":"reach","camps":[],"f":[{"t":"spring","p":Vector2.ZERO,"r":88.0}]},
 	"caygate":{"name":"The Sleeping Cay","theme":"reach","camps":[],"f":_arch(),"links":_door("cay","The Sleeping Cay")},
 	"vanishing":{"name":"The Vanishing Coast","theme":"reach","chest":[307,0,"shell"],"major":true,"guarded":true,

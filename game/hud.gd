@@ -182,7 +182,7 @@ func _draw() -> void:
 	if a.adventure and a.map.coast:
 		var sea=a.map.coast
 		_text(Vector2((s.x-250)/2,80),sea.label(),18,Color.WHITE,250)
-	if boss != null and (not a.adventure or boss.awake) and not (boss.kind=="islander" and boss.mind.get("state","sleep")=="sleep"):
+	if boss != null and (not a.adventure or boss.awake) and not (boss.kind=="falsemoon" and boss.mind.get("state","still")=="still") and not (boss.kind=="islander" and boss.mind.get("state","sleep")=="sleep"):
 		var bw := 420.0
 		var x := (s.x - bw) / 2
 		draw_rect(Rect2(x, 12, bw, 16), Color(0, 0, 0, 0.7))
@@ -379,7 +379,7 @@ func _minimap(a, at: Vector2) -> void:
 
 
 const GOAL_COLOR := {"bloom": Color(1.0, 0.55, 0.75), "ember": Color(1.0, 0.6, 0.25), "hollows": Color(0.45, 0.9, 0.8),
-	"windshelf": Color(0.8, 0.95, 1.0), "reach": Color("7dfbe0"), "depths": Color("e9c3ff"), "yard": Color(1.0, 0.95, 0.4)}
+	"windshelf": Color(0.8, 0.95, 1.0), "fen":Color("b9fff2"), "reach": Color("7dfbe0"), "depths": Color("e9c3ff"), "yard": Color(1.0, 0.95, 0.4)}
 
 
 ## What marks a great site on the map: a flower in the Bloom, a cut gem in its world's colour elsewhere.

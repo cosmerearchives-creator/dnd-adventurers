@@ -232,7 +232,7 @@ const BLOOM_ALWAYS := ["nest", "nest", "nest", "pond"]
 const BLOOM_SMALL := ["well", "husk", "snail", "stone"]
 
 ## What a world's major sites give, and what that opens.
-const GOAL := {"reach":["sea pearl","The Sleeping Cay in the south-east"], "bloom": ["petal", "The Orchid Bower in the north-east"], "ember": ["ember", "The Scorpion's Den in the north-west"],
+const GOAL := {"fen":["moon drop","Moonfall Lake in the north-east"], "reach":["sea pearl","The Sleeping Cay in the south-east"], "bloom": ["petal", "The Orchid Bower in the north-east"], "ember": ["ember", "The Scorpion's Den in the north-west"],
 	"hollows": ["geode", "The Antlion's Pit in the south-east"], "windshelf": ["feather", "The Emperor's Eyrie in the south-west"],
 	"depths": ["silk spool", "The Hanging Court in the north-west"],
 	"yard": ["spark", "The Resonance Chamber in the north-east"]}
@@ -256,6 +256,8 @@ static var AREAS := {
 	"ember": _ember(1),
 	"hollows": _later("hollows", 1),
 	"windshelf": _later("windshelf", 1),
+	"fen": _later("fen",1),
+	"moonlake": {"name":"Moonfall Lake","theme":"fen","exits":"s","out":["fen",Vector2(2950,-1750)],"boss":[0,-118],"boss_kind":"falsemoon","cocoon":Vector2(0,-110),"camps":[],"f":Sites.shelters()},
 	"reach": _later("reach",1),
 	"cay": {"name":"The Sleeping Cay","theme":"reach","exits":"s","out":["reach",Vector2(2950,2150)],"boss":[0,-85],"boss_kind":"islander","cocoon":Vector2(0,-110),"camps":[],"f":[]},
 	"depths": _later("depths", 1),
@@ -322,13 +324,14 @@ static func _ember(run_seed: int) -> Dictionary:
 ## The Hollows, the Windshelf and the Humming Yard: the Cinderlands' places turned another way round,
 ## with sites of their own (worldsites.gd) and a foe found nowhere else.
 const LATER := {
+	"fen":{"name":"The Midnight Fen","theme":"fen","flip":Vector2(-1,1),"gate":"reedgate","tide":"lanterns","caldera":"moongate","own":["cathedral","mirrorpool","festival"]},
 	"reach":{"name":"The Saltwater Reach","theme":"reach","flip":Vector2(-1,-1),"gate":"jetty","tide":"vanishing","caldera":"caygate","own":["mangrove","shellbed","pearlbeds"]},
 	"depths": {"name":"The Silken Depths", "theme":"depths", "flip":Vector2.ONE, "gate":"veil", "tide":"whisper", "caldera":"courtgate", "own":["bundles","crossing","brood"]},
 	"hollows": {"name": "The Hollows", "theme": "earth", "flip": Vector2(-1, -1), "gate": "rootdoor", "tide": "heave", "caldera": "sandpit", "own": ["cavein", "quake", "boulders"]},
 	"windshelf": {"name": "The Windshelf", "theme": "sky", "flip": Vector2(1, -1), "gate": "landing", "tide": "spans", "caldera": "aerie", "own": ["stones", "ledges", "court"]},
 	"yard": {"name": "The Humming Yard", "theme": "trap", "flip": Vector2(-1, 1), "gate": "switch", "tide": "pylons", "caldera": "chamber_door", "own": ["yardflats", "yardcircuit", "coils"]},
 }
-const NATIVE := {"reach":"fiddler", "depths":"trapdoor", "lava": "emoth", "earth": "cricket", "sky": "lacewing", "trap": "clicker"}
+const NATIVE := {"fen":"lure", "reach":"fiddler", "depths":"trapdoor", "lava": "emoth", "earth": "cricket", "sky": "lacewing", "trap": "clicker"}
 
 
 static func _later(key: String, run_seed: int) -> Dictionary:
@@ -684,6 +687,9 @@ static func make_map(key: String):
 	m.id = "area " + key
 	m.title = area.name
 	m.theme = area.theme
+	if m.theme=="fen":
+		m.fen=Maps.Fen.new()
+		m.fen.setup(area)
 	if m.theme=="reach":
 		m.coast=Maps.Reach.new()
 		m.coast.setup(area)
@@ -708,7 +714,7 @@ static func make_map(key: String):
 
 # ---------------------------------------------------------------- drawing
 
-const EDGE := {"reach":Color("166979"), "depths":Color("111427"), "garden": Color(0.1, 0.19, 0.12), "earth": Color(0.2, 0.14, 0.1), "meadow": Color(0.11, 0.2, 0.11), "grove": Color(0.08, 0.16, 0.08), "trap": Color(0.09, 0.1, 0.16), "lava": Color(0.16, 0.09, 0.09), "sky": Color(0.2, 0.3, 0.44)}
+const EDGE := {"fen":Color("0a132d"), "reach":Color("166979"), "depths":Color("111427"), "garden": Color(0.1, 0.19, 0.12), "earth": Color(0.2, 0.14, 0.1), "meadow": Color(0.11, 0.2, 0.11), "grove": Color(0.08, 0.16, 0.08), "trap": Color(0.09, 0.1, 0.16), "lava": Color(0.16, 0.09, 0.09), "sky": Color(0.2, 0.3, 0.44)}
 
 
 static var disc: ImageTexture = null
@@ -811,6 +817,10 @@ static func draw_tile(c: CanvasItem, key: String, tile: Rect2) -> void:
 		var petal: Color = [Color(0.95, 0.6, 0.75), Color(0.98, 0.9, 0.55), Color(0.85, 0.8, 1.0)][rng.randi() % 3]
 		if area.theme == "lava":
 			petal = Color(0.75, 0.3, 0.14)  # embers in the ash
+		elif area.theme=="fen":
+			petal=Color("65e9ca")
+			if inside.grow(-64).has_point(mid):
+				Maps.Fen.reeds(c,mid)
 		elif area.theme=="reach":
 			petal=Color("ff9764")
 			if inside.grow(-65).has_point(mid):

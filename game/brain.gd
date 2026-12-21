@@ -652,6 +652,9 @@ static func _monster(a, arena, delta: float) -> void:
 	a.move = Vector2.ZERO
 	if a.kind == "dummy" or a.kind == "egg" or a.kind == "falseflower":
 		return
+	if a.kind=="lure":
+		preload("res://fen.gd").hunt(a,arena,delta,nearest_foe(a,arena))
+		return
 	if a.kind in ["fiddler","hermit"]:
 		preload("res://reach.gd").crab(a,arena,delta,nearest_foe(a,arena))
 		return

@@ -1278,6 +1278,8 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 	var dir: Vector2 = (aim - a.pos).normalized()
 	if dir == Vector2.ZERO:
 		dir = a.facing
+	if map.fen and slot in [0,1,2,5]:
+		map.fen.attack(self,a,dir,slot)
 	var keep_facing: Vector2 = a.facing
 	var sideways: bool = slot == Data.MOVEMENT and ab.get("side", false)
 	if sideways:
@@ -1514,7 +1516,9 @@ func _shoot(a, id: String, ab: Dictionary, dir: Vector2) -> Dictionary:
 
 
 ## A monster's projectile.
-func spit(a, dir: Vector2, speed: float, dmg: float, kb: float) -> void:
+func spit(a, dir: Vector2, speed: float, dmg: float, kb: float, echo: bool = false) -> void:
+	if map.fen and not echo and a.team==1:
+		map.fen.attack(self,a,dir,0)
 	if map.id == "lightsout":
 		a.reveal_t = 1.2
 	shots.append({"pos": a.pos + dir * a.radius, "vel": dir * speed, "team": a.team, "from": a, "id": "spit",
@@ -1544,6 +1548,8 @@ func _ring(pos: Vector2, r: float, color: Color) -> void:
 
 func _blast(pos: Vector2, r: float, team: int, lo: float, hi: float, kb: float, from, color: Color, burn: Array, heal_self: float, wild: bool = false) -> void:
 	_ring(pos, r, color)
+	if map.fen and from!=null:
+		map.fen.hit(self,from,pos,r,Vector2.ZERO,PI)
 	if map.weave and from != null:
 		map.weave.hit(self,from,pos,r,Vector2.ZERO,PI)
 	if map.nest:
@@ -1792,6 +1798,8 @@ func _update_shots(delta: float) -> void:
 		var wall = map.solid_at(p.pos, p.r)
 		if map.theme == "charge":
 			wall = Maps.Charge.shot(map, p, wall)
+		if map.fen and wall==null and p.from!=null and map.fen.hit(self,p.from,p.pos,p.r,p.vel.normalized(),PI) and not p.get("pierce",false):
+			wall={"t":"moon"}
 		if map.coast and wall==null and map.coast.catch_shot(p):
 			continue
 		if map.weave and wall == null and p.from != null and map.weave.hit(self,p.from,p.pos,p.r,p.vel.normalized(),PI,true) and not p.get("pierce",false):
@@ -3457,7 +3465,7 @@ func _net_pack(peer: int = 0) -> Dictionary:
 			var v = a.get(f)
 			if v != _fresh.get(f):
 				d[f] = v
-		if a.kind in ["seamstress","trapdoor","fiddler","hermit","islander"]:
+		if a.kind in ["seamstress","trapdoor","fiddler","hermit","islander","lure","falsemoon"]:
 			d["silk_mind"] = a.mind
 		list.append(d)
 		if a.control == "net":
@@ -3505,6 +3513,8 @@ func _net_pack(peer: int = 0) -> Dictionary:
 		out["weave"] = map.weave.state
 	if map.coast:
 		out["coast"]=map.coast.state
+	if map.fen:
+		out["fen"]=map.fen.state
 	if map.nest:
 		out["nest"] = map.nest.state
 	if map.colony:
@@ -3624,6 +3634,9 @@ func net_apply(s: Dictionary) -> void:
 	map.fruits = s.fruit.duplicate()
 	if s.has("ad"):
 		_net_adv_apply(s.ad)
+		if map.fen and s.has("fen"):
+			map.fen.state=s.fen
+			boss_ref=nets.get(s.ad.boss)
 		if map.coast and s.has("coast"):
 			map.coast.state=s.coast
 			boss_ref=nets.get(s.ad.boss)
