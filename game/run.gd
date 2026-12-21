@@ -65,6 +65,8 @@ static func saved() -> Dictionary:
 
 ## Puts the whole numbers back that the save file turned into decimals.
 static func fix(adv: Dictionary) -> void:
+	for card in adv.get("cocoon",[]):
+		card[0] = int(card[0])
 	for key in ["stage", "seed", "shells", "level", "xp", "points", "gifts", "jelly"]:
 		if adv.has(key):
 			adv[key] = int(adv[key])
@@ -328,19 +330,55 @@ static func second_chance(arena) -> bool:
 
 # ---------------------------------------------------------------- the cocoon
 
-## Twists one ability for the rest of the run and moves the run on to its next world.
-static func emerge(arena, slot: int, twist: String) -> void:
+## Awards are personal. Keep unspent selections until a new part is equipped.
+static func award(adv: Dictionary, source: String) -> void:
+	if not adv.has("prizes"):
+		adv["prizes"] = []
+	adv.prizes.append(source)
+
+
+static func remaining(adv: Dictionary) -> int:
+	return 2-int(adv.get("boss_picks",0)) if int(adv.get("pick_stage",0))==int(adv.stage) else 2
+
+
+static func choose(arena, card: Array, boss: bool) -> bool:
 	var adv: Dictionary = arena.adv
-	if arena.leaving:
-		return
-	adv.twists[slot] = twist
-	adv.cocoon = []
-	adv.stage = int(adv.stage) + 1
-	adv.world = {}
+	if arena.leaving or (not boss and adv.get("prizes",[]).is_empty()):
+		return false
+	if not card.is_empty() and not Twist.take(adv,card):
+		return false
+	if card.is_empty() and not Twist.eligible(adv).is_empty():
+		return false
 	apply(arena)
-	arena.world_state()
-	arena.leaving = true
+	if not boss:
+		adv.prizes.pop_front()
+		save(arena)
+		return true
+	var left := remaining(adv)
+	if not card.is_empty():
+		left -= 1
+	adv["pick_stage"] = int(adv.stage)
+	adv["boss_picks"] = 2-left
+	if left>0 and not Twist.eligible(adv).is_empty():
+		save(arena)
+		return false
+	for i in left:
+		award(adv,"Stored boss reward")
+	adv["emerged"] = int(adv.stage)
+	if arena.me == arena.host_me:
+		adv.stage = int(adv.stage)+1
+		adv.world = {}
+		arena.world_state()
+		arena.leaving = true
 	save(arena)
+	return true
+
+
+static func emerge(arena, slot: int, twist: String) -> void:
+	var card := [] if slot<0 else [slot,twist]
+	if not choose(arena,card,true):
+		var more := Twist.offers(arena.adv,true)
+		choose(arena,more.pick_random() if not more.is_empty() else [],true)
 
 
 # ---------------------------------------------------------------- sites that change you
@@ -348,6 +386,11 @@ static func emerge(arena, slot: int, twist: String) -> void:
 ## Pays the Trader Snail: a lasting share of your full health for parts to choose from, or a molt.
 static func trade(arena, what: String, at: Vector2) -> void:
 	var adv: Dictionary = arena.adv
+	if what=="twist":
+		if adv.jelly >= 2:
+			adv.jelly -= 2
+			award(adv,"Trader Snail")
+		return
 	adv.body.toll = int(adv.body.toll) + 1
 	apply(arena)
 	if what == "part":
@@ -355,7 +398,7 @@ static func trade(arena, what: String, at: Vector2) -> void:
 		arena.banner = "The snail leaves you its wares."
 	elif what == "jelly":
 		adv.jelly = int(adv.jelly) + JELLY
-		arena.banner = "Royal jelly. It changes what a molt offers."
+		arena.banner = "Royal Jelly! Reroll a molt or a twist."
 	else:
 		adv.points = int(adv.points) + 1
 		adv.gifts = int(adv.gifts) + 1
@@ -366,6 +409,8 @@ static func trade(arena, what: String, at: Vector2) -> void:
 
 ## The abilities of other kinds that the Molting Stone could put in a slot.
 static func swaps(adv: Dictionary, slot: int) -> Array:
+	if adv.twists[slot] != "":
+		return []
 	var out: Array = []
 	for el in unlocked():
 		var id: String = Data.ELEMENTS[el].kit[slot]
@@ -374,13 +419,13 @@ static func swaps(adv: Dictionary, slot: int) -> Array:
 	return out
 
 
-## Changes one locked part for another kind's. It stays upgraded if it was, and keeps its twist if that still fits.
+## A twist binds its part for the rest of the run.
 static func swap(arena, slot: int, id: String) -> void:
 	var adv: Dictionary = arena.adv
+	if adv.twists[slot] != "":
+		return
 	leave_husk(arena)
 	adv.kits[0][slot] = id
-	if not Twist.fits(adv.twists[slot], id):
-		adv.twists[slot] = ""
 	arena.me.cds[slot] = 0.0
 	apply(arena)
 	arena.banner = "%s is yours" % Data.ABILITIES[id].name

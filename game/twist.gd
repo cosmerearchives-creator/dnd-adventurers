@@ -1,11 +1,29 @@
 extends RefCounted
-## Twists: what a cocoon does to one ability for the rest of a run. They belong to the type of
-## ability, not to each one. Actor.twists holds one name (or "") a slot; the arena calls in here.
+## Permanent ability modifiers. Each slot stores up to three keys in tier order.
 
 const Data = preload("res://data.gd")
 
-## Which type of ability each fits, and the beads its silk carries on the bug (see mark()).
+## Display text and effect colors. SETS defines compatibility and rarity.
 const ALL := {
+	"gale":{"name":"Three Winds","desc":"Unleash two more tornadoes in a fan.","color":Color("ffce64"),"beads":3},
+	"tangle":{"name":"Web Garden","desc":"Lay two more webs beside the first.","color":Color("ffce64"),"beads":3},
+	"drift":{"name":"Living Current","desc":"The zone grows 40% wider and follows you.","color":Color("ffce64"),"beads":3},
+	"canopy":{"name":"High Noon","desc":"Increase the healing and damage radius by 75%.","color":Color("ffce64"),"beads":3},
+	"inferno":{"name":"Wildfire","desc":"Double your burning radius.","color":Color("ffce64"),"beads":3},
+	"renew":{"name":"Green Heart","desc":"Recover 25% of full health when you vanish.","color":Color("ffce64"),"beads":3},
+	"bastion":{"name":"Bedrock","desc":"Take only 20% damage and resist all shove.","color":Color("ffce64"),"beads":3},
+	"frenzy":{"name":"Feeding Frenzy","desc":"Launch twice as many ants.","color":Color("ffce64"),"beads":3},
+	"brood":{"name":"Royal Brood","desc":"Summon two extra Errand Ants.","color":Color("ffce64"),"beads":3},
+	"fault":{"name":"Cross Fault","desc":"Two more shockwaves split off on either side.","color":Color("ffce64"),"beads":3},
+	"prism":{"name":"Prism","desc":"Fire two extra beams at half strength.","color":Color("ffce64"),"beads":3},
+	"refuge":{"name":"Sanctuary","desc":"Heal nearby allies and repel enemies.","color":Color("ffce64"),"beads":3},
+	"sunrise":{"name":"Second Sun","desc":"A third pulse erupts at full strength.","color":Color("ffce64"),"beads":3},
+	"comet":{"name":"Comet Trail","desc":"Call down three delayed strikes along your route.","color":Color("ffce64"),"beads":3},
+	"harvest":{"name":"Blood Bloom","desc":"Each melee hit restores 6 extra health.","color":Color("ffce64"),"beads":3},
+	"mend":{"name":"Mending","desc":"Recover 6% of full health on use.","color":Color("ffce64"),"beads":3},
+	"broad":{"name":"Widening","desc":"Strike width grows by 50%.","color":Color("ffce64"),"beads":3},
+	"long":{"name":"Lingering","desc":"Lasts 50% longer.","color":Color("ffce64"),"beads":3},
+	"quick":{"name":"Quickening","desc":"Cuts cooldown by 20%.","color":Color("ffce64"),"beads":3},
 	"split": {"group": "shot", "name": "Splitting", "desc": "Two weaker shots fly out beside it.", "color": Color(1.0, 0.75, 0.3), "beads": 3},
 	"bounce": {"group": "shot", "name": "Bouncing", "desc": "After a hit it leaps on to a second foe.", "color": Color(0.5, 0.95, 1.0), "beads": 2},
 	"return": {"group": "shot", "name": "Returning", "desc": "It comes back to you, and hits on the way.", "color": Color(0.75, 0.6, 1.0), "beads": 1},
@@ -26,52 +44,186 @@ const REACH := 360.0       # how far a shot can leap
 const AGAIN := 2.5         # how long you have to use a doubled movement the second time
 
 
-## The type an ability counts as, or "" if no twist fits it.
+## Rows are ordered Common, Rare, Legendary.
+const LABELS := ["Common","Rare","Legendary"]
+const TINT := [Color("96ebc2"),Color("9bbaff"),Color("ffce64")]
+const SETS := {
+	"shot":["split","bounce","return"],
+	"melee":["round","twice","harvest"],
+	"move":["burst","double","comet"],
+	"burst":["pull","echo","sunrise"],
+	"shield":["rupture","mend","refuge"],
+	"beam":["quick","broad","prism"],
+	"quake":["quick","broad","fault"],
+	"errand":["quick","long","brood"],
+	"swarm":["quick","long","frenzy"],
+	"plate":["quick","long","bastion"],
+	"cloak":["quick","long","renew"],
+	"aura":["quick","long","inferno"],
+	"field":["quick","long","canopy"],
+	"cloud":["quick","long","drift"],
+	"pool":["quick","long","drift"],
+	"web":["quick","long","tangle"],
+	"twister":["quick","long","gale"]
+}
+
+
 static func group(id: String) -> String:
 	if id == "":
 		return ""
 	var ab: Dictionary = Data.ABILITIES[id]
 	if int(ab.slot) == Data.SHIELD:
 		return "shield"
-	if ab.kind in ["dash", "teleport"]:
+	if ab.kind in ["dash","teleport"]:
 		return "move"
-	if ab.kind in ["nova", "pulse", "cocoon", "dose"]:
+	if ab.kind in ["nova","pulse","cocoon","dose"]:
 		return "burst"
-	return ab.kind if ab.kind in ["shot", "melee"] else ""
+	return ab.kind
 
 
 static func fits(twist: String, id: String) -> bool:
-	return twist != "" and ALL[twist].group == group(id)
+	return twist in SETS.get(group(id), [])
 
 
-## Three twists for abilities you own, for different abilities where you have enough of them.
-static func offers(adv: Dictionary) -> Array:
-	if not adv.cocoon.is_empty():
-		return adv.cocoon
-	var all: Array = []
+## Keep the seven saved string slots. A one-twist save already has this form.
+static func stack(value: String) -> PackedStringArray:
+	return value.split("+", false)
+
+
+static func summary(value: String) -> String:
+	var lines := PackedStringArray()
+	for key in stack(value):
+		lines.append("%s %s • %s" % [LABELS[rank(key)], ALL[key].name, ALL[key].desc])
+	return "\n".join(lines)
+
+
+static var RANKS := _ranks()
+
+
+static func _ranks() -> Dictionary:
+	var tiers := {}
+	for keys in SETS.values():
+		for i in keys.size():
+			tiers[keys[i]] = i
+	return tiers
+
+
+static func rank(key: String) -> int:
+	return RANKS.get(key,-1)
+
+
+static func eligible(adv: Dictionary) -> Array:
+	var out := []
 	for slot in Data.SLOTS:
-		if adv.twists[slot] == "":
-			for twist in ALL:
-				if fits(twist, adv.kits[0][slot]):
-					all.append([slot, twist])
-	all.shuffle()
-	var out: Array = []
-	for pass_ in 2:
-		for o in all:
-			if out.size() < CHOICES and not o in out and (pass_ == 1 or not out.any(func(p): return p[0] == o[0])):
-				out.append(o)
-	adv.cocoon = out
+		var kit: String = adv.kits[0][slot]
+		for key in SETS.get(group(kit), []):
+			if key in stack(adv.twists[slot]) or (rank(key)==2 and adv.stage<2):
+				continue
+			out.append([slot,key])
 	return out
 
 
-# ---------------------------------------------------------------- using a twisted ability
+static func best(cards: Array) -> int:
+	var tier := 0
+	for card in cards:
+		tier = maxi(tier,rank(card[1]))
+	return tier
+
+
+static func _draw(pool: Array, minimum: int, avoid: Array = []) -> Array:
+	var cards := []
+	var used := []
+	while cards.size()<CHOICES and not pool.is_empty():
+		var choices := pool.filter(func(o): return rank(o[1]) >= minimum)
+		if choices.is_empty():
+			choices = pool
+		var fresh := choices.filter(func(o): return not o in avoid)
+		if not fresh.is_empty():
+			choices = fresh
+		var other := choices.filter(func(o): return not o[0] in used)
+		if not other.is_empty():
+			choices = other
+		# Weight tiers, then pick a card from that tier. Missing tiers renormalize.
+		var tiers := [[],[],[]]
+		for o in choices:
+			tiers[rank(o[1])].append(o)
+		var weights := [6,3,1]
+		var total := 0
+		for i in 3:
+			if not tiers[i].is_empty():
+				total += weights[i]
+		var roll := randi_range(1,total)
+		for i in 3:
+			if tiers[i].is_empty():
+				continue
+			roll -= weights[i]
+			if roll <= 0:
+				var pick: Array = tiers[i].pick_random()
+				cards.append(pick)
+				pool.erase(pick)
+				used.append(pick[0])
+				break
+		minimum = 0
+	return cards
+
+
+static func offers(adv: Dictionary, boss := false) -> Array:
+	var pool := eligible(adv)
+	var old: Array = adv.cocoon
+	if (adv.get("boss_offer",false)==boss and old.size()==mini(CHOICES,pool.size())
+			and old.all(func(o): return o in pool)
+			and (not boss or best(old)>=mini(1,best(pool)))):
+		return old
+	adv["boss_offer"] = boss
+	adv.cocoon = _draw(pool,1 if boss else 0)
+	return adv.cocoon
+
+
+static func can_reroll(adv: Dictionary) -> bool:
+	return adv.jelly>0 and eligible(adv).size()>adv.cocoon.size() and not adv.cocoon.is_empty()
+
+
+static func reroll(adv: Dictionary) -> bool:
+	if not can_reroll(adv):
+		return false
+	var old: Array = adv.cocoon
+	adv.cocoon = _draw(eligible(adv),best(old),old)
+	adv.jelly -= 1
+	return true
+
+
+static func take(adv: Dictionary, card: Array) -> bool:
+	if not card in adv.cocoon or not card in eligible(adv):
+		return false
+	var slot := int(card[0])
+	var keys := stack(adv.twists[slot])
+	keys.append(card[1])
+	# Apply modifiers in tier order regardless of when they were picked.
+	var ordered: Array = SETS[group(adv.kits[0][slot])].filter(func(k): return k in keys)
+	adv.twists[slot] = "+".join(ordered)
+	adv.cocoon = []
+	return true
+
 
 ## The ability as its twist changes it, before it is used.
 static func before(ab: Dictionary, twist: String) -> Dictionary:
-	if not twist in ["round", "twice", "pull"]:
+	if not twist in ["round","twice","pull","long","broad","harvest","brood","frenzy","bastion","inferno","canopy","drift"]:
 		return ab
 	var out := ab.duplicate()
 	match twist:
+		"long": out.time *= 1.5
+		"broad": out.r *= 1.5
+		"harvest": out["siphon"] = 6.0
+		"brood": out["extra"] = 2
+		"frenzy": out["frenzy"] = true
+		"bastion":
+			out.taken = 0.2
+			out.shove = 0.0
+		"inferno": out.range *= 2
+		"canopy": out.range *= 1.75
+		"drift":
+			out.r *= 1.4
+			out["drift"] = true
 		"round":
 			out.half = PI - 0.05
 		"twice":
@@ -86,6 +238,43 @@ static func before(ab: Dictionary, twist: String) -> Dictionary:
 
 static func after(arena, a, slot: int, ab: Dictionary, twist: String, start: Vector2, first_shot: int) -> void:
 	match twist:
+		"quick": a.cds[slot] *= 0.8
+		"mend": arena.heal(a,a.max_hp*0.06)
+		"renew": arena.heal(a,a.max_hp*0.25)
+		"refuge":
+			arena._ring(a.pos,205,TINT[2])
+			for o in arena.actors:
+				if o.alive and o.pos.distance_to(a.pos)<205:
+					if o.team==a.team:
+						arena.heal(o,12)
+					else:
+						arena.shove(o,a.pos.direction_to(o.pos)*580)
+		"comet":
+			var route: Vector2 = a.rush_dir*ab.dist if ab.kind=="dash" else a.pos-start
+			for i in 3:
+				arena.slam(a,start+route*i*0.5,78,0.42+0.18*i,11*arena.cast_pow,300)
+		"sunrise":
+			a.echoes.append({"t":1.5,"ab":ab,"id":a.spells[slot],"pow":arena.cast_pow,"heal":arena.cast_heal})
+		"prism":
+			var power: float = arena.cast_pow
+			arena.cast_pow *= 0.5
+			for side in [-1,1]:
+				arena._beam(a,ab,a.facing.rotated(side*0.32))
+			arena.cast_pow = power
+		"fault":
+			for side in [-1,1]:
+				for i in 3:
+					arena.slam(a,start+a.facing.rotated(side*0.75)*ab.range*(0.3+0.35*i),ab.r,0.55+0.3*i,ab.lo*arena.cast_pow,ab.kb)
+		"gale","tangle":
+			var original: Dictionary = arena.zones.back()
+			for side in [-1,1]:
+				var z := original.duplicate()
+				if twist=="gale":
+					z.vel = z.vel.rotated(side*0.68)
+				else:
+					z.pos += a.facing.orthogonal()*side*ab.r*1.6
+				if arena.map.on_floor(z.pos):
+					arena.zones.append(z)
 		"split":
 			var made: Array = arena.shots.slice(first_shot)
 			if made.is_empty():
@@ -102,7 +291,7 @@ static func after(arena, a, slot: int, ab: Dictionary, twist: String, start: Vec
 			for p in arena.shots.slice(first_shot):
 				p[twist] = true
 		"twice":
-			a.echoes.append({"t": 0.24, "ab": Data.ABILITIES[a.spells[slot]], "id": a.spells[slot], "pow": arena.cast_pow * SECOND, "heal": arena.cast_heal * SECOND})
+			a.echoes.append({"t": 0.24, "ab": ab, "id": a.spells[slot], "pow": arena.cast_pow * SECOND, "heal": arena.cast_heal * SECOND})
 		"echo":
 			a.echoes.append({"t": 0.8, "ab": ab, "id": a.spells[slot], "pow": arena.cast_pow * SECOND, "heal": arena.cast_heal * SECOND})
 		"pull":
@@ -237,14 +426,21 @@ const PLACES := {"gun": [Vector2(30, -36)], "melee": [Vector2(-33, -38)], "can":
 
 ## Silk wound round a twisted part, carrying glowing beads. Drawn in the bug's own space.
 static func mark(c: CanvasItem, part: String, twist: String) -> void:
-	var tint: Color = ALL[twist].color
+	var keys := stack(twist)
+	var tier := -1
+	for key in keys:
+		tier = maxi(tier,rank(key))
+	var tint: Color = TINT[tier]
 	for at in PLACES[part]:
 		for k in 3:
 			var tilt := Vector2(13, 0).rotated(0.35 + k * 0.25)
 			var off := Vector2(0, -7 + k * 7)
 			c.draw_line(at + off - tilt, at + off + tilt, Color(0.15, 0.12, 0.16), 4.6)
 			c.draw_line(at + off - tilt, at + off + tilt, Color(0.95, 0.93, 1.0), 2.6)
-		var n: int = ALL[twist].beads
+		if tier==2:
+			c.draw_circle(at,16,Color(tint,0.3))
+			c.draw_arc(at,14,0,TAU,6,tint,2.6,true)
+		var n := keys.size()
 		for i in n:
 			var p: Vector2 = at + (Vector2.ZERO if n == 1 else Vector2.from_angle(TAU * i / n - PI / 2.0) * 8.0)
 			c.draw_circle(p, 6.4, Color(0.15, 0.12, 0.16))

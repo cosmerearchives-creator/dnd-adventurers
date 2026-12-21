@@ -625,7 +625,7 @@ func _update_actor(a, delta: float) -> void:
 		a.swarm_t -= delta
 		a.swarm_acc -= delta
 		while a.swarm_acc <= 0.0:
-			a.swarm_acc += 0.14
+			a.swarm_acc += 0.07 if a.swarm_ab.get("frenzy",false) else 0.14
 			var sab: Dictionary = a.swarm_ab
 			cast_pow = a.swarm_pow
 			cast_id = "the_swarm"
@@ -1184,6 +1184,11 @@ func _die(a) -> void:
 		if Maps.Garden.holding(map, a):
 			_feed(a)
 		var w := world_state()
+		if a.elite and not w.used.has("elite "+a.camp):
+			w.used.append("elite "+a.camp)
+			if randf()<0.25:
+				_award_party("Elite victory")
+			Run.save(self)
 		if a.boss():
 			w.boss = true
 			Bosses.finish(a, self)
@@ -1293,10 +1298,10 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 		var back: Vector2 = map.edge_push(a.pos, 60.0)
 		dir = back if back != Vector2.ZERO else (map.nearest_floor(a.pos) - a.pos).normalized()
 	a.facing = keep_facing if sideways else dir
-	var twist: String = a.twists[slot]
+	var twists := Twist.stack(a.twists[slot])
 	var start: Vector2 = a.pos
 	var first_shot := shots.size()
-	if twist != "":
+	for twist in twists:
 		ab = Twist.before(ab, twist)
 	match ab.kind:
 		"shot":
@@ -1359,14 +1364,14 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 			var cloud_at: Vector2 = a.pos + dir * ab.range
 			if not map.on_floor(cloud_at):
 				cloud_at = a.pos
-			zones.append({"kind": "toxic", "pos": cloud_at, "r": ab.r, "delay": ab.time * Growth.linger(a), "max": ab.time * Growth.linger(a), "team": a.team, "from": a,
+			zones.append({"kind": "toxic", "drift": ab.get("drift",false), "pos": cloud_at, "r": ab.r, "delay": ab.time * Growth.linger(a), "max": ab.time * Growth.linger(a), "team": a.team, "from": a,
 				"level": a.level, "tick": 0.0, "color": Data.element_color(ab.el)})
 			_ring(cloud_at, ab.r, Data.element_color(ab.el))
 		"pool":
 			var spot: Vector2 = a.pos + dir * ab.range
 			if not map.on_floor(spot):
 				spot = a.pos
-			zones.append({"kind": "tide", "pos": spot, "r": ab.r, "delay": ab.time, "max": ab.time, "team": a.team, "from": a,
+			zones.append({"kind": "tide", "drift": ab.get("drift",false), "pos": spot, "r": ab.r, "delay": ab.time, "max": ab.time, "team": a.team, "from": a,
 				"level": a.level, "color": Data.element_color(ab.el)})
 			_ring(spot, ab.r, Data.element_color(ab.el))
 		"counter":
@@ -1409,14 +1414,14 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 						if adventure and a.team == 0:
 							o.thrown = ab.push[1]
 							o.thrown_t = 0.9
-	if twist != "":
+	for twist in twists:
 		Twist.after(self, a, slot, ab, twist, start, first_shot)
 	Game.sfx("cast", a.pos)
 
 
 ## Sends ants dressed in the caster's melee part. One at first, two from level 3, three from level 5.
 func _errand(a, ab: Dictionary, lv: int) -> void:
-	var count: int = 1 + (1 if lv >= 3 or (adventure and lv >= 2) else 0) + (1 if lv >= 5 else 0)
+	var count: int = 1 + int(ab.get("extra",0)) + (1 if lv >= 3 or (adventure and lv >= 2) else 0) + (1 if lv >= 5 else 0)
 	for i in count:
 		var e := Actor.new()
 		e.kind = "errand"
@@ -1603,6 +1608,8 @@ func _melee(a, ab: Dictionary, dir: Vector2) -> void:
 			if ab.has("execute") and o.team != a.team and o.hp < o.max_hp * 0.4:
 				extra += ab.lo * ab.execute * cast_pow
 			_strike(o, ab.lo * cast_pow + extra, ab.hi * cast_pow + extra, to.normalized() * ab.kb, a, _burn_of(ab, a), ab.get("heal_self", 0.0) * cast_heal)
+			if ab.has("siphon") and o.team != a.team:
+				heal(a,ab.siphon)
 			if ab.has("venom") and o.alive and o.team != a.team:
 				envenom(o, ab.venom, a)
 			if ab.has("root") and o.alive and o.team != a.team:
@@ -1886,6 +1893,9 @@ func _update_zones(delta: float) -> void:
 	var keep: Array = []
 	for z in zones:
 		z.delay -= delta
+		if z.get("drift",false) and z.from.alive:
+			z.pos = z.pos.move_toward(z.from.pos,180*delta)
+			z.level = map.height(z.pos)
 		if z.kind == "briar":
 			z.tick -= delta
 			var strike: bool = z.tick <= 0.0
@@ -2236,7 +2246,7 @@ func open_menu() -> void:
 	pause_layer.layer = 10
 	add_child(pause_layer)
 	if overlay != "":
-		var page: Control = Cocoon.new() if overlay == "cocoon" else Molt.new() if overlay == "molt" else (PartPicker.new() if overlay == "parts" else Visit.new())
+		var page: Control = Cocoon.new() if overlay in ["cocoon","twist"] else Molt.new() if overlay == "molt" else (PartPicker.new() if overlay == "parts" else Visit.new())
 		page.arena = self
 		pause_layer.add_child(page)
 		page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -2312,6 +2322,9 @@ func _draw() -> void:
 	for a in order:
 		if map.glow and a.hidden and a.team != me.team and a.pos.distance_to(me.pos) > Brain.HIDDEN_SIGHT:
 			continue
+		if a.elite:
+			draw_arc(a.pos,a.radius+9,0,TAU,6,Color("ffce64"),3,true)
+			draw_string(ThemeDB.fallback_font,a.pos-Vector2(50,a.radius+19),"ELITE",1,100,16,Color("ffce64"))
 		Art.actor(self, a, a == me, not map.on_floor(a.pos))
 		if a == me and map.id == "lightsout" and a.hidden:
 			var label := "Concealed"
@@ -2532,6 +2545,14 @@ func _spawn_camp(n: int) -> void:
 			members.append(_make_rival(rng, kind == "novice") if kind in ["rival", "novice"] else _make_foe(kind))
 	if area=="depths" and int(adv.stage)==3 and camp[2].has("trapdoor") and members.size()==1:
 		members.append(_make_foe("trapdoor"))
+	if n in def.get("elites",[]):
+		for leader in members:
+			if Wildlife.species.has(leader.kind):
+				leader.elite = true
+				leader.title = "Elite " + leader.title
+				leader.hp *= 1.5
+				leader.speed *= 1.12
+				break
 	for k in members.size():
 		var spot: Vector2 = Vector2(camp[0], camp[1]) + Vector2.from_angle(TAU * k / members.size()) * (20.0 + 12.0 * members.size())
 		if members[k].kind=="trapdoor" and int(adv.stage)==3:
@@ -2710,6 +2731,8 @@ func _open(chest: Dictionary) -> void:
 			banner_t = 1.5
 		return
 	w.chests.append(chest.id)
+	if chest.major and chest.get("guarded",false) and randf()<0.10:
+		_award_party("Rare chest")
 	Game.sfx("win", me.pos)
 	match chest.gives:
 		"part":
@@ -2746,7 +2769,7 @@ func use_spot(spot: Dictionary) -> void:
 	Run.save(self)
 
 
-const SPOT_REACH := {"well": 50.0, "husk": 80.0, "egg": 62.0, "snail": 80.0, "stone": 70.0, "flower": 150.0, "pylons": 90.0, "cocoon": 70.0}
+const SPOT_REACH := {"shrine":66.0, "well": 50.0, "husk": 80.0, "egg": 62.0, "snail": 80.0, "stone": 70.0, "flower": 150.0, "pylons": 90.0, "cocoon": 70.0}
 
 
 ## Walking up to a site's well, husk, egg, snail or stone. Each works once.
@@ -2755,8 +2778,23 @@ func _visit() -> void:
 		_as(p, _visit_one)
 
 
+func _award_party(source: String) -> void:
+	for player in _party():
+		# This may run inside a visit as a guest. Never nest world swaps here.
+		Run.award(player.run,source)
+
+
 func _visit_one() -> void:
 	if not me.alive or end_t >= 0.0 or egg != null or (overlay != "" and me == host_me):
+		return
+	var pending: Array = adv.get("prizes",[])
+	if not pending.is_empty() and not prompts.has(me.net_peer) and Run.calm(self) and not Twist.eligible(adv).is_empty():
+		if autoplay:
+			Run.choose(self,Twist.offers(adv).pick_random(),false)
+		elif me==host_me:
+			_open_overlay("twist")
+		else:
+			_remote_cocoon(false)
 		return
 	var at: Dictionary = {}
 	var silk := _cocoon_at()
@@ -2771,6 +2809,11 @@ func _visit_one() -> void:
 	if spot_left:
 		return
 	match at.kind:
+		"shrine":
+			_award_party("Twist Shrine")
+			use_spot(at)
+			banner = "Twist earned. Choose when safe."
+			banner_t = 2.5
 		"well":
 			if me.hp > me.max_hp - 1.0:
 				if banner_t <= 0.0:
@@ -2799,8 +2842,9 @@ func _visit_one() -> void:
 			if me != host_me:
 				_remote_cocoon()  # a friend chooses their own twist
 			elif autoplay:
-				var pick: Array = Twist.offers(adv).pick_random()
-				Run.emerge(self, int(pick[0]), pick[1])
+				var choices := Twist.offers(adv,true)
+				var pick: Array = [-1,""] if choices.is_empty() else choices.pick_random()
+				Run.emerge(self,int(pick[0]),pick[1])
 			else:
 				_open_overlay("cocoon")
 				for f in friends.values():
@@ -2832,7 +2876,7 @@ func _cocoon_at() -> Vector2:
 func _next_world() -> void:
 	leaving = false
 	for id in prompts.keys():
-		if prompts[id].kind in ["snail", "stone", "stone2", "cocoon"]:
+		if prompts[id].kind in ["snail", "stone", "stone2", "cocoon","twist"]:
 			prompts.erase(id)
 			online.send_prompt(id, {"kind": "close"})
 	load_area(Run.world_key(adv), "")
@@ -2860,7 +2904,7 @@ func _search_husk(spot: Dictionary) -> void:
 			Game.sfx("win", me.pos)
 		"jelly":
 			adv.jelly = int(adv.jelly) + 1
-			banner = "Royal jelly! It changes what a molt offers, once."
+			banner = "Royal Jelly! Reroll a molt or a twist."
 			Game.sfx("win", me.pos)
 			Run.save(self)
 		"ticks":
@@ -3131,7 +3175,7 @@ func _adventure_menu(v: VBoxContainer) -> void:
 	both.add_child(list)
 	# The ability under the cursor (or focus) is explained on the right: its description and a demonstration.
 	var detail := PanelContainer.new()
-	detail.custom_minimum_size = Vector2(390, 0)
+	detail.custom_minimum_size = Vector2(460, 0)
 	both.add_child(detail)
 	var inner := VBoxContainer.new()
 	inner.add_theme_constant_override("separation", 6)
@@ -3140,10 +3184,15 @@ func _adventure_menu(v: VBoxContainer) -> void:
 	inner.add_child(d_name)
 	var demo := Control.new()
 	demo.set_script(preload("res://abilitydemo.gd"))
-	var d_desc := UI.label("", 22, Color(0.85, 0.8, 0.8), true)
+	var details := ScrollContainer.new()
+	details.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	details.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var d_desc := UI.label("", 20, Color(0.85, 0.8, 0.8), true)
+	d_desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	d_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	d_desc.custom_minimum_size.x = 360
 	var show_slot := func(slot: int) -> void:
+		details.scroll_vertical = 0
 		var id: String = me.spells[slot]
 		var part: String = Growth.PARTS[slot]
 		var molts := Growth.count(me, part)
@@ -3160,12 +3209,13 @@ func _adventure_menu(v: VBoxContainer) -> void:
 		d_name.add_theme_color_override("font_color", Data.element_color(Data.ABILITIES[id].el) if Data.ABILITIES[id].el != "" else Color(0.8, 0.95, 1.0))
 		d_desc.text = Data.ABILITIES[id].desc
 		if me.twists[slot] != "":
-			d_desc.text += "\n%s: %s" % [Twist.ALL[me.twists[slot]].name, Twist.ALL[me.twists[slot]].desc]
+			d_desc.text += "\n%s: %s" % ["Twists", Twist.summary(me.twists[slot])]
 		d_desc.text += body
 		demo.setup(id, Bugs.build(me.spells, me.base))
 		demo.time = 0.0
 	inner.add_child(demo)
-	inner.add_child(d_desc)
+	inner.add_child(details)
+	details.add_child(d_desc)
 	# All seven slots, filled or not.
 	for slot in Data.SLOTS:
 		var id: String = me.spells[slot]
@@ -3173,7 +3223,7 @@ func _adventure_menu(v: VBoxContainer) -> void:
 		var tint := Color(0.6, 0.56, 0.56)
 		if id != "":
 			var lv := int(adv.levels[0][slot])
-			text = "%s: %s%s%s" % [Data.SLOT_NAMES[slot], "" if me.twists[slot] == "" else Twist.ALL[me.twists[slot]].name + " ", Data.ABILITIES[id].name, " +" if lv >= Run.UPGRADED_LEVEL else ""]
+			text = "%s: %s%s%s" % [Data.SLOT_NAMES[slot], "" if me.twists[slot] == "" else "%d× " % Twist.stack(me.twists[slot]).size(), Data.ABILITIES[id].name, " +" if lv >= Run.UPGRADED_LEVEL else ""]
 			tint = Data.element_color(Data.ABILITIES[id].el) if Data.ABILITIES[id].el != "" else Color(0.8, 0.95, 1.0)
 		if Growth.count(me, Growth.PARTS[slot]) > 0:
 			text += "   (grown %d)" % Growth.count(me, Growth.PARTS[slot])
@@ -3361,7 +3411,7 @@ func practice_spawn(kind: String) -> void:
 const NET_STEP := 0.05
 # What an actor looks like on a friend's screen. The fixed ones go out when it first appears and
 # about once a second; the rest every snapshot, and only when they differ from a fresh actor.
-const NET_FIXED := ["kind", "team", "title", "color", "element", "base", "spells", "levels", "radius", "growth"]
+const NET_FIXED := ["elite", "kind", "team", "title", "color", "element", "base", "spells", "levels", "radius", "growth"]
 const NET_LIVE := ["hp", "max_hp", "alive", "cds", "act_slot", "act_t", "aura_r", "aura_t", "buried", "burn_t", "burrow_t",
 	"cloak_t", "counter_hold", "counter_used", "counter_wind", "counter_window", "crippled", "dodge_t", "field_r", "field_t",
 	"guard_t", "haste_t", "hurt_t", "lift", "marked_t", "move", "reborn_t", "ring", "ring_t", "root_t", "shield_hp", "shield_t",
@@ -3850,7 +3900,8 @@ func _as(a, f: Callable):
 	adv = keep_adv
 	drop_left = keep_drop
 	spot_left = keep_spot
-	r.erase("world")
+	if a != host_me:
+		r.erase("world")
 	return out
 
 
@@ -3974,17 +4025,20 @@ func _apply_reply(pr: Dictionary, choice: int) -> void:
 			_stone_reply(pr, choice)
 		"stone2":
 			_stone2_reply(pr, choice)
-		"cocoon":
-			if leaving or int(adv.get("emerged", -1)) == int(adv.stage) or choice < 0 or choice >= pr.offers.size():
+		"cocoon","twist":
+			var boss: bool = pr.kind=="cocoon"
+			if leaving or (boss and int(adv.get("emerged",-1))==int(adv.stage)):
 				return
-			var o: Array = pr.offers[choice]
-			adv.twists[int(o[0])] = o[1]
-			adv.cocoon = []
-			adv["emerged"] = int(adv.stage)
-			Run.apply(self)
-			Run.save(self)
-			Game.sfx("boom", me.pos)
-			say(me.pos, "The silk changes you", Color(0.93, 0.9, 1.0))
+			if choice == -2:
+				if Twist.reroll(adv):
+					Run.save(self)
+				_remote_cocoon(boss,true)
+				return
+			if choice<0 or choice>=pr.offers.size():
+				return
+			if not Run.choose(self,pr.offers[choice],boss):
+				_remote_cocoon(boss,true)
+			Game.sfx("boom",me.pos)
 		"molt":
 			if choice == -2 and int(adv.jelly) > 0:
 				Run.reroll(self)
@@ -4049,23 +4103,25 @@ func _remote_spot(at: Dictionary) -> void:
 		var cards: Array = [
 			{"name": "Parts", "desc": "It has none you could use now." if full else "Three to choose from, for a place you have not filled.", "accent": Color(0.6, 1.0, 0.6)},
 			{"name": "Growth", "desc": "Your shell cracks at once: one more molt.", "accent": Color(1.0, 0.8, 0.45)},
-			{"name": "Royal jelly", "desc": "%d helpings. Each changes the three parts a molt offers, once." % Run.JELLY, "accent": Color(1.0, 0.95, 0.7)}]
+			{"name": "Royal jelly", "desc": "%d helpings. Spend one to reroll a molt or twist." % Run.JELLY, "accent": Color(1.0, 0.95, 0.7)}]
+		if adv.jelly>=2:
+			cards.append({"name":"Twist","desc":"Spend 2 Royal Jelly instead of health for a permanent twist.","accent":Color("ffce64")})
 		prompts[peer] = {"kind": "snail", "spot": at}
-		online.send_prompt(peer, {"kind": "snail", "title": "The Trader Snail", "sub": "It wants a piece of your shell: %d%% of your full health, for the rest of the run. One trade only." % roundi(Run.TOLL * 100.0),
-			"cards": cards, "leave": true, "leave_text": "Keep your shell"})
+		online.send_prompt(peer, {"kind": "snail", "title": "The Trader Snail", "sub": "One trade. Pay 2 Royal Jelly for a twist or %d%% of max health for anything else." % roundi(Run.TOLL * 100.0),
+			"cards": cards, "width":280, "leave": true, "leave_text": "Keep your shell"})
 		return
 	var slots: Array = []
 	var cards: Array = []
 	for slot in Data.SLOTS:
 		var id: String = adv.kits[0][slot]
-		if id == "":
+		if id == "" or adv.twists[slot] != "":
 			continue
 		slots.append(slot)
 		var ab: Dictionary = Data.ABILITIES[id]
 		cards.append({"name": ab.name, "desc": "%s%s" % [Data.SLOT_NAMES[slot], "\n(upgraded)" if int(adv.levels[0][slot]) > 1 else ""],
 			"accent": Data.element_color(ab.el) if ab.el != "" else Color(0.8, 0.95, 1.0)})
 	prompts[peer] = {"kind": "stone", "spot": at, "slots": slots}
-	online.send_prompt(peer, {"kind": "stone", "title": "The Molting Stone", "sub": "It can change one part you carry into another bug's. What you have grown stays. It works once.",
+	online.send_prompt(peer, {"kind": "stone", "title": "The Molting Stone", "sub": "It can change one part you carry into another bug's. Growth stays. Twisted parts are locked.",
 		"cards": cards, "leave": true, "leave_text": "Leave it", "width": 190, "height": 200})
 
 
@@ -4074,9 +4130,9 @@ func _spot_open(pr: Dictionary) -> bool:
 
 
 func _snail_reply(pr: Dictionary, choice: int) -> void:
-	if choice < 0 or choice > 2 or not _spot_open(pr):
+	if choice < 0 or choice > 3 or (choice==3 and adv.jelly<2) or not _spot_open(pr):
 		return
-	var what: String = ["part", "growth", "jelly"][choice]
+	var what: String = ["part", "growth", "jelly","twist"][choice]
 	if what == "part" and Run.open_slots(adv).is_empty():
 		return
 	Run.trade(self, what, pr.spot.at + Vector2(0, 150))
@@ -4110,17 +4166,26 @@ func _stone2_reply(pr: Dictionary, choice: int) -> void:
 
 
 ## Called as one friend, at the cocoon: their own three twists.
-func _remote_cocoon() -> void:
+func _remote_cocoon(boss := true, continuing := false) -> void:
 	var peer: int = me.net_peer
-	if prompts.has(peer) or leaving or _cocoon_at() == Vector2.INF or int(adv.get("emerged", -1)) == int(adv.stage):
+	if prompts.has(peer) or leaving:
 		return
-	var offers: Array = Twist.offers(adv).duplicate()
-	var cards: Array = []
+	if boss and ((not continuing and _cocoon_at()==Vector2.INF) or int(adv.get("emerged",-1))==int(adv.stage)):
+		return
+	var offers: Array = Twist.offers(adv,boss).duplicate()
+	if offers.is_empty():
+		if boss:
+			Run.choose(self,[],true)
+		return
+	var cards := []
 	for o in offers:
 		var twist: Dictionary = Twist.ALL[o[1]]
-		cards.append({"name": "%s %s" % [twist.name, Data.ABILITIES[me.spells[int(o[0])]].name], "desc": twist.desc, "accent": twist.color.lightened(0.3)})
-	prompts[peer] = {"kind": "cocoon", "offers": offers, "t": time}
-	online.send_prompt(peer, {"kind": "cocoon", "title": "The silk closes round you. What changes?", "sub": "", "cards": cards})
+		var tier := Twist.rank(o[1])
+		cards.append({"name":twist.name,"desc":"%s • %s\n%s" % [Twist.LABELS[tier],Data.ABILITIES[me.spells[int(o[0])]].name,twist.desc],"accent":Twist.TINT[tier]})
+	var kind := "cocoon" if boss else "twist"
+	prompts[peer] = {"kind":kind,"offers":offers,"t":time}
+	online.send_prompt(peer,{"kind":kind,"title":"Boss twist %d of 2" % (3-Run.remaining(adv)) if boss else adv.prizes[0],
+		"sub":"Permanent for this run. The chosen ability cannot be swapped.","cards":cards,"jelly":adv.jelly if Twist.can_reroll(adv) else 0})
 
 
 ## Has a friend still to choose at the cocoon? (Not for ever: someone who has gone away does not hold everyone up.)
@@ -4200,7 +4265,7 @@ func net_prompt(info: Dictionary) -> void:
 	box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(box)
 	if int(info.get("jelly", 0)) > 0:
-		box.add_child(UI.button("Use royal jelly for three other parts (%d left)" % int(info.jelly), func():
+		box.add_child(UI.button("Reroll for 1 Royal Jelly (%d left)" % int(info.jelly), func():
 			if Time.get_ticks_msec() - born > 600:
 				online.send_reply(-2)
 				net_prompt_close(), 56))

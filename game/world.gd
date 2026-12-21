@@ -451,6 +451,25 @@ static func _large(title: String, theme: String, places: Array, paths: Array, ha
 			world.paths.append(ends)
 	_scatter(world, run_seed)
 	Wildlife.populate(world)
+	# Dew Pond is present in every layout and has clear ground to its north.
+	for site in world.sites:
+		if site.id.begins_with("pond "):
+			world.spots.append({"kind":"shrine","id":"twist_shrine","at":site.at+Vector2(0,-168)})
+			site.name = "Dew Pond & Twist Shrine"
+	var leaders := []
+	for i in world.camps.size():
+		var camp: Array = world.camps[i]
+		if camp[3]=="" and camp[2].keys().any(func(k): return Wildlife.species.has(k)):
+			leaders.append(i)
+	if leaders.size()<3:
+		for i in world.camps.size():
+			if not i in leaders and world.camps[i][2].keys().any(func(k): return Wildlife.species.has(k)):
+				leaders.append(i)
+				if leaders.size()==3:
+					break
+	var roll := RandomNumberGenerator.new()
+	roll.seed = hash("elites %d %s" % [run_seed,theme])
+	world["elites"] = _shuffled(leaders,roll).slice(0,3)
 	return world
 
 
@@ -954,6 +973,15 @@ static func _draw_spot(c: CanvasItem, spot: Dictionary, used: bool, t: float) ->
 	var p: Vector2 = spot.at
 	var glow := 0.45 + 0.25 * sin(t * 3.0)
 	match spot.kind:
+		"shrine":
+			var ink := Color("382647")
+			var gold := ink.lightened(0.25) if used else Color("ffce64")
+			c.draw_circle(p,56,ink)
+			for i in 3:
+				c.draw_arc(p,48-i*12,0,TAU,6,gold,3,true)
+			if not used:
+				c.draw_circle(p,12+6*glow,Color.WHITE)
+				c.draw_string(ThemeDB.fallback_font,p+Vector2(-100,-68),"Twist Shrine",1,200,22,gold)
 		"well":
 			# A great flower cupping a pool of nectar.
 			for i in 8:

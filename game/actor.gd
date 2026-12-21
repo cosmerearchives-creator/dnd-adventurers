@@ -173,6 +173,7 @@ var anim := 0.0
 var home := Vector2.ZERO
 var bred := false  # crawled out of a mound: worth nothing, or you could farm it
 var going_home := false  # gave up the chase and is walking back
+var elite := false
 var twists := ["", "", "", "", "", "", ""]  # what cocoons have done to its abilities, by slot (twist.gd)
 var echoes: Array = []  # second strikes still to come
 var again_t := 0.0      # how long the spare use of a doubled movement lasts

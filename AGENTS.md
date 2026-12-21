@@ -147,3 +147,8 @@ Godot 4.5.1 is at `D:\The Amnesia Dimension\Local Toolchain\Godot451\` (newer th
 ## Adventure wildlife
 - game/wildlife.gd replaces the common enemies in large-world camps with local hunters, shooters, helpers and heavies after the seeded layout is built. Stats and XP live in game/data.gd. The Bloom has four natives and the other ten worlds have five each including their original species. The Fiddler Crab fills the heavy role in the Reach. Scripted encounters in the Ash Drift, Broken Bridge, Lava Tide and Swarm Mound retain their original casts.
 - Run --headless --fixed-fps 30 -- --wildlifetest to check all 43 new combat behaviors, layouts, site guards and live camp spawns. Run scripts/run_hidden.ps1 -Test wildlifeshots for the two field guide sheets.
+
+## Adventure twists
+- game/twist.gd SETS lists one Common, Rare and Legendary modifier for each ability family. A saved slot is a plus-separated list of keys in tier order. An occupied twist slot locks its part at the Molting Stone. Offers weight tiers 6/3/1, exclude Legendary until stage two and spend one Royal Jelly for a reroll preserving the highest tier.
+- The first two bosses each grant two choices with a Rare or better when available. Each world has a shrine north of Dew Pond and three elite camp leaders (25% chance each). Guarded major chests have a 10% bonus chance. The snail sells one choice for two jelly instead of taking health. Shared rewards queue per player until safe and eligible. Run.choose saves each pick before advancing.
+- Tests include --stacktest, --adventuretest twist, --adventuretest world and --nettest adventure. Use scripts/run_hidden.ps1 -Test cocoonshots for the picker and stacked ability preview.

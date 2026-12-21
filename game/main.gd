@@ -148,6 +148,9 @@ func _ready() -> void:
 	if args.has("--wildlifeshots"):
 		_wildlife_shots.call_deferred()
 		return
+	if args.has("--stacktest"):
+		_stack_test.call_deferred()
+		return
 	if args.has("--wildlifetest"):
 		_wildlife_test.call_deferred()
 		return
@@ -2054,12 +2057,15 @@ func _adventure_test() -> void:
 	await _wait(1.3)
 	arena.me.hp = 20.0
 	page._choose(0)
+	await _wait(1.3)
+	if arena.paused:
+		arena.pause_layer.get_child(0)._choose(0)
 	var stage_saved: int = Game.data.adventure.stage
 	await _wait(2.0)
 	var slot := int(offers[0][0])
 	print("WORLD three twists, none chosen while the silk closes: %s" % ["ok" if offers.size() == 3 and early else "FAIL"])
 	print("WORLD your choice takes you to the Cinderlands, healed and twisted (%s): %s" % [offers[0][1],
-		"ok" if stage_saved == 2 and arena.area == "ember" and not arena.paused and arena.me.twists[slot] == offers[0][1] and arena.me.hp == arena.me.max_hp and arena.world_state().petals == 0 and not arena.world_state().boss else "FAIL"])
+		"ok" if stage_saved == 2 and arena.area == "ember" and not arena.paused and offers[0][1] in Arena.Twist.stack(arena.me.twists[slot]) and arena.me.hp == arena.me.max_hp and arena.world_state().petals == 0 and not arena.world_state().boss else "FAIL"])
 	var tick = arena._make_foe("imp")
 	arena._place_sleeper(tick, arena.me.pos + Vector2(200, 0), 100.0)
 	print("WORLD foes there are tougher (%.0f health): %s" % [tick.max_hp, "ok" if is_equal_approx(tick.max_hp, Data.FOES.imp.hp * 1.4) else "FAIL"])
@@ -2071,7 +2077,7 @@ func _adventure_test() -> void:
 	await _wait(0.4)
 	arena.finished.disconnect(_on_adventure_finished)
 	arena.finished.connect(func(r): won[0] = r == "won")
-	print("WORLD a saved run comes back to the Cinderlands with its twist: %s" % ["ok" if arena.area == "ember" and arena.me.twists[slot] == offers[0][1] else "FAIL"])
+	print("WORLD a saved run comes back to the Cinderlands with its twist: %s" % ["ok" if arena.area == "ember" and offers[0][1] in Arena.Twist.stack(arena.me.twists[slot]) else "FAIL"])
 	var gate: Dictionary = World.AREAS.ember.links.filter(func(l): return l.to == "scorpion")[0]
 	for chest in World.chests("ember").filter(func(c): return c.major).slice(0, 3):
 		for id in World.guards("ember", chest):
@@ -3629,6 +3635,80 @@ func _tide_shots() -> void:
 	get_tree().quit()
 
 
+func _stack_test() -> void:
+	Game.persist = false
+	_new_run("beetle")
+	arena.set_process(false)
+	var adv: Dictionary = arena.adv
+	var twist = Arena.Twist
+	var total := 0
+	var sound := true
+	var layouts := true
+	for seed_value in 12:
+		Arena.World.prepare(seed_value)
+		for key in ["bloom"]+Run.WORLDS:
+			var def: Dictionary = Arena.World.AREAS[key]
+			layouts = layouts and def.elites.size()==3 and def.spots.filter(func(s): return s.kind=="shrine").size()==1
+	_check("a shrine and three elites in each of 132 worlds",layouts)
+	Arena.World.prepare(adv.seed)
+	var shrine: Dictionary = Arena.World.AREAS.bloom.spots.filter(func(s): return s.kind=="shrine")[0]
+	arena.me.pos = shrine.at
+	arena._visit_one()
+	arena._visit_one()
+	_check("shrine grants one reward",adv.get("prizes",[]).size()==1 and arena.world_state().used.has(shrine.id))
+	if arena.paused:
+		arena.toggle_pause()
+	adv.jelly = 2
+	Run.trade(arena,"twist",arena.me.pos)
+	_check("a twist costs two jelly and no health",adv.jelly==0 and adv.body.toll==0 and adv.prizes.size()==2)
+	var bonus: Array = twist.offers(adv)
+	_check("bonus twist does not advance the run",Run.choose(arena,bonus[0],false) and adv.stage==1 and adv.prizes.size()==1 and not arena.leaving)
+	adv.prizes.clear()
+	arena.load_area("den","",Vector2(0,400))
+	for el in Data.ELEMENT_ORDER:
+		adv.kits[0] = Data.kit(el)
+		adv.stage = 2
+		adv.twists = ["","","","","","",""]
+		adv.cocoon = []
+		for i in 21:
+			var cards: Array = twist.offers(adv,true)
+			if cards.size()!=mini(3,21-i) or twist.best(cards)<mini(1,twist.best(twist.eligible(adv))):
+				sound = false
+				break
+			adv.jelly = 2
+			if i<18:
+				var floor_tier: int = twist.best(cards)
+				sound = sound and twist.reroll(adv) and adv.jelly==1 and twist.best(adv.cocoon)>=floor_tier and adv.cocoon.any(func(o):return not o in cards)
+			var selected: Array = adv.cocoon[0]
+			if twist.take(adv,selected):
+				total += 1
+			sound = sound and not twist.take(adv,selected)
+		Run.apply(arena)
+		for slot in Data.SLOTS:
+			var keys: PackedStringArray = twist.stack(adv.twists[slot])
+			sound = sound and keys.size()==3 and Run.swaps(adv,slot).is_empty()
+			arena.me.cds[slot] = 0
+			arena._cast(arena.me,slot,arena.me.pos+Vector2.RIGHT*130)
+			twist.tick(arena,arena.me,2.0)
+			arena._update_shots(0.03)
+			arena._update_zones(0.03)
+		_check(el+" full stacks",twist.eligible(adv).is_empty())
+	_check("231 choices, guaranteed rarity, rerolls and locks",total==231 and sound)
+	adv.twists = ["","","","","","",""]
+	adv.stage = 1
+	adv.cocoon = []
+	var cards: Array = twist.offers(adv,true)
+	_check("no first-world legendary",twist.eligible(adv).all(func(o): return twist.rank(o[1])<2))
+	var first: bool = Run.choose(arena,cards[0],true)
+	_check("first boss pick stays",not first and adv.stage==1 and Run.remaining(adv)==1)
+	var copy: Dictionary = JSON.parse_string(JSON.stringify(adv))
+	Run.fix(copy)
+	_check("saving after first pick keeps the count",Run.remaining(copy)==1 and copy.twists==adv.twists)
+	var next: Array = twist.offers(adv,true)
+	_check("second boss pick advances",Run.choose(arena,next[0],true) and adv.stage==2)
+	get_tree().quit()
+
+
 ## Every twist: what it is offered for, and what it does.
 func _twist_test() -> void:
 	_new_run("beetle")
@@ -3636,10 +3716,11 @@ func _twist_test() -> void:
 	var Twist = Arena.Twist
 	var adv: Dictionary = arena.adv
 	var got: Array = Twist.offers(adv).duplicate()
-	_check("with one ability, its three twists are offered", got.size() == 3 and got.all(func(o): return o[0] == 0 and Twist.fits(o[1], adv.kits[0][0])))
+	_check("world one offers only Common and Rare", got.size() == 2 and Twist.best(got)==1 and got.all(func(o): return o[0] == 0 and Twist.fits(o[1], adv.kits[0][0])))
 	_check("and looking again changes nothing", Twist.offers(adv) == got)
 	var fine := true
 	var seen := {}
+	adv.stage = 2
 	for i in 300:
 		for slot in Data.SLOTS:
 			adv.kits[0][slot] = Data.kit(Data.ELEMENTS.keys().pick_random())[slot]
@@ -3651,7 +3732,7 @@ func _twist_test() -> void:
 			slots[o[0]] = true
 			fine = fine and Twist.fits(o[1], adv.kits[0][o[0]])
 		fine = fine and three.size() == 3 and slots.size() == 3
-	_check("with a full body, three different abilities every time, and all ten twists turn up", fine and seen.size() == 10)
+	_check("with a full body, three different abilities every time", fine)
 	adv.cocoon = []
 	# An open floor with foes that stand still.
 	arena.load_area("den", "", Vector2(0, 480))
@@ -3771,7 +3852,7 @@ func _twist_test() -> void:
 	Run.swap(arena, 4, "ion_burst")
 	var kept: bool = adv.twists[4] == "echo"
 	Run.swap(arena, 4, "leaf_mimic")
-	_check("the Molting Stone keeps a twist that still fits and drops one that does not", kept and adv.twists[4] == "")
+	_check("twisted parts cannot be swapped", kept and adv.kits[0][4]=="wing_flare" and Run.swaps(adv,4).is_empty())
 	# Foes asleep are not woken by a bounce.
 	foes = stage.call("dung_pellet", "bounce", [Vector2(150, 0), Vector2(200, 170)])
 	foes[1].awake = false
@@ -3876,15 +3957,21 @@ func _cocoon_shots() -> void:
 	arena.adv.points = 0
 	await get_tree().create_timer(1.6).timeout
 	await _shot("cocoon_den")
+	arena.adv.jelly = 2
 	me.pos = Vector2(0, -110)
 	await get_tree().create_timer(1.8).timeout
 	await _shot("cocoon_choose")
+	arena.pause_layer.get_child(0)._reroll()
+	await _wait(1.4)
+	arena.pause_layer.get_child(0)._choose(0)
+	await _wait(1.4)
+	await _shot("cocoon_second")
 	arena.pause_layer.get_child(0)._choose(1)
 	await get_tree().create_timer(0.45).timeout
 	await _shot("cocoon_out")
 	await get_tree().create_timer(2.0).timeout
 	await _shot("cinder_start")
-	arena.adv.twists = ["split", "return", "twice", "double", "echo", "", "rupture"]
+	arena.adv.twists = ["split+bounce+return", "return", "twice", "double", "echo", "", "rupture"]
 	Run.apply(arena)
 	arena.load_area("ember", "", Vector2(-850, 560))
 	me.reborn_t = 60.0
@@ -6752,6 +6839,11 @@ func _net_adventure_test(as_client: bool) -> void:
 		return
 	report.call("they chose the second card (%s), and the host's bug is unchanged (%s)" % [friend.base, arena.me.base], friend.base == Run.unlocked()[1] and arena.me.base == "beetle")
 	report.call("their run is their own", friend.run != arena.adv and Run.owned(friend.run) == 1 and friend.control == "net")
+	var previous: Dictionary = arena.adv.world
+	arena._as(friend,func(): arena._award_party("Test shrine"))
+	report.call("guest shrine keeps the world and awards both players",arena.adv.has("world") and is_same(arena.adv.world,previous) and friend.run.prizes.size()==1 and arena.adv.prizes.size()==1)
+	friend.run.prizes.clear()
+	arena.adv.prizes.clear()
 	var from: float = friend.pos.x
 	await _wait(2.4)
 	report.call("their keys move them in the shared world (%.0f px)" % (friend.pos.x - from), friend.pos.x - from > 60.0)
@@ -6806,12 +6898,12 @@ func _net_adventure_test(as_client: bool) -> void:
 	var twisted := 0
 	for tw in friend.run.twists:
 		if tw != "":
-			twisted += 1
+			twisted += Arena.Twist.stack(tw).size()
 	var host_twists := 0
 	for tw in arena.adv.twists:
 		if tw != "":
 			host_twists += 1
-	report.call("at the cocoon the friend chose a twist of their own (%d), the world stays (stage %d, leaving %s, host twists %d)" % [twisted, int(arena.adv.stage), str(arena.leaving), host_twists], twisted == 1 and not arena.leaving and host_twists == 0)
+	report.call("at the cocoon the friend chose two twists (%d), the world stays (stage %d, leaving %s, host twists %d)" % [twisted, int(arena.adv.stage), str(arena.leaving), host_twists], twisted == 2 and not arena.leaving and host_twists == 0)
 	Game.sfx("boom", friend.pos + Vector2(300, 0))
 	Game.sfx("hit", friend.pos + Vector2(5000, 0))
 	var heard: Array = arena._net_pack(peer).get("snd", []).map(func(e): return e[0])
@@ -6856,6 +6948,6 @@ func _net_adventure_test(as_client: bool) -> void:
 	report.call("the friend's HUD lists the whole party: %s" % str(said.get("party", [])), said.get("party", []).has("Host") and said.get("party", []).has("You"))
 	report.call("the friend's predicted bug settles on the host's position when it stops (%.1f px apart)" % float(said.get("drift", 99.0)), float(said.get("drift", 99.0)) < 6.0)
 	report.call("the friend's menu opened with the game going on", bool(said.get("menu", false)) and bool(said.get("live", false)))
-	report.call("they were asked starter, molt, parts, snail, stone, cocoon: %s" % str(said.get("prompts", [])), said.get("prompts", []) == ["starter", "molt", "parts", "snail", "stone", "stone2", "cocoon"])
+	report.call("they were asked starter, molt, parts, snail, stone, cocoon: %s" % str(said.get("prompts", [])), said.get("prompts", []) == ["starter", "molt", "parts", "snail", "stone", "stone2", "cocoon", "cocoon"])
 	online.leave()
 	get_tree().quit()

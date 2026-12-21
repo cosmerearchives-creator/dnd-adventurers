@@ -58,14 +58,16 @@ func _last(text: String, callback: Callable) -> void:
 
 
 func _snail() -> void:
-	var row := _heading("The Trader Snail", "It wants a piece of your shell: %d%% of your full health, for the rest of the run. One trade only." % roundi(Run.TOLL * 100.0))
+	var row := _heading("The Trader Snail", "One trade. Pay 2 Royal Jelly for a twist or %d%% of max health for anything else." % roundi(Run.TOLL * 100.0))
 	var full: bool = Run.open_slots(arena.adv).is_empty()
 	var part := UI.card("Parts", "It has none you could use now." if full else "Three to choose from, for a place you have not filled.", Color(0.6, 1.0, 0.6), 240, _trade.bind("part"))
 	part.disabled = full
 	var grow := UI.card("Growth", "Your shell cracks at once: one more molt.", Color(1.0, 0.8, 0.45), 240, _trade.bind("growth"))
-	var jelly := UI.card("Royal jelly", "%d helpings. Each changes the three parts a molt offers, once." % Run.JELLY, Color(1.0, 0.95, 0.7), 240, _trade.bind("jelly"))
-	for card in [part, grow, jelly]:
-		card.custom_minimum_size.x = 350
+	var jelly := UI.card("Royal jelly", "%d helpings. Spend one to reroll a molt or twist." % Run.JELLY, Color(1.0, 0.95, 0.7), 240, _trade.bind("jelly"))
+	var twist := UI.card("Twist", "Spend 2 Royal Jelly instead of health. Choose a permanent twist when safe.", Color("ffce64"),240,_trade.bind("twist"))
+	twist.disabled = arena.adv.jelly < 2
+	for card in [part, grow, jelly, twist]:
+		card.custom_minimum_size.x = 280
 		row.add_child(card)
 	_last("Keep your shell", _close)
 
@@ -78,14 +80,14 @@ func _trade(what: String) -> void:
 
 
 func _stone() -> void:
-	var row := _heading("The Molting Stone", "It can change one part you carry into another bug's. What you have grown stays, and so does its twist if that still fits. It works once.")
+	var row := _heading("The Molting Stone", "It can change one part you carry into another bug's. Twisted parts are locked. Growth stays. It works once.")
 	var column := VBoxContainer.new()
 	column.custom_minimum_size.x = 620
 	column.add_theme_constant_override("separation", 5)  # all seven must fit
 	row.add_child(column)
 	for slot in Data.SLOTS:
 		var id: String = arena.adv.kits[0][slot]
-		if id == "":
+		if id == "" or arena.adv.twists[slot] != "":
 			continue
 		var b := UI.button("%s: %s%s" % [Data.SLOT_NAMES[slot], Data.ABILITIES[id].name, "  (upgraded)" if int(arena.adv.levels[0][slot]) > 1 else ""], _choose.bind(slot), 46)
 		b.add_theme_font_size_override("font_size", 26)

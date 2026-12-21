@@ -1,6 +1,5 @@
 extends Control
-## The cocoon a beaten boss leaves: your bug is wound in silk, three of its abilities glow, and the
-## one you choose works differently for the rest of the run. You come out in the next world.
+## Shared picker for boss cocoons and single rewards. Only boss picks advance the world.
 
 const Data = preload("res://data.gd")
 const Bugs = preload("res://bugs.gd")
@@ -16,6 +15,8 @@ var arena
 var offers: Array = []
 var buttons: Array = []
 var chosen := -1
+var boss := false
+var heading := ""
 var t := 0.0
 var build := {}
 var old_growth := {}
@@ -25,7 +26,10 @@ func _ready() -> void:
 	theme = Game.theme
 	build = Bugs.build(arena.me.spells, arena.me.base)
 	old_growth = arena.me.growth.duplicate()
-	offers = Twist.offers(arena.adv).duplicate()
+	boss = arena.overlay=="cocoon"
+	heading = "Boss twist %d of 2" % (3-Run.remaining(arena.adv)) if boss else str(arena.adv.prizes[0])
+	offers = Twist.offers(arena.adv,boss).duplicate()
+	Run.save(arena)
 	offers.sort_custom(func(a, b): return _center(a).x < _center(b).x)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -37,14 +41,31 @@ func _ready() -> void:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for i in offers.size():
 		var twist: Dictionary = Twist.ALL[offers[i][1]]
-		var b := UI.button("%s %s\n%s" % [twist.name, Data.ABILITIES[arena.me.spells[int(offers[i][0])]].name, twist.desc], _choose.bind(i), 152)
+		var tier := Twist.rank(offers[i][1])
+		var b := UI.button("%s • %s\n%s\n%s" % [Twist.LABELS[tier],twist.name,Data.ABILITIES[arena.me.spells[int(offers[i][0])]].name,twist.desc], _choose.bind(i), 152)
 		b.custom_minimum_size.x = 390
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b.add_theme_font_size_override("font_size", 23)
-		b.add_theme_color_override("font_color", twist.color.lightened(0.3))
+		b.add_theme_font_size_override("font_size", 21)
+		b.add_theme_color_override("font_color", Twist.TINT[tier])
 		b.modulate.a = 0.0
 		row.add_child(b)
 		buttons.append(b)
+	if offers.is_empty():
+		row.add_child(UI.button("Store remaining twists and continue",_choose.bind(0),90))
+	elif Twist.can_reroll(arena.adv):
+		var reroll := UI.button("Reroll • 1 Jelly (%d left)" % arena.adv.jelly,_reroll,54)
+		add_child(reroll)
+		reroll.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		reroll.offset_left = -215
+		reroll.offset_right = 215
+		reroll.offset_top = -258
+		reroll.offset_bottom = -190
+
+
+func _reroll() -> void:
+	if not is_queued_for_deletion() and chosen<0 and t>=WRAP and Twist.reroll(arena.adv):
+		Run.save(arena)
+		arena.open_menu()
 
 
 static func part_of(slot: int) -> String:
@@ -59,7 +80,7 @@ func _center(offer: Array) -> Vector2:
 
 
 func _choose(i: int) -> void:
-	if chosen >= 0 or t < WRAP or arena.cocoon_pending():
+	if chosen >= 0 or t < WRAP or (boss and arena.cocoon_pending()):
 		return  # friends choose too: nobody is left behind
 	chosen = i
 	t = 0.0
@@ -67,7 +88,8 @@ func _choose(i: int) -> void:
 	for b in buttons:
 		b.disabled = true
 	# Settled and saved at once, so leaving the game now cannot give a second one.
-	Run.emerge(arena, int(offers[i][0]), offers[i][1])
+	if not Run.choose(arena,[] if offers.is_empty() else offers[i],boss):
+		arena.open_menu()
 
 
 func _process(delta: float) -> void:
@@ -104,20 +126,22 @@ func _draw() -> void:
 	Bugs.draw(self, build, c, up, Molt.SIZE * lerpf(0.8, 0.9, k), arena.me.color, 0.0, -1, false, old_growth)
 	_silk(c, 0.0, k, 0)
 	for i in offers.size():
-		var twist: Dictionary = Twist.ALL[offers[i][1]]
+		var tint: Color = Twist.TINT[Twist.rank(offers[i][1])]
 		var picked: bool = buttons[i].has_focus() or buttons[i].is_hovered()
 		# Offers for the same part sit side by side on it.
 		var from: Vector2 = c + _center(offers[i]) * Molt.SIZE * 0.9 + Vector2((i - 1) * 16.0, 0)
 		var pulse := 0.5 + 0.5 * sin(t * 4.0 + i * 2.0)
-		draw_circle(from, (36.0 if picked else 25.0) + 6.0 * pulse, Color(twist.color, (0.75 if picked else 0.42) * k))
-		draw_arc(from, 30.0, 0, TAU, 32, Color(twist.color.lightened(0.3), (1.0 if picked else 0.6) * k), 5.0 if picked else 3.0, true)
+		draw_circle(from, (36.0 if picked else 25.0) + 6.0 * pulse, Color(tint, (0.75 if picked else 0.42) * k))
+		draw_arc(from, 30.0, 0, TAU, 32, Color(tint.lightened(0.3), (1.0 if picked else 0.6) * k), 5.0 if picked else 3.0, true)
 		var to: Vector2 = buttons[i].global_position + Vector2(buttons[i].size.x * 0.5, -4)
-		draw_line(from + (to - from).normalized() * 30.0, to, Color(twist.color.lightened(0.2), (0.95 if picked else 0.4) * k), 4.0 if picked else 2.0, true)
+		draw_line(from + (to - from).normalized() * 30.0, to, Color(tint.lightened(0.2), (0.95 if picked else 0.4) * k), 4.0 if picked else 2.0, true)
 	var font := ThemeDB.fallback_font
-	if arena.cocoon_pending():
+	if not boss or not arena.cocoon_pending():
+		draw_string(font,Vector2(0,82),"Permanent this run • Twisted abilities cannot be swapped",1,size.x,22,Color("fff3ce"))
+	else:
 		draw_string(font, Vector2(0, 84), "Waiting for your friends to choose...", HORIZONTAL_ALIGNMENT_CENTER, size.x, 26, Color(1.0, 0.9, 0.6, k))
-	draw_string_outline(font, Vector2(0, 44), "The silk closes round you. What changes?", HORIZONTAL_ALIGNMENT_CENTER, size.x, 34, 8, Color(0, 0, 0, 0.9 * k))
-	draw_string(font, Vector2(0, 44), "The silk closes round you. What changes?", HORIZONTAL_ALIGNMENT_CENTER, size.x, 34, Color(0.93, 0.9, 1.0, k))
+	draw_string_outline(font, Vector2(0, 44), heading, HORIZONTAL_ALIGNMENT_CENTER, size.x, 34, 8, Color(0, 0, 0, 0.9 * k))
+	draw_string(font, Vector2(0, 44), heading, HORIZONTAL_ALIGNMENT_CENTER, size.x, 34, Color(0.93, 0.9, 1.0, k))
 
 
 ## Threads wound round the bug: `half` is -1 or 1 for one torn side, 0 for all of it.
