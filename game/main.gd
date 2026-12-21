@@ -5265,6 +5265,49 @@ func _map_test() -> void:
 	get_tree().quit()
 
 
+func _pit_ai_test(report: Callable) -> void:
+	var field = Arena.new()
+	field.map = Maps.make("crosswinds")
+	var bot = Arena.Actor.new()
+	bot.pos = Vector2(310, 0)
+	bot.spells[Data.PRIMARY] = "ember_dart"
+	bot.spells[Data.SECONDARY] = "cyclone"
+	var edge = Arena.Actor.new()
+	edge.team = 1
+	edge.pos = Vector2(420, 0)
+	var near = Arena.Actor.new()
+	near.team = 1
+	near.pos = Vector2(310, 60)
+	field.actors = [bot, near, edge]
+	Arena.Brain._plan_pit(bot, field, 2)
+	report.call("Hard prioritizes the exposed foe", bot.pit_target == edge.get_instance_id())
+	var choice := func(): return Arena.Brain._pit_slot(bot, field, edge, Vector2.RIGHT, 2)
+	report.call("mixed kit chooses Cyclone over a weak dart", choice.call() == Data.SECONDARY)
+	bot.cds[Data.SECONDARY] = 1.0
+	report.call("no finish when Cyclone is cooling down", choice.call() == -1)
+	bot.cds[Data.SECONDARY] = 0.0
+	edge.resist = 0.8
+	report.call("resistance stops the predicted fall", choice.call() == -1)
+	edge.resist = 0.0
+	edge.shield_hp = 20.0
+	report.call("no finish through a ward", choice.call() == -1)
+	edge.shield_hp = 0.0
+	edge.pos = Vector2(510, 0)
+	report.call("Medium sees an immediate drop", Arena.Brain._pit_slot(bot, field, edge, Vector2.RIGHT, 1) >= 0)
+	bot.pos = Vector2(180, 0)
+	report.call("rock blocks the shot", choice.call() == -1)
+	field.actors = [bot, edge]
+	bot.pos = Vector2(510, -100)
+	Arena.Brain._plan_pit(bot, field, 2)
+	report.call("Hard circles to the left of the exposed foe", bot.pit_target == edge.get_instance_id() and bot.pit_side < 0.0)
+	edge.pos = Vector2(370, 0)
+	var calm := Arena.Brain._pit_score(field, edge, Vector2.RIGHT, 580.0, 18)
+	edge.pos.y = -180
+	var gale := Arena.Brain._pit_score(field, edge, Vector2.RIGHT, 580.0, 18)
+	report.call("tailwind makes a short shove lethal", calm == 0.0 and gale > 0.0)
+	field.free()
+
+
 ## godot --headless --path game -- --hazardtest   checks that each map feature does its job.
 func _hazard_test() -> void:
 	Game.persist = false
@@ -5284,6 +5327,7 @@ func _hazard_test() -> void:
 		me.slow_t = 0.0
 		me.port_t = 0.0
 	var report := func(what: String, ok: bool): print("HAZARD %s %s" % ["ok  " if ok else "FAIL", what])
+	_pit_ai_test(report)
 	# practice heals you, so watch the damage from the other side
 	fresh.call("crucible", Vector2.ZERO)
 	arena.practice = false  # the range would heal you every frame

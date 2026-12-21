@@ -145,6 +145,84 @@ static func pick_target(a, arena):
 	return best
 
 
+## Trace a short knockback arc. Integrate the same exponential drag as Arena,
+## sampling the actual terrain so a wall or narrow hole changes the result.
+static func _pit_score(arena, t, dir: Vector2, force: float, steps: int) -> float:
+	var hurt: float = 1.0 + 0.9 * (1.0 - clampf(t.hp / t.max_hp, 0.0, 1.0))
+	var guard: float = t.guard_shove if t.guard_t > 0.0 else 1.0
+	var v: Vector2 = t.knock + dir * force * hurt * (1.0 - t.resist) * guard
+	var p: Vector2 = t.pos
+	var walk: Vector2 = t.move * t.speed if t.root_t <= 0.0 else Vector2.ZERO
+	var decay := exp(-3.0 / 30.0)
+	for i in steps:
+		if v.length() <= arena.PIT_SHOVE:
+			break
+		var wind: Vector2 = arena.map.wind_at(p) * Maps.GALE_PUSH * (1.0 - t.resist * 0.7)
+		var next := p + (v + wind + walk * maxf(0.0, 1.0 - i / 6.0)) / 30.0
+		var h: float = arena.map.height(next)
+		if h > t.level + Maps.STEP or arena.map.solid_at(next, t.radius) != null:
+			break
+		if h < 0.0:
+			return 1.0 - i * 0.035
+		p = next
+		v *= decay
+	return 0.0
+
+
+## Only immediate, outward attacks qualify. A twister throws much later,
+## and a dash moves the attacker as well. Keep their ordinary tactics.
+static func _pit_slot(a, arena, t, dir: Vector2, tier: int) -> int:
+	var dist: float = a.pos.distance_to(t.pos)
+	if t.flies() or t.kind == "warden" or t.shield_hp > 0.0 or t.rush_t > 0.0 or arena.map.blocked(a.pos, t.pos):
+		return -1
+	var best := -1
+	var score := 0.0
+	for slot in [Data.PRIMARY, Data.SECONDARY, Data.MELEE, Data.UTILITY, Data.ULTIMATE, Data.SHIELD]:
+		if not _ready_spell(a, slot):
+			continue
+		var ab: Dictionary = Data.ABILITIES[a.spells[slot]]
+		var force := float(ab.get("kb", 0.0))
+		var reach := float(ab.get("range", 0.0))
+		if slot == Data.SHIELD and ab.has("push"):
+			reach = ab.push[0]
+			force = ab.push[1]
+		elif ab.kind in ["melee", "pulse", "nova"]:
+			reach += t.radius
+		elif ab.kind not in ["shot", "beam"]:
+			continue
+		if dist > reach or force <= 0.0:
+			continue
+		var value := _pit_score(arena, t, dir, force, 6 if tier == 1 else 18)
+		if ab.kind == "shot":
+			value *= 1.0 / (1.0 + dist / maxf(1.0, ab.speed))
+		if value > score:
+			best = slot
+			score = value
+	return best
+
+
+## Refresh a few times a second rather than tracing every spell every frame.
+## Store only an ID so the plan cannot retain a dead actor.
+static func _plan_pit(a, arena, tier: int) -> void:
+	a.pit_target = 0
+	a.pit_side = 0.0
+	var best := INF
+	for o in arena.actors:
+		if not o.alive or o.team == a.team or o.kind == "errand":
+			continue
+		var d: float = a.pos.distance_to(o.pos)
+		if d > 500.0 or ((o.hidden or o.cloak_t > 0.0) and d > HIDDEN_SIGHT):
+			continue
+		var dir: Vector2 = (o.pos - a.pos).normalized()
+		for angle in ([0.0, 0.55, -0.55] if tier >= 2 else [0.0]):
+			var cost: float = d + absf(angle) * 950.0
+			if cost >= best or _pit_slot(a, arena, o, dir.rotated(angle), tier) < 0:
+				continue
+			best = cost
+			a.pit_target = o.get_instance_id()
+			a.pit_side = signf(angle)
+
+
 static func _wizard(a, arena, delta: float) -> void:
 	var tier: int = tier_of(a, arena)
 	if not a.tuned:
@@ -155,6 +233,18 @@ static func _wizard(a, arena, delta: float) -> void:
 			a.skill = clampf(a.skill + Data.DIFFICULTY[tier].skill_bonus, 0.0, 1.0)
 	a.curve_in = 0.0   # an attack bends only when it is aimed to
 	var t = pick_target(a, arena) if tier >= 1 and not skip.has("target") else nearest_foe(a, arena)
+	var pit := false
+	if tier >= 1 and not arena.adventure and arena.map.deadly() and not skip.has("pit"):
+		a.pit_timer -= delta
+		if a.pit_timer <= 0.0:
+			a.pit_timer = 0.2 if tier >= 2 else 0.4
+			_plan_pit(a, arena, tier)
+		if a.pit_target != 0:
+			for o in arena.actors:
+				if o.get_instance_id() == a.pit_target and o.alive and not ((o.hidden or o.cloak_t > 0.0) and a.pos.distance_to(o.pos) > HIDDEN_SIGHT):
+					t = o
+					pit = true
+					break
 	# In the adventure, allies only fight what is near them and otherwise stay with the leader.
 	if arena.adventure and a.team == 0 and a != arena.me:
 		if t != null and a.pos.distance_to(t.pos) > 520.0:
@@ -182,6 +272,12 @@ static func _wizard(a, arena, delta: float) -> void:
 	if tier >= 1 and not skip.has("stand"):
 		want = _stand_off(a, t)
 	var mv: Vector2 = dir.orthogonal() * a.strafe * 0.8 + dir * clampf((dist - want) / 90.0, -1.0, 1.0)
+	if pit and tier >= 2:
+		# Move opposite the desired rotation of the outgoing push.
+		var flank: Vector2 = dir.orthogonal() * a.pit_side
+		var step: Vector2 = a.pos + flank * 65.0
+		if arena.map.height(step) >= 0.0 and not arena.map.burning(step) and arena.map.solid_at(step, a.radius) == null:
+			mv = flank + dir * clampf((dist - want) / 90.0, -0.4, 0.4)
 	if tier >= 1 and a.hp < a.max_hp * 0.4 and not skip.has("heal"):
 		var cure = _heal_spot(a, arena)
 		if cure != null:
@@ -213,6 +309,18 @@ static func _wizard(a, arena, delta: float) -> void:
 	if off and _ready_spell(a, Data.MOVEMENT):
 		a.casts.append([Data.MOVEMENT, arena.map.nearest_floor(a.pos)])
 		return
+	if pit and not off and a.aim_slot < 0 and a.attack_t <= 0.0:
+		var finish := _pit_slot(a, arena, t, dir, tier)
+		if finish >= 0:
+			var ability: Dictionary = Data.ABILITIES[a.spells[finish]]
+			if finish == Data.SHIELD or ability.kind in ["pulse", "nova"]:
+				a.casts.append([finish, t.pos])
+				a.attack_t = 0.2
+			else:
+				_start_aim(a, finish, t, err)
+				_line_up(a, arena, delta, threat)
+			a.pit_timer = 0.0
+			return
 	if _ready_spell(a, Data.SHIELD):
 		var sb: Dictionary = Data.ABILITIES[a.spells[Data.SHIELD]]
 		var wanted: bool = (threat != null and randf() < a.skill * (0.6 if tier >= 2 else 0.25)) or (a.hp < a.max_hp * 0.35 and dist < 170.0 and randf() < 0.05)
@@ -492,7 +600,7 @@ static func _line_up(a, arena, delta: float, threat) -> void:
 	# Getting out of the way of a shot, or off bad ground, comes before turning to aim.
 	var busy: bool = threat != null and randf() < a.skill
 	var ahead: Vector2 = a.pos + want * 45.0
-	if not busy and arena.map.on_floor(ahead) and not arena.map.burning(ahead):
+	if not busy and arena.map.on_floor(ahead) and not arena.map.burning(ahead) and (not arena.map.deadly() or arena.map.height(ahead) >= 0.0):
 		a.move = want
 
 

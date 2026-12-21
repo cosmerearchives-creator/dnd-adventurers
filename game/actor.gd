@@ -154,6 +154,9 @@ var guard_shove := 1.0
 
 # Computer control.
 var skill := 0.5
+var pit_timer := 0.0
+var pit_target := 0
+var pit_side := 0.0
 var think_t := 0.0
 var strafe := 1.0
 var attack_t := 1.0
