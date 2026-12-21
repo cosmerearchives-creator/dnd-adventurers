@@ -4,6 +4,7 @@ extends RefCounted
 ## Some sites lead into smaller areas of their own (the Warren, the boss's den).
 ## All of it is data: the same features as the arena maps (see maps.gd), sleeping camps, chests.
 
+const Wildlife = preload("res://wildlife.gd")
 const Maps = preload("res://maps.gd")
 const Sites = preload("res://worldsites.gd")
 
@@ -449,6 +450,7 @@ static func _large(title: String, theme: String, places: Array, paths: Array, ha
 		if ends[0].distance_to(ends[1]) > 260.0:
 			world.paths.append(ends)
 	_scatter(world, run_seed)
+	Wildlife.populate(world)
 	return world
 
 

@@ -1,6 +1,7 @@
 extends RefCounted
 ## All artwork, drawn in code.
 
+const Wildlife = preload("res://wildlife.gd")
 const Orchid = preload("res://orchid.gd")
 const Bosses = preload("res://bosses.gd")
 const Data = preload("res://data.gd")
@@ -12,10 +13,14 @@ const BUG_SIZE := 0.64  # drawing units to world units
 
 ## A monster's colour, without needing a monster.
 static func tint_of(kind: String) -> Color:
+	if Wildlife.species.has(kind):
+		return Wildlife.COLORS[Wildlife.species[kind].theme]
 	return Bugs.MONSTER_COLORS[kind]
 
 
 static func tint(a) -> Color:
+	if Wildlife.species.has(a.kind):
+		return tint_of(a.kind)
 	match a.kind:
 		"imp": return Bugs.MONSTER_COLORS["imp"]
 		"spitter": return Bugs.MONSTER_COLORS["spitter"]
@@ -244,6 +249,9 @@ static func mound(c: CanvasItem, p: Vector2, r: float, flash: bool, t: float) ->
 
 static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 	# In hiding she looks just like the false flowers: no shadow, no health bar.
+	if Wildlife.species.has(a.kind) and not a.under:
+		Wildlife.draw(c,a)
+		return
 	if a.kind=="lure":
 		preload("res://fen.gd").draw_lure(c,a)
 		return

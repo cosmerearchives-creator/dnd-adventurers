@@ -145,6 +145,12 @@ func _ready() -> void:
 		return
 	if args.has("--cindershots"):
 		_cinder_shots.call_deferred()
+	if args.has("--wildlifeshots"):
+		_wildlife_shots.call_deferred()
+		return
+	if args.has("--wildlifetest"):
+		_wildlife_test.call_deferred()
+		return
 	if args.has("--frontiertest"):
 		_frontier_test.call_deferred()
 		return
@@ -2660,6 +2666,132 @@ func _fell(den: String, boss) -> void:
 		arena.dot(boss, boss.hp * 5.0, Color.WHITE)
 	arena.dot(boss, 100000.0, Color.WHITE)
 	_check("beating the boss of %s leaves a cocoon" % Arena.World.AREAS[den].name, not boss.alive and arena.world_state().boss and arena.shots.filter(func(p): return p.from == boss).is_empty() and arena._cocoon_at() != Vector2.INF)
+
+
+func _wildlife_shots() -> void:
+	shots = true
+	Game.persist = false
+	var sheet := Node2D.new()
+	add_child(sheet)
+	var wildlife = Arena.Wildlife
+	var names := ["The Bloom","Cinderlands","The Hollows","Windshelf","Humming Yard","Silken Depths",
+		"Saltwater Reach","Midnight Fen","Thunder Plains","Amber Colony","Thorn Canopy"]
+	for page in 2:
+		var paint := func():
+			var font := ThemeDB.fallback_font
+			sheet.draw_rect(Rect2(0,0,1280,720),Color("111222"))
+			sheet.draw_string(font,Vector2(32,39),"KICKIN' CHITIN    /    ADVENTURE FIELD GUIDE",0,-1,22,Color("fff3ce"))
+			sheet.draw_string(font,Vector2(1180,39),"%02d / 02" % (page+1),0,-1,18,Color("9fabc5"))
+			for i in 4:
+				sheet.draw_string(font,Vector2(238+256*i,77),["HUNTER","RANGED","SUPPORT","HEAVY"][i],1,256,16,Color("abbad6"))
+			var rows := 6 if page==0 else 5
+			for row in rows:
+				var n := row+page*6
+				var theme: String = wildlife.ROSTERS.keys()[n]
+				var col: Color = wildlife.COLORS[theme]
+				var h := 612.0/rows
+				var y := 92+row*h
+				sheet.draw_rect(Rect2(22,y,1236,h-5),Color("1d1d31").lerp(col,0.055))
+				sheet.draw_rect(Rect2(22,y,5,h-5),col)
+				sheet.draw_string(font,Vector2(44,y+h/2+5),names[n],0,-1,22,col)
+				for i in 4:
+					var kind: String = wildlife.ROSTERS[theme][i] if i<wildlife.ROSTERS[theme].size() else "fiddler"
+					var a := Arena.Actor.new()
+					a.kind = kind
+					a.look = Vector2.UP
+					a.facing = Vector2.UP
+					a.radius = [23,24,24,27][i]
+					a.pos = Vector2(366+256*i,y+h*0.39)
+					if kind == "fiddler":
+						preload("res://islander.gd").draw(sheet,a,0.54)
+					else:
+						Arena.Art.actor(sheet,a,false,false)
+					sheet.draw_string(font,Vector2(a.pos.x-128,y+h-14),Data.FOES[kind].name,1,256,17,Color("f4f4fa"))
+		sheet.draw.connect(paint)
+		sheet.queue_redraw()
+		await _shot("wildlife%d" % (page+1))
+		sheet.draw.disconnect(paint)
+	get_tree().quit()
+
+
+func _wildlife_test() -> void:
+	Game.persist = false
+	var wildlife = Arena.Wildlife
+	var full := true
+	var guards := true
+	for seed_value in 20:
+		Arena.World.prepare(seed_value)
+		for key in ["bloom"] + Run.WORLDS:
+			var def: Dictionary = Arena.World.AREAS[key]
+			var seen := {}
+			for camp in def.camps:
+				for kind in camp[2]:
+					seen[kind] = true
+			for kind in wildlife.ROSTERS[def.theme]:
+				if not seen.has(kind):
+					print("FAIL missing ",key," ",kind," ",seed_value)
+					full = false
+			for chest in def.chests:
+				if chest.guarded:
+					guards = guards and not Arena.World.guards(key,chest).is_empty()
+	_check("all 11 local rosters over 20 seeds",full)
+	_check("guarded sites keep their camps",guards)
+	_new_run("beetle")
+	arena.set_process(false)
+	var me = arena.me
+	me.reborn_t = 0
+	me.control = "test"
+	for kind in wildlife.species:
+		var info: Dictionary = wildlife.species[kind]
+		arena.actors = [me]
+		arena.shots.clear()
+		arena.zones.clear()
+		_put(me,Vector2(48,0))
+		me.hp = me.max_hp
+		var a = arena._make_foe(kind)
+		arena._place_sleeper(a,Vector2.ZERO,300)
+		a.awake = true
+		a.attack_t = 0
+		var buddy = arena._make_foe("imp")
+		arena._place_sleeper(buddy,Vector2(-50,0),300)
+		buddy.hp *= 0.5
+		buddy.awake = true
+		for frame in 30:
+			Arena.Brain.think(a,arena,1.0/30)
+		var ok := false
+		match info.role:
+			wildlife.HUNTER: ok = me.hp < me.max_hp or a.rush_t > 0
+			wildlife.SHOOTER: ok = not arena.shots.is_empty()
+			wildlife.HELPER: ok = not arena.shots.is_empty() and a.mind.has("patient")
+			wildlife.HEAVY: ok = not arena.zones.is_empty()
+		if info.role in [wildlife.SHOOTER,wildlife.HELPER]:
+			for step in 8:
+				arena._update_shots(1.0/60)
+			ok = ok and me.hp < me.max_hp
+		if info.role == wildlife.HEAVY:
+			arena._update_zones(2.0)
+			ok = ok and me.hp < me.max_hp
+		_check(kind,ok and Data.XP[kind]>0)
+		arena.queue_redraw()
+		await get_tree().process_frame
+
+	# Move into range of real camps and let the ordinary wake and AI loops run.
+	arena.set_process(true)
+	for key in ["bloom"] + Run.WORLDS:
+		arena.adv.stage = 1 if key == "bloom" else 2
+		arena.adv.worlds = ["bloom",key,"ember" if key!="ember" else "yard"]
+		arena.adv.world = {}
+		var def: Dictionary = Arena.World.AREAS[key]
+		var present := true
+		for kind in wildlife.ROSTERS[def.theme]:
+			var camp: Array = def.camps.filter(func(item): return item[2].has(kind))[0]
+			me.reborn_t = 60
+			arena.load_area(key,"",Vector2(camp[0],camp[1])+Vector2(82,0))
+			me.control = "test"
+			present = present and arena.actors.any(func(o): return o.kind==kind and o.alive and o.team==1)
+			await _wait(1.85)
+		_check(key+" live camps",present)
+	get_tree().quit()
 
 
 ## --frontiertest exercises both world slots and their boss gates.

@@ -185,7 +185,7 @@ static func claw(c,p:Vector2,angle:float,k:float) -> void:
 	c.draw_set_transform(Vector2.ZERO)
 
 
-static func draw(c:CanvasItem,a) -> void:
+static func draw(c:CanvasItem,a, preview_scale:float=1.0) -> void:
 	var big:bool=a.kind=="islander"
 	var m:Dictionary=a.mind
 	var p:Vector2=a.pos
@@ -193,7 +193,7 @@ static func draw(c:CanvasItem,a) -> void:
 	if big and mode=="sleep":
 		island(c,p,a.anim)
 		return
-	var k:float=(2.45*m.get("rise",1.0) if big else 0.82)
+	var k:float=(2.45*m.get("rise",1.0) if big else 0.82*preview_scale)
 	var d:Vector2=m.get("dir",a.facing) if mode in ["charge","hold","warn","rush","rest","surge","windup","wave"] else a.facing
 	if mode=="warn":
 		c.draw_line(p,p+d*175,Color(RED,0.6),24,true)

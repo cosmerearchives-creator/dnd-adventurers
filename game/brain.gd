@@ -1,6 +1,7 @@
 extends RefCounted
 ## Computer control for allies, rival wizards and monsters.
 
+const Wildlife = preload("res://wildlife.gd")
 const Data = preload("res://data.gd")
 const Orchid = preload("res://orchid.gd")
 const Bosses = preload("res://bosses.gd")
@@ -679,6 +680,9 @@ static func _monster(a, arena, delta: float) -> void:
 		a.move = _search(a) if arena.adventure else Vector2.from_angle(a.anim * 0.7 + a.strafe * 2.0) * 0.5 - a.pos / 600.0
 		return
 	a.seen = t.pos
+	if Wildlife.species.has(a.kind):
+		Wildlife.think(a, arena, delta, t)
+		return
 	var to: Vector2 = t.pos - a.pos
 	var dist := to.length()
 	var dir := to.normalized()

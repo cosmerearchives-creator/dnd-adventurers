@@ -190,7 +190,8 @@ var camp := ""  # which camp it belongs to, so a cleared one stays cleared
 
 ## In the air: lava, pits, cliffs and rocks are nothing to it.
 func flies() -> bool:
-	return kind == "emoth" or kind == "lacewing" or kind == "emperor"
+	return kind in ["emoth", "lacewing", "emperor", "kite_skater", "gust_gnat", "tailwind_midge",
+		"nectar_bee", "lantern_fly", "barb_wasp", "balm_wasp", "crown_hornet", "relay_drone"]
 
 
 func boss() -> bool:

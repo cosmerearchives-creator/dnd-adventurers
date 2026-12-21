@@ -4,6 +4,7 @@ extends Node2D
 
 signal finished(result: String)  # "won", "lost" or "quit"
 
+const Wildlife = preload("res://wildlife.gd")
 const Data = preload("res://data.gd")
 const Actor = preload("res://actor.gd")
 const Brain = preload("res://brain.gd")
@@ -3465,7 +3466,7 @@ func _net_pack(peer: int = 0) -> Dictionary:
 			var v = a.get(f)
 			if v != _fresh.get(f):
 				d[f] = v
-		if a.kind in ["seamstress","trapdoor","fiddler","hermit","islander","lure","tumbler","ironhorn","marshal","regent","needlewing","widowqueen","falsemoon"]:
+		if Wildlife.species.has(a.kind) or a.kind in ["seamstress","trapdoor","fiddler","hermit","islander","lure","tumbler","ironhorn","marshal","regent","needlewing","widowqueen","falsemoon"]:
 			d["silk_mind"] = a.mind
 		list.append(d)
 		if a.control == "net":

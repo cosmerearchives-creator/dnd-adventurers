@@ -282,7 +282,19 @@ const STARTERS := ["beetle", "grass", "earth"]  # the bugs Adventure offers befo
 ## round up to the ultimate, and the last rounds pick nothing.
 const ARENA_PICKS := [[0, 3], [1], [2], [4], [6], [5], [], [], []]
 ## Experience for a kill, by foe kind ("wizard" for rival wizards).
-const XP := {"widowqueen":120, "needlewing":12, "regent":120, "marshal":12, "ironhorn":120, "tumbler":12, "lure":13,"falsemoon":120, "fiddler":14,"hermit":9,"islander":120, "trapdoor":12, "seamstress":120, "imp": 4, "spitter": 7, "brute": 18, "warden": 120, "wizard": 25, "mound": 24, "orchid": 120, "falseflower": 0, "emoth": 9, "cricket": 10, "lacewing": 8, "clicker": 10, "antlion": 120, "emperor": 120, "cicada": 120}
+const XP := {
+	"leaf_nipper":4, "thorn_archer":7, "nectar_bee":4, "bark_stag":18,
+	"coal_flea":4, "cinder_mortar":7, "bellows_beetle":4, "kiln_scarab":18,
+	"flint_mite":4, "shale_slinger":7, "clay_mason":4, "boulder_weevil":18,
+	"kite_skater":4, "gust_gnat":7, "tailwind_midge":4, "storm_horn":18,
+	"spark_hopper":4, "arc_cicada":7, "relay_drone":4, "thunder_scarab":18,
+	"thread_hunter":4, "net_caster":7, "silk_nurse":4, "loom_widow":18,
+	"sand_flea":4, "foam_shrimp":7, "pearl_tender":4,
+	"wick_skipper":4, "lantern_fly":7, "dew_mender":4, "bog_lantern":18,
+	"spur_beetle":4, "flint_bomber":7, "horn_caller":4, "ram_stag":18,
+	"jaw_ant":4, "resin_ant":7, "honey_ant":4, "gate_soldier":18,
+	"thorn_mite":4, "barb_wasp":7, "balm_wasp":4, "crown_hornet":18,
+	"widowqueen":120, "needlewing":12, "regent":120, "marshal":12, "ironhorn":120, "tumbler":12, "lure":13,"falsemoon":120, "fiddler":14,"hermit":9,"islander":120, "trapdoor":12, "seamstress":120, "imp": 4, "spitter": 7, "brute": 18, "warden": 120, "wizard": 25, "mound": 24, "orchid": 120, "falseflower": 0, "emoth": 9, "cricket": 10, "lacewing": 8, "clicker": 10, "antlion": 120, "emperor": 120, "cicada": 120}
 const TEAM_NAMES := ["You", "Wren", "Bram"]
 const TEAM_COLORS := [Color(0.3, 0.6, 1.0), Color(0.35, 0.85, 0.45), Color(1.0, 0.75, 0.25)]
 ## The ultimate starts this many seconds from ready, so it is not available on the first frame.
@@ -301,6 +313,49 @@ static func paced_cd(ab: Dictionary) -> float:
 	return ab.cd * PACE_COOLDOWN.get(ab.slot, 1.0)
 
 const FOES := {
+	"leaf_nipper": {"name":"Leaf Nipper", "hp":20.0, "speed":150.0, "r":13.0, "resist":0.0},
+	"thorn_archer": {"name":"Thorn Archer", "hp":31.0, "speed":103.0, "r":17.0, "resist":0.1},
+	"nectar_bee": {"name":"Nectar Bee", "hp":20.0, "speed":119.0, "r":15.0, "resist":0.05},
+	"bark_stag": {"name":"Bark Stag", "hp":78.0, "speed":77.0, "r":27.0, "resist":0.5},
+	"coal_flea": {"name":"Coal Flea", "hp":20.0, "speed":154.0, "r":13.0, "resist":0.0},
+	"cinder_mortar": {"name":"Cinder Mortar", "hp":31.0, "speed":107.0, "r":17.0, "resist":0.1},
+	"bellows_beetle": {"name":"Bellows Beetle", "hp":20.0, "speed":123.0, "r":15.0, "resist":0.05},
+	"kiln_scarab": {"name":"Kiln Scarab", "hp":78.0, "speed":81.0, "r":27.0, "resist":0.5},
+	"flint_mite": {"name":"Flint Mite", "hp":20.0, "speed":144.0, "r":13.0, "resist":0.0},
+	"shale_slinger": {"name":"Shale Slinger", "hp":31.0, "speed":97.0, "r":17.0, "resist":0.1},
+	"clay_mason": {"name":"Clay Mason", "hp":20.0, "speed":113.0, "r":15.0, "resist":0.05},
+	"boulder_weevil": {"name":"Boulder Weevil", "hp":78.0, "speed":71.0, "r":27.0, "resist":0.5},
+	"kite_skater": {"name":"Kite Skater", "hp":20.0, "speed":164.0, "r":13.0, "resist":0.0},
+	"gust_gnat": {"name":"Gust Gnat", "hp":31.0, "speed":117.0, "r":17.0, "resist":0.1},
+	"tailwind_midge": {"name":"Tailwind Midge", "hp":20.0, "speed":133.0, "r":15.0, "resist":0.05},
+	"storm_horn": {"name":"Storm Horn", "hp":78.0, "speed":91.0, "r":27.0, "resist":0.5},
+	"spark_hopper": {"name":"Spark Hopper", "hp":20.0, "speed":156.0, "r":13.0, "resist":0.0},
+	"arc_cicada": {"name":"Arc Cicada", "hp":31.0, "speed":109.0, "r":17.0, "resist":0.1},
+	"relay_drone": {"name":"Relay Drone", "hp":20.0, "speed":125.0, "r":15.0, "resist":0.05},
+	"thunder_scarab": {"name":"Thunder Scarab", "hp":78.0, "speed":83.0, "r":27.0, "resist":0.5},
+	"thread_hunter": {"name":"Thread Hunter", "hp":20.0, "speed":150.0, "r":13.0, "resist":0.0},
+	"net_caster": {"name":"Net Caster", "hp":31.0, "speed":103.0, "r":17.0, "resist":0.1},
+	"silk_nurse": {"name":"Silk Nurse", "hp":20.0, "speed":119.0, "r":15.0, "resist":0.05},
+	"loom_widow": {"name":"Loom Widow", "hp":78.0, "speed":77.0, "r":27.0, "resist":0.5},
+	"sand_flea": {"name":"Sand Flea", "hp":20.0, "speed":155.0, "r":13.0, "resist":0.0},
+	"foam_shrimp": {"name":"Foam Shrimp", "hp":31.0, "speed":108.0, "r":17.0, "resist":0.1},
+	"pearl_tender": {"name":"Pearl Tender", "hp":20.0, "speed":124.0, "r":15.0, "resist":0.05},
+	"wick_skipper": {"name":"Wick Skipper", "hp":20.0, "speed":151.0, "r":13.0, "resist":0.0},
+	"lantern_fly": {"name":"Lantern Fly", "hp":31.0, "speed":104.0, "r":17.0, "resist":0.1},
+	"dew_mender": {"name":"Dew Mender", "hp":20.0, "speed":120.0, "r":15.0, "resist":0.05},
+	"bog_lantern": {"name":"Bog Lantern", "hp":78.0, "speed":78.0, "r":27.0, "resist":0.5},
+	"spur_beetle": {"name":"Spur Beetle", "hp":20.0, "speed":158.0, "r":13.0, "resist":0.0},
+	"flint_bomber": {"name":"Flint Bomber", "hp":31.0, "speed":111.0, "r":17.0, "resist":0.1},
+	"horn_caller": {"name":"Horn Caller", "hp":20.0, "speed":127.0, "r":15.0, "resist":0.05},
+	"ram_stag": {"name":"Ram Stag", "hp":78.0, "speed":85.0, "r":27.0, "resist":0.5},
+	"jaw_ant": {"name":"Jaw Ant", "hp":20.0, "speed":153.0, "r":13.0, "resist":0.0},
+	"resin_ant": {"name":"Resin Ant", "hp":31.0, "speed":106.0, "r":17.0, "resist":0.1},
+	"honey_ant": {"name":"Honey Ant", "hp":20.0, "speed":122.0, "r":15.0, "resist":0.05},
+	"gate_soldier": {"name":"Gate Soldier", "hp":78.0, "speed":80.0, "r":27.0, "resist":0.5},
+	"thorn_mite": {"name":"Thorn Mite", "hp":20.0, "speed":159.0, "r":13.0, "resist":0.0},
+	"barb_wasp": {"name":"Barb Wasp", "hp":31.0, "speed":112.0, "r":17.0, "resist":0.1},
+	"balm_wasp": {"name":"Balm Wasp", "hp":20.0, "speed":128.0, "r":15.0, "resist":0.05},
+	"crown_hornet": {"name":"Crown Hornet", "hp":78.0, "speed":86.0, "r":27.0, "resist":0.5},
 	"imp": {"name": "Cinder Tick", "hp": 20.0, "speed": 145.0, "r": 13.0, "resist": 0.0},
 	"spitter": {"name": "Bile Bug", "hp": 32.0, "speed": 95.0, "r": 17.0, "resist": 0.1},
 	"brute": {"name": "Slag Stag", "hp": 80.0, "speed": 72.0, "r": 27.0, "resist": 0.5},

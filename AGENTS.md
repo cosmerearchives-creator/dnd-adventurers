@@ -143,3 +143,7 @@ Godot 4.5.1 is at `D:\The Amnesia Dimension\Local Toolchain\Godot451\` (newer th
 - Not built yet: sound on a friend's machine, Duel, a friend's pause menu, friends at the snail/stone/cocoon. Arena friends who join mid-round wait for the next one.
 
 - Three more later worlds share game/trails.gd for site hazards and game/frontier.gd for enemies and bosses. Thunder Plains (stampede, Charge) uses horn shards and Ironhorn. Amber Colony (colony, Swarm) uses amber beads and the Amber Regent. Thorn Canopy (thorn, Venom) uses sting barbs and the Briar Queen. The green flowers south of each venom site cleanse poison. World three runs the hazard clock 18% faster and adds a boss attack per chain. Run --frontiertest and --adventuretest later.
+
+## Adventure wildlife
+- game/wildlife.gd replaces the common enemies in large-world camps with local hunters, shooters, helpers and heavies after the seeded layout is built. Stats and XP live in game/data.gd. The Bloom has four natives and the other ten worlds have five each including their original species. The Fiddler Crab fills the heavy role in the Reach. Scripted encounters in the Ash Drift, Broken Bridge, Lava Tide and Swarm Mound retain their original casts.
+- Run --headless --fixed-fps 30 -- --wildlifetest to check all 43 new combat behaviors, layouts, site guards and live camp spawns. Run scripts/run_hidden.ps1 -Test wildlifeshots for the two field guide sheets.
