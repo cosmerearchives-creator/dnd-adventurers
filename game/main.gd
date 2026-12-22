@@ -208,6 +208,8 @@ func _ready() -> void:
 		Game.persist = false
 		if args.has("adventure"):
 			_net_adventure_test.call_deferred(args.has("client"))
+		elif args.has("worlds"):
+			_net_worlds_test.call_deferred(args.has("client"))
 		elif args.has("duel"):
 			_net_duel_test.call_deferred(args.has("client"))
 		elif args.has("draft"):
@@ -6679,6 +6681,134 @@ func _net_draft_test(as_client: bool) -> void:
 	report.call("the friend's bug is the one they picked", theirs.size() > 0 and bases[1] == theirs[0])
 	report.call("and their abilities are theirs: %s" % str(kits[1]), theirs.size() == 3 and kits[1].has(theirs[1]) and kits[1].has(theirs[2]))
 	report.call("the host's and the friend's picks differ", bases[0] != bases[1] and kits[0] != kits[1])
+	online.leave()
+	get_tree().quit()
+
+
+## What the map has near a point, as plain numbers, so a host's and a friend's can be laid side by side.
+func _feat_dump(near: Vector2) -> Dictionary:
+	var out := {}
+	for f in arena.map.here(near):
+		var at := Vector2.INF
+		if f.has("p"):
+			at = f.p
+		elif f.has("box"):
+			at = f.box.get_center()
+		if at == Vector2.INF or at.distance_to(near) > 700.0:
+			continue
+		var vals := {}
+		for k in f:
+			var v = f[k]
+			if v is float or v is int or v is bool or v is String:
+				vals[k] = snappedf(float(v), 0.1) if v is float else v
+		out["%s@%d,%d" % [f.t, roundi(at.x), roundi(at.y)]] = vals
+	return out
+
+
+## godot --headless --path game -- --nettest worlds   a friend joins a host's Adventure in each world: what differs between the two screens?
+func _net_worlds_test(as_client: bool) -> void:
+	var file := "user://net_worlds.json"
+	if as_client:
+		online.join("127.0.0.1")
+		var waited := 0.0
+		var done := "user://net_worlds_done.txt"
+		var every := 0.0
+		while waited < 400.0 and not FileAccess.file_exists(done):
+			await _wait(0.1)
+			waited += 0.1
+			every -= 0.1
+			if arena == null or arena.net != "client":
+				continue
+			if arena.net_prompt_layer != null:
+				arena._net_choose(1 if arena.net_prompt_info.kind == "starter" else 0)
+			elif arena.me.nid > 0 and arena.net_area != "" and every <= 0.0:
+				every = 0.5
+				var foes := 0
+				for a in arena.actors:
+					if a.alive and a.team == 1:
+						foes += 1
+				var out := FileAccess.open(file, FileAccess.WRITE)
+				out.store_string(JSON.stringify({"area": arena.net_area, "feats": _feat_dump(arena.me.pos), "foes": foes, "mt": arena.map.time}))
+				out.close()
+		online.leave()
+		get_tree().quit()
+		return
+	for f in [file, "user://net_worlds_done.txt"]:
+		if FileAccess.file_exists(f):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
+	online.host()
+	OS.create_process(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "--", "--nettest", "worlds", "client"])
+	var waited := 0.0
+	while waited < 20.0 and online.players.size() < 2:
+		await _wait(0.1)
+		waited += 0.1
+	var keys: Array = ["bloom"] + Run.WORLDS
+	var only := OS.get_cmdline_user_args()
+	for key in keys:
+		if only.has("only") and not only.has(key):
+			continue
+		if arena != null:
+			arena.queue_free()
+			arena = null
+			await _wait(0.5)
+		Game.data.adventure = Run.fresh("beetle", 7)
+		if key != "bloom":
+			Game.data.adventure.worlds = ["bloom", key, "ember"]
+			Game.data.adventure.stage = 2
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+		start_adventure()
+		waited = 0.0
+		while waited < 20.0 and arena.friends.is_empty():
+			await _wait(0.1)
+			waited += 0.1
+		await _wait(2.0)
+		if not arena.friends.is_empty():
+			var fp: Vector2 = arena.friends.values()[0].pos
+			for f in arena.map.here(fp):
+				var fid: String = arena._feat_id(f)
+				if fid != "" and not f.has("zz_test"):
+					f["zz_test"] = 7.0   # a change only the host made
+					break
+		await _wait(3.0)
+		var friend = arena.friends.values()[0] if not arena.friends.is_empty() else null
+		if friend == null:
+			print("NETWORLD %s: the friend never joined" % key)
+			continue
+		var theirs := {}
+		if FileAccess.file_exists(file):
+			theirs = JSON.parse_string(FileAccess.get_file_as_string(file))
+		if theirs.is_empty() or theirs.area != arena.area:
+			print("NETWORLD %s: the friend's screen was not ready (area %s)" % [key, str(theirs.get("area", "none"))])
+			continue
+		var mine: Dictionary = _feat_dump(arena.friends.values()[0].pos)
+		var their_feats: Dictionary = theirs.feats
+		var diffs := {}
+		var only_host := 0
+		var only_friend := 0
+		var shared := 0
+		for id in mine:
+			if not their_feats.has(id):
+				only_host += 1
+				continue
+			shared += 1
+			for k in mine[id]:
+				var a = mine[id][k]
+				var b = their_feats[id].get(k)
+				var same: bool = (absf(float(a) - float(b)) < 1.0) if (a is float or a is int) and (b is float or b is int) else a == b
+				if not same:
+					var tag: String = "%s.%s" % [id.split("@")[0], k]
+					diffs[tag] = int(diffs.get(tag, 0)) + 1
+		for id in their_feats:
+			if not mine.has(id):
+				only_friend += 1
+		var foes := 0
+		for a in arena.actors:
+			if a.alive and a.team == 1 and a.pos.distance_to(friend.pos) < arena.NET_VIEW.x:
+				foes += 1
+		print("NETWORLD %s: %d features shared, %d only on the host, %d only on the friend; foes host %d / friend %d; differing fields: %s" % [key, shared, only_host, only_friend, foes, int(theirs.foes), str(diffs)])
+	FileAccess.open("user://net_worlds_done.txt", FileAccess.WRITE).store_string("done")
+	await _wait(1.0)
 	online.leave()
 	get_tree().quit()
 

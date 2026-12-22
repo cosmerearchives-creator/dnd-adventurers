@@ -127,6 +127,7 @@ var nets := {}         # client: the actors it has been told about, by nid
 var net_send_t := 0.0
 # A friend's own bug is moved at once by their keys, then eased towards where the host says it is:
 # the host's position is old by the round trip, so the walking done since then is added to it.
+var net_ft := {}              # host: for each friend, what each nearby map feature looked like when last sent
 var net_party: Array = []     # a friend's screen: everyone in the party, as the host lists them (see party_view)
 var pred_hist: Array = []     # [time, displacement] for each recent frame
 var pred_gain := 1.0          # how much of the intended walking the host really lets happen (walls, roots)
@@ -3590,6 +3591,61 @@ func _net_adventure(peer: int, focus) -> Dictionary:
 		out["w"] = {"used": w.used, "chests": w.chests, "petals": w.petals, "fed": int(w.fed), "boss": w.boss, "fog": w.fog, "seen": w.seen,
 			"husks": w.husks.filter(func(h): return h.area == area), "drops": w.drops.filter(func(d): return d.area == area and int(d.get("who", 0)) == peer),
 			"spot": w.spot, "cleared": w.cleared}
+	if net_tick % 4 == peer % 4 and focus != null:
+		if net_tick % 100 == peer % 100:
+			net_ft.erase(peer)  # now and then everything again, in case a packet was lost
+		var ft := _net_feats(peer, focus)
+		if not ft.is_empty():
+			out["ft"] = ft
+	return out
+
+
+## Where a map feature is, as a name that is the same on the host's map and the friend's (both are built from the seed).
+func _feat_id(f: Dictionary) -> String:
+	var at := Vector2.INF
+	if f.has("p"):
+		at = f.p
+	elif f.has("box"):
+		at = f.box.get_center()
+	if at == Vector2.INF:
+		return ""
+	return "%s@%d,%d" % [f.t, roundi(at.x), roundi(at.y)]
+
+
+## The map features within `reach` of a point, from the live squares.
+func _feats_near(c: Vector2, reach: float) -> Array:
+	var out: Array = []
+	var seen := {}
+	var n := int(ceil(reach / Maps.SQUARE))
+	for dx in range(-n, n + 1):
+		for dy in range(-n, n + 1):
+			for f in map.here(c + Vector2(dx, dy) * Maps.SQUARE):
+				var id := _feat_id(f)
+				if id != "" and not seen.has(id):
+					seen[id] = true
+					out.append(f)
+	return out
+
+
+## What changed on the map near this friend: the plain-number fields of each feature, for the ones that are new or different.
+func _net_feats(peer: int, focus) -> Dictionary:
+	if not net_ft.has(peer):
+		net_ft[peer] = {}
+	var sent: Dictionary = net_ft[peer]
+	var out := {}
+	for f in _feats_near(focus.pos, NET_VIEW.x):
+		var vals := {}
+		for k in f:
+			if k == "t" or k == "p" or k == "box":
+				continue
+			var v = f[k]
+			if v is float or v is int or v is bool or v is String:
+				vals[k] = v
+		var id := _feat_id(f)
+		var sig := str(vals)
+		if sent.get(id, "") != sig:
+			sent[id] = sig
+			out[id] = vals
 	return out
 
 
@@ -3724,6 +3780,14 @@ func _net_adv_apply(ad: Dictionary) -> void:
 	elif ad.bn != "" and ad.bn != banner:
 		banner = ad.bn
 		banner_t = 1.0
+	if ad.has("ft"):
+		var here := {}
+		for f in _feats_near(me.pos, NET_VIEW.x + 200.0):
+			here[_feat_id(f)] = f
+		for id in ad.ft:
+			if here.has(id):
+				for k in ad.ft[id]:
+					here[id][k] = ad.ft[id][k]
 	net_party = ad.get("party", [])
 	net_mine = ad.mine
 	adv.xp = net_mine.xp
