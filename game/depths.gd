@@ -139,7 +139,7 @@ func tick(arena,dt:float) -> void:
 			arena._ring(state.at,83,PINK)
 			for a in arena.actors:
 				if a.alive and minf(a.pos.distance_to(state.at),a.pos.distance_to(state.echo))<83 and a.dodge_t<=0:
-					arena.dot(a,22,PINK)
+					arena.terrain(a,22,PINK)
 					a.slow_t = maxf(a.slow_t,1.2)
 	for b in state.bridges:
 		if b.repair>0:
@@ -180,7 +180,7 @@ func tick(arena,dt:float) -> void:
 		if prey!=null:
 			bug.p=bug.p.move_toward(prey.pos,dt*166)
 			if near<35 and bug.wait<=0:
-				arena.dot(prey,4,PINK)
+				arena.terrain(prey,4,PINK)
 				bug.wait=1.2
 	for pal in state.pals.duplicate():
 		pal.life -= dt
@@ -196,7 +196,7 @@ func tick(arena,dt:float) -> void:
 				best=a.pos.distance_to(pal.p)
 		pal.p=pal.p.move_toward(target.pos,dt*205)
 		if target.team==1 and best<45 and pal.wait<=0:
-			arena.dot(target,8,GOLD)
+			arena.terrain(target,8,GOLD)
 			pal.wait=0.9
 
 

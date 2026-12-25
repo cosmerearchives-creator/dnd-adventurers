@@ -125,7 +125,7 @@ func danger(map, p: Vector2) -> bool:
 func sting(arena,a,damage:float) -> void:
 	if a.shield_hp <= 0 and a.dodge_t <= 0:
 		arena.envenom(a,1.0,null)
-		arena.dot(a,damage,TOX)
+		arena.terrain(a,damage,TOX)
 
 
 func update(map, arena, dt: float) -> void:

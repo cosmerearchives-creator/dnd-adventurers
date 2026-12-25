@@ -130,7 +130,7 @@ func tick(arena,dt:float) -> void:
 		if not v.is_zero_approx() and arena.map.solid_at(dest,a.radius)==null and arena.map.on_floor(dest):
 			a.pos=dest
 			if unsafe(a.pos) and ripple<=0:
-				arena.dot(a,4,SEA)
+				arena.terrain(a,4,SEA)
 	if ripple<=0:
 		ripple=0.78
 	for i in state.clams.size():

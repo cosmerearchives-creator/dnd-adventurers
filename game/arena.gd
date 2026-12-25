@@ -53,6 +53,10 @@ var levels: Array = []  # ability levels per team member (optional)
 var adventure := false
 const PIT_SHOVE := 90.0  # moving this fast from a blow, you cannot stop at the edge
 const PIT_HURT := 0.3    # share of full health lost down a pit
+# The Dragonfly's footing, in full for a bug that is all Dragonfly and by the share of its parts otherwise.
+const AIR_GROUND_GUARD := 0.5  # this much less harm from the ground: lava, pits, walls and map hazards
+const AIR_OUT_SPEED := 0.5     # this much faster while over the edge or in lava
+const AIR_OUT_TURN := 0.75     # and turns this much faster there
 const GALE_BOOST := 1.2       # damage and shove of a shot the wind has taken
 const GALE_BOOST_SPEED := 1.25
 var area := ""          # which part of the adventure's world you are in
@@ -278,6 +282,31 @@ func apply_stats(a, base_hp: float = Data.WIZARD_HP) -> void:
 	a.might = s.damage
 	a.max_hp = base_hp * s.hp / 100.0
 	a.hp = a.max_hp
+
+
+## How much of a bug is Dragonfly, 0 to 1.
+func footing(a) -> float:
+	if a.kind != "wizard":
+		return 0.0
+	var parts: Dictionary = Bugs.build(a.spells, a.base)
+	return float(parts.values().count("air")) / parts.size()
+
+
+## What is left of harm from the ground itself.
+func ground(a) -> float:
+	return 1.0 - AIR_GROUND_GUARD * footing(a)
+
+
+## Harm from a map's own hazard (not from anyone's attack). A fall that kills still kills.
+func terrain(a, amount: float, color: Color) -> void:
+	dot(a, amount * ground(a), color)
+
+
+## The footing that helps a bug get back: only while it is in lava or past the edge.
+func scramble(a) -> float:
+	if map.burning(a.pos) or (not adventure and not map.deadly() and not map.on_floor(a.pos)):
+		return footing(a)
+	return 0.0
 
 
 ## Gives a wizard an element's whole kit.
@@ -657,7 +686,7 @@ func _update_actor(a, delta: float) -> void:
 	_update_status(a, delta)
 	if not a.alive:
 		return
-	var walk: Vector2 = a.move * a.speed * a.wade * (0.45 if a.slow_t > 0.0 else 1.0) * (1.45 if a.haste_t > 0.0 else 1.0)
+	var walk: Vector2 = a.move * a.speed * a.wade * (0.45 if a.slow_t > 0.0 else 1.0) * (1.45 if a.haste_t > 0.0 else 1.0) * (1.0 + AIR_OUT_SPEED * scramble(a))
 	if a.root_t > 0.0:
 		walk = Vector2.ZERO
 	if a.rush_t > 0.0:
@@ -687,7 +716,7 @@ func _update_actor(a, delta: float) -> void:
 	if adventure:
 		_keep_in_area(a)
 	elif not map.deadly() and not map.on_floor(a.pos):
-		var burn: float = LAVA_DPS
+		var burn: float = LAVA_DPS * ground(a)
 		if a.kind == "warden":
 			burn *= 0.7
 		elif a.kind != "wizard":
@@ -722,7 +751,7 @@ func _crash(a, delta: float) -> void:
 	a.knock *= 0.3
 	shake = maxf(shake, 5.0)
 	_ring(next, 34.0, Color(1.0, 0.85, 0.6))
-	dot(a, minf(a.thrown * Growth.SLAM, Growth.SLAM_MOST), Color(1.0, 0.8, 0.5))
+	terrain(a, minf(a.thrown * Growth.SLAM, Growth.SLAM_MOST), Color(1.0, 0.8, 0.5))
 
 
 ## Slows ("slow"), roots ("root", which bosses shrug off) or holds anyone ("hold"). `source` names
@@ -830,13 +859,13 @@ func _fall(a) -> void:
 		dot(a, 100000.0, Color(0.8, 0.8, 1.0))
 	elif a.kind == "wizard":
 		say(a.pos, "FELL", Color(0.8, 0.8, 1.0))
-		dot(a, a.max_hp * PIT_HURT, Color(0.8, 0.8, 1.0))
+		terrain(a, a.max_hp * PIT_HURT, Color(0.8, 0.8, 1.0))
 	elif a.kind == "warden":
 		dot(a, a.max_hp * 0.15, Color(0.8, 0.8, 1.0))
 	elif adventure and a.team == 1:
 		dot(a, 100000.0, Color(0.8, 0.8, 1.0))
 	else:
-		dot(a, a.max_hp * PIT_HURT, Color(0.8, 0.8, 1.0))
+		terrain(a, a.max_hp * PIT_HURT, Color(0.8, 0.8, 1.0))
 
 
 ## Burning, the flame ring and the overgrowth field.
@@ -2079,12 +2108,13 @@ func _aim_of(a, slot: int) -> Vector2:
 func _turn(a, delta: float) -> void:
 	if a.stun_t > 0.0:
 		return
+	var rate: float = TURN_RATE * (1.0 + AIR_OUT_TURN * scramble(a))
 	if a.alive and a.move != Vector2.ZERO:
 		var turn: float = a.facing.angle_to(a.move)
-		a.facing = a.facing.rotated(clampf(turn, -TURN_RATE * delta, TURN_RATE * delta))
+		a.facing = a.facing.rotated(clampf(turn, -rate * delta, rate * delta))
 	elif a.alive and a.turn_only != Vector2.ZERO:
 		var fine: float = a.facing.angle_to(a.turn_only)
-		a.facing = a.facing.rotated(clampf(fine, -TURN_RATE * FINE_TURN * delta, TURN_RATE * FINE_TURN * delta))
+		a.facing = a.facing.rotated(clampf(fine, -rate * FINE_TURN * delta, rate * FINE_TURN * delta))
 
 
 ## The slot a swipe picks: right secondary, down melee, left utility, up ultimate.
@@ -3831,7 +3861,7 @@ func _predict_step(delta: float) -> void:
 	if key != pred_key:
 		pred_key = key
 		pred_speed = Bugs.stats(me.spells, me.base).speed * Data.PACE_SPEED
-	var walk: Vector2 = me.move.limit_length(1.0) * pred_speed * (0.45 if me.slow_t > 0.0 else 1.0) * (1.45 if me.haste_t > 0.0 else 1.0)
+	var walk: Vector2 = me.move.limit_length(1.0) * pred_speed * (0.45 if me.slow_t > 0.0 else 1.0) * (1.45 if me.haste_t > 0.0 else 1.0) * (1.0 + AIR_OUT_SPEED * scramble(me))
 	if me.root_t > 0.0 or me.stun_t > 0.0 or me.rush_t > 0.0 or me.wrap_t > 0.0:
 		walk = Vector2.ZERO
 	var now := Time.get_ticks_msec() / 1000.0

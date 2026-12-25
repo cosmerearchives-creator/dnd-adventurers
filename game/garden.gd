@@ -88,11 +88,11 @@ static func _flytrap(map, f: Dictionary, arena) -> void:
 		a.rush_t = 0.0
 		if a.team == 0:
 			a.root_t = maxf(a.root_t, HOLD_YOU)
-			arena.hit(a, a.max_hp * BITE_YOU, Vector2.ZERO, null)
+			arena.hit(a, a.max_hp * BITE_YOU * arena.ground(a), Vector2.ZERO, null)
 		else:
 			# A foe in the jaws can do nothing until it is let go.
 			a.stun_t = maxf(a.stun_t, HOLD)
-			arena.hit(a, BITE, Vector2.ZERO, null)
+			arena.hit(a, BITE * arena.ground(a), Vector2.ZERO, null)
 
 
 ## Open, rested and waiting for someone?
@@ -135,7 +135,7 @@ static func _pitcher(map, f: Dictionary, delta: float, arena) -> void:
 			a.placed = false
 			a.knock = Vector2.ZERO
 			arena.say(a.pos, "SPAT OUT", Color(0.8, 1.0, 0.5))
-			arena.dot(a, a.max_hp * SWALLOW_YOU, Color(0.7, 0.9, 0.35))
+			arena.terrain(a, a.max_hp * SWALLOW_YOU, Color(0.7, 0.9, 0.35))
 
 
 ## Somewhere a computer player should not walk. Wild bugs only fear the pitcher.

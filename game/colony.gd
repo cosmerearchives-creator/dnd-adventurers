@@ -186,7 +186,7 @@ func scent(arena, t: float, dt: float) -> void:
 		state.pack = state.pack.move_toward(marked.pos, 208.0 * dt)
 		if state.pack.distance_to(marked.pos) < 32 and t >= next_bite:
 			next_bite = t + 0.55
-			arena.dot(marked, 5.0, RED)
+			arena.terrain(marked, 5.0, RED)
 
 
 func queen_step(arena, t: float, dt: float) -> void:
@@ -286,7 +286,7 @@ func update(map, arena, dt: float) -> void:
 			if g.hold:
 				a.root_t = maxf(a.root_t, 0.65)
 			else:
-				arena.dot(a, 6.0, RED)
+				arena.terrain(a, 6.0, RED)
 		targets.erase(g.id)
 		state.guards.erase(g)
 

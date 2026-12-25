@@ -196,7 +196,7 @@ func king(map, arena) -> void:
 	victim.rush_t = 0.0
 	if u >= THROW:
 		arena.shove(victim, Vector2(-state.side * 250, 735))
-		arena.dot(victim, 13.0, CORAL)
+		arena.terrain(victim, 13.0, CORAL)
 		state.phase = "thrown"
 		victim = null
 

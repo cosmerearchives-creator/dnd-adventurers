@@ -82,9 +82,9 @@ func tick(arena,dt:float) -> void:
 				if h.active and local.distance_to(h.p) < h.r:
 					cooldown[id] = clock+1.1
 					match biome:
-						0: arena.hit(a,8,h.dir*610,null)
+						0: arena.hit(a,8*arena.ground(a),h.dir*610,null)
 						1:
-							arena.hit(a,5,Vector2.ZERO,null)
+							arena.hit(a,5*arena.ground(a),Vector2.ZERO,null)
 							a.slow_t = maxf(a.slow_t,0.7)
 						2: arena.envenom(a,1,null)
 					break

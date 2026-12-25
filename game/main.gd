@@ -5335,6 +5335,17 @@ func _hazard_test() -> void:
 	arena.practice = false  # the range would heal you every frame
 	await _wait(1.0)
 	report.call("lava burns (hp %d)" % me.hp, me.hp < me.max_hp - 10.0)
+	var lost := []
+	var quick := []
+	for el in ["fire", "air"]:
+		arena.set_element(me, el)
+		me.base = el
+		arena.apply_stats(me)
+		me.pos = Vector2(5000, 0)
+		quick.append(arena.scramble(me))
+		me.pos = Vector2.ZERO
+		lost.append(arena.ground(me))
+	report.call("a Dragonfly takes half from the ground and scrambles back over lava (%s %s)" % [str(lost), str(quick)], lost == [1.0, 0.5] and quick == [0.0, 1.0])
 	arena.practice = true
 	fresh.call("static", Vector2(0, 0))
 	await _wait(0.2)

@@ -1614,11 +1614,11 @@ func _touch(a, delta: float, arena) -> void:
 	a.hidden = covered(a.pos) and a.reveal_t <= 0.0
 
 	if not a.flies() and not (a.boss() and not a.mind.is_empty()) and burning(a.pos):
-		a.env_acc += LAVA_DPS * delta * (0.4 if a.kind == "warden" else 1.0)
+		a.env_acc += LAVA_DPS * delta * (0.4 if a.kind == "warden" else 1.0) * arena.ground(a)
 		if a.env_acc >= 6.0:
-			arena.dot(a, a.env_acc, Color(1.0, 0.6, 0.2))
+			arena.terrain(a, a.env_acc, Color(1.0, 0.6, 0.2))
 			a.env_acc = 0.0
-			arena.ignite(a, 3.0, 1.0, null)
+			arena.ignite(a, 3.0 * arena.ground(a), 1.0, null)
 	if not a.alive:
 		return
 
@@ -1648,7 +1648,7 @@ func _touch(a, delta: float, arena) -> void:
 			"arc":
 				var c := _cycle(f)
 				if c >= ARC_WARN and c < ARC_WARN + ARC_LIVE and a.stun_guard <= 0.0 and _near_line(a.pos, f.a, f.b) < 8.0 + a.radius * 0.6:
-					arena.dot(a, 9.0, Color(1.0, 0.95, 0.5))
+					arena.terrain(a, 9.0, Color(1.0, 0.95, 0.5))
 					stun(a, 0.9, arena)
 			"cobweb":
 				if a.pos.distance_to(f.p) < f.r + a.radius * 0.3:
@@ -1711,7 +1711,7 @@ func _random_effect(a, f: Dictionary, arena) -> void:
 			arena.say(a.pos, "HASTE", Color(1.0, 0.85, 0.3))
 		3:
 			arena.say(a.pos, "SHOCK", Color(1.0, 0.6, 0.6))
-			arena.dot(a, 14.0, Color(1.0, 0.95, 0.5))
+			arena.terrain(a, 14.0, Color(1.0, 0.95, 0.5))
 		4:
 			arena.say(a.pos, "WARP", Color(0.8, 0.7, 1.0))
 			a.pos = safe_spot(nearest_floor((f.p if not everything.is_empty() else Vector2.ZERO) + Vector2(randf_range(-450.0, 450.0), randf_range(-260.0, 260.0)) * (radius / 345.0)))

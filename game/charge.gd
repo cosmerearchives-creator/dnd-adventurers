@@ -132,7 +132,7 @@ static func update(map, arena, delta: float) -> void:
 						if a.pos.distance_to(runner(f, t, i)) < a.radius + 21.0:
 							f.hits.append(a)
 							arena.shove(a, Vector2(f.dir * 440.0, signf(a.pos.y - f.p.y) * 235.0))
-							arena.dot(a, 12.0, GOLD)
+							arena.terrain(a, 12.0, GOLD)
 							break
 				"ball":
 					var dist: float = a.pos.distance_to(f.p)
@@ -144,7 +144,7 @@ static func update(map, arena, delta: float) -> void:
 						f.wait = 0.2
 					elif f.wait <= 0.0 and f.v.dot(n) > 0.0:
 						arena.shove(a, f.v + n * 205.0)
-						arena.dot(a, 13.0, GOLD)
+						arena.terrain(a, 13.0, GOLD)
 						f.wait = 0.2
 				"press":
 					var h := gap(map, f)
@@ -158,7 +158,7 @@ static func update(map, arena, delta: float) -> void:
 						a.pos = f.p + out * (sqrt(reach * reach - h * h) + 1.0)
 						if not f.hits.has(a) and t < 2.9:
 							f.hits.append(a)
-							arena.dot(a, 22.0, GOLD)
+							arena.terrain(a, 22.0, GOLD)
 							arena.shove(a, out * 330.0)
 					else:
 						a.pos = center + (a.pos - center).normalized() * reach

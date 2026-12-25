@@ -111,7 +111,7 @@ func trail_step(arena, a, t: float) -> void:
 		return
 	for line in traces:
 		if line[2] != a.team and Geometry2D.get_closest_point_to_segment(a.pos, line[0], line[1]).distance_to(a.pos) < a.radius * 0.65 + 6:
-			arena.dot(a, 6.0, ROSE)
+			arena.terrain(a, 6.0, ROSE)
 			cooldown[key] = t + 0.65
 			break
 
@@ -139,7 +139,7 @@ func constellation(map, arena, a, dt: float) -> void:
 				map.stun(a, 0.85 * power, arena)
 				arena.shove(a, a.pos.normalized() * 325.0 * power)
 	elif u > 0.85 and cooldown.get(key, 0.0) <= t and beam_at(t, a.pos, a.radius * 0.65 + 4.0):
-		arena.dot(a, 7.0, ROSE)
+		arena.terrain(a, 7.0, ROSE)
 		cooldown[key] = t + 0.7
 
 

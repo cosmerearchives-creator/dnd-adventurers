@@ -145,7 +145,7 @@ func tick(arena,dt:float) -> void:
 					if cap_data.good:
 						arena.heal(a,4)
 					else:
-						arena.dot(a,5,ROSE)
+						arena.terrain(a,5,ROSE)
 	if pulse<=0:
 		pulse=0.62
 	for a in arena.actors:
@@ -171,7 +171,7 @@ func tick(arena,dt:float) -> void:
 		if e.melee:
 			for a in arena.actors:
 				if a.alive and a.pos.distance_to(e.p)<87 and e.dir.dot(e.p.direction_to(a.pos))>0:
-					arena.dot(a,10,BLUE)
+					arena.terrain(a,10,BLUE)
 		else:
 			arena.spit(e.owner,e.dir,342,8,133,true)
 			var shot=arena.shots[-1]

@@ -88,7 +88,7 @@ static func _hurt(arena, o, amount: float, kb: Vector2) -> void:
 	else:
 		amount *= 2.0
 	arena.shove(o, kb)
-	arena.dot(o, amount, Color(0.9, 0.8, 0.65))
+	arena.terrain(o, amount, Color(0.9, 0.8, 0.65))
 
 
 static func update(map, delta: float, arena) -> void:
@@ -200,7 +200,7 @@ static func _tune(map, delta: float, arena) -> void:
 				arena._ring(f.p, 120.0, Color(1.0, 0.4, 0.3))
 				arena.banner = "Out of tune! Watch the order they flash in."
 				arena.banner_t = 2.5
-				arena.dot(arena.me, 10.0, Color(1.0, 0.95, 0.5))
+				arena.terrain(arena.me, 10.0, Color(1.0, 0.95, 0.5))
 				arena.shove(arena.me, (arena.me.pos - f.p).normalized() * 520.0)
 				map.stun(arena.me, 0.7, arena)
 		f.near = touched
