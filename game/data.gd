@@ -83,9 +83,9 @@ const ABILITIES := {
 	"hard_elytra": {"slot": 6, "el": "beetle", "name": "Hardened Elytra", "kind": "shield", "cd": 13.0, "time": 3.5, "absorb": 32.0, "thorns": 8.0,
 		"desc": "Close your wing cases. A thick shell that soaks a great deal and jabs back."},
 	# ---- Spider (Silk): binds and drains.
-	"silk_shot": {"slot": 0, "el": "spider", "name": "Silk Shot", "kind": "shot", "cd": 1.0, "lo": 5.0, "hi": 5.0, "kb": 90.0, "speed": 560.0, "range": 460.0, "r": 8.0, "slow": 0.96,
+	"silk_shot": {"slot": 0, "el": "spider", "name": "Silk Shot", "kind": "shot", "cd": 1.0, "lo": 6.5, "hi": 6.5, "kb": 90.0, "speed": 560.0, "range": 460.0, "r": 8.0, "slow": 0.96,
 		"desc": "A thread of silk. Whatever it hits is slowed for a moment."},
-	"web_snare": {"slot": 1, "el": "spider", "name": "Web Snare", "kind": "shot", "cd": 7.0, "lo": 4.0, "hi": 4.0, "kb": 40.0, "speed": 420.0, "range": 480.0, "r": 18.0, "root": 1.68,
+	"web_snare": {"slot": 1, "el": "spider", "name": "Web Snare", "kind": "shot", "cd": 7.0, "lo": 8.0, "hi": 8.0, "kb": 40.0, "speed": 420.0, "range": 480.0, "r": 18.0, "root": 1.68,
 		"desc": "A sticky net that pins a foe in place for over a second."},
 	"fang_bite": {"slot": 2, "el": "spider", "name": "Fang Bite", "kind": "melee", "cd": 1.3, "lo": 10.0, "hi": 10.0, "kb": 140.0, "range": 85.0, "heal_self": 6.0,
 		"desc": "A quick bite that drains: you heal for each foe you bite."},
@@ -197,7 +197,7 @@ const ABILITIES := {
 		"desc": "A ring of ants circles you. Each soaks a few hits where it stands, leaving holes as they fall."},
 	# Summons an ant dressed in the summoner's melee part. It walks to the nearest foe, uses that
 	# melee once and burrows away; it cannot be hurt, only knocked about, and leaves after `time` s.
-	"errand_ant": {"slot": 4, "el": "ant", "name": "Errand Ant", "kind": "errand", "cd": 7.0, "time": 6.0, "speed": 250.0, "range": 600.0,
+	"errand_ant": {"slot": 4, "el": "ant", "name": "Errand Ant", "kind": "errand", "cd": 9.0, "time": 6.0, "speed": 250.0, "range": 600.0,
 		"desc": "Sends an ant wearing your melee claw to the nearest foe. It strikes once, then burrows away."},
 	# ---- Defensive: each bug has its own. All are shields (`absorb` for `time` s) with one twist:
 	# `thorns` hurts whoever strikes it, `heal` mends the caster, `push` shoves foes near it
@@ -263,7 +263,7 @@ const STATS := {
 	"plasma": {"hp": 90.0, "speed": 195.0, "damage": 1.0},   # cicada: wild damage
 	"beetle": {"hp": 110.0, "speed": 160.0, "damage": 1.1},   # beetle: a bruiser
 	"spider": {"hp": 95.0, "speed": 205.0, "damage": 1.0925},   # spider: quick, binds and drains
-	"grass": {"hp": 90.0, "speed": 175.0, "damage": 1.15},   # mantis: hits hard
+	"grass": {"hp": 90.0, "speed": 175.0, "damage": 1.07},   # mantis: hits hard
 	"firefly": {"hp": 100.0, "speed": 190.0, "damage": 0.8},   # firefly: the healer hits lightly
 	"air": {"hp": 95.0, "speed": 220.0, "damage": 1.02},    # dragonfly: fast and light
 	"earth": {"hp": 130.0, "speed": 150.0, "damage": 1.0},    # pill bug: tough and slow
@@ -314,7 +314,7 @@ const PACE_MONSTER := 1.7
 ## CAST_TIME is by slot and CAST_EXTRA adds to single abilities: both are balance knobs.
 const CAST_TIME := {0: 0.15, 1: 0.35, 2: 0.2, 3: 0.1, 4: 0.25, 5: 0.6, 6: 0.1}
 const CAST_EXTRA := {"errand_ant": 0.25, "ember_dart": 0.1, "scout_ants": 0.1, "raptor_strike": 0.1,
-	"static_slash": 0.1, "horn_toss": 0.1, "hard_elytra": 0.1}
+	"static_slash": 0.1, "arc_bolt": 0.15, "horn_toss": 0.1, "hard_elytra": 0.1}
 
 
 static func cast_time(id: String) -> float:
