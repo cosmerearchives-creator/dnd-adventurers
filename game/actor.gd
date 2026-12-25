@@ -42,6 +42,9 @@ var turn_only := Vector2.ZERO   # fine aim (keyboard Ctrl): turn this way withou
 var curve_in := 0.0    # -1, 0 or 1: which way what this wizard attacks with now will bend (counterclockwise, straight, clockwise)
 var rush_turn := 0.0   # radians a second the dash in progress bends
 var casts: Array = []  # of [slot, aim point]
+var casting := -1       # the slot being cast, -1 for none (Data.cast_time)
+var cast_left := 0.0
+var cast_curve := 0.0   # the bend held when the cast began
 
 # Status timers.
 var slow_t := 0.0

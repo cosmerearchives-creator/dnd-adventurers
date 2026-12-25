@@ -231,6 +231,13 @@ static func _wizard(a, arena, delta: float) -> void:
 			a.skill = arena.test_skill
 		if tier > 0:
 			a.skill = clampf(a.skill + Data.DIFFICULTY[tier].skill_bonus, 0.0, 1.0)
+	# Mid-cast it stands and keeps its aim on the foe; a bent shot keeps the line it planned.
+	if a.casting >= 0:
+		var mark = nearest_foe(a, arena)
+		a.move = a.facing
+		if a.casting != Data.MOVEMENT:
+			a.move = Vector2.ZERO if a.cast_curve != 0.0 or mark == null else a.pos.direction_to(mark.pos)
+		return
 	a.curve_in = 0.0   # an attack bends only when it is aimed to
 	var t = pick_target(a, arena) if tier >= 1 and not skip.has("target") else nearest_foe(a, arena)
 	var pit := false

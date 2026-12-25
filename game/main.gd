@@ -3766,7 +3766,7 @@ func _twist_test() -> void:
 			foe.kind = "dummy"
 			out.append(foe)
 		return out
-	var use := func(slot: int): me.casts.append([slot, me.pos + me.facing * 100.0])
+	var use := func(slot: int): arena._cast(me, slot, me.pos + me.facing * 100.0)  # past the cast time: hazardtest covers that
 	var hurt := func(foe) -> float: return foe.max_hp - foe.hp
 	var foes: Array = stage.call("dung_pellet", "split", [Vector2(200, 0)])
 	use.call(0)
@@ -5774,7 +5774,23 @@ func _hazard_test() -> void:
 	arena.shots.clear()
 	me.casts.append([Data.PRIMARY, mark.pos])
 	arena._update_actor(me, 1.0 / 60.0)
+	var waited: bool = me.casting == Data.PRIMARY and arena.shots.is_empty() and arena.rooted_by_cast(me)
+	arena._update_actor(me, 1.0)
+	report.call("an attack takes a moment to cast and holds the bug", waited and me.casting < 0)
 	report.call("an attack goes the way the bug faces", arena.shots.size() == 1 and arena.shots[0].vel.x < 0.0)
+	me.cds[Data.PRIMARY] = 0.0
+	me.casts.append([Data.PRIMARY, mark.pos])
+	arena._update_actor(me, 1.0 / 60.0)
+	me.stun_t = 1.0
+	arena._update_actor(me, 1.0 / 60.0)
+	report.call("a stun breaks the cast and the attack is not spent", me.casting < 0 and me.cds[Data.PRIMARY] <= 0.0)
+	me.stun_t = 0.0
+	arena.set_kit(me, Data.kit("air"))
+	me.casts.append([Data.PRIMARY, mark.pos])
+	arena.shots.clear()
+	arena._update_actor(me, 1.0 / 60.0)
+	report.call("Gale casts at once", me.casting < 0 and arena.shots.size() == 1)
+	arena.set_kit(me, Data.kit("fire"))
 	me.cds[Data.PRIMARY] = 0.0
 	me.aim_slot = -1
 	Arena.Brain._start_aim(me, Data.PRIMARY, mark, Vector2.ZERO)

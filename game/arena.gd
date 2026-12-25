@@ -678,16 +678,13 @@ func _update_actor(a, delta: float) -> void:
 	if a.stun_t > 0.0:
 		a.casts.clear()
 		a.move = Vector2.ZERO
-	for c in a.casts:
-		# A bug attacks the way it faces, whoever is driving it. Monsters aim as they like.
-		_cast(a, c[0], _aim_of(a, c[0]) if a.kind == "wizard" or a.kind == "errand" else c[1])
-	a.casts.clear()
+	_run_casts(a, delta)
 	Twist.tick(self, a, delta)
 	_update_status(a, delta)
 	if not a.alive:
 		return
 	var walk: Vector2 = a.move * a.speed * a.wade * (0.45 if a.slow_t > 0.0 else 1.0) * (1.45 if a.haste_t > 0.0 else 1.0) * (1.0 + AIR_OUT_SPEED * scramble(a))
-	if a.root_t > 0.0:
+	if a.root_t > 0.0 or rooted_by_cast(a):
 		walk = Vector2.ZERO
 	if a.rush_t > 0.0:
 		a.rush_t -= delta
@@ -1206,6 +1203,7 @@ func _die(a) -> void:
 	if adventure and (a == me or a.control == "net") and a.kind == "wizard" and _as(a, func(): return Run.second_chance(self)):
 		return
 	a.alive = false
+	a.casting = -1
 	a.hp = 0.0
 	a.burn_t = 0.0
 	if adventure and a.team == 1:
@@ -1290,6 +1288,41 @@ func _burn_of(ab: Dictionary, a) -> Array:
 	if not ab.has("burn"):
 		return []
 	return [ab.burn[0] * cast_pow, ab.burn[1]]
+
+
+## Standing still to get an ability off. Movement abilities never hold a bug.
+func rooted_by_cast(a) -> bool:
+	return a.casting >= 0 and a.casting != Data.MOVEMENT
+
+
+## Presses become casts, and casts go off. Only wizards wind up: monsters have their own warnings.
+func _run_casts(a, delta: float) -> void:
+	if a.stun_t > 0.0:
+		a.casting = -1
+	if a.casting >= 0:
+		a.cast_left -= delta
+		if a.cast_left <= 0.0:
+			var slot: int = a.casting
+			a.casting = -1
+			a.curve_in = a.cast_curve
+			_cast(a, slot, _aim_of(a, slot))
+	for c in a.casts:
+		var slot: int = c[0]
+		# A bug attacks the way it faces, whoever is driving it. Monsters aim as they like.
+		if a.kind != "wizard":
+			_cast(a, slot, _aim_of(a, slot) if a.kind == "errand" else c[1])
+			continue
+		if a.casting >= 0 or a.spells[slot] == "" or a.cds[slot] > 0.0:
+			continue
+		var wait := Data.cast_time(a.spells[slot])
+		if wait <= 0.0:
+			_cast(a, slot, _aim_of(a, slot))
+			continue
+		a.casting = slot
+		a.cast_left = wait
+		a.cast_curve = a.curve_in
+		a.reveal_t = maxf(a.reveal_t, wait + 0.2)
+	a.casts.clear()
 
 
 func _cast(a, slot: int, aim: Vector2) -> void:
@@ -2357,6 +2390,11 @@ func _draw() -> void:
 			draw_arc(a.pos,a.radius+9,0,TAU,6,Color("ffce64"),3,true)
 			draw_string(ThemeDB.fallback_font,a.pos-Vector2(50,a.radius+19),"ELITE",1,100,16,Color("ffce64"))
 		Art.actor(self, a, a == me, not map.on_floor(a.pos))
+		# A ring filling round a bug shows a cast on its way, yours and theirs.
+		if a.casting >= 0 and a.spells[a.casting] != "":
+			var id: String = a.spells[a.casting]
+			var done: float = 1.0 - clampf(a.cast_left / maxf(Data.cast_time(id), 0.01), 0.0, 1.0)
+			draw_arc(a.pos, a.radius + 9.0, -PI / 2.0, -PI / 2.0 + TAU * done, 32, Data.element_color(Data.ABILITIES[id].el), 3.5)
 		if a == me and map.id == "lightsout" and a.hidden:
 			var label := "Concealed"
 			for enemy in actors:
@@ -2525,6 +2563,7 @@ func load_area(key: String, from_side: String, at: Vector2 = Vector2.INF, hurt: 
 		a.placed = false
 		a.knock = Vector2.ZERO
 		a.rush_t = 0.0
+		a.casting = -1
 		a.stun_t = 0.0
 		a.burn_t = 0.0
 		if hurt > 0.0:
@@ -3361,6 +3400,7 @@ func practice_reset() -> void:
 	me.pos = map.safe_spot(Vector2(-150, 0) if map.spawns.is_empty() else map.spawns[0])
 	me.knock = Vector2.ZERO
 	me.rush_t = 0.0
+	me.casting = -1
 	me.stun_t = 0.0
 	me.haste_t = 0.0
 	map.fruits.clear()
@@ -3447,7 +3487,7 @@ const NET_LIVE := ["hp", "max_hp", "alive", "cds", "act_slot", "act_t", "aura_r"
 	"cloak_t", "counter_hold", "counter_used", "counter_wind", "counter_window", "crippled", "dodge_t", "field_r", "field_t",
 	"guard_t", "haste_t", "hurt_t", "lift", "marked_t", "move", "reborn_t", "ring", "ring_t", "root_t", "shield_hp", "shield_t",
 	"slow_t", "stun_t", "under", "venom", "venom_t", "windup", "wrap_t", "hidden", "level", "attack_t", "rush_t", "web_guard",
-	"curve_in", "swarm_t", "burn_dps"]
+	"curve_in", "swarm_t", "burn_dps", "casting", "cast_left"]
 const NET_SHOT := ["pos", "vel", "r", "color", "blast", "wave", "ant"]
 const NET_FLOOR := ["wait", "flash"]
 static var _fresh = null
@@ -3862,7 +3902,7 @@ func _predict_step(delta: float) -> void:
 		pred_key = key
 		pred_speed = Bugs.stats(me.spells, me.base).speed * Data.PACE_SPEED
 	var walk: Vector2 = me.move.limit_length(1.0) * pred_speed * (0.45 if me.slow_t > 0.0 else 1.0) * (1.45 if me.haste_t > 0.0 else 1.0) * (1.0 + AIR_OUT_SPEED * scramble(me))
-	if me.root_t > 0.0 or me.stun_t > 0.0 or me.rush_t > 0.0 or me.wrap_t > 0.0:
+	if me.root_t > 0.0 or me.stun_t > 0.0 or me.rush_t > 0.0 or me.wrap_t > 0.0 or rooted_by_cast(me):
 		walk = Vector2.ZERO
 	var now := Time.get_ticks_msec() / 1000.0
 	pred_hist.append([now, walk * delta])

@@ -309,6 +309,21 @@ const PACE_DAMAGE := {0: 2.6, 2: 2.2}
 const PACE_MONSTER := 1.7
 
 
+## Seconds between pressing an ability and it going off. A bug is rooted while it casts anything but
+## a movement ability; a stun breaks the cast and the ability is not spent. Gale casts at once.
+## CAST_TIME is by slot and CAST_EXTRA adds to single abilities: both are balance knobs.
+const CAST_TIME := {0: 0.15, 1: 0.35, 2: 0.2, 3: 0.1, 4: 0.25, 5: 0.6, 6: 0.1}
+const CAST_EXTRA := {"errand_ant": 0.25, "ember_dart": 0.1, "scout_ants": 0.1, "raptor_strike": 0.1,
+	"static_slash": 0.1, "horn_toss": 0.1, "hard_elytra": 0.1}
+
+
+static func cast_time(id: String) -> float:
+	var ab: Dictionary = ABILITIES.get(id, {})
+	if ab.is_empty() or ab.el == "air" or ab.el == "":
+		return 0.0
+	return CAST_TIME[ab.slot] + CAST_EXTRA.get(id, 0.0)
+
+
 static func paced_cd(ab: Dictionary) -> float:
 	return ab.cd * PACE_COOLDOWN.get(ab.slot, 1.0)
 

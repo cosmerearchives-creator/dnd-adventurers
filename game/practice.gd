@@ -39,6 +39,8 @@ static func stats(id: String) -> String:
 		bits.append("Reach %.0f" % ab.range)
 	elif ab.has("dist"):
 		bits.append("Distance %.0f" % ab.dist)
+	var cast := Data.cast_time(Data.ABILITIES.find_key(ab))
+	bits.append("Cast %.2fs" % cast if cast > 0.0 else "Instant")
 	var wait: float = Data.paced_cd(ab)
 	bits.append("Recharge %.0fs" % wait if wait >= 10.0 else "Recharge %.1fs" % wait)
 	return "   ".join(bits)
