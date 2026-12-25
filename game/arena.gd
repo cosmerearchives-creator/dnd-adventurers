@@ -4002,7 +4002,7 @@ func _net_adv(_delta: float) -> void:
 		online.acted.connect(_net_acted)
 	for i in range(1, online.players.size()):
 		var p: Dictionary = online.players[i]
-		if not friends.has(p.id) and not prompts.has(p.id):
+		if not friends.has(p.id) and not prompts.has(p.id) and online.key_of(p.id) != "":
 			_net_join(p)
 	for id in friends.keys():
 		if not online.players.any(func(p): return p.id == id):
@@ -4018,7 +4018,13 @@ func _net_adv(_delta: float) -> void:
 func _net_join(p: Dictionary) -> void:
 	online.send_round_to(p.id, {"adventure": true})
 	var runs: Dictionary = adv.get("friends", {})
-	if not runs.has(p.name):
+	var key: String = online.key_of(p.id)
+	# Saves from before 2.7 filed a run under the seat ("Friend 2"): whoever sits there first takes it over.
+	if not runs.has(key) and runs.has(p.name):
+		runs[key] = runs[p.name]
+		runs.erase(p.name)
+		Run.save(self)
+	if not runs.has(key):
 		var cards: Array = []
 		for el in Run.unlocked():
 			var kit := ["", "", "", "", "", "", ""]
@@ -4028,7 +4034,7 @@ func _net_join(p: Dictionary) -> void:
 		prompts[p.id] = {"kind": "starter"}
 		online.send_prompt(p.id, {"kind": "starter", "title": "Choose your bug", "sub": "You start with one ability. Everything else you win on the way.", "cards": cards})
 		return
-	var run: Dictionary = runs[p.name]
+	var run: Dictionary = runs[key]
 	var a := Actor.new()
 	a.team = 0
 	a.title = p.name
@@ -4066,7 +4072,7 @@ func _net_replied(peer: int, choice: int) -> void:
 		run.erase("world")
 		if not adv.has("friends"):
 			adv.friends = {}
-		adv.friends[online.name_of(peer)] = run
+		adv.friends[online.key_of(peer)] = run
 		Run.save(self)
 		return
 	var a = friends.get(peer)

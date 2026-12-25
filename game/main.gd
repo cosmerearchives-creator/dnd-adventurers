@@ -7083,7 +7083,7 @@ func _net_adventure_test(as_client: bool) -> void:
 	var heard: Array = arena._net_pack(peer).get("snd", []).map(func(e): return e[0])
 	report.call("a friend is sent sounds next to their bug, not far-off ones (%s)" % str(heard), heard.has("boom") and not heard.has("hit"))
 	var saved: Dictionary = Run.saved()
-	report.call("the friend's run is in the save", saved.has("friends") and saved.friends.has("Friend 2"))
+	report.call("the friend's run is in the save under their own id", saved.has("friends") and online.key_of(peer) != "" and saved.friends.has(online.key_of(peer)))
 	# Doors take the whole party, and only when it is together.
 	var host_at: Vector2 = arena.me.pos
 	friend.pos = host_at + Vector2(2500, 0)
@@ -7103,9 +7103,17 @@ func _net_adventure_test(as_client: bool) -> void:
 	var parts_before: int = Run.owned(friend.run)
 	arena.actors.erase(friend)
 	arena.friends.erase(peer)
+	online.players[1].name = "Friend 3"
 	await _wait(0.3)
 	var back = arena.friends.get(peer)
 	report.call("a returning friend gets their own run back (%d parts, was %d)" % [Run.owned(back.run) if back != null else -1, parts_before], back != null and Run.owned(back.run) == parts_before and back != friend)
+	# A save from before ids filed the run under the seat.
+	arena.adv.friends = {"Friend 3": back.run}
+	arena.actors.erase(back)
+	arena.friends.erase(peer)
+	await _wait(0.3)
+	back = arena.friends.get(peer)
+	report.call("an older save's run moves to the friend's id", back != null and arena.adv.friends.keys() == [online.key_of(peer)] and Run.owned(back.run) == parts_before)
 	arena.me.alive = false
 	back.alive = false
 	arena._check_end(0.1)

@@ -28,6 +28,7 @@ var settings := {}       # the host's choices, shown to friends
 var address := ""        # where friends can reach the host, when UPnP found out
 var inputs := {}      # host: each friend's latest {move, turn, curve}
 var cast_queue := {}  # host: slots each friend has pressed since the last tick
+var keys := {}        # host: which copy of the game each friend is, whatever order they joined in
 var _upnp: UPNP = null
 var _thread: Thread = null
 
@@ -56,6 +57,32 @@ func name_of(id: int) -> String:
 		if p.id == id:
 			return p.name
 	return ""
+
+
+## This copy of the game's own id, made once and kept in the save. A friend's Adventure run is filed
+## under it on the host's side: "Friend 2" is only a seat, and seats go by who joined first.
+func my_key() -> String:
+	if not Game.data.has("player_id"):
+		Game.data["player_id"] = Crypto.new().generate_random_bytes(8).hex_encode()
+		Game.save()
+	return str(Game.data["player_id"])
+
+
+## Host: the id a friend's copy of the game sent, "" until it has arrived.
+func key_of(id: int) -> String:
+	return keys.get(id, "")
+
+
+## Two copies sharing one save send the same id: the second to arrive is told apart.
+func _take_key(id: int, sent: String) -> void:
+	if name_of(id) == "" or keys.has(id) or sent == "":
+		return
+	var key := sent.left(32)
+	var n := 2
+	while keys.values().has(key):
+		key = "%s#%d" % [sent.left(32), n]
+		n += 1
+	keys[id] = key
 
 
 ## "Host, Friend 2 (you)" for the title screen.
@@ -181,11 +208,15 @@ func _refused(why: String) -> void:
 func _lobby(list: Array, their: Dictionary) -> void:
 	if mode == "host":
 		return
+	var arriving := mode == "joining"
 	mode = "client"
 	my_id = multiplayer.get_unique_id()
 	players = list
 	settings = their
 	status = "In the lobby. The host starts the game."
+	if arriving:
+		# Sent as a request rather than a new call, so other versions still get the "update first" answer.
+		send_act("id:" + my_key())
 	changed.emit()
 
 
@@ -196,6 +227,7 @@ func _left(id: int) -> void:
 	players = players.filter(func(p): return p.id != id)
 	inputs.erase(id)
 	cast_queue.erase(id)
+	keys.erase(id)
 	_lobby.rpc(players, settings)
 	status = "%s left." % gone if gone != "" else status
 	changed.emit()
@@ -340,8 +372,12 @@ func _reply(choice: int) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _act(what: String) -> void:
-	if mode == "host":
-		acted.emit(multiplayer.get_remote_sender_id(), what)
+	if mode != "host":
+		return
+	if what.begins_with("id:"):
+		_take_key(multiplayer.get_remote_sender_id(), what.substr(3))
+		return
+	acted.emit(multiplayer.get_remote_sender_id(), what)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -392,6 +428,7 @@ func leave(why: String = "") -> void:
 	settings = {}
 	inputs = {}
 	cast_queue = {}
+	keys = {}
 	address = ""
 	status = why
 	if was != "off" or why != "":
