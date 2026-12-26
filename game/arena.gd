@@ -4387,7 +4387,7 @@ func net_prompt(info: Dictionary) -> void:
 	var born := Time.get_ticks_msec()
 	for i in info.cards.size():
 		var c: Dictionary = info.cards[i]
-		var card := UI.card(c.name, c.desc, c.accent, int(info.get("height", 400)), func():
+		var card := UI.card(c.name, c.desc, c.accent, int(info.get("height", 480 if c.has("spells") else 400)), func():
 			if Time.get_ticks_msec() - born > 600:
 				_net_choose(i))
 		card.custom_minimum_size.x = int(info.get("width", 355))
@@ -4400,6 +4400,10 @@ func net_prompt(info: Dictionary) -> void:
 			pic.setup(id, Bugs.build(c.spells, c.base))
 			column.add_child(pic)
 			column.move_child(pic, 1)
+			var bars: Control = preload("res://statbars.gd").new()
+			bars.setup(c.spells, c.base, me.spells if c.has("id") else [])
+			column.add_child(bars)
+			column.move_child(bars, 2)
 	var box := VBoxContainer.new()
 	box.custom_minimum_size.x = 460
 	box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

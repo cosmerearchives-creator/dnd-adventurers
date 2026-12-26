@@ -568,11 +568,6 @@ static func stats(spells: Array, base: String) -> Dictionary:
 	return out
 
 
-static func stat_line(spells: Array, base: String) -> String:
-	var s := stats(spells, base)
-	return "HP %d   Spd %d%%   Dmg %d%%" % [roundi(s.hp), roundi(s.speed / Data.BASE_SPEED * 100.0), roundi(s.damage * 100.0)]
-
-
 ## Draws a bug at `center` facing `angle`. `walk` swings the legs, `acting` is the slot
 ## being used right now (its part jabs forward), `flash` paints it white when hit.
 static func draw(c: CanvasItem, parts: Dictionary, center: Vector2, angle: float, size: float,

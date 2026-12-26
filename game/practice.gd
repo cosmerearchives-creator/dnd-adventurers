@@ -152,6 +152,9 @@ static func fill(arena, v: VBoxContainer) -> void:
 	words.add_child(d_stats)
 	detail.add_child(demo)
 	detail.add_child(words)
+	var info: Control = preload("res://statbars.gd").new()
+	info.across = true
+	info.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var show := func(id: String) -> void:
 		var ab: Dictionary = Data.ABILITIES[id]
 		d_name.text = ab.name
@@ -161,6 +164,7 @@ static func fill(arena, v: VBoxContainer) -> void:
 		var spells: Array = arena.me.spells.duplicate()
 		spells[open_slot] = id
 		demo.setup(id, arena.Bugs.build(spells, arena.me.base))
+		info.setup(spells, arena.me.base, arena.me.spells)
 		demo.custom_minimum_size = Vector2(380, 138)
 		demo.time = 0.0
 	var option_buttons: Array = []
@@ -186,7 +190,6 @@ static func fill(arena, v: VBoxContainer) -> void:
 		here.focus_neighbor_top = here.get_path_to(slot_buttons[open_slot])
 	slot_buttons[open_slot].focus_neighbor_bottom = slot_buttons[open_slot].get_path_to(option_buttons[0])
 	show.call(start_id)
-	var info := UI.label("Your bug:  %s" % arena.Bugs.stat_line(arena.me.spells, arena.me.base), 20, Color(0.95, 0.9, 0.88), true)
 	v.add_child(info)
 
 	var tools := HBoxContainer.new()

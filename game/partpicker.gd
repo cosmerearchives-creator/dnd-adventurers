@@ -49,7 +49,7 @@ func _card(d: Dictionary, i: int) -> Button:
 	var slot: int = ab.slot
 	var part: String = "Defensive" if slot == Data.SHIELD else "%s (%s)" % [Data.SLOT_NAMES[slot], Data.PART_NAMES[slot]]
 	var accent: Color = Data.element_color(ab.el) if ab.el != "" else Color(0.8, 0.95, 1.0)
-	var card := UI.card(ab.name, "%s\n%s" % [part, ab.desc], accent, 400, _take.bind(i))
+	var card := UI.card(ab.name, "%s\n%s" % [part, ab.desc], accent, 480, _take.bind(i))
 	card.custom_minimum_size.x = 355
 	var spells: Array = arena.adv.kits[0].duplicate()
 	spells[slot] = opt.id
@@ -67,6 +67,10 @@ func _card(d: Dictionary, i: int) -> Button:
 	var line := UI.label(tag, 21, Color(1.0, 0.85, 0.35) if int(opt.lv) > 1 else Color(0.75, 0.7, 0.72), true)
 	column.add_child(line)
 	column.move_child(line, 2)
+	var bars: Control = preload("res://statbars.gd").new()
+	bars.setup(spells, arena.me.base, arena.adv.kits[0])
+	column.add_child(bars)
+	column.move_child(bars, 3)
 	return card
 
 

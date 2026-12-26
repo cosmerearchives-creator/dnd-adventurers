@@ -83,5 +83,7 @@ static func card(title: String, body: String, accent: Color, height: float, call
 	v.add_child(label(title, 32, accent))
 	if body != "":
 		v.add_child(label(body, 23, Color(0.78, 0.8, 0.86)))
+	# A long description makes the card taller instead of running off its edge.
+	m.minimum_size_changed.connect(func(): b.custom_minimum_size.y = maxf(height, m.get_combined_minimum_size().y))
 	b.set_meta("content", h)
 	return b
