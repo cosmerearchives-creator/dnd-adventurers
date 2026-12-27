@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="720" viewBox="-90 -90 180 180">
+<polyline points="-6.0,-30.0 -14.0,-48.0 -26.0,-58.0 " fill="none" stroke="#1c1a20" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="6.0,-30.0 14.0,-48.0 26.0,-58.0 " fill="none" stroke="#1c1a20" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="-6.0,-30.0 -14.0,-48.0 -26.0,-58.0 " fill="none" stroke="#6e2218" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="6.0,-30.0 14.0,-48.0 26.0,-58.0 " fill="none" stroke="#6e2218" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="17.0,-20.0 16.2000007629395,-15.3999996185303 13.8000001907349,-11.1999998092651 10.0,-7.90000009536743 5.30000019073486,-5.69999980926514 0.0,-5.0 -5.30000019073486,-5.69999980926514 -10.0,-7.90000009536743 -13.8000001907349,-11.1999998092651 -16.2000007629395,-15.3999996185303 -17.0,-20.0 -16.2000007629395,-24.6000003814697 -13.8000001907349,-28.7999992370605 -10.0,-32.0999984741211 -5.30000019073486,-34.2999992370605 0.0,-35.0 5.30000019073486,-34.2999992370605 10.0,-32.0999984741211 13.8000001907349,-28.7999992370605 16.2000007629395,-24.6000003814697 " fill-opacity="1.00" fill="#b23a2a" stroke="#1c1a20" stroke-width="2.5"/>
+<circle cx="-9.0" cy="-24.0" r="4" fill-opacity="1.00" fill="#e8a15c" stroke="#1c1a20" stroke-width="2"/>
+<circle cx="9.0" cy="-24.0" r="4" fill-opacity="1.00" fill="#e8a15c" stroke="#1c1a20" stroke-width="2"/>
+<polygon points="-8.0,-8.0 -2.0,-2.0 0.0,-8.0 " fill-opacity="1.00" fill="#6e2218" stroke="#1c1a20" stroke-width="2.5"/>
+<polygon points="8.0,-8.0 2.0,-2.0 0.0,-8.0 " fill-opacity="1.00" fill="#6e2218" stroke="#1c1a20" stroke-width="2.5"/>
+</svg>

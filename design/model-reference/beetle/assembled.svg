@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="720" viewBox="-90 -90 180 180">
+<g id="leg">
+<polyline points="16.0,-10.0 36.0,-18.0 44.0,-34.0 " fill="none" stroke="#1c1a20" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="18.0,6.0 42.0,8.0 52.0,20.0 " fill="none" stroke="#1c1a20" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="16.0,20.0 34.0,34.0 38.0,50.0 " fill="none" stroke="#1c1a20" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="-16.0,-10.0 -36.0,-18.0 -44.0,-34.0 " fill="none" stroke="#1c1a20" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="-18.0,6.0 -42.0,8.0 -52.0,20.0 " fill="none" stroke="#1c1a20" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="-16.0,20.0 -34.0,34.0 -38.0,50.0 " fill="none" stroke="#1c1a20" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="16.0,-10.0 36.0,-18.0 44.0,-34.0 " fill="none" stroke="#5c4524" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="18.0,6.0 42.0,8.0 52.0,20.0 " fill="none" stroke="#5c4524" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="16.0,20.0 34.0,34.0 38.0,50.0 " fill="none" stroke="#5c4524" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="-16.0,-10.0 -36.0,-18.0 -44.0,-34.0 " fill="none" stroke="#5c4524" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="-18.0,6.0 -42.0,8.0 -52.0,20.0 " fill="none" stroke="#5c4524" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="-16.0,20.0 -34.0,34.0 -38.0,50.0 " fill="none" stroke="#5c4524" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g id="pack">
+<polygon points="-2.0,6.0 -12.6000003814697,7.90000009536743 -20.2999992370605,13.0 -25.0,20.2999992370605 -26.7999992370605,29.0 -25.3999996185303,38.0 -20.7999992370605,46.5 -13.1000003814697,53.5 -2.0,58.0 " fill-opacity="1.00" fill="#8a6a34" stroke="#1c1a20" stroke-width="2.5"/>
+<polygon points="2.0,6.0 12.6000003814697,7.90000009536743 20.2999992370605,13.0 25.0,20.2999992370605 26.7999992370605,29.0 25.3999996185303,38.0 20.7999992370605,46.5 13.1000003814697,53.5 2.0,58.0 " fill-opacity="1.00" fill="#8a6a34" stroke="#1c1a20" stroke-width="2.5"/>
+<circle cx="-15.0" cy="28.0" r="4" fill-opacity="1.00" fill="#3a2c18" stroke="#1c1a20" stroke-width="2"/>
+<circle cx="15.0" cy="28.0" r="4" fill-opacity="1.00" fill="#3a2c18" stroke="#1c1a20" stroke-width="2"/>
+<circle cx="-11.0" cy="43.0" r="3" fill-opacity="1.00" fill="#3a2c18" stroke="#1c1a20" stroke-width="2"/>
+<circle cx="11.0" cy="43.0" r="3" fill-opacity="1.00" fill="#3a2c18" stroke="#1c1a20" stroke-width="2"/>
+</g>
+<g id="gun">
+<polygon points="14.0,-10.0 34.0,-22.0 40.0,-52.0 30.0,-62.0 32.0,-46.0 22.0,-28.0 10.0,-18.0 " fill-opacity="1.00" fill="#8a6a34" stroke="#1c1a20" stroke-width="2.5"/>
+</g>
+<g id="melee">
+<polygon points="-14.0,-10.0 -36.0,-20.0 -40.2999992370605,-27.6000003814697 -42.9000015258789,-35.0999984741211 -43.7999992370605,-42.2999992370605 -43.2000007629395,-49.0 -41.2999992370605,-55.0 -38.0,-59.9000015258789 -33.5,-63.7000007629395 -28.0,-66.0 -31.2000007629395,-60.9000015258789 -33.2999992370605,-56.2999992370605 -34.5,-52.0 -34.7999992370605,-48.2000007629395 -34.2000007629395,-44.9000015258789 -32.7999992370605,-42.0999984741211 -30.7000007629395,-39.7999992370605 -28.0,-38.0 -34.0,-54.0 -29.2999992370605,-51.4000015258789 -25.7000007629395,-48.2000007629395 -23.0,-44.5999984741211 -21.2000007629395,-40.7999992370605 -20.2999992370605,-36.7999992370605 -20.2000007629395,-32.9000015258789 -20.7999992370605,-29.2999992370605 -22.0,-26.0 -10.0,-18.0 " fill-opacity="1.00" fill="#5c4524" stroke="#1c1a20" stroke-width="2.5"/>
+</g>
+<g id="body">
+<ellipse cx="0" cy="4" rx="19" ry="26" fill="#757a89" stroke="#1c1a20" stroke-width="3"/>
+</g>
+<g id="can">
+<polygon points="8.0,2.0 14.0,-18.0 24.0,-18.0 30.0,2.0 " fill-opacity="1.00" fill="#3a2c18" stroke="#1c1a20" stroke-width="2.5"/>
+<circle cx="19.0" cy="6.0" r="11" fill-opacity="1.00" fill="#8a6a34" stroke="#1c1a20" stroke-width="2"/>
+<circle cx="19.0" cy="-18.0" r="5" fill-opacity="1.00" fill="#ffe08a" stroke="#1c1a20" stroke-width="2"/>
+</g>
+<g id="head">
+<polygon points="17.0,-18.0 16.3999996185303,-14.3999996185303 14.6999998092651,-11.0 12.0,-8.10000038146973 8.5,-5.90000009536743 4.40000009536743,-4.5 0.0,-4.0 -4.40000009536743,-4.5 -8.5,-5.90000009536743 -12.0,-8.10000038146973 -14.6999998092651,-11.0 -16.3999996185303,-14.3999996185303 -17.0,-18.0 -16.3999996185303,-21.6000003814697 -14.6999998092651,-25.0 -12.0,-27.8999996185303 -8.5,-30.1000003814697 -4.40000009536743,-31.5 0.0,-32.0 4.40000009536743,-31.5 8.5,-30.1000003814697 12.0,-27.8999996185303 14.6999998092651,-25.0 16.3999996185303,-21.6000003814697 " fill-opacity="1.00" fill="#8a6a34" stroke="#1c1a20" stroke-width="2.5"/>
+<polygon points="-5.0,-28.0 0.0,-54.0 5.0,-28.0 " fill-opacity="1.00" fill="#3a2c18" stroke="#1c1a20" stroke-width="2.5"/>
+<circle cx="-10.0" cy="-22.0" r="4" fill-opacity="1.00" fill="#ffe08a" stroke="#1c1a20" stroke-width="2"/>
+<circle cx="10.0" cy="-22.0" r="4" fill-opacity="1.00" fill="#ffe08a" stroke="#1c1a20" stroke-width="2"/>
+</g>
+</svg>
