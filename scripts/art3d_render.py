@@ -1,0 +1,293 @@
+"""Renders the generated 3D pieces to top-down layers, one per game part, in drawing units.
+Run: blender -b -P scripts/art3d_render.py -- <out dir>, then python scripts/art3d_pack.py <out dir>.
+Needs the source models on this PC (DATA)."""
+import bpy, math, os, re, sys
+from mathutils import Vector
+DATA = 'F:/Local3D/Hunyuan3D-2/phone_app/data/'
+REF = 'D:/Cinder Circle-creatures/design/model-reference/'
+OUT = sys.argv[sys.argv.index('--') + 1].rstrip('/') + '/'
+BUGS = ['ant','beetle','cicada','crab','dragonfly','firefly','mantis','moth','pillbug','spider','wasp']
+NAME = {b: b.title() for b in BUGS}; NAME['pillbug'] = 'Pill Bug'
+
+# ---------- layout from the game's art (game coordinates: y down) ----------
+def shapes(bug, slot):
+    path = REF + bug + '/' + slot + '.svg'
+    out = []
+    if not os.path.exists(path): return out
+    for line in open(path):
+        m = re.match(r'\s*<(polyline|polygon) points="([^"]*)"', line)
+        if m: out.append([tuple(map(float, p.split(','))) for p in m.group(2).split()]); continue
+        m = re.match(r'\s*<(circle|ellipse) cx="([^"]*)" cy="([^"]*)" (?:r="([^"]*)"|rx="([^"]*)" ry="([^"]*)")', line)
+        if m:
+            x, y = float(m.group(2)), float(m.group(3))
+            rx = float(m.group(4) or m.group(5)); ry = float(m.group(4) or m.group(6))
+            out.append([(x-rx, y-ry), (x+rx, y+ry)])
+    return out
+
+def box(pts):
+    xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+# ---------- models ----------
+cache = {}
+def load(folder):
+    """Returns (verts as (u, up, depth), mesh) or None when it is not generated yet."""
+    if folder in cache: return cache[folder]
+    path = DATA + folder + '/model.glb'
+    if not os.path.exists(path): cache[folder] = None; return None
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=path)
+    new = [o for o in bpy.data.objects if o not in before]
+    meshes = [o for o in new if o.type == 'MESH']
+    for o in meshes:
+        m = o.matrix_world.copy(); o.parent = None; o.data.transform(m); o.matrix_world.identity()
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in meshes: o.select_set(True)
+    bpy.context.view_layer.objects.active = meshes[0]
+    if len(meshes) > 1: bpy.ops.object.join()
+    obj = bpy.context.view_layer.objects.active
+    mesh = obj.data
+    bpy.data.objects.remove(obj)
+    for e in new:
+        try:
+            if e.type != 'MESH': bpy.data.objects.remove(e)
+        except ReferenceError: pass
+    v = [(c.co.x, c.co.z, -c.co.y) for c in mesh.vertices]
+    if folder == 'Slag Stag - Jaw':  # generated side-on: turn it to face up
+        v = [(-c.co.y, c.co.z, -c.co.x) for c in mesh.vertices]
+    cache[folder] = (v, mesh)
+    return cache[folder]
+
+def place(folder, fn, height, mirror_x=False, flipped=False):
+    """fn maps picture (u, up) to (game x, game y, scale)."""
+    got = load(folder)
+    if got is None: missing.add(folder); return
+    v, mesh = got
+    me = mesh.copy()
+    d = sorted(p[2] for p in v); mid = d[len(d)//2]
+    for i, p in enumerate(v):
+        gx, gy, k = fn(p[0], p[1])
+        if mirror_x: gx = -gx
+        me.vertices[i].co = (gx, -gy, (p[2]-mid)*k + height)
+    if flipped != mirror_x: me.flip_normals()
+    me.update()
+    o = bpy.data.objects.new(folder, me); bpy.context.scene.collection.objects.link(o)
+
+def fit_box(folder, b, height, grow=1.0, mirror_x=False, hflip=False):
+    got = load(folder)
+    if got is None: missing.add(folder); return
+    u0, v0, u1, v1 = box([(p[0], p[1]) for p in got[0]])
+    k = math.sqrt((b[2]-b[0])/(u1-u0) * (b[3]-b[1])/(v1-v0)) * grow
+    cx, cy = (b[0]+b[2])/2, (b[1]+b[3])/2
+    s = -1 if hflip else 1
+    place(folder, lambda u, v: (cx+s*(u-(u0+u1)/2)*k, cy-(v-(v0+v1)/2)*k, k), height, mirror_x, hflip)
+
+def wing_pair(folder, b, height, grow=1.05):
+    """The one orientation for every wing: as generated on the left, its mirror image on the right."""
+    for mir in (False, True):
+        fit_box(folder, b, height, grow, mir, True)
+
+def side(a, b, p):
+    return (b[0]-a[0])*(p[1]-a[1]) - (b[1]-a[1])*(p[0]-a[0])
+
+def fit_joint(folder, mj, mt, root, tip, bulge, height, mirror_x=False, thick=1.0):
+    """Map the model's joint -> root and tip -> tip (game coords), reflecting to keep the bend on the right side."""
+    pts = [(p[0], p[1]) for p in load(folder)[0]]
+    cen = (sum(p[0] for p in pts)/len(pts), sum(p[1] for p in pts)/len(pts))
+    T = (tip[0], -tip[1]); R = (root[0], -root[1]); B = (bulge[0], -bulge[1])
+    flip = (side(mj, mt, cen) > 0) != (side(R, T, B) > 0)
+    mv = (mt[0]-mj[0], mt[1]-mj[1]); tv = (T[0]-R[0], T[1]-R[1])
+    k = math.hypot(*tv)/math.hypot(*mv)
+    am, at = math.atan2(mv[1], mv[0]), math.atan2(tv[1], tv[0])
+    def fn(u, v):
+        du, dv = u-mj[0], v-mj[1]
+        r = math.hypot(du, dv); a = math.atan2(dv, du) - am
+        if flip: a = -a
+        return (R[0]+math.cos(at+a)*r*k, -(R[1]+math.sin(at+a)*r*k), k*thick)
+    place(folder, fn, height, mirror_x, flip)
+
+def ends_claw(folder):
+    pts = [(p[0], p[1]) for p in load(folder)[0]]
+    lo = min(p[1] for p in pts); hi = max(p[1] for p in pts)
+    low = [p for p in pts if p[1] < lo+(hi-lo)*0.07]
+    j = (sum(p[0] for p in low)/len(low), sum(p[1] for p in low)/len(low))
+    t = max(pts, key=lambda p: (p[0]-j[0])**2+(p[1]-j[1])**2)
+    return j, t
+
+def ends_leg(folder):
+    pts = [(p[0], p[1]) for p in load(folder)[0]]
+    ext = []
+    for i in range(36):
+        a = i*math.pi/18
+        ext.append(max(pts, key=lambda p: p[0]*math.cos(a)+p[1]*math.sin(a)))
+    a, b = max(((p, q) for p in ext for q in ext), key=lambda pq: math.dist(*pq))
+    L = math.dist(a, b)
+    def thick(e):
+        near = [p for p in pts if math.dist(p, e) < L*0.12]
+        cx = sum(p[0] for p in near)/len(near); cy = sum(p[1] for p in near)/len(near)
+        return sum(math.dist(p, (cx, cy)) for p in near)/len(near)
+    return (a, b) if thick(a) > thick(b) else (b, a)
+
+def claws(folder_r, folder_l, root, tip, height=10):
+    for folder, mir in ((folder_r, False), (folder_l, True)):
+        if SIDE[0] is not None and mir != SIDE[0]: continue
+        if load(folder) is None: missing.add(folder); continue
+        j, t = ends_claw(folder)
+        fit_joint(folder, j, t, root, tip, (root[0]+20, (root[1]+tip[1])/2), height, mir)
+
+def legs(folder_for, lines, height=0):
+    right = [l for l in lines if l[0][0] > 0]
+    for i, l in enumerate(right):
+        folder = folder_for(i, len(right))
+        if load(folder) is None: missing.add(folder); continue
+        j, t = ends_leg(folder)
+        for mir in (False, True):
+            fit_joint(folder, j, t, l[0], l[-1], l[1], height, mir, 0.9)
+
+def wings(folder, polys, root_at, height):
+    """polys: the right-hand wing outline; root_at: which end of the picture joins the body."""
+    if load(folder) is None: missing.add(folder); return
+    pts = [(p[0], p[1]) for p in load(folder)[0]]
+    u0, v0, u1, v1 = box(pts); um, vm = (u0+u1)/2, (v0+v1)/2
+    j, t = {'bottom': ((um, v0), (um, v1)), 'right': ((u1, vm), (u0, vm))}[root_at]
+    root = min(polys, key=lambda p: abs(p[0])+abs(p[1])*0.3)
+    tip = max(polys, key=lambda p: math.dist(p, root))
+    cen = (sum(p[0] for p in polys)/len(polys), sum(p[1] for p in polys)/len(polys))
+    for mir in (False, True):
+        fit_joint(folder, j, t, root, tip, cen, height, mir, 0.6)
+
+SIDE = [None]
+POSE = [False]  # monsters winding up
+
+# ---------- the bugs ----------
+def part(bug, slot):
+    n = NAME[bug]
+    if slot == 'body':
+        fit_box(n+' - Thorax', (-19, -23, 19, 31), 18)
+    elif slot == 'head':
+        pts = [p for s in shapes(bug, 'head') for p in s]
+        fit_box(n+' - Head', box(pts), 27)
+    elif slot == 'claws':
+        poly = shapes(bug, 'claw_right')[0]
+        root = ((poly[0][0]+poly[-1][0])/2, (poly[0][1]+poly[-1][1])/2)
+        tip = max(poly, key=lambda p: math.dist(p, root))
+        if bug == 'pillbug':  # drawn as an arm and a round knob, not one outline
+            root, tip = (13, -9), (37, -48)
+        if bug == 'mantis': claws('Mantis - Right Claw', 'Mantis - Left Claw', root, (tip[0]+6, tip[1]-8))
+        elif bug == 'pillbug': claws('Pill Bug - Right Claw', 'Pill Bug - Left Claw', root, tip)
+        elif bug == 'spider': claws('Spider - Right Claw', 'Spider - Left Claw', root, tip)
+        else: claws(n+' - Claw', n+' - Claw', root, tip)
+    elif slot == 'gland':
+        s = shapes(bug, 'back_gland')
+        if s:
+            c = max(s, key=lambda p: (box(p)[2]-box(p)[0])*(box(p)[3]-box(p)[1]))
+            folder = n+' - Back Gland'
+            fit_box(folder, box(c), 34, 1.1)
+    elif slot == 'legs':
+        if bug == 'dragonfly':
+            legs(lambda i, c: 'Dragonfly - Leg', shapes('cicada', 'legs'))
+            polys = [s for s in shapes(bug, 'legs') if len(s) > 4 and s[0][0] > 0]
+            wing_pair('Dragonfly - Fore Wing', box(polys[0]), 30)
+            wing_pair('Dragonfly - Hind Wing', box(polys[1]), 29)
+        elif bug == 'mantis':
+            legs(lambda i, c: 'Mantis - Middle Leg Right' if i < c/2 else 'Mantis - Rear Leg Right', shapes(bug, 'legs'))
+        elif bug == 'pillbug':
+            legs(lambda i, c: 'Pill Bug - Leg Left', shapes(bug, 'legs'))
+        else:
+            legs(lambda i, c: n+' - Leg', shapes(bug, 'legs'))
+    elif slot == 'abdomen':
+        sh = shapes(bug, 'abdomen')
+        if bug in ('ant', 'crab', 'spider', 'pillbug'):
+            fit_box(n+(' - Abdomen'), box(sh[0]), 8, 1.08)
+        elif bug == 'dragonfly':
+            fit_box('Dragonfly - Tail', (-12, 20, 12, 74), 8)
+        elif bug == 'mantis':
+            fit_box('Mantis - Wings', box([p for s in sh for p in s]), 29)
+        else:
+            folder = 'Beetle - Elytron' if bug == 'beetle' else n+' - Wing'
+            right = [s for s in sh if len(s) > 4 and min(p[0] for p in s) > 0][0] if bug != 'beetle' else [s for s in sh if len(s) > 4 and sum(p[0] for p in s) > 0][0]
+            wing_pair(folder, box(right), 8 if bug == 'moth' else 29)
+
+SLOTS = ['legs', 'abdomen', 'claws', 'body', 'gland', 'head']
+
+# ---------- the Arena enemies (positions read from bugs.gd) ----------
+def enemy(kind, layer):
+    L = {'imp': [[(10,-4),(22,-12),(26,-22)], [(11,3),(24,4),(29,12)], [(9,10),(18,18),(20,29)]],
+         'spitter': [[(12,-6),(23,-10),(26,-20)], [(13,4),(26,6),(29,16)], [(10,12),(18,22),(18,31)]],
+         'brute': [[(14,-8),(27,-14),(31,-26)], [(15,4),(30,5),(34,16)], [(13,14),(25,22),(27,33)]],
+         'warden': [[(13,-5),(27,-13),(33,-22)], [(14,2),(30,0),(37,7)], [(14,9),(29,13),(34,23)], [(11,15),(22,24),(23,34)]]}[kind]
+    n = {'imp': 'Cinder Tick', 'spitter': 'Bile Bug', 'brute': 'Slag Stag', 'warden': 'Magma Scorpion'}[kind]
+    if layer == 'legs':
+        leg = 'Slag Stag - Leg' if kind == 'warden' else n+' - Leg'  # the Scorpion borrows the Stag's
+        legs(lambda i, c: leg, L + [[(-x, y) for x, y in l] for l in L])
+        return
+    fit_box(n+' - Body', {'imp': (-15,-24,15,21), 'spitter': (-18,-27,18,31), 'brute': (-18,-25,18,30), 'warden': (-15,-21,15,20)}[kind], 18)
+    spread = (0.55 if kind == 'brute' else 0.5) if POSE[0] else 0.0
+    def swung(p, pivot, s):
+        c, sn = math.cos(spread*s), math.sin(spread*s)
+        x, y = p[0]-pivot[0], p[1]-pivot[1]
+        return (pivot[0]+x*c-y*sn, pivot[1]+x*sn+y*c)
+    if kind in ('brute', 'warden'):
+        folder, root, tip, pivot = ((n+' - Jaw', (7,-19), (5,-49), (7,-17)) if kind == 'brute'
+                                    else (n+' - Claw', (10,-10), (22,-46), (10,-10)))
+        claws(folder, folder, swung(root, pivot, 1), swung(tip, pivot, 1), 14)
+    if kind == 'warden':
+        f = n+' - Tail'
+        j, t = ends_leg(f)
+        if j[0] > t[0]: j, t = t, j
+        if POSE[0]: fit_joint(f, j, t, (0,17), (6,-20), (30,4), 30)
+        else: fit_joint(f, j, t, (0,17), (16,44), (14,20), 30)
+
+def scene():
+    for o in list(bpy.data.objects): bpy.data.objects.remove(o)
+    sc = bpy.context.scene
+    sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 16
+    sc.render.threads_mode = 'FIXED'; sc.render.threads = 8; sc.view_settings.view_transform = 'Standard'
+    w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True
+    bg = w.node_tree.nodes['Background']; bg.inputs[0].default_value = (0.8,0.8,0.85,1); bg.inputs[1].default_value = 0.75
+    sun = bpy.data.lights.new('s', 'SUN'); sun.energy = 1.6
+    so = bpy.data.objects.new('s', sun); sc.collection.objects.link(so); so.rotation_euler = (math.radians(-35), math.radians(-25), 0)
+    sc.render.film_transparent = True
+    cam = bpy.data.cameras.new('c'); cam.type = 'ORTHO'; co = bpy.data.objects.new('c', cam)
+    sc.collection.objects.link(co); sc.camera = co
+    co.location = (0, 0, 800); cam.clip_end = 2000; cam.ortho_scale = 184
+    sc.render.resolution_x = sc.render.resolution_y = 600
+
+
+def shot(name):
+    bpy.context.scene.render.filepath = OUT + name + '.png'
+    bpy.ops.render.render(write_still=True)
+
+def layer(key, recipe):
+    cache.clear(); scene()
+    cam = bpy.context.scene.camera.data
+    cam.ortho_scale = 200  # drawing units across: 4 pixels to a unit
+    bpy.context.scene.render.resolution_x = bpy.context.scene.render.resolution_y = 800
+    recipe()
+    if not bpy.context.scene.collection.objects or len([o for o in bpy.data.objects if o.type == 'MESH']) == 0:
+        return
+    shot(key.replace('/', '__'))
+
+missing = set()
+bpy.ops.wm.read_factory_settings(use_empty=True)
+ELEMENTS = {'fire': 'moth', 'plasma': 'cicada', 'beetle': 'beetle', 'spider': 'spider', 'grass': 'mantis', 'firefly': 'firefly',
+            'air': 'dragonfly', 'earth': 'pillbug', 'ant': 'ant', 'crab': 'crab', 'wasp': 'wasp'}
+
+def one_side(bug, mirrored):
+    SIDE[0] = mirrored; part(bug, 'claws'); SIDE[0] = None
+
+for el, bug in ELEMENTS.items():
+    layer(el+'/leg', lambda: part(bug, 'legs'))
+    layer(el+'/pack', lambda: part(bug, 'abdomen'))
+    layer(el+'/gun', lambda: one_side(bug, False))
+    layer(el+'/melee', lambda: one_side(bug, True))
+    layer(el+'/body', lambda: part(bug, 'body'))
+    layer(el+'/can', lambda: part(bug, 'gland'))
+    layer(el+'/head', lambda: part(bug, 'head'))
+for kind in ['imp', 'spitter', 'brute', 'warden']:
+    layer(kind+'/legs', lambda: enemy(kind, 'legs'))
+    for pose in ['calm', 'ready']:
+        POSE[0] = pose == 'ready'
+        layer(kind+'/'+pose, lambda: enemy(kind, 'body'))
+    POSE[0] = False
+print('MISSING', sorted(missing))

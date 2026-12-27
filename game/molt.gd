@@ -145,7 +145,7 @@ func _draw() -> void:
 	if chosen != "":
 		# The new body, with the old shell falling away from it.
 		var out: float = clampf(t / 0.35, 0.0, 1.0)
-		Bugs.draw(self, old_build, c, up, SIZE * lerpf(0.8, 1.0, out), arena.me.color, 0.0, -1, t < 0.12, arena.me.growth)
+		Bugs.draw(self, old_build, c, up, SIZE * lerpf(0.8, 1.0, out), arena.me.color, 0.0, -1, t < 0.12, arena.me.growth, arena.me.base)
 		Bugs.draw_husk(self, old_build, c, up, SIZE * (1.0 + out * 0.5), 0.7 * (1.0 - out))
 		draw_arc(c, 60.0 + 360.0 * out, 0, TAU, 64, Color(1.0, 0.92, 0.7, 1.0 - out), 8.0, true)
 		draw_circle(_spot(chosen), 46.0, Color(_color(chosen), 0.35 * fade))
@@ -158,7 +158,7 @@ func _draw() -> void:
 		var pulse := 0.5 + 0.5 * sin(t * 4.0 + i * 2.0)
 		var col := _color(part)
 		draw_circle(_spot(part), (44.0 if picked else 32.0) + 8.0 * pulse, Color(col, (0.5 if picked else 0.26) * grown))
-	Bugs.draw(self, old_build, c + shiver, up, SIZE * lerpf(0.7, 1.0, grown), arena.me.color, 0.0, -1, false, old_growth)
+	Bugs.draw(self, old_build, c + shiver, up, SIZE * lerpf(0.7, 1.0, grown), arena.me.color, 0.0, -1, false, old_growth, arena.me.base)
 	cracks(self, c + shiver, SIZE * 1.05, t)
 	for i in parts.size():
 		var part: String = parts[i]

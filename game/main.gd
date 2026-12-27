@@ -5158,6 +5158,7 @@ func _report(label: String) -> void:
 func _monster_shots() -> void:
 	shots = true
 	Game.persist = false
+	await _wait(1.0)  # the atlas is painted a few frames in
 	var sheet := Node2D.new()
 	add_child(sheet)
 	sheet.draw.connect(func():

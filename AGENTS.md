@@ -20,7 +20,7 @@ It replaced Stickman Swordsman, Shooter & Sorcerer (history up to v0.3.1). It is
 - `data.gd` elements, abilities, monsters, rounds (tune balance here).
 - `arena.gd` one round: simulation, spells, local controls. `brain.gd` computer control. `actor.gd` wizard/monster state.
 - `art.gd` all drawing, `hud.gd` in-round HUD, `main.gd` menus and run flow, `game.gd` autoload (save, theme, synthesised sounds).
-- No image or audio assets: everything is generated in code.
+- No audio assets. Art is drawn in code, except the bug parts and the four Arena monsters: those are sprites in `game/art3d/` rendered from 3D models (`scripts/art3d_render.py`, then `scripts/art3d_pack.py`, which writes `art3d.gd`). `Bugs.bake` puts them in the atlas; without an atlas (headless) the old shapes are drawn.
 - `app/` Android app: the Godot 4.3 engine as a library (`MainActivity` extends `GodotActivity`, the game is `assets/game.pck`, exported by the workflow) plus the GitHub auto-updater (`GitHubUpdates.java`, which refuses APKs over 100 MB). Keep the updater working. The game reaches it as `Engine.get_singleton("KickinAndroid")`.
 
 ## Working with several chats

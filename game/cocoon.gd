@@ -117,13 +117,13 @@ func _draw() -> void:
 	if chosen >= 0:
 		# The silk tears in two and the changed bug comes out.
 		var out: float = smoothstep(0.0, 1.0, clampf(t / 0.6, 0.0, 1.0))
-		Bugs.draw(self, build, c, up, Molt.SIZE * lerpf(0.85, 1.0, out), arena.me.color, 0.0, -1, t < 0.12, arena.me.growth)
+		Bugs.draw(self, build, c, up, Molt.SIZE * lerpf(0.85, 1.0, out), arena.me.color, 0.0, -1, t < 0.12, arena.me.growth, arena.me.base)
 		for side in [-1.0, 1.0]:
 			_silk(c + Vector2(side * 330.0 * out, -40.0 * out), side * out * 0.8, 1.0 - out, int(side))
 		draw_arc(c, 60.0 + 380.0 * out, 0, TAU, 64, Color(0.95, 0.93, 1.0, 1.0 - out), 8.0, true)
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.02, 0.03, smoothstep(OUT * 0.65, OUT, t)))
 		return
-	Bugs.draw(self, build, c, up, Molt.SIZE * lerpf(0.8, 0.9, k), arena.me.color, 0.0, -1, false, old_growth)
+	Bugs.draw(self, build, c, up, Molt.SIZE * lerpf(0.8, 0.9, k), arena.me.color, 0.0, -1, false, old_growth, arena.me.base)
 	_silk(c, 0.0, k, 0)
 	for i in offers.size():
 		var tint: Color = Twist.TINT[Twist.rank(offers[i][1])]

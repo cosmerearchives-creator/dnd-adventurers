@@ -6,6 +6,7 @@ extends RefCounted
 
 const Twist = preload("res://twist.gd")
 const Data = preload("res://data.gd")
+const Art3D = preload("res://art3d.gd")
 
 const OUTLINE := Color("#1c1a20")
 const CHASSIS := Color("#757a89")
@@ -571,15 +572,16 @@ static func stats(spells: Array, base: String) -> Dictionary:
 ## Draws a bug at `center` facing `angle`. `walk` swings the legs, `acting` is the slot
 ## being used right now (its part jabs forward), `flash` paints it white when hit.
 static func draw(c: CanvasItem, parts: Dictionary, center: Vector2, angle: float, size: float,
-		team: Color, walk: float = 0.0, acting: int = -1, flash: bool = false, growth: Dictionary = {}) -> void:
+		team: Color, walk: float = 0.0, acting: int = -1, flash: bool = false, growth: Dictionary = {}, chassis: String = "") -> void:
 	var turn := angle + PI / 2.0
 	var forward := Vector2.from_angle(angle)
-	for part in ORDER:
+	var body := _chassis(parts, chassis)
+	for part in _order(parts):
 		var at := center
 		var rot := turn
 		if part == "leg":
 			rot += walk * 0.13
-		elif part != "body" and SLOT[part] == acting:
+		elif SLOT.has(part) and SLOT[part] == acting:
 			at += forward * 9.0 * size
 		# Parts that have grown in a molt are bigger.
 		var big: float = size * (1.0 + 0.06 * int(growth.get(part, 0)))
@@ -588,8 +590,9 @@ static func draw(c: CanvasItem, parts: Dictionary, center: Vector2, angle: float
 			# Phone build: the parts were painted once, so each one is a single quad.
 			var light := FLASH_LIGHT if flash else Color.WHITE
 			if part == "body":
-				_stamp(c, "body", xform, light)
-				_stamp(c, "stripe", xform, team)
+				_stamp(c, body + "/body", xform, light)
+			elif part == "stripe":
+				_stamp(c, body + "/stripe" if cells.has(body + "/stripe") else "stripe", xform, team)
 			else:
 				_stamp(c, parts[part] + "/" + part, xform, light)
 			continue
@@ -597,7 +600,7 @@ static func draw(c: CanvasItem, parts: Dictionary, center: Vector2, angle: float
 		if part == "body":
 			_body(c, flash)
 			_stripe(c, team)
-		else:
+		elif part != "stripe":
 			for op in PARTS[parts[part]][part]:
 				_shape(c, op, flash)
 	for part in growth:
@@ -609,6 +612,28 @@ static func draw(c: CanvasItem, parts: Dictionary, center: Vector2, angle: float
 		c.draw_set_transform_matrix(Transform2D(turn, Vector2(size, size), 0.0, center))
 		Twist.mark(c, part, silk[part])
 	c.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+## The thorax is the one the bug started as; without being told, its most common family.
+static func _chassis(parts: Dictionary, chassis: String) -> String:
+	if PARTS.has(chassis):
+		return chassis
+	var best: String = parts["head"]
+	var most := 0
+	for part in SLOT:
+		var n: int = parts.values().count(parts[part])
+		if n > most:
+			best = parts[part]
+			most = n
+	return best
+
+
+## Bottom to top. Wings lie over the thorax, abdomens tuck under it; the team's band
+## goes on after either so it is never hidden.
+static func _order(parts: Dictionary) -> Array:
+	if atlas == null or not Art3D.OVER.has(parts["pack"]):
+		return ["leg", "pack", "gun", "melee", "body", "stripe", "can", "head"]
+	return ["leg", "gun", "melee", "body", "pack", "stripe", "can", "head"]
 
 
 ## Where a much-grown part sprouts spikes: [root, direction] pairs. Two at level 3, all at level 5.
@@ -640,8 +665,10 @@ static func draw_husk(c: CanvasItem, parts: Dictionary, center: Vector2, angle: 
 	var xform := Transform2D(angle + PI / 2.0, Vector2(size, size), 0.0, center)
 	# Stamps keep the bug's own colours; a very old shell has none left, so it is drawn by hand.
 	if atlas != null and not bleached:
-		for part in ORDER:
-			_stamp(c, "body" if part == "body" else parts[part] + "/" + part, xform, Color(0.9, 0.8, 0.6, alpha))
+		var body := _chassis(parts, "")
+		for part in _order(parts):
+			if part != "stripe":
+				_stamp(c, body + "/body" if part == "body" else parts[part] + "/" + part, xform, Color(0.9, 0.8, 0.6, alpha))
 	else:
 		c.draw_set_transform_matrix(xform)
 		for part in ORDER:
@@ -983,17 +1010,17 @@ static func bake(host: Node) -> void:
 	var sharp := 1.0 if phone else 1.8
 	var wide: int = ATLAS_WIDTH if phone else ATLAS_WIDTH * 2
 	var list: Array = []  # [key, area in drawing units, pixels per unit, painter]
-	for el in PARTS:
-		for part in PARTS[el]:
-			var ops: Array = PARTS[el][part]
-			list.append([el + "/" + part, _bounds(ops), PART_RES, func(c: CanvasItem, _xf: Transform2D):
-				for op in ops:
-					_shape(c, op, false)])
-	list.append(["body", Rect2(-23, -26, 46, 60), PART_RES, func(c: CanvasItem, _xf: Transform2D): _body(c, false)])
+	# Sprites rendered from the 3D models: every bug part and the Arena's monsters.
+	for key in Art3D.CELLS:
+		var picture := Art3D.picture(key)
+		var area: Rect2 = Art3D.CELLS[key]
+		list.append([key, area, PART_RES, func(c: CanvasItem, _xf: Transform2D):
+			c.draw_texture_rect(picture, area, false)])
 	list.append(["stripe", Rect2(-17, 11, 34, 10), PART_RES, func(c: CanvasItem, _xf: Transform2D): _stripe(c, Color.WHITE)])
 	for kind in MONSTER_COLORS:
-		# The scorpion is drawn far bigger than the others.
-		var res := 3.5 if kind == "warden" else PART_RES
+		if Art3D.CELLS.has(kind + "/legs"):
+			continue
+		var res := PART_RES
 		var area := Rect2(-50, -54, 100, 108)
 		var color: Color = MONSTER_COLORS[kind]
 		list.append([kind + "/legs", area, res, func(c: CanvasItem, _xf: Transform2D): _monster_legs(c, kind, color)])
@@ -1039,7 +1066,7 @@ static func bake(host: Node) -> void:
 	var img := port.get_texture().get_image()
 	port.queue_free()
 	# Should the picture come back missing or blank, keep drawing the shapes.
-	if img == null or img.is_empty() or img.get_pixelv(Vector2i(made["body"].src.get_center())).a < 0.5:
+	if img == null or img.is_empty() or img.get_pixelv(Vector2i(made["fire/body"].src.get_center())).a < 0.5:
 		print("BUGATLAS failed, drawing shapes")
 		return
 	img.fix_alpha_edges()
