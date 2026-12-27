@@ -33,7 +33,7 @@ jobs:
       - name: Validate source and derive release version
         run: |
           python3 scripts/release_version.py --github-env "$GITHUB_ENV"
-      - name: Install Godot and Web export templates
+      - name: Install Godot and export templates
         run: |
           set -euo pipefail
           curl -fL --retry 3 -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip"
@@ -45,11 +45,10 @@ jobs:
           cp /tmp/godot-templates/templates/* "$HOME/.local/share/godot/export_templates/4.3.stable/"
       - name: Export Godot game
         run: |
-          mkdir -p web-build app/src/main/assets/game
+          mkdir -p app/src/main/assets
           godot --headless --path game --editor --quit
-          godot --headless --path game --export-release Web "$GITHUB_WORKSPACE/web-build/index.html"
-          test -s web-build/index.html
-          cp -a web-build/. app/src/main/assets/game/
+          godot --headless --path game --export-pack Android "$GITHUB_WORKSPACE/app/src/main/assets/game.pck"
+          test -s app/src/main/assets/game.pck
       - name: Export Windows game
         run: |
           set -euo pipefail
@@ -77,6 +76,7 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk release-assets/kickin-chitin.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose release-assets/kickin-chitin.apk
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging release-assets/kickin-chitin.apk | grep "versionCode='$VERSION_CODE'"
+          test "$(stat -c%s release-assets/kickin-chitin.apk)" -lt 104857600  # the updater's limit
           sha256sum release-assets/kickin-chitin.apk
           python3 - <<'PY'
           import hashlib,json,os,pathlib

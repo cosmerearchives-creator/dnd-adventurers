@@ -979,8 +979,9 @@ static func bake(host: Node) -> void:
 	if atlas != null or DisplayServer.get_name() == "headless":
 		return
 	# A PC has room for twice the detail, so bugs stay sharp on a big monitor.
-	var sharp := 1.0 if OS.has_feature("web") else 1.8
-	var wide: int = ATLAS_WIDTH if OS.has_feature("web") else ATLAS_WIDTH * 2
+	var phone := OS.has_feature("mobile") or OS.has_feature("web")
+	var sharp := 1.0 if phone else 1.8
+	var wide: int = ATLAS_WIDTH if phone else ATLAS_WIDTH * 2
 	var list: Array = []  # [key, area in drawing units, pixels per unit, painter]
 	for el in PARTS:
 		for part in PARTS[el]:

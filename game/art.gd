@@ -107,7 +107,7 @@ static func sky(c: CanvasItem, t: float, _k: float = 1.0, center: Vector2 = Vect
 static func platform(c: CanvasItem, r: float, full: float, t: float, floor_color: Color, line_color: Color) -> void:
 	if r < full - 1.0:
 		c.draw_arc(Vector2.ZERO, full, 0, TAU, 96, Color(0, 0, 0, 0.25), 2.0, true)
-	if OS.has_feature("web"):
+	if OS.has_feature("mobile") or OS.has_feature("web"):
 		# Phone build only: rims as rings, so just the platform itself fills the screen.
 		c.draw_arc(Vector2(0, 14), r + 1.0, 0, TAU, 96, Color(0.13, 0.09, 0.1), 10.0, true)
 		c.draw_arc(Vector2.ZERO, r + 3.5, 0, TAU, 96, Color(0.55, 0.77 + 0.06 * sin(t * 2.0), 0.92, 0.8), 8.0, true)

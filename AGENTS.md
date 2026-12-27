@@ -21,7 +21,7 @@ It replaced Stickman Swordsman, Shooter & Sorcerer (history up to v0.3.1). It is
 - `arena.gd` one round: simulation, spells, local controls. `brain.gd` computer control. `actor.gd` wizard/monster state.
 - `art.gd` all drawing, `hud.gd` in-round HUD, `main.gd` menus and run flow, `game.gd` autoload (save, theme, synthesised sounds).
 - No image or audio assets: everything is generated in code.
-- `app/` Android WebView wrapper with the GitHub auto-updater (`GitHubUpdates.java`). Keep the updater working.
+- `app/` Android app: the Godot 4.3 engine as a library (`MainActivity` extends `GodotActivity`, the game is `assets/game.pck`, exported by the workflow) plus the GitHub auto-updater (`GitHubUpdates.java`, which refuses APKs over 100 MB). Keep the updater working. The game reaches it as `Engine.get_singleton("KickinAndroid")`.
 
 ## Working with several chats
 - Topic chats (maps, adventure, art, ...) each work on their own branch (own worktree if they run at the same time), commit there, and report: branch name, what changed, which tests ran.

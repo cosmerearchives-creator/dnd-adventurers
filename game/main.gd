@@ -375,9 +375,9 @@ func show_title(on_sound: bool = false, on_difficulty: bool = false, on_race: bo
 		box.add_child(settings_more)
 	for b in knobs:
 		b.add_theme_font_size_override("font_size", 21)
-	if OS.has_feature("web"):
+	if Engine.has_singleton("KickinAndroid"):
 		box.add_child(UI.button("Check for Updates", func():
-			JavaScriptBridge.eval("if(window.KickinAndroid) window.KickinAndroid.checkForUpdates();"), 46))
+			Engine.get_singleton("KickinAndroid").checkForUpdates(), 46))
 	else:
 		update_button = UI.button("", func():
 			if updater != null:

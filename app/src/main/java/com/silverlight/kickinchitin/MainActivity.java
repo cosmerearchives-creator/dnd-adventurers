@@ -1,31 +1,34 @@
 package com.silverlight.kickinchitin;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.os.Bundle;
-import android.webkit.WebChromeClient;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
 
+import androidx.annotation.NonNull;
 import androidx.core.content.FileProvider;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
-import androidx.webkit.WebViewAssetLoader;
+
+import org.godotengine.godot.Godot;
+import org.godotengine.godot.GodotActivity;
+import org.godotengine.godot.plugin.GodotPlugin;
+import org.godotengine.godot.plugin.UsedByGodot;
 
 import java.io.File;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public final class MainActivity extends Activity {
+public final class MainActivity extends GodotActivity {
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private AlertDialog updateDialog;
     private boolean checking;
     private File pendingUpdate;
-    private WebView game;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -35,7 +38,6 @@ public final class MainActivity extends Activity {
                     android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        launchGame();
         hideSystemBars();
         checkForUpdate(false);
     }
@@ -66,9 +68,6 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (game != null) {
-            game.destroy();
-        }
         executor.shutdownNow();
         super.onDestroy();
     }
@@ -132,30 +131,32 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void launchGame() {
-        game = new WebView(this);
-        WebSettings settings = game.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setDomStorageEnabled(true);
-        settings.setMediaPlaybackRequiresUserGesture(false);
-        game.addJavascriptInterface(new GameNavigationBridge(), "KickinAndroid");
-        game.setWebChromeClient(new WebChromeClient());
-        WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
-                .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
-                .build();
-        game.setWebViewClient(new WebViewClient() {
-            @Override
-            public android.webkit.WebResourceResponse shouldInterceptRequest(
-                    WebView view, android.webkit.WebResourceRequest request) {
-                return loader.shouldInterceptRequest(request.getUrl());
-            }
-        });
-        setContentView(game);
-        game.loadUrl("https://appassets.androidplatform.net/assets/game/index.html");
+    // The exported game, packed into the APK's assets by the publish workflow.
+    @NonNull
+    @Override
+    public List<String> getCommandLine() {
+        return Arrays.asList("--main-pack", "res://game.pck");
     }
 
-    public final class GameNavigationBridge {
-        @android.webkit.JavascriptInterface
+    @NonNull
+    @Override
+    public Set<GodotPlugin> getHostPlugins(@NonNull Godot engine) {
+        return Collections.singleton(new UpdatePlugin(engine));
+    }
+
+    /** What the game calls, as Engine.get_singleton("KickinAndroid"). */
+    public final class UpdatePlugin extends GodotPlugin {
+        UpdatePlugin(Godot engine) {
+            super(engine);
+        }
+
+        @NonNull
+        @Override
+        public String getPluginName() {
+            return "KickinAndroid";
+        }
+
+        @UsedByGodot
         public void checkForUpdates() {
             runOnUiThread(() -> {
                 if (!isDestroyed() && !isFinishing()) checkForUpdate(true);
