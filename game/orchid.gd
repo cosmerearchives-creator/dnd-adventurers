@@ -385,6 +385,27 @@ static func draw(c: CanvasItem, a) -> void:
 		c.draw_polyline(line, col, width)
 	blobs._blob(c, a.pos + Vector2(0, 16), a.radius * 1.35, Color(0, 0, 0, 0.28))
 	var walk: float = sin(a.anim * 11.0) * 5.0 if a.move != Vector2.ZERO else 0.0
+	if load("res://bugs.gd").atlas != null:
+		var light: Color = Color(1.8, 1.8, 1.8) if flash else Color.WHITE
+		for k in 2:
+			var swing: float = walk * (1.0 if k == 0 else -1.0)
+			_piece(c, "orchid/leg%d" % k, xf.translated_local(Vector2(0, swing)), light)
+			_piece(c, "orchid/leg%d" % k, xf * Transform2D(Vector2(-1, 0), Vector2(0, 1), Vector2(0, -swing)), light)
+		_piece(c, "orchid/abdomen", xf, light)
+		_piece(c, "orchid/thorax", xf, light)
+		var pose := "folded"
+		if state == "held" or state == "open":
+			pose = "held"
+		elif state in ["aim", "fan", "burst", "swipe"]:
+			pose = "aim"
+		elif state == "lunge":
+			pose = "lunge"
+		_piece(c, "orchid/" + pose, xf, light, true)
+		# Her face flushes red in the last stage.
+		_piece(c, "orchid/head", xf, light * Color(1.25, 0.6, 0.6) if int(m.get("stage", 1)) == 3 else light)
+		c.draw_set_transform_matrix(Transform2D.IDENTITY)
+		_dazed(c, a, state, blobs)
+		return
 	# Walking legs, each with the petal lobe that makes her a flower.
 	for s in [-1.0, 1.0]:
 		for k in 2:
@@ -426,8 +447,19 @@ static func draw(c: CanvasItem, a) -> void:
 		c.draw_set_transform_matrix(xf)
 		c.draw_line(Vector2(s * 4.0, -48), Vector2(s * 15.0, -68), ink, 2.5)
 	c.draw_set_transform_matrix(Transform2D.IDENTITY)
+	_dazed(c, a, state, blobs)
+
+
+static func _dazed(c: CanvasItem, a, state: String, blobs) -> void:
 	if state == "open" or state == "held":
 		for i in 4:
 			var at: Vector2 = a.pos + Vector2(0, -8) + Vector2.from_angle(a.anim * 4.0 + TAU * i / 4.0) * Vector2(52, 30)
 			blobs._blob(c, at, 6.5, Color(0.4, 0.25, 0.05))
 			blobs._blob(c, at, 4.5, Color(1.0, 0.92, 0.4))
+
+## The same creature drawn from the 3D sprites; `both` also stamps a right-hand piece's mirror image.
+static func _piece(c: CanvasItem, key: String, xf: Transform2D, light: Color, both: bool = false) -> void:
+	var bugs = load("res://bugs.gd")
+	bugs._stamp(c, key, xf, light)
+	if both:
+		bugs._stamp(c, key, xf * Transform2D(Vector2(-1, 0), Vector2(0, 1), Vector2.ZERO), light)

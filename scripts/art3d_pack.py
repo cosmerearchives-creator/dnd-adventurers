@@ -1,7 +1,7 @@
 """Turns the layers from art3d_render.py into the game's sprites (game/art3d) and game/art3d.gd.
 Run: python scripts/art3d_pack.py <render dir>   (needs Pillow)"""
 import colorsys, glob, os, sys
-from PIL import Image, ImageFilter, ImageEnhance, ImageChops
+from PIL import Image, ImageFilter, ImageEnhance, ImageOps
 
 src = sys.argv[1]
 game = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'game')
@@ -66,6 +66,21 @@ for path in sorted(glob.glob(os.path.join(src, '*__*.png'))):
         lum = ImageEnhance.Contrast(im.convert('L')).enhance(1.2)
         im = Image.merge('RGBA', (lum.point(lambda v: min(255, int(v * 1.7))), lum.point(lambda v: int(v * 0.42)), lum.point(lambda v: int(v * 0.3)), alpha))
     el = key.split('/')[0]
+    if el == 'orchid':  # white and pink, like the flower she hides as
+        alpha = im.getchannel('A')
+        im = ImageOps.colorize(ImageEnhance.Brightness(im.convert('L')).enhance(1.3), (105, 28, 68), (255, 240, 246), mid=(232, 128, 178), midpoint=110).convert('RGBA')
+        im.putalpha(alpha)
+    elif el == 'thunder':  # storm blue
+        r, g, b, al = im.split()
+        im = Image.merge('RGBA', (r.point(lambda v: int(v * 0.62)), g.point(lambda v: int(v * 0.85)), b.point(lambda v: min(255, int(v * 1.12))), al))
+    elif el == 'emperor' and not key.endswith('wing'):  # the grey plates turn gold
+        px = im.load()
+        for y in range(im.height):
+            for x in range(im.width):
+                r, g, b, al = px[x, y]
+                if al and max(r, g, b) - min(r, g, b) < 40 and max(r, g, b) > 40:
+                    v = (r + g + b) / 3
+                    px[x, y] = (min(255, int(v * 1.7)), min(255, int(v * 1.3)), int(v * 0.5), al)
     if key.endswith('/body'):
         band = split_band(im)
         if band:

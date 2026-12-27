@@ -175,6 +175,10 @@ static func draw(c: CanvasItem, a) -> void:
 	var blue := Color(0.2, 0.62, 0.78)
 	var gold := Color(0.95, 0.8, 0.35)
 	pen.blobs._blob(c, a.pos + Vector2(0, 16), a.radius * (1.2 - m.get("air", 0.0) * 0.012), Color(0, 0, 0, 0.28))
+	if load("res://bugs.gd").atlas != null:
+		var rest: bool = m.state == "rest"
+		_models(c, a, pen, rest, 0.0 if rest else sin(a.anim * (60.0 if m.state in ["wind", "blow"] else 34.0)) * 0.12)
+		return
 	for k in 2:
 		pen.limbs([Vector2(8, -14 + k * 10), Vector2(20, -22 + k * 14), Vector2(24, -34 + k * 24)], 3.0, blue.darkened(0.4))
 	# The long tail, banded.
@@ -195,3 +199,28 @@ static func draw(c: CanvasItem, a) -> void:
 	pen.done()
 	if resting:
 		Kit.stars(c, a)
+
+static func _models(c: CanvasItem, a, pen, resting: bool, beat: float) -> void:
+	var light: Color = Color(1.8, 1.8, 1.8) if pen.flash else Color.WHITE
+	var mirror := Transform2D(Vector2(-1, 0), Vector2(0, 1), Vector2.ZERO)
+	_piece(c, "emperor/leg", pen.xf, light, true)
+	_piece(c, "emperor/tail", pen.xf, light)
+	# Wings beat in flight and droop at rest.
+	for w in [["emperor/forewing", Vector2(8, -14), beat - 0.05], ["emperor/hindwing", Vector2(8, 6), -beat]]:
+		var turn: float = w[2] + (0.45 if resting else 0.0)
+		var wing: Transform2D = Transform2D(turn, w[1]) * Transform2D(0.0, -w[1])
+		_piece(c, w[0], pen.xf * wing, light)
+		_piece(c, w[0], pen.xf * mirror * wing, light)
+	_piece(c, "emperor/thorax", pen.xf, light)
+	_piece(c, "emperor/head", pen.xf, light * Color(1.6, 0.65, 0.6) if int(a.mind.stage) == 3 else light)
+	pen.done()
+	if resting:
+		Kit.stars(c, a)
+
+
+## The same creature drawn from the 3D sprites; `both` also stamps a right-hand piece's mirror image.
+static func _piece(c: CanvasItem, key: String, xf: Transform2D, light: Color, both: bool = false) -> void:
+	var bugs = load("res://bugs.gd")
+	bugs._stamp(c, key, xf, light)
+	if both:
+		bugs._stamp(c, key, xf * Transform2D(Vector2(-1, 0), Vector2(0, 1), Vector2.ZERO), light)

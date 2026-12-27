@@ -215,6 +215,9 @@ static func draw(c: CanvasItem, a) -> void:
 	var silent: bool = m.state == "silent"
 	var glow := Color(0.5, 0.5, 0.45) if silent else SPARK
 	pen.blobs._blob(c, a.pos + Vector2(0, 14), a.radius * (1.3 - m.get("air", 0.0) * 0.005), Color(0, 0, 0, 0.28))
+	if load("res://bugs.gd").atlas != null:
+		_models(c, a, pen, glow, silent)
+		return
 	for k in 3:
 		pen.limbs([Vector2(14, -14 + k * 10), Vector2(32, -24 + k * 17), Vector2(38, -38 + k * 30)], 4.5, body.darkened(0.3))
 	pen.part(Vector2(0, 24), Vector2(22, 32), 0.0, body)
@@ -235,3 +238,31 @@ static func draw(c: CanvasItem, a) -> void:
 	pen.done()
 	if silent:
 		Kit.stars(c, a)
+
+static func _models(c: CanvasItem, a, pen, glow: Color, silent: bool) -> void:
+	var light: Color = Color(1.8, 1.8, 1.8) if pen.flash else Color.WHITE
+	_piece(c, "thunder/leg", pen.xf, light, true)
+	_piece(c, "thunder/thorax", pen.xf, light)
+	# The wings lift away from the body while it sings.
+	var lift: float = 0.35 if a.mind.state in ["song", "hop"] else 0.0
+	var root := Vector2(10, -12)
+	var wing: Transform2D = Transform2D(-lift, root) * Transform2D(0.0, -root)
+	var mirror := Transform2D(Vector2(-1, 0), Vector2(0, 1), Vector2.ZERO)
+	_piece(c, "thunder/wing", pen.xf * wing, light)
+	_piece(c, "thunder/wing", pen.xf * mirror * wing, light)
+	pen.pair(Vector2(13, 2), Vector2(7, 7), 0.0, glow, 2.5)
+	for k in 4:
+		if (k + int(a.anim * 8.0)) % 4 == 0 and not silent:
+			pen.part(Vector2(0, 12 + k * 11), Vector2(12 - k * 2, 2.5), 0.0, glow, 0.0)
+	_piece(c, "thunder/head", pen.xf, light * Color(1.5, 0.7, 0.7) if int(a.mind.stage) == 3 else light)
+	pen.done()
+	if silent:
+		Kit.stars(c, a)
+
+
+## The same creature drawn from the 3D sprites; `both` also stamps a right-hand piece's mirror image.
+static func _piece(c: CanvasItem, key: String, xf: Transform2D, light: Color, both: bool = false) -> void:
+	var bugs = load("res://bugs.gd")
+	bugs._stamp(c, key, xf, light)
+	if both:
+		bugs._stamp(c, key, xf * Transform2D(Vector2(-1, 0), Vector2(0, 1), Vector2.ZERO), light)

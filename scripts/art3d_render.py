@@ -290,4 +290,48 @@ for kind in ['imp', 'spitter', 'brute', 'warden']:
         POSE[0] = pose == 'ready'
         layer(kind+'/'+pose, lambda: enemy(kind, 'body'))
     POSE[0] = False
+
+# ---------- bosses built from the players' parts (positions from their boss scripts) ----------
+def strut(folder, root, knee, tip, height=0, thick=0.9):
+    j, t = ends_leg(folder)
+    fit_joint(folder, j, t, root, tip, knee, height, False, thick)
+
+def petal(a, b, height):
+    f = 'Mantis - Back Gland'
+    u0, v0, u1, v1 = box([(p[0], p[1]) for p in load(f)[0]])
+    um = (u0+u1)/2
+    fit_joint(f, (um, v0), (um, v1), a, b, (a[0]+9, a[1]), height, False, 0.6)
+
+def scythe(elbow, tip):
+    f = 'Mantis - Right Claw'
+    j, t = ends_claw(f)
+    fit_joint(f, j, t, (6, -24), tip, elbow, 10)
+
+def orchid_leg(k):
+    knee = (33, -6 if k == 0 else 17)
+    strut('Mantis - Middle Leg Right' if k == 0 else 'Mantis - Rear Leg Right',
+          (7, 2 + k*8), knee, (50, -20 if k == 0 else 44))
+    at = (knee[0]*0.78, knee[1])
+    petal((at[0]-12, at[1] + (4 if k == 0 else -6)), (at[0]+15, at[1] + (-6 if k == 0 else 9)), 8)
+
+BOSS = {
+    'orchid/leg0': lambda: orchid_leg(0), 'orchid/leg1': lambda: orchid_leg(1),
+    'orchid/abdomen': lambda: fit_box('Mantis - Wings', (-20, 2, 20, 58), 8, 1.05),
+    'orchid/thorax': lambda: fit_box('Mantis - Thorax', (-12, -36, 12, 12), 18),
+    'orchid/head': lambda: fit_box('Mantis - Head', (-20, -68, 20, -33), 30),
+    'orchid/folded': lambda: scythe((27, -32), (15, -62)), 'orchid/held': lambda: scythe((30, -20), (46, -4)),
+    'orchid/aim': lambda: scythe((38, -42), (47, -78)), 'orchid/lunge': lambda: scythe((17, -54), (13, -92)),
+    'thunder/leg': lambda: [strut('Cicada - Leg', (14, -14+k*10), (32, -24+k*17), (40, -40+k*30)) for k in range(3)],
+    'thunder/wing': lambda: fit_box('Cicada - Wing', (8, -19, 40, 67), 29, 1.0, False, True),
+    'thunder/thorax': lambda: fit_box('Cicada - Thorax', (-24, -26, 24, 56), 18),
+    'thunder/head': lambda: fit_box('Cicada - Head', (-31, -54, 31, -16), 30),
+    'emperor/leg': lambda: [strut('Dragonfly - Leg', (8, -14+k*10), (21, -23+k*14), (27, -36+k*25)) for k in range(2)],
+    'emperor/forewing': lambda: fit_box('Dragonfly - Fore Wing', (5, -34, 80, 0), 20, 1.0, False, True),
+    'emperor/hindwing': lambda: fit_box('Dragonfly - Hind Wing', (5, -5, 72, 27), 19, 1.0, False, True),
+    'emperor/tail': lambda: fit_box('Dragonfly - Tail', (-11, 6, 11, 82), 8),
+    'emperor/thorax': lambda: fit_box('Dragonfly - Thorax', (-15, -25, 15, 17), 18),
+    'emperor/head': lambda: fit_box('Dragonfly - Head', (-21, -47, 21, -17), 30),
+}
+for key, recipe in BOSS.items():
+    layer(key, recipe)
 print('MISSING', sorted(missing))
