@@ -55,6 +55,9 @@ def load(folder):
     v = [(c.co.x, c.co.z, -c.co.y) for c in mesh.vertices]
     if folder == 'Slag Stag - Jaw':  # generated side-on: turn it to face up
         v = [(-c.co.y, c.co.z, -c.co.x) for c in mesh.vertices]
+    if folder == 'Island That Walks - Island':  # look down on it at a slant, so the chest shows under the palms
+        ct, st = math.cos(math.radians(40)), math.sin(math.radians(40))
+        v = [(c.co.x, c.co.y*ct + c.co.z*st, c.co.z*ct - c.co.y*st) for c in mesh.vertices]
     cache[folder] = (v, mesh)
     return cache[folder]
 
@@ -258,7 +261,11 @@ def shot(name):
     bpy.context.scene.render.filepath = OUT + name + '.png'
     bpy.ops.render.render(write_still=True)
 
+ONLY = os.environ.get('ONLY', '')  # redo just the layers whose names start with this
+
 def layer(key, recipe):
+    if not key.startswith(ONLY):
+        return
     cache.clear(); scene()
     cam = bpy.context.scene.camera.data
     cam.ortho_scale = 200  # drawing units across: 4 pixels to a unit
@@ -488,4 +495,66 @@ FOES = {
 }
 for key, recipe in FOES.items():
     layer(key, recipe)
+
+# ---------- bosses with models of their own (positions from their draw functions) ----------
+# One right-hand piece each for whatever comes in pairs; the game mirrors and moves them.
+def vflip(folder, b, height):
+    """Fit into a box, upside down."""
+    u0, v0, u1, v1 = box([(p[0], p[1]) for p in load(folder)[0]])
+    k = math.sqrt((b[2]-b[0])/(u1-u0) * (b[3]-b[1])/(v1-v0))
+    place(folder, lambda u, v: ((b[0]+b[2])/2 + (u-(u0+u1)/2)*k, (b[1]+b[3])/2 + (v-(v0+v1)/2)*k, k), height, False, True)
+
+def piece(folder, b, height=18):
+    return lambda: fit_box(folder, b, height)
+
+def limb(folder, root, knee, tip):
+    return lambda: strut(folder, root, knee, tip)
+
+def own(boss, name, parts, legs_at):
+    for key, recipe in parts.items():
+        layer('boss_%s/%s' % (boss, key), recipe)
+    for i, (root, knee, tip) in enumerate(legs_at):
+        layer('boss_%s/leg%d' % (boss, i), limb(name + ' - Leg', root, knee, tip))
+
+n = 'Antlion'
+own('antlion', n, {
+    'abdomen': piece(n+' - Abdomen', (-32, -13, 32, 53)), 'thorax': piece(n+' - Thorax', (-17, -28, 17, -4)),
+    'head': piece(n+' - Head', (-19, -47, 19, -18)), 'jaw': piece(n+' - Jaw', (3, -88, 32, -38)),
+}, [((14, -6+k*11), (38, -14+k*16), (50, -26+k*28)) for k in range(3)])
+
+court = [((12, k*14-12), (31, k*14-17), (42, k*14-2)) for k in range(3)]
+n = 'Ironhorn'
+own('ironhorn', n, {
+    'cases': piece(n+' - Wing Cases', (-27, -12, 27, 39)), 'thorax': piece(n+' - Thorax', (-25, -30, 25, 2)),
+    'head': piece(n+' - Head', (-22, -47, 22, -17)), 'horn': piece(n+' - Horn', (-10, -74, 10, -30)),
+}, court)
+n = 'Amber Regent'
+own('regent', n, {
+    'abdomen': piece(n+' - Abdomen', (-20, -9, 20, 42)), 'thorax': piece(n+' - Thorax', (-22, -29, 22, 3)),
+    'head': piece(n+' - Head', (-18, -56, 18, -18)), 'antenna': limb(n+' - Antenna 2', (8, -34), (17, -54), (34, -60)),
+}, court)
+n = 'Briar Queen'
+own('widowqueen', n, {
+    'abdomen': piece(n+' - Abdomen', (-24, -9, 24, 56)), 'thorax': piece(n+' - Thorax', (-20, -29, 20, 3)),
+    'head': piece(n+' - Head 2', (-22, -56, 22, -16)), 'wing': piece(n+' - Wing', (10, -18, 66, 24)),
+}, court)
+
+n = 'False Moon'
+own('falsemoon', n, {
+    'forewing': piece(n+' - Fore Wing', (4, -48, 90, 10)), 'hindwing': lambda: vflip(n+' - Hind Wing', (6, 0, 66, 62), 18),
+    'body': piece(n+' - Body', (-12, -12, 12, 43)), 'head': piece(n+' - Head', (-18, -32, 18, 2)),
+    'antenna': limb(n+' - Antenna', (5, -26), (14, -42), (30, -56)),
+}, [])
+
+n = 'Grand Seamstress'
+own('seamstress', n, {
+    'abdomen': piece(n+' - Abdomen', (-26, -12, 26, 45)), 'thorax': piece(n+' - Thorax', (-22, -31, 22, 5)),
+    'head': piece(n+' - Head', (-18, -36, 18, -10)), 'fang': piece(n+' - Fang', (4, -48, 18, -22)),
+}, [((9, (j*13-19)*0.58), (36, (j*13-19)*1.6), (62, (j*13-19)*3.1)) for j in range(4)])
+
+n = 'Island That Walks'
+own('islander', n, {
+    'shell': piece(n+' - Shell', (-36, -33, 36, 33)), 'claw': piece(n+' - Claw', (-27, -36, 27, 36)),
+    'eye': piece(n+' - Eye', (-9, -16, 9, 14)), 'island': piece(n+' - Island', (-58, -46, 58, 46)),
+}, [((14, -(j*13-21)), (46, -1.6*(j*13-21)), (67, -(2*(j*13-21)+9))) for j in range(4)])
 print('MISSING', sorted(missing))

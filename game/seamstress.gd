@@ -238,6 +238,18 @@ static func draw(c:CanvasItem,a) -> void:
 		pen.done()
 		return
 	var shell:=Color("805598") if large else Color("855f57")
+	if large and Kit.has_art():
+		var light: Color = Kit.lit(pen.flash)
+		for side in [1.0, -1.0]:
+			for j in 4:
+				Kit.art(c, "boss_seamstress/leg%d" % j, pen.xf.translated_local(Vector2(side * sin(a.anim*5+j) * 3.0, 0)), light, side)
+		Kit.art(c, "boss_seamstress/abdomen", pen.xf, light)
+		Kit.art(c, "boss_seamstress/thorax", pen.xf, light)
+		for side in [1.0, -1.0]:
+			Kit.art(c, "boss_seamstress/fang", pen.xf, light, side)
+		Kit.art(c, "boss_seamstress/head", pen.xf, light)
+		pen.done()
+		return
 	for j in 4:
 		var f:=sin(a.anim*5+j)*4
 		var y:=j*13.0-19

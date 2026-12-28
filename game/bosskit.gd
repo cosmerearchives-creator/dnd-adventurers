@@ -117,3 +117,23 @@ class Pen:
 
 	func done() -> void:
 		c.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+## Whether the 3D sprites can be drawn (not in a headless run, or if the sheet failed).
+static func has_art() -> bool:
+	return load("res://bugs.gd").atlas != null
+
+
+## One piece of a boss; `side` -1 draws its mirror image, the other of a pair.
+static func art(c: CanvasItem, key: String, xf: Transform2D, light: Color, side: float = 1.0) -> void:
+	load("res://bugs.gd")._stamp(c, key, xf * Transform2D(Vector2(side, 0), Vector2(0, 1), Vector2.ZERO), light)
+
+
+## A turn about a point, for jaws, wings and claws.
+static func swing(about: Vector2, angle: float) -> Transform2D:
+	return Transform2D(angle, about) * Transform2D(0.0, -about)
+
+
+static func lit(flash: bool) -> Color:
+	return Color(1.8, 1.8, 1.8) if flash else Color.WHITE
+

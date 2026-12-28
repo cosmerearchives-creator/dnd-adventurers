@@ -5191,6 +5191,24 @@ func _monster_shots() -> void:
 			others.draw_set_transform(Vector2.ZERO)
 			others.draw_string(ThemeDB.fallback_font, a.pos + Vector2(-100, 100), Data.FOES[a.kind].name, 1, 200, 18))
 	await _shot("monsters2")
+	others.visible = false
+	var bosses := Node2D.new()
+	add_child(bosses)
+	bosses.draw.connect(func():
+		bosses.draw_rect(Rect2(0, 0, 1280, 720), Color(0.31, 0.29, 0.33))
+		var kinds := ["antlion", "ironhorn", "regent", "widowqueen", "falsemoon", "seamstress", "islander"]
+		for i in kinds.size():
+			var a := Arena.Actor.new()
+			a.kind = kinds[i]
+			a.radius = Data.FOES[kinds[i]].r
+			a.pos = Vector2(160 + 320 * (i % 4), 180 + 340 * (i / 4))
+			a.look = Vector2.UP
+			a.facing = Vector2.UP
+			a.mind = {"state": "fly", "mode": "guard", "stage": 1, "lit": true, "age": 0.0, "dir": Vector2.UP, "mark": a.pos, "t": 1.0}
+			Arena.Art.actor(bosses, a, false, false)
+			bosses.draw_set_transform(Vector2.ZERO)
+			bosses.draw_string(ThemeDB.fallback_font, a.pos + Vector2(-120, 160), Data.FOES[a.kind].name, 1, 240, 18))
+	await _shot("monsters3")
 	get_tree().quit()
 
 

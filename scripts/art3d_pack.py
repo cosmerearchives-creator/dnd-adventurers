@@ -117,6 +117,10 @@ for path in sorted(glob.glob(os.path.join(src, '*__*.png'))):
             alpha = im.getchannel('A')
             im = ImageEnhance.Brightness(im.convert('RGB')).enhance(1.45).convert('RGBA')
             im.putalpha(alpha)
+    if key == 'boss_islander/island':  # its greens come out dim
+        alpha = im.getchannel('A')
+        im = ImageEnhance.Brightness(im.convert('RGB')).enhance(1.3).convert('RGBA')
+        im.putalpha(alpha)
     if key.endswith('/body'):
         band = split_band(im)
         if band:

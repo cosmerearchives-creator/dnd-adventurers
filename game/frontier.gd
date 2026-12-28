@@ -197,6 +197,9 @@ static func draw(c:CanvasItem,a) -> void:
 		if a.mind.get("state","") == "rest" and a.rush_t <= 0:
 			Kit.stars(c,a)
 		return
+	if Kit.has_art():
+		_models(c, a, pen)
+		return
 	for i in 3:
 		var y := i*14-12
 		pen.limbs([Vector2(12,y),Vector2(31,y-5),Vector2(39,y+7+sin(a.anim*9+i*3)*4)],4,col.darkened(0.4))
@@ -221,3 +224,31 @@ static func draw(c:CanvasItem,a) -> void:
 	pen.done()
 	if a.mind.get("state","") == "rest" and a.rush_t <= 0:
 		Kit.stars(c,a)
+
+
+## The three court bosses, each from its own models.
+static func _models(c: CanvasItem, a, pen) -> void:
+	var light: Color = Kit.lit(pen.flash)
+	var key: String = "boss_" + a.kind + "/"
+	for side in [1.0, -1.0]:
+		for i in 3:
+			Kit.art(c, key + "leg%d" % i, pen.xf.translated_local(Vector2(0, sin(a.anim * 9 + i * 3) * 2.5)), light, side)
+	if a.kind == "widowqueen":
+		var flutter: float = 0.16 * sin(a.anim * 40.0)
+		for side in [1.0, -1.0]:
+			var mirror := Transform2D(Vector2(side, 0), Vector2(0, 1), Vector2.ZERO)
+			Kit.art(c, key + "wing", pen.xf * mirror * Kit.swing(Vector2(12, -10), flutter), light)
+	if a.kind == "ironhorn":
+		for part in ["cases", "thorax", "head", "horn"]:
+			Kit.art(c, key + part, pen.xf, light)
+	else:
+		Kit.art(c, key + "abdomen", pen.xf, light)
+		if a.kind == "regent":
+			for side in [1.0, -1.0]:
+				Kit.art(c, key + "antenna", pen.xf, light, side)
+		Kit.art(c, key + "thorax", pen.xf, light)
+		Kit.art(c, key + "head", pen.xf, light)
+	pen.done()
+	if a.mind.get("state","") == "rest" and a.rush_t <= 0:
+		Kit.stars(c,a)
+

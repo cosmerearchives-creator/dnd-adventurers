@@ -176,6 +176,9 @@ static func draw(c: CanvasItem, a) -> void:
 	var pale := Color(0.88, 0.72, 0.48)
 	pen.blobs._blob(c, a.pos + Vector2(0, 14), a.radius * 1.35, Color(0, 0, 0, 0.28))
 	var walk: float = sin(a.anim * 12.0) * 5.0 if a.move != Vector2.ZERO else 0.0
+	if Kit.has_art():
+		_models(c, a, pen, walk)
+		return
 	for k in 3:
 		pen.limbs([Vector2(14, -6 + k * 11), Vector2(38, -14 + k * 16 + walk * (1 - 2 * (k % 2))), Vector2(50, -26 + k * 28 - walk)], 5.0, hide.darkened(0.2))
 	# A fat ridged bag of a body, bristling at the sides.
@@ -197,3 +200,22 @@ static func draw(c: CanvasItem, a) -> void:
 	pen.done()
 	if m.state in ["dazed", "tired"]:
 		Kit.stars(c, a)
+
+
+static func _models(c: CanvasItem, a, pen, walk: float) -> void:
+	var light: Color = Kit.lit(pen.flash)
+	for side in [1.0, -1.0]:
+		for k in 3:
+			Kit.art(c, "boss_antlion/leg%d" % k, pen.xf.translated_local(Vector2(0, walk * (1 - 2 * (k % 2)))), light, side)
+	Kit.art(c, "boss_antlion/abdomen", pen.xf, light)
+	Kit.art(c, "boss_antlion/thorax", pen.xf, light)
+	# The jaws swing wide before she bites or bursts up.
+	var wide: float = 0.32 if a.mind.state in ["funnel", "clods", "sweep"] else 0.0
+	for side in [1.0, -1.0]:
+		var mirror := Transform2D(Vector2(side, 0), Vector2(0, 1), Vector2.ZERO)
+		Kit.art(c, "boss_antlion/jaw", pen.xf * mirror * Kit.swing(Vector2(10, -40), wide), light)
+	Kit.art(c, "boss_antlion/head", pen.xf, light * Color(1.45, 0.7, 0.6) if int(a.mind.stage) == 3 else light)
+	pen.done()
+	if a.mind.state in ["dazed", "tired"]:
+		Kit.stars(c, a)
+

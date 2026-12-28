@@ -982,9 +982,26 @@ static var cells := {}  # key -> {"src": pixels in the atlas, "dst": the same ar
 
 
 static func _stamp(c: CanvasItem, key: String, xform: Transform2D, light: Color) -> void:
-	var cell: Dictionary = cells[key]
 	c.draw_set_transform_matrix(xform)
+	if not cells.has(key):
+		c.draw_texture_rect(_loose(key), Art3D.CELLS[key], false, light)
+		return
+	var cell: Dictionary = cells[key]
 	c.draw_texture_rect_region(atlas, cell.dst, cell.src, light)
+
+
+static var loose := {}
+
+
+## A sprite kept out of the sheet, with its own smaller sizes for drawing small.
+static func _loose(key: String) -> Texture2D:
+	if not loose.has(key):
+		var img := Art3D.picture(key).get_image()
+		if img.is_compressed():
+			img.decompress()
+		img.generate_mipmaps()
+		loose[key] = ImageTexture.create_from_image(img)
+	return loose[key]
 
 
 ## The area a player's part covers, in drawing units.
@@ -1012,6 +1029,8 @@ static func bake(host: Node) -> void:
 	var list: Array = []  # [key, area in drawing units, pixels per unit, painter]
 	# Sprites rendered from the 3D models: every bug part and the Arena's monsters.
 	for key in Art3D.CELLS:
+		if key.begins_with("boss_"):
+			continue  # one boss at a time: loaded on their own, so the sheet stays phone-sized
 		var picture := Art3D.picture(key)
 		var area: Rect2 = Art3D.CELLS[key]
 		list.append([key, area, PART_RES, func(c: CanvasItem, _xf: Transform2D):

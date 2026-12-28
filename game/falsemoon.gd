@@ -254,6 +254,19 @@ static func draw(c:CanvasItem,a) -> void:
 	var silk:=Color("31446d") if dim else Color("b5abff")
 	var trim:=SKY if dim else MOON
 	var flap:=0.86+0.13*sin(m.age*6)
+	if Kit.has_art():
+		# Dimmed to a night blue in the second stage.
+		var light: Color = Kit.lit(pen.flash) * (Color(0.45, 0.55, 0.8) if dim else Color.WHITE)
+		for side in [1.0, -1.0]:
+			# The wings narrow and spread as they beat.
+			var beat := Transform2D(Vector2(side * (flap + 0.1), 0), Vector2(0, 1), Vector2.ZERO)
+			Kit.art(c, "boss_falsemoon/hindwing", pen.xf * beat, light)
+			Kit.art(c, "boss_falsemoon/forewing", pen.xf * beat, light)
+			Kit.art(c, "boss_falsemoon/antenna", pen.xf, light, side)
+		Kit.art(c, "boss_falsemoon/body", pen.xf, light)
+		Kit.art(c, "boss_falsemoon/head", pen.xf, light)
+		pen.done()
+		return
 	pen.pair(Vector2(35,24),Vector2(24*flap,46),-0.57,silk,4)
 	pen.pair(Vector2(42*flap,-14),Vector2(29*flap,55),1.1,silk,4)
 	pen.pair(Vector2(40*flap,-16),Vector2(22*flap,43),1.1,Color("584f97") if not dim else INK,1)

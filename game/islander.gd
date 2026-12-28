@@ -191,7 +191,11 @@ static func draw(c:CanvasItem,a, preview_scale:float=1.0) -> void:
 	var p:Vector2=a.pos
 	var mode:String=m.get("mode",m.get("state","guard"))
 	if big and mode=="sleep":
-		island(c,p,a.anim)
+		if Kit.has_art():
+			Kit.art(c, "boss_islander/island", Transform2D(0.0, Vector2.ONE * 2.45, 0.0, p), Color.WHITE)
+			c.draw_set_transform_matrix(Transform2D.IDENTITY)
+		else:
+			island(c,p,a.anim)
 		return
 	var k:float=(2.45*m.get("rise",1.0) if big else 0.82*preview_scale)
 	var d:Vector2=m.get("dir",a.facing) if mode in ["charge","hold","warn","rush","rest","surge","windup","wave"] else a.facing
@@ -202,6 +206,11 @@ static func draw(c:CanvasItem,a, preview_scale:float=1.0) -> void:
 		var light: Color = Color(1.8, 1.8, 1.8) if a.hurt_t > 0.0 else Color.WHITE
 		bugs._stamp(c, a.kind + "/top", Transform2D(d.angle() + PI / 2.0, Vector2.ONE * k, 0.0, p), light)
 		c.draw_set_transform_matrix(Transform2D.IDENTITY)
+		if mode=="exposed":
+			Kit.stars(c,a)
+		return
+	if big and Kit.has_art():
+		_models(c, a, p, d, k, mode)
 		if mode=="exposed":
 			Kit.stars(c,a)
 		return
@@ -234,3 +243,21 @@ static func draw(c:CanvasItem,a, preview_scale:float=1.0) -> void:
 		c.draw_arc(p-d*12,9,0,5,16,RED,4,true)
 	if mode=="exposed":
 		Kit.stars(c,a)
+
+
+static func _models(c: CanvasItem, a, p: Vector2, d: Vector2, k: float, mode: String) -> void:
+	var light: Color = Kit.lit(a.hurt_t > 0.0)
+	if k > 0.02:
+		var xf := Transform2D(d.angle() + PI / 2.0, Vector2.ONE * k, 0.0, p)
+		for side in [1.0, -1.0]:
+			for j in 4:
+				Kit.art(c, "boss_islander/leg%d" % j, xf.translated_local(Vector2(side * sin(a.anim * 7 + j) * 4.0, 0)), light, side)
+		Kit.art(c, "boss_islander/shell", xf, light)
+		for side in [1.0, -1.0]:
+			# Claws held out in front, drawn in when the crab is laid open.
+			var at := Vector2(side * 53.0, -12.0 if mode == "exposed" else -33.0)
+			Kit.art(c, "boss_islander/eye", xf.translated_local(Vector2(side * 14.0, -32.0)), light, side)
+			Kit.art(c, "boss_islander/claw", xf.translated_local(at) * Transform2D(side * 0.34, Vector2.ZERO), light, side)
+	Kit.art(c, "boss_islander/island", Transform2D(0.0, Vector2.ONE * k, 0.0, p - d * k * 25 - Vector2(0, k * 12)), Color.WHITE)
+	c.draw_set_transform_matrix(Transform2D.IDENTITY)
+
