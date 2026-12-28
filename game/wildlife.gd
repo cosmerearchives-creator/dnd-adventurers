@@ -327,6 +327,9 @@ static func draw(c: CanvasItem, a) -> void:
 	if m.get("glow",0.0)>0:
 		c.draw_line(a.pos,m.patient,Color(col,0.7),3)
 		c.draw_circle(m.patient,12,Color(col,0.5))
+	if load("res://bugs.gd").atlas != null:
+		_models(c,a,info,col)
+		return
 	var pen := Kit.Pen.new(c,a,INK)
 	var step: float = sin(a.anim*12)*a.move.length()*6
 	var wide := 31 if role == HEAVY else 23
@@ -405,3 +408,62 @@ static func draw(c: CanvasItem, a) -> void:
 	if m.has("aim") and role == SHOOTER:
 		pen.part(Vector2(0,-37),Vector2(7,7),0,Color.WHITE,1)
 	pen.done()
+
+
+## The creature drawn from the 3D kit: the same layout, with the grey pieces tinted.
+static func _models(c: CanvasItem, a, info: Dictionary, col: Color) -> void:
+	var bugs = load("res://bugs.gd")
+	var role: int = info.role
+	var light := 1.8 if a.hurt_t > 0.0 else 1.0
+	var lit := Color(light, light, light)
+	var xf := Transform2D(a.look.angle() + PI / 2.0, Vector2.ONE * a.radius / 36.0, 0.0, a.pos)
+	var mirror := Transform2D(Vector2(-1, 0), Vector2(0, 1), Vector2.ZERO)
+	var step: float = sin(a.anim * 12) * a.move.length() * 6
+	var piece := func(key: String, at: Vector2, tone: Color, both: bool):
+		bugs._stamp(c, key, xf.translated_local(at), tone * lit)
+		if both:
+			bugs._stamp(c, key, xf * mirror * Transform2D(0.0, at), tone * lit)
+	if a.flies():
+		xf.origin.y -= 4 + 2 * sin(a.anim * 6)
+		c.draw_set_transform_matrix(Transform2D.IDENTITY)
+		c.draw_circle(a.pos + Vector2(0, 6), a.radius * 0.85, Color(INK, 0.33))
+	var legs := 4 if info.theme == "depths" else 3
+	for i in legs:
+		var y := i * (10 if legs == 4 else 13) - 13
+		piece.call("kit/leg", Vector2(5 if role == HEAVY else 0, y + step * (-1 if i % 2 == 1 else 1)), col.darkened(0.2), true)
+	if a.flies():
+		piece.call("kit/wing", Vector2(0, 1.5 * sin(a.anim * 34)), col.lerp(Color.WHITE, 0.55), true)
+	piece.call("kit/" + ["hunter", "shooter", "helper", "heavy"][role], Vector2.ZERO, col, false)
+	match info.theme:
+		"meadow":
+			piece.call("trim/leaf_tail", Vector2.ZERO, Color.WHITE, true)
+			piece.call("trim/leaf_side", Vector2.ZERO, Color.WHITE, true)
+		"lava":
+			for i in 3:
+				piece.call("trim/ember", Vector2((i - 1) * 12, 0), Color.WHITE, false)
+		"earth":
+			piece.call("trim/rock", Vector2.ZERO, Color.WHITE, true)
+			for y in [9, 22]:
+				piece.call("trim/band", Vector2(0, y), Color.WHITE, false)
+		"sky":
+			piece.call("trim/tail_vane", Vector2.ZERO, Color.WHITE, true)
+			piece.call("trim/side_vane", Vector2.ZERO, Color.WHITE, true)
+		"trap": piece.call("trim/zigzag", Vector2.ZERO, Color.WHITE, true)
+		"depths":
+			piece.call("trim/spinneret", Vector2.ZERO, Color.WHITE, true)
+			piece.call("trim/feeler", Vector2.ZERO, Color.WHITE, true)
+		"reach": piece.call("trim/shell", Vector2.ZERO, Color.WHITE, true)
+		"fen":
+			piece.call("trim/glow", Vector2.ZERO, Color.WHITE, false)
+			piece.call("trim/lantern", Vector2.ZERO, Color.WHITE, true)
+		"stampede":
+			piece.call("trim/spur", Vector2.ZERO, Color.WHITE, true)
+			piece.call("trim/horn", Vector2.ZERO, Color.WHITE, false)
+		"colony":
+			piece.call("trim/elbow", Vector2.ZERO, Color.WHITE, true)
+			piece.call("trim/gaster", Vector2.ZERO, Color.WHITE, false)
+		"thorn": piece.call("trim/stinger", Vector2.ZERO, Color.WHITE, false)
+	if a.mind.has("aim") and role == SHOOTER:
+		c.draw_set_transform_matrix(xf)
+		c.draw_circle(Vector2(0, -42), 7, Color.WHITE)
+	c.draw_set_transform_matrix(Transform2D.IDENTITY)

@@ -334,4 +334,49 @@ BOSS = {
 }
 for key, recipe in BOSS.items():
     layer(key, recipe)
+
+# ---------- the Adventure creature kit (wildlife.gd): four bodies, a leg, a wing and each world's trim ----------
+def along(folder, d):
+    """The two ends of a piece along picture direction d: (base, tip)."""
+    pts = [(p[0], p[1]) for p in load(folder)[0]]
+    return (min(pts, key=lambda p: p[0]*d[0]+p[1]*d[1]), max(pts, key=lambda p: p[0]*d[0]+p[1]*d[1]))
+
+def lay(folder, d, root, tip, height=30, thick=0.7):
+    j, t = along(folder, d)
+    mid = ((root[0]+tip[0])/2 + 6, (root[1]+tip[1])/2)
+    fit_joint(folder, j, t, root, tip, mid, height, False, thick)
+
+def oval(folder, d, at, half, angle, height=30):
+    """Where Kit.Pen would have put an upright oval of this half length, turned by angle."""
+    dx, dy = -math.sin(angle)*half, math.cos(angle)*half
+    lay(folder, d, (at[0]+dx, at[1]+dy), (at[0]-dx, at[1]-dy), height)
+
+KIT = {
+    'kit/hunter': lambda: fit_box('Creature Kit - Hunter Body', (-23, -42, 23, 34), 18),
+    'kit/shooter': lambda: fit_box('Creature Kit - Shooter Body', (-23, -46, 23, 34), 18),
+    'kit/helper': lambda: fit_box('Creature Kit - Helper Body', (-31, -29, 31, 34), 18),
+    'kit/heavy': lambda: fit_box('Creature Kit - Heavy Body', (-33, -42, 33, 34), 18),
+    'kit/leg': lambda: strut('Creature Kit - Leg', (10, 0), (28, -7), (37, 6), 0, 1.0),
+    'kit/wing': lambda: oval('Creature Kit - Wing', (-1, 0.6), (28, 8), 25, -0.85 - math.pi/2),
+    'trim/leaf_tail': lambda: oval('Meadow - Leaf Tail', (1, -0.7), (17, 27), 15, -0.8),
+    'trim/leaf_side': lambda: oval('Meadow - Leaf Side', (1, 1), (21, -6), 16, 0.54 + math.pi),
+    'trim/ember': lambda: oval('Cinderlands - Ember Tip', (0, 1), (0, 29), 10, 0.0),
+    'trim/rock': lambda: fit_box('Hollows - Rock Knob', (15, -18, 37, 4), 30),
+    'trim/band': lambda: fit_box('Hollows - Stone Band', (-20, -6, 20, 6), 34),
+    'trim/tail_vane': lambda: oval('Windshelf - Tail Vane', (-0.7, 1), (12, 29), 17, -0.35),
+    'trim/side_vane': lambda: oval('Windshelf - Side Vane', (1, 0.5), (30, -8), 21, 1.19 + math.pi),
+    'trim/zigzag': lambda: lay('Humming Yard - Zigzag Antenna', (1, 1), (12, -18), (34, -40)),
+    'trim/spinneret': lambda: oval('Depths - Spinneret', (0, 1), (10, 32), 8, 0.5),
+    'trim/feeler': lambda: lay('Depths - Feeler', (1, 1), (14, -12), (39, -38)),
+    'trim/shell': lambda: fit_box('Reach - Shell Plate', (17, -27, 41, -7), 30),
+    'trim/glow': lambda: fit_box('Fen - Glow Tail', (-17, 6, 17, 32), 30),
+    'trim/lantern': lambda: lay('Fen - Lantern Stalk', (1, 1), (10, -16), (30, -40)),
+    'trim/spur': lambda: oval('Stampede - Shoulder Spur', (-1, 0.8), (20, -17), 18, -0.72),
+    'trim/horn': lambda: lay('Stampede - Nose Horn', (0, 1), (0, -14), (0, -48)),
+    'trim/elbow': lambda: lay('Colony - Elbow Antenna', (1, 1), (11, -16), (27, -41)),
+    'trim/gaster': lambda: fit_box('Colony - Ant Gaster', (-18, 12, 18, 40), 30),
+    'trim/stinger': lambda: lay('Thorn - Stinger', (0, 1), (0, 18), (0, 48)),
+}
+for key, recipe in KIT.items():
+    layer(key, recipe)
 print('MISSING', sorted(missing))

@@ -2689,6 +2689,7 @@ func _wildlife_shots() -> void:
 	Game.persist = false
 	var sheet := Node2D.new()
 	add_child(sheet)
+	await _wait(1.0)  # the atlas is painted a few frames in
 	var wildlife = Arena.Wildlife
 	var names := ["The Bloom","Cinderlands","The Hollows","Windshelf","Humming Yard","Silken Depths",
 		"Saltwater Reach","Midnight Fen","Thunder Plains","Amber Colony","Thorn Canopy"]
