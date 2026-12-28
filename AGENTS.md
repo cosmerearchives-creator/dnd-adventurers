@@ -153,3 +153,7 @@ Godot 4.5.1 is at `D:\The Amnesia Dimension\Local Toolchain\Godot451\` (newer th
 - game/twist.gd SETS lists one Common, Rare and Legendary modifier for each ability family. A saved slot is a plus-separated list of keys in tier order. An occupied twist slot locks its part at the Molting Stone. Offers weight tiers 6/3/1, exclude Legendary until stage two and spend one Royal Jelly for a reroll preserving the highest tier.
 - The first two bosses each grant two choices with a Rare or better when available. Each world has a shrine north of Dew Pond and three elite camp leaders (25% chance each). Guarded major chests have a 10% bonus chance. The snail sells one choice for two jelly instead of taking health. Shared rewards queue per player until safe and eligible. Run.choose saves each pick before advancing.
 - Tests include --stacktest, --adventuretest twist, --adventuretest world and --nettest adventure. Use scripts/run_hidden.ps1 -Test cocoonshots for the picker and stacked ability preview.
+
+## 3D arena (in progress)
+- `game/view3d.gd` draws an arena map in real 3D under the 2D effects: a camera tilted 60 degrees, with the 2D camera squashed by `View3D.SQUASH` so flat effects line up. Only maps in `View3D.MAPS` (Tall Grass) have scenery, and only when `Game.threed` is set (title buttons "3D Test" / "Same in 2D"). The aim is full 3D, with first person as a possible later option.
+- Models in `game/models/` are one GLB per element and part, from `scripts/art3d_export.py`; ground pictures from `scripts/art3d_ground.py`.

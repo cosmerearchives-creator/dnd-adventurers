@@ -317,18 +317,20 @@ func show_title(on_sound: bool = false, on_difficulty: bool = false, on_race: bo
 	v.add_child(logo)
 	var box := _narrow_box(v)
 	box.add_theme_constant_override("separation", 6)
+	# The 3D trial sits in the corner, clear of the menu.
+	var trial := VBoxContainer.new()
+	trial.add_theme_constant_override("separation", 6)
+	trial.position = Vector2(16, 16)
+	screen.add_child(trial)
+	for entry in [["3D Test", true], ["Same in 2D", false]]:
+		var t := UI.button(entry[0], start_grass_test.bind(entry[1]), 44)
+		t.custom_minimum_size.x = 180
+		t.add_theme_font_size_override("font_size", 22)
+		trial.add_child(t)
 	for entry in [["Arena", start_run], ["Duel (1 v 1)", start_duel], ["Adventure", show_adventure_menu]]:
 		var go := UI.button(entry[0] + (" (the host starts)" if guest else ""), entry[1], 50)
 		go.disabled = guest
 		box.add_child(go)
-	var trial := HBoxContainer.new()
-	trial.add_theme_constant_override("separation", 6)
-	box.add_child(trial)
-	for entry in [["3D Test", true], ["Same in 2D", false]]:
-		var t := UI.button(entry[0], start_grass_test.bind(entry[1]), 44)
-		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		t.add_theme_font_size_override("font_size", 24)
-		trial.add_child(t)
 	var learn := HBoxContainer.new()
 	learn.add_theme_constant_override("separation", 6)
 	box.add_child(learn)
