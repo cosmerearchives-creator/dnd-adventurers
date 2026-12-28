@@ -288,6 +288,11 @@ static func _legs(c: CanvasItem, at: Vector2, face: Vector2, size: float, phase:
 
 
 static func draw_spider(c: CanvasItem, at: Vector2, face: Vector2, size: float, phase: float, alpha: float = 1.0) -> void:
+	var giants = load("res://giants.gd")
+	if giants.has():
+		_weaver(giants, c, Transform2D(face.angle() + PI / 2.0, at) * Transform2D.IDENTITY.scaled(Vector2.ONE * size / 52.0), phase, Color(1, 1, 1, alpha))
+		c.draw_set_transform(Vector2.ZERO)
+		return
 	var body := Color(0.2, 0.15, 0.22, alpha)
 	_legs(c, at, face, size, phase, Color(0.14, 0.1, 0.17, alpha))
 	c.draw_circle(at - face * size * 0.75, size * 0.75, body)
@@ -296,6 +301,20 @@ static func draw_spider(c: CanvasItem, at: Vector2, face: Vector2, size: float, 
 	for e in [-1.0, 1.0]:
 		var eye: Vector2 = at + face * size * 0.55 + face.orthogonal() * e * size * 0.2
 		c.draw_circle(eye, size * 0.11, Color(1.0, 0.35, 0.3, alpha))
+
+
+## Drawn at size 52, head up.
+static func _weaver(giants, c: CanvasItem, base: Transform2D, phase: float, light: Color) -> void:
+	for side in [-1.0, 1.0]:
+		for i in 4:
+			var wiggle := sin(phase * 5.0 + i * 1.7 + side) * 8.0
+			var root := Vector2(side * 14, -14 + i * 8)
+			var tip := Vector2(side * (82 if i == 1 or i == 2 else 68), -68 + i * 40 + wiggle)
+			giants.limb(c, base, "weaver/leg", root, tip, (root + tip) / 2.0 + Vector2(side * 4, -34), 0.0, light)
+	for side in [-1.0, 1.0]:
+		giants.limb(c, base, "weaver/fang", Vector2(side * 11, -30), Vector2(side * 7, -58), Vector2(side * 24, -46), 0.0, light)
+	giants.part(c, base, "weaver/abdomen", Vector2(0, 36), Vector2(0, 84), 0.0, light)
+	giants.part(c, base, "weaver/head", Vector2(0, -13), Vector2(56, 0), 0.0, light)
 
 
 ## Above the bugs: the weaver, what it spat, and where it is about to land.

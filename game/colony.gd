@@ -2,6 +2,7 @@ extends RefCounted
 
 ## One colony per round. Only plain values cross the network. Targets stay on the host.
 const Critters = preload("res://critters.gd")
+const Giants = preload("res://giants.gd")
 const AMBER := Color("ffcd62")
 const CREAM := Color("fff1be")
 const RED := Color("ff765b")
@@ -409,39 +410,12 @@ func draw_queen(c: CanvasItem, t: float) -> void:
 	c.draw_set_transform(NEST, 0)
 	c.draw_circle(Vector2.ZERO, 68, Color("523026"))
 	c.draw_arc(Vector2.ZERO, 68, 0, TAU, 48, Color("b47443"), 3)
-	for s in [-1,1]:
-		c.draw_line(Vector2(0,-6),Vector2(s*48, -29),Color("c7ad8c"),18,true)
-		c.draw_line(Vector2(0,5),Vector2(s*51, 12),Color("9f8471"),12,true)
-	_drawn_ant(c, Vector2.ZERO, -PI / 2 + sin(t * 2) * 0.06, Color("f39b46"), 5.4, hostile)
-	c.draw_polyline(PackedVector2Array([Vector2(-15,-43),Vector2(-11,-34),Vector2(0,-46),Vector2(11,-34),Vector2(15,-43)]), AMBER, 5, true)
-	for s in [-1,1]:
-		c.draw_circle(Vector2(s * 8, -27), 4, INK)
-		c.draw_circle(Vector2(s * 8, -28), 1.8, CREAM)
-	for i in 3:
-		c.draw_arc(Vector2(0, 12 + i * 7), 13, 0.4, PI - 0.4, 12, Color("985027"), 3, true)
+	if Giants.has():
+		_queen(c, Transform2D(sin(t * 2) * 0.06, NEST), t, Color(1.25, 0.75, 0.75) if hostile else Color.WHITE)
+	else:
+		_drawn_queen(c, t, hostile)
 	c.draw_set_transform(Vector2.ZERO)
-	for i in 2:
-		var p: Vector2 = FOOD[i]
-		c.draw_circle(p, 33, Color("452829"))
-		c.draw_arc(p, 32, 0, TAU, 32, Color("b88045"), 3)
-		if state.stock[i] <= t:
-			caption(c, p - Vector2(0,42), "Queen’s stores", CREAM, 14)
-			for j in 5:
-				food(c, p + Vector2.from_angle(j*2.4) * 14, j % 3)
-	for p in state.bags:
-		food(c, p + Vector2(0,-45), 2)
-		caption(c, p + Vector2(0,51), "Return to queen", AMBER, 14)
-	for item in state.escort:
-		var angle: float = t * 2.5 + item[0].x * 0.002
-		var pos: Vector2 = item[0] + Vector2.from_angle(angle) * 34
-		var rep: int = item[1]
-		ant(c, pos, angle + PI, GREEN if rep > 0 else (RED if rep <= -2 else AMBER), 1.05, rep <= -2)
-		if rep > 0:
-			food(c, pos + Vector2(0,-10), 0)
-	for g in state.raid:
-		c.draw_circle(g.p, 23, Color(PURPLE, 0.33))
-		ant(c, g.p, (NEST - g.p).angle(), PURPLE, 1.85, true)
-
+	_food(c, t)
 
 func draw(c: CanvasItem, map) -> void:
 	var t: float = map.time
@@ -542,3 +516,52 @@ func draw(c: CanvasItem, map) -> void:
 				for j in 21:
 					var p: Vector2 = state.pack + Vector2.from_angle(t*4+j*2.4) * (8 + j*1.2)
 					ant(c, p, p.direction_to(state.mark).angle(), RED, 0.85, true)
+
+## Head up, the nest her cushion.
+func _queen(c: CanvasItem, base: Transform2D, t: float, light: Color) -> void:
+	for s in [-1.0, 1.0]:
+		for j in 3:
+			var stir := sin(t * 2.5 + j * 2.0 + s) * 3.0
+			var tip := Vector2(s * (55 + stir), -28 + j * 27)
+			Giants.limb(c, base, "antqueen/leg", Vector2(s * 9, -14 + j * 7), tip, Vector2(s * 32, -34 + j * 24), 0.0, light)
+	Giants.part(c, base, "antqueen/abdomen", Vector2(0, 26), Vector2(0, 62), 0.0, light)
+	Giants.part(c, base, "antqueen/thorax", Vector2(0, -9), Vector2(30, 34), 0.0, light)
+	Giants.part(c, base, "antqueen/head", Vector2(0, -34), Vector2(48, 0), 0.0, light)
+	Giants.part(c, base, "antqueen/crown", Vector2(0, -52), Vector2(24, 0))
+
+
+func _drawn_queen(c: CanvasItem, t: float, hostile: bool) -> void:
+	for s in [-1,1]:
+		c.draw_line(Vector2(0,-6),Vector2(s*48, -29),Color("c7ad8c"),18,true)
+		c.draw_line(Vector2(0,5),Vector2(s*51, 12),Color("9f8471"),12,true)
+	_drawn_ant(c, Vector2.ZERO, -PI / 2 + sin(t * 2) * 0.06, Color("f39b46"), 5.4, hostile)
+	c.draw_polyline(PackedVector2Array([Vector2(-15,-43),Vector2(-11,-34),Vector2(0,-46),Vector2(11,-34),Vector2(15,-43)]), AMBER, 5, true)
+	for s in [-1,1]:
+		c.draw_circle(Vector2(s * 8, -27), 4, INK)
+		c.draw_circle(Vector2(s * 8, -28), 1.8, CREAM)
+	for i in 3:
+		c.draw_arc(Vector2(0, 12 + i * 7), 13, 0.4, PI - 0.4, 12, Color("985027"), 3, true)
+
+
+func _food(c: CanvasItem, t: float) -> void:
+	for i in 2:
+		var p: Vector2 = FOOD[i]
+		c.draw_circle(p, 33, Color("452829"))
+		c.draw_arc(p, 32, 0, TAU, 32, Color("b88045"), 3)
+		if state.stock[i] <= t:
+			caption(c, p - Vector2(0,42), "Queen’s stores", CREAM, 14)
+			for j in 5:
+				food(c, p + Vector2.from_angle(j*2.4) * 14, j % 3)
+	for p in state.bags:
+		food(c, p + Vector2(0,-45), 2)
+		caption(c, p + Vector2(0,51), "Return to queen", AMBER, 14)
+	for item in state.escort:
+		var angle: float = t * 2.5 + item[0].x * 0.002
+		var pos: Vector2 = item[0] + Vector2.from_angle(angle) * 34
+		var rep: int = item[1]
+		ant(c, pos, angle + PI, GREEN if rep > 0 else (RED if rep <= -2 else AMBER), 1.05, rep <= -2)
+		if rep > 0:
+			food(c, pos + Vector2(0,-10), 0)
+	for g in state.raid:
+		c.draw_circle(g.p, 23, Color(PURPLE, 0.33))
+		ant(c, g.p, (NEST - g.p).angle(), PURPLE, 1.85, true)

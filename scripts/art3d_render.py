@@ -4,6 +4,7 @@ Needs the source models on this PC (DATA)."""
 import bpy, math, os, re, sys
 from mathutils import Vector
 DATA = 'F:/Local3D/Hunyuan3D-2/phone_app/data/'
+FIXED = 'F:/Local3D/Output/bosses2/fixed/'
 REF = 'D:/Cinder Circle-creatures/design/model-reference/'
 OUT = sys.argv[sys.argv.index('--') + 1].rstrip('/') + '/'
 BUGS = ['ant','beetle','cicada','crab','dragonfly','firefly','mantis','moth','pillbug','spider','wasp']
@@ -34,6 +35,7 @@ def load(folder):
     """Returns (verts as (u, up, depth), mesh) or None when it is not generated yet."""
     if folder in cache: return cache[folder]
     path = DATA + folder + '/model.glb'
+    if os.path.exists(FIXED + folder + ' fixed.glb'): path = FIXED + folder + ' fixed.glb'  # redone by hand
     if not os.path.exists(path): cache[folder] = None; return None
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=path)
@@ -578,4 +580,21 @@ PROPS = ['Flytrap - Jaw', 'Flytrap - Leaves', 'Sundew - Pad', 'Sundew - Stalk', 
 for folder in PROPS:
     key = 'prop_' + folder.lower().replace(' - ', '_').replace(' ', '_')
     layer(key + '/top', piece(folder, (-60, -60, 60, 60)))
+# ---------- the giant map creatures (giants.gd): solid parts alone; limbs laid flat from (-50, 0) to (50, 0) ----------
+def flat(folder, along_d, thick=1.0):
+    def recipe():
+        j, t = along(folder, along_d)
+        fit_joint(folder, j, t, (-50, 0), (50, 0), (0, -30), 18, False, thick)
+    return recipe
+
+for who, folder, parts in [('antqueen', 'Ant Queen', ['Abdomen', 'Thorax', 'Head', 'Crown']), ('weaver', 'Weaver', ['Abdomen', 'Head']),
+                           ('kingcrab', 'King Crab', ['Shell', 'Claw', 'Eye']), ('titan', 'Titan Beetle', ['Head'])]:
+    for name in parts:
+        layer('boss_%s/%s' % (who, name.lower()), piece(folder + ' - ' + name, (-60, -60, 60, 60)))
+layer('boss_titan/plate', piece('Titan Beetle - Wing Plate', (-90, -90, 90, 90)))
+for key, folder, d in [('antqueen/leg', 'Ant Queen - Leg', (1, -0.3)), ('weaver/leg', 'Weaver - Leg', (1, 0)),
+                       ('weaver/fang', 'Weaver - Fang', (0, -1)), ('kingcrab/leg', 'King Crab - Leg', (1, -0.4)),
+                       ('kingcrab/arm', 'King Crab - Arm', (1, 1)), ('titan/leg', 'Titan Beetle - Leg', (1, -0.3)),
+                       ('titan/horn', 'Titan Beetle - Horn', (0, 1))]:
+    layer('boss_' + key, flat(folder, d))
 print('MISSING', sorted(missing))

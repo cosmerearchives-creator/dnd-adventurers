@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Giants = preload("res://giants.gd")
 const Bugs = preload("res://bugs.gd")
 const Data = preload("res://data.gd")
 const INK := Color("201920")
@@ -249,6 +250,8 @@ static func titan(c, map) -> void:
 	var seam := seam_scale(map.radius) / scale
 	var opening := 44.0 * seam if split else 0.0
 	var shell := Color("216263").lightened(0.1 * (1.0 + lean))
+	var models: bool = Giants.has()
+	var home := Transform2D.IDENTITY.scaled(Vector2.ONE * scale)
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * scale)
 	for s in [-1.0, 1.0]:
 		for i in 3:
@@ -256,6 +259,9 @@ static func titan(c, map) -> void:
 			var joint := Vector2((i - 1) * 238, s * 168)
 			var knee := Vector2((i - 1) * 390 + stride * 27, s * (282 + 18 * stride))
 			var foot := knee + Vector2(90 + 42 * stride, 61 * s)
+			if models:
+				Giants.limb(c, home, "titan/leg", joint, foot + Vector2(-14, s * 13), knee, 300.0)
+				continue
 			c.draw_polyline(PackedVector2Array([joint, knee, foot]), INK, 36.0, true)
 			c.draw_line(joint, knee, Color("236163"), 24, true)
 			c.draw_line(knee, foot, Color("408680"), 13, true)
@@ -264,15 +270,22 @@ static func titan(c, map) -> void:
 			c.draw_circle(knee, 19, INK)
 			c.draw_circle(knee, 12, GOLD)
 		var horn := Vector2(-505, 46 * s)
+		if models:
+			Giants.limb(c, home, "titan/horn", horn + Vector2(-40, 0), Vector2(-690, 20 * s), horn + Vector2(-100, 52 * s))
+			continue
 		c.draw_polyline(PackedVector2Array([horn, horn + Vector2(-63, 22 * s), Vector2(-610, 17 * s)]), INK, 29, true)
 		c.draw_polyline(PackedVector2Array([horn, horn + Vector2(-63, 22 * s), Vector2(-610, 17 * s)]), Color("488b80"), 12, true)
-	c.draw_circle(Vector2(-450,0), 101, INK)
-	c.draw_circle(Vector2(-450,0), 92, Color("19454e"))
-	for s in [-1, 1]:
-		var eye := Vector2(-502, 51 * s)
-		c.draw_circle(eye, 19, INK)
-		c.draw_circle(eye, 13, GOLD)
-		c.draw_circle(eye + Vector2(-4,-4), 5, Color.WHITE)
+	if models:
+		Giants.part(c, home, "titan/head", Vector2(-515, 0), Vector2(200, 0), -PI / 2.0)
+		c.draw_set_transform_matrix(home)
+	else:
+		c.draw_circle(Vector2(-450,0), 101, INK)
+		c.draw_circle(Vector2(-450,0), 92, Color("19454e"))
+		for s in [-1, 1]:
+			var eye := Vector2(-502, 51 * s)
+			c.draw_circle(eye, 19, INK)
+			c.draw_circle(eye, 13, GOLD)
+			c.draw_circle(eye + Vector2(-4,-4), 5, Color.WHITE)
 	c.draw_colored_polygon(map.shapes[0], INK)
 	for side in [-1.0, 1.0]:
 		var plate := PackedVector2Array()
@@ -287,13 +300,20 @@ static func titan(c, map) -> void:
 		else:
 			plate.append(Vector2(0, side * 4.0))
 		c.draw_colored_polygon(plate, shell.lightened(0.08 * (1.0 + side * lean)))
-		for row in 3:
+		if models:
+			# The right wing case, turned so its straight edge runs along the seam.
+			var tone := Color(0.58, 0.66, 0.68).lightened(0.08 * (1.0 + side * lean))
+			Giants.part(c, home, "titan/plate", Vector2(0, side * 133), Vector2(266, 945 * side), side * PI / 2.0, tone)
+			c.draw_set_transform_matrix(home)
+			if split:
+				c.draw_rect(Rect2(-273 * seam, minf(0.0, side * opening), 546 * seam, opening), INK)
+		for row in (0 if models else 3):
 			var line := PackedVector2Array()
 			for j in 33:
 				var angle := PI * j / 32.0
 				line.append(Vector2(455 * cos(angle), side * ((248 - row * 65) * sin(angle) + opening * 0.5)))
 			c.draw_polyline(line, Color(0.48,0.88,0.71,0.24), 4.0, true)
-		for j in 7:
+		for j in (0 if models else 7):
 			var mark := Vector2((j - 3) * 112, side * (200 - pow(j - 3, 2) * 8 + 9 * lean))
 			c.draw_circle(mark, 14, Color("184047"))
 			c.draw_circle(mark, 8, Color("78c5a7"))

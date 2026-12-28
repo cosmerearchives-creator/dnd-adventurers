@@ -1,6 +1,7 @@
 extends RefCounted
 
 ## Each round owns its own shore. Only the host keeps references to bugs and caught shots.
+const Giants = preload("res://giants.gd")
 const FOAM := Color("dbfff5")
 const SEA := Color("116c83")
 const DEEP := Color("104257")
@@ -343,6 +344,13 @@ static func bars(c: CanvasItem, map) -> void:
 
 
 static func pincer(c: CanvasItem, p: Vector2, angle: float, closed: bool, size: float) -> void:
+	var giants = load("res://giants.gd")
+	if giants.has():
+		var mirror := -1.0 if cos(angle) < -0.01 else 1.0
+		var wide: float = (70.0 if closed else 104.0) * size * mirror
+		giants.part(c, Transform2D.IDENTITY, "kingcrab/claw", p + Vector2.from_angle(angle) * 14.0 * size, Vector2(wide, 116.0 * size), angle + PI / 2.0)
+		c.draw_set_transform(Vector2.ZERO)
+		return
 	c.draw_set_transform(p, angle, Vector2.ONE * size)
 	for s in [-1,1]:
 		var tip := Vector2(54, s * (4 if closed else 32))
@@ -363,8 +371,12 @@ func crab(c: CanvasItem, t: float) -> void:
 		for j in 3:
 			var knee := base + Vector2(s * (133+j*15), -62 + j*32)
 			var leg := PackedVector2Array([base + Vector2(68*s,0), knee, knee + Vector2(s*(54+sin(t*4+j)*14),34)])
-			c.draw_polyline(leg, DARK, 17, true)
-			c.draw_polyline(leg, CORAL, 10, true)
+			if Giants.has():
+				Giants.limb(c, Transform2D.IDENTITY, "kingcrab/leg", leg[0], leg[2], knee)
+				c.draw_set_transform(Vector2.ZERO)
+			else:
+				c.draw_polyline(leg, DARK, 17, true)
+				c.draw_polyline(leg, CORAL, 10, true)
 		var resting := base + Vector2(252*s, 43)
 		var hand := resting
 		var engaged: bool = state.side == s and state.phase == "hold"
@@ -378,11 +390,25 @@ func crab(c: CanvasItem, t: float) -> void:
 			c.draw_arc(state.aim,80,-PI/2,-PI/2+TAU*clampf((u-LOCK)/(SNAP-LOCK),0,1),48,FOAM,4,true)
 		var elbow := base + Vector2(s * 175, 49)
 		var arm := PackedVector2Array([base,elbow,hand])
-		c.draw_polyline(arm, DARK, 29, true)
-		c.draw_polyline(arm, Color("cb4533"), 20, true)
-		c.draw_circle(elbow,14,GOLD)
+		if Giants.has():
+			Giants.limb(c, Transform2D.IDENTITY, "kingcrab/arm", base + Vector2(s * 70, 4), hand, elbow, 190.0)
+			c.draw_set_transform(Vector2.ZERO)
+		else:
+			c.draw_polyline(arm, DARK, 29, true)
+			c.draw_polyline(arm, Color("cb4533"), 20, true)
+			c.draw_circle(elbow,14,GOLD)
 		if not engaged:
 			pincer(c,hand,elbow.direction_to(hand).angle(),false,0.87)
+	if Giants.has():
+		var home := Transform2D(0.0, base)
+		Giants.part(c, home, "kingcrab/shell", Vector2.ZERO, Vector2(250, 0))
+		for s in [-1, 1]:
+			Giants.part(c, home, "kingcrab/eye", Vector2(s * 40, 26), Vector2(s * 38, 0))
+		Giants.part(c, home, "antqueen/crown", Vector2(0, -52), Vector2(78, 0))
+		c.draw_set_transform(base)
+		c.draw_arc(Vector2(0,48),14,0.25,PI-0.25,16,DARK,4,true)
+		c.draw_set_transform(Vector2.ZERO)
+		return
 	c.draw_set_transform(base,0,Vector2(1.0,0.55))
 	c.draw_circle(Vector2.ZERO,119,DARK)
 	c.draw_circle(Vector2.ZERO,111,Color("b73535"))
