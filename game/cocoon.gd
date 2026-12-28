@@ -164,15 +164,19 @@ func _silk(c: Vector2, turn: float, shown: float, half: int) -> void:
 static func draw_waiting(c: CanvasItem, p: Vector2, t: float) -> void:
 	var blobs = load("res://world.gd")
 	blobs._blob(c, p + Vector2(0, 26), 62.0, Color(0, 0, 0, 0.3))
-	for pass_ in 2:
+	var props = load("res://props.gd")
+	var pictured: bool = props.has()
+	if pictured:
+		props.put(c, "cocoon", p + Vector2(0, -2), Vector2(0, 134))
+	for pass_ in (0 if pictured else 2):
 		for i in 6:
 			var y := -44.0 + i * 17.0
 			var r: float = 44.0 * sqrt(1.0 - pow(y / 78.0, 2.0)) + 4.0 * (1 - pass_)
 			blobs._blob(c, p + Vector2(0, y), r, Color(0.3, 0.26, 0.36) if pass_ == 0 else Color(0.9, 0.88, 0.97))
-	for i in 5:
+	for i in (0 if pictured else 5):
 		var y := -44.0 + i * 20.0
 		c.draw_arc(p + Vector2(0, y - 30.0), 46.0, 0.75, PI - 0.75, 12, Color(0.65, 0.6, 0.75), 2.5, true)
-	for i in 5:
+	for i in (0 if pictured else 5):
 		blobs._blob(c, p + Vector2(0, -22 + i * 10), 13.0 - absf(i - 2.0) * 3.0, Color(0.2, 0.12, 0.28))
 	for i in 3:
 		var way := Vector2.from_angle(t * 1.2 + TAU * i / 3.0)

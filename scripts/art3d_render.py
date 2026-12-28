@@ -55,6 +55,8 @@ def load(folder):
     v = [(c.co.x, c.co.z, -c.co.y) for c in mesh.vertices]
     if folder == 'Slag Stag - Jaw':  # generated side-on: turn it to face up
         v = [(-c.co.y, c.co.z, -c.co.x) for c in mesh.vertices]
+    if folder in ('Chest - Box', 'Nectar Well - Bowl', 'Pitcher - Lid', 'Sundew - Pad'):  # generated lying flat: look down on it
+        v = [(c.co.x, c.co.y, c.co.z) for c in mesh.vertices]
     if folder == 'Island That Walks - Island':  # look down on it at a slant, so the chest shows under the palms
         ct, st = math.cos(math.radians(40)), math.sin(math.radians(40))
         v = [(c.co.x, c.co.y*ct + c.co.z*st, c.co.z*ct - c.co.y*st) for c in mesh.vertices]
@@ -557,4 +559,13 @@ own('islander', n, {
     'shell': piece(n+' - Shell', (-36, -33, 36, 33)), 'claw': piece(n+' - Claw', (-27, -36, 27, 36)),
     'eye': piece(n+' - Eye', (-9, -16, 9, 14)), 'island': piece(n+' - Island', (-58, -46, 58, 46)),
 }, [((14, -(j*13-21)), (46, -1.6*(j*13-21)), (67, -(2*(j*13-21)+9))) for j in range(4)])
+# ---------- plants and landmarks (props.gd): each model alone, sized and placed by the game ----------
+PROPS = ['Flytrap - Jaw', 'Flytrap - Leaves', 'Sundew - Pad', 'Sundew - Stalk', 'Pitcher - Cup', 'Pitcher - Lid',
+         'Great Flower - Outer Petal', 'Great Flower - Inner Petal', 'Great Flower - Mouth',
+         'False Flower - Petal', 'False Flower - Leaf', 'False Flower - Centre', 'Chest - Box', 'Chest - Lid',
+         'Nectar Well - Petal', 'Nectar Well - Bowl', 'Snail - Body', 'Snail - Shell', 'Egg', 'Standing Stone',
+         'Cocoon', 'Practice Dummy', 'Mound']
+for folder in PROPS:
+    key = 'prop_' + folder.lower().replace(' - ', '_').replace(' ', '_')
+    layer(key + '/top', piece(folder, (-60, -60, 60, 60)))
 print('MISSING', sorted(missing))

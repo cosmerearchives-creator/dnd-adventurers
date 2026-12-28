@@ -1029,8 +1029,8 @@ static func bake(host: Node) -> void:
 	var list: Array = []  # [key, area in drawing units, pixels per unit, painter]
 	# Sprites rendered from the 3D models: every bug part and the Arena's monsters.
 	for key in Art3D.CELLS:
-		if key.begins_with("boss_"):
-			continue  # one boss at a time: loaded on their own, so the sheet stays phone-sized
+		if key.begins_with("boss_") or key.begins_with("prop_"):
+			continue  # one boss or prop at a time: loaded on their own, so the sheet stays phone-sized
 		var picture := Art3D.picture(key)
 		var area: Rect2 = Art3D.CELLS[key]
 		list.append([key, area, PART_RES, func(c: CanvasItem, _xf: Transform2D):

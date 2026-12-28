@@ -176,7 +176,14 @@ static func _draw_flytrap(c: CanvasItem, blobs, f: Dictionary, t: float, over: b
 	if over and not shut:
 		return
 	var turn: float = p.x * 0.013 + p.y * 0.007
-	if not over:
+	var props = load("res://props.gd")
+	if not over and props.has():
+		# The five leaves are one picture; its middle sits a little above the plant's.
+		var round_: float = turn + PI / 2.0
+		props.put(c, "flytrap_leaves", p + Vector2(0, -r * 0.14).rotated(round_), Vector2(r * 2.85, 0), round_)
+		if shut:
+			return
+	elif not over:
 		for i in 5:
 			var way := Vector2.from_angle(turn + TAU * i / 5.0)
 			_oval(c, blobs, p + way * r * 0.95, Vector2(r * 0.55, r * 0.2), way.angle(), Color(0.13, 0.24, 0.1))
@@ -195,6 +202,18 @@ static func _draw_flytrap(c: CanvasItem, blobs, f: Dictionary, t: float, over: b
 		k = 0.85
 	var asleep: bool = not shut and (f.get("wait", 0.0) > 0.0 or f.get("bud", false))
 	var alpha := 0.86 if over else 1.0
+	if props.has():
+		var light := Color(0.65, 0.6, 0.6, alpha) if asleep else Color(1, 1, 1, alpha)
+		for side in [-1.0, 1.0]:
+			var out: Vector2 = Vector2.from_angle(turn) * side
+			var lobe: float = r * lerpf(1.12, 0.68, k)
+			# Shut, each lobe turns its teeth in across the other.
+			var teeth_way: float = -1.0 if shut else 1.0
+			var at: Vector2 = p + out * (r * lerpf(0.46, 0.24, k) + teeth_way * lobe * 0.15)
+			props.put(c, "flytrap_jaw", at, Vector2(side * teeth_way * lobe * 1.3, r * 1.9), turn, light)
+		if f.has("snap"):
+			c.draw_arc(p, r + 8.0, 0, TAU, 36, Color(1.0, 0.45, 0.35, 0.9), 4.0, true)
+		return
 	var teeth := PackedVector2Array()
 	for side in [-1.0, 1.0]:
 		var out: Vector2 = Vector2.from_angle(turn) * side
@@ -220,6 +239,14 @@ static func _draw_sundew(c: CanvasItem, blobs, f: Dictionary, t: float) -> void:
 	var p: Vector2 = f.p
 	var r: float = f.r
 	blobs._blob(c, p, r, Color(0.5, 0.2, 0.28, 0.4))
+	var props = load("res://props.gd")
+	if props.has():
+		for i in 22:
+			var long: float = r * (0.5 + 0.48 * fposmod(i * 0.618, 1.0))
+			var way := Vector2.from_angle(TAU * i / 22.0 + 0.06 * sin(t * 1.6 + i))
+			props.put(c, "sundew_stalk", p + way * (r * 0.15 + long) * 0.5, Vector2(0, long - r * 0.15 + 7.0), way.angle() + PI / 2.0)
+		props.put(c, "sundew_pad", p, Vector2(r * 0.66, 0))
+		return
 	var stalks := PackedVector2Array()
 	var drops: Array = []
 	for i in 22:
@@ -241,6 +268,12 @@ static func _draw_pitcher(c: CanvasItem, blobs, f: Dictionary, t: float) -> void
 	var r: float = f.r
 	blobs._blob(c, p, r + RIM, Color(0.75, 0.95, 0.4, 0.16))
 	c.draw_arc(p, r + RIM, 0, TAU, 40, Color(0.8, 1.0, 0.45, 0.35), 2.0, true)
+	var props = load("res://props.gd")
+	if props.has():
+		props.put(c, "pitcher_lid", p + Vector2(0, -r * 1.02), Vector2(r * 1.44, r * 0.95))
+		props.put(c, "pitcher_cup", p, Vector2((r + 5.0) * 2.0, 0))
+		_bubbles(c, blobs, f, t)
+		return
 	# The lid leans back behind the mouth.
 	_oval(c, blobs, p + Vector2(0, -r * 1.02), Vector2(r * 0.72, r * 0.46), 0.0, Color(0.16, 0.1, 0.1))
 	_oval(c, blobs, p + Vector2(0, -r * 1.02), Vector2(r * 0.65, r * 0.39), 0.0, Color(0.5, 0.62, 0.26))
@@ -254,6 +287,12 @@ static func _draw_pitcher(c: CanvasItem, blobs, f: Dictionary, t: float) -> void
 	c.draw_multiline(ribs, Color(0.92, 0.5, 0.5), 3.0)
 	blobs._blob(c, p, r * 0.74, Color(0.07, 0.04, 0.05))
 	blobs._blob(c, p + Vector2(0, 4), r * 0.6, Color(0.42, 0.55, 0.14))
+	_bubbles(c, blobs, f, t)
+
+
+static func _bubbles(c: CanvasItem, blobs, f: Dictionary, t: float) -> void:
+	var p: Vector2 = f.p
+	var r: float = f.r
 	var gulp: float = clampf(f.get("wait", 0.0) / BURP, 0.0, 1.0)
 	for i in 3:
 		var way := Vector2.from_angle(i * 2.1 + t * 0.7)
@@ -272,27 +311,39 @@ static func draw_flower(c: CanvasItem, p: Vector2, used: bool, fed: int, need: i
 	var full: float = 1.0 if used else float(fed) / need
 	var breath := 1.0 + 0.03 * sin(t * 1.8)
 	blobs._blob(c, p + Vector2(0, 12), 96.0, Color(0, 0, 0, 0.25))
+	var props = load("res://props.gd")
 	for ring in 2:
 		var count: int = 9 - ring * 2
 		for i in count:
 			var way := Vector2.from_angle(TAU * i / count + ring * 0.35 + 0.03 * sin(t + i))
 			var reach: float = (64.0 - ring * 22.0) * lerpf(0.72, 1.12, full) * breath
 			var size := Vector2(46.0 - ring * 8.0, 25.0 - ring * 3.0)
+			if props.has():
+				var dim := Color.WHITE.darkened(0.28 * (1.0 - full))
+				props.put(c, "great_flower_outer_petal" if ring == 0 else "great_flower_inner_petal", p + way * reach, Vector2(size.y * 2.3, size.x * 2.2), way.angle() + PI / 2.0, dim)
+				continue
 			_oval(c, blobs, p + way * reach, size + Vector2(4, 4), way.angle(), Color(0.2, 0.05, 0.12))
 			_oval(c, blobs, p + way * reach, size, way.angle(), (Color(0.95, 0.5, 0.68) if ring == 0 else Color(1.0, 0.7, 0.8)).darkened(0.28 * (1.0 - full)))
+	if used and props.has():
+		props.put(c, "false_flower_centre", p, Vector2(70, 0))
+		return
 	if used:
 		blobs._blob(c, p, 34.0, Color(0.75, 0.45, 0.1))
 		blobs._blob(c, p, 29.0, Color(1.0, 0.82, 0.35))
 		return
 	var gape: float = 27.0 + 5.0 * sin(t * 2.2)
-	blobs._blob(c, p, gape + 7.0, Color(0.55, 0.1, 0.2))
-	blobs._blob(c, p, gape, Color(0.08, 0.02, 0.05))
+	if props.has():
+		props.put(c, "great_flower_mouth", p, Vector2((gape + 8.0) * 2.0, 0))
+	else:
+		blobs._blob(c, p, gape + 7.0, Color(0.55, 0.1, 0.2))
+		blobs._blob(c, p, gape, Color(0.08, 0.02, 0.05))
 	var teeth := PackedVector2Array()
 	for i in 14:
 		var way := Vector2.from_angle(TAU * i / 14.0)
 		teeth.append(p + way * (gape + 3.0))
 		teeth.append(p + way * (gape - 10.0))
-	c.draw_multiline(teeth, Color(1.0, 0.96, 0.8), 4.0)
+	if not props.has():
+		c.draw_multiline(teeth, Color(1.0, 0.96, 0.8), 4.0)
 	# One bud for every meal it wants.
 	for i in need:
 		var at: Vector2 = p + Vector2((i - (need - 1) / 2.0) * 34.0, 118.0)

@@ -908,11 +908,18 @@ static func draw_tile(c: CanvasItem, key: String, tile: Rect2) -> void:
 ## Chests, open or shut, and the ways into other areas. Drawn every frame.
 static func draw_things(c: CanvasItem, key: String, opened: Array, petals: int, t: float, view: Rect2 = Rect2(), fed: int = 0) -> void:
 	var area: Dictionary = AREAS[key]
+	var props = load("res://props.gd")
 	for chest in chests(key):
 		var p: Vector2 = chest.at
 		if view.has_area() and not view.has_point(p):
 			continue
 		c.draw_circle(p + Vector2(0, 12), 26.0, Color(0, 0, 0, 0.3))
+		if props.has():
+			var shine := Color(1.0, 0.55, 0.75) if chest.major else Color(0.95, 0.85, 0.5)
+			props.put(c, "chest_box" if chest.id in opened else "chest_lid", p, Vector2(58, 0))
+			if not chest.id in opened:
+				c.draw_arc(p, 36.0 + sin(t * 3.0) * 3.0, 0, TAU, 32, Color(shine, 0.7), 3.0, true)
+			continue
 		c.draw_rect(Rect2(p + Vector2(-24, -14), Vector2(48, 30)), Color(0.45, 0.28, 0.14))
 		c.draw_rect(Rect2(p + Vector2(-24, -14), Vector2(48, 30)), Color(0.1, 0.07, 0.04), false, 3.0)
 		if chest.id in opened:
@@ -984,6 +991,16 @@ static func _draw_spot(c: CanvasItem, spot: Dictionary, used: bool, t: float) ->
 				c.draw_string(ThemeDB.fallback_font,p+Vector2(-100,-68),"Twist Shrine",1,200,22,gold)
 		"well":
 			# A great flower cupping a pool of nectar.
+			var props = load("res://props.gd")
+			if props.has():
+				var dim := Color(0.55, 0.55, 0.6) if used else Color.WHITE
+				for i in 8:
+					var way := Vector2.from_angle(TAU * i / 8.0)
+					props.put(c, "nectar_well_petal", p + way * 50.0, Vector2(48, 60), way.angle() + PI / 2.0, dim)
+				props.put(c, "nectar_well_bowl", p, Vector2(92, 0), 0.0, dim)
+				if not used:
+					c.draw_arc(p, 86.0, 0, TAU, 40, Color(1.0, 0.8, 0.4, glow), 3.0, true)
+				return
 			for i in 8:
 				var way := Vector2.from_angle(TAU * i / 8.0)
 				_blob(c, p + way * 46.0, 27.0, Color(0.12, 0.06, 0.08))
@@ -1002,6 +1019,16 @@ static func _draw_spot(c: CanvasItem, spot: Dictionary, used: bool, t: float) ->
 				c.draw_arc(p, 98.0, 0, TAU, 48, Color(0.95, 0.85, 0.55, glow), 3.0, true)
 		"snail":
 			_blob(c, p + Vector2(6, 18), 62.0, Color(0, 0, 0, 0.28))
+			var props = load("res://props.gd")
+			if props.has():
+				var dim := Color(0.6, 0.6, 0.65) if used else Color.WHITE
+				props.put(c, "snail_body", p + Vector2(2, 10), Vector2(150, 0), 0.0, dim)
+				props.put(c, "snail_shell", p + Vector2(-10, -10), Vector2(98, 0), 0.0, dim)
+				if not used:
+					for i in 3:
+						_blob(c, p + Vector2(-36 + i * 26, 34 + 3.0 * sin(t * 2.0 + i)), 7.0, [Color(1.0, 0.5, 0.3), Color(0.5, 0.95, 0.5), Color(0.6, 0.8, 1.0)][i])
+					c.draw_arc(p, 84.0, 0, TAU, 40, Color(0.7, 1.0, 0.7, glow), 3.0, true)
+				return
 			for k in 2:
 				var skin := Color(0.12, 0.09, 0.07) if k == 0 else Color(0.78, 0.68, 0.5)
 				var fat := 3.0 * (1 - k)
@@ -1025,6 +1052,12 @@ static func _draw_spot(c: CanvasItem, spot: Dictionary, used: bool, t: float) ->
 		"stone":
 			var body := Color(0.33, 0.31, 0.36) if used else Color(0.5, 0.44, 0.62)
 			_blob(c, p + Vector2(0, 16), 60.0, Color(0, 0, 0, 0.3))
+			var props = load("res://props.gd")
+			if props.has():
+				props.put(c, "standing_stone", p + Vector2(1, -18), Vector2(98, 0), 0.0, Color(0.55, 0.55, 0.6) if used else Color.WHITE)
+				if not used:
+					c.draw_arc(p, 76.0, t * 0.6, t * 0.6 + 4.6, 40, Color(0.9, 0.75, 1.0, glow), 3.0, true)
+				return
 			var slab := PackedVector2Array([p + Vector2(-44, 26), p + Vector2(-34, -44), p + Vector2(4, -66), p + Vector2(38, -36), p + Vector2(46, 28)])
 			c.draw_colored_polygon(slab, body)
 			slab.append(slab[0])
@@ -1037,6 +1070,11 @@ static func _draw_spot(c: CanvasItem, spot: Dictionary, used: bool, t: float) ->
 					_blob(c, p + Vector2.from_angle(i * 0.9) * (24.0 + 5.0 * (i % 3)), 9.0, Color(0.85, 0.82, 0.68))
 				return
 			_blob(c, p + Vector2(0, 26), 46.0, Color(0, 0, 0, 0.3))
+			var props = load("res://props.gd")
+			if props.has():
+				props.put(c, "egg", p + Vector2(0, -4), Vector2(0, 112))
+				c.draw_arc(p, 66.0, 0, TAU, 40, Color(1.0, 0.6, 0.8, glow), 3.0, true)
+				return
 			for k in 2:
 				var shell := Color(0.14, 0.1, 0.08) if k == 0 else Color(0.92, 0.88, 0.7)
 				for i in 5:

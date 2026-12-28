@@ -344,6 +344,17 @@ static func draw_flower(c: CanvasItem, p: Vector2, t: float, against: bool, angr
 	var blobs = load("res://world.gd")
 	var gust: float = (sin(t * 1.7) + 0.45 * sin(t * 3.1 + 1.0)) * (-1.0 if against else 1.0)
 	blobs._blob(c, p + Vector2(0, 12), 50.0, Color(0, 0, 0, 0.25))
+	var props = load("res://props.gd")
+	if props.has():
+		for i in 3:
+			var way := Vector2.from_angle(TAU * i / 3.0 + 0.5)
+			props.put(c, "false_flower_leaf", p + way * 40.0, Vector2(26, 56), way.angle() + PI / 2.0)
+		var top: Vector2 = p + Vector2(12.0, 2.5) * gust
+		for i in 5:
+			var way := Vector2.from_angle(TAU * i / 5.0 - PI / 2.0 + 0.06 * gust)
+			props.put(c, "false_flower_petal", top + way * 27.0, Vector2(38, 56), way.angle() + PI / 2.0, Color(1.0, 0.72, 0.72) if angry else Color.WHITE)
+		props.put(c, "false_flower_centre", top, Vector2(30, 0), 0.0, Color(1.0, 0.45, 0.45) if angry else Color.WHITE)
+		return
 	for i in 3:
 		var way := Vector2.from_angle(TAU * i / 3.0 + 0.5)
 		Garden._oval(c, blobs, p + way * 40.0, Vector2(27, 12), way.angle(), Color(0.13, 0.24, 0.1))

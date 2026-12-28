@@ -235,6 +235,10 @@ static func _oval(c: CanvasItem, p: Vector2, rx: float, ry: float, color: Color)
 
 ## A heap of earth full of holes, with ticks stirring in them.
 static func mound(c: CanvasItem, p: Vector2, r: float, flash: bool, t: float) -> void:
+	var props = load("res://props.gd")
+	if props.has():
+		props.put(c, "mound", p + Vector2(0, -2), Vector2(r * 2.6, 0), 0.0, Color(1.8, 1.6, 1.4) if flash else Color.WHITE)
+		return
 	var earth := Color(0.75, 0.6, 0.45) if flash else Color(0.5, 0.36, 0.24)
 	c.draw_circle(p, r * 1.25 + 4.0, Color(0.12, 0.08, 0.05))
 	c.draw_circle(p, r * 1.25, earth.darkened(0.25))
@@ -335,6 +339,8 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 			Orchid.draw(c, a)
 		"mound":
 			mound(c, p, r, a.hurt_t > 0.0, a.anim)
+		"dummy" when load("res://props.gd").has():
+			load("res://props.gd").put(c, "practice_dummy", o + Vector2(0, -r * 0.1), Vector2(0, r * 2.4), 0.0, Color(2, 2, 2) if a.hurt_t > 0.0 else Color.WHITE)
 		"dummy":
 			c.draw_rect(Rect2(o + Vector2(-4, -r * 0.2), Vector2(8, r * 1.2)), body.darkened(0.35))
 			c.draw_rect(Rect2(o + Vector2(-r, -r * 0.1), Vector2(r * 2.0, 7)), body.darkened(0.2))
