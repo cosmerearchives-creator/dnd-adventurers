@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Critters = preload("res://critters.gd")
 const GOLD := Color("ffca44")
 const INK := Color("291e32")
 const TOX := Color("c6fa54")
@@ -239,6 +240,9 @@ static func forest(c,center:Vector2,half:Vector2) -> void:
 
 
 static func wasp(c,p:Vector2,ang:float,t:float,k:float=1.0) -> void:
+	if Critters.has():
+		Critters.wasp(c,p,ang,0.52*k,t)
+		return
 	c.draw_set_transform(p,ang,Vector2.ONE*k)
 	c.draw_line(Vector2(-23,0),Vector2.ZERO,INK,4,true)
 	c.draw_circle(Vector2(-6,0),12,INK)

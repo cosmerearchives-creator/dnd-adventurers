@@ -89,7 +89,7 @@ for path in sorted(glob.glob(os.path.join(src, '*__*.png'))):
         lum = ImageEnhance.Contrast(im.convert('L')).enhance(1.2)
         im = Image.merge('RGBA', (lum.point(lambda v: min(255, int(v * 1.7))), lum.point(lambda v: int(v * 0.42)), lum.point(lambda v: int(v * 0.3)), alpha))
     el = key.split('/')[0]
-    if el == 'kit':  # pale grey, so the game can tint it with the world's colour
+    if el in ('kit', 'critter_ant'):  # pale grey, so the game can tint it with the world's or the colony's colour
         alpha = im.getchannel('A')
         lum = im.convert('L')
         solid = sorted(v for v, a_ in zip(lum.getdata(), alpha.getdata()) if a_ > 200)

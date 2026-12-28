@@ -191,6 +191,10 @@ static func zone(c: CanvasItem, z: Dictionary) -> void:
 
 ## A small ant, drawn facing along `dir`: body, head and a wiggle of legs.
 static func ant_glyph(c: CanvasItem, at: Vector2, dir: Vector2, size: float, phase: float) -> void:
+	var critters = load("res://critters.gd")
+	if critters.has():
+		critters.ant(c, at, dir.angle(), Color(1.0, 0.42, 0.3), size * 0.031, phase * 14.0)
+		return
 	var side: Vector2 = dir.orthogonal()
 	var dark := Color(0.35, 0.1, 0.07)
 	var red := Color(0.8, 0.28, 0.2)

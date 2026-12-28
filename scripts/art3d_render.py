@@ -300,6 +300,16 @@ for kind in ['imp', 'spitter', 'brute', 'warden']:
         layer(kind+'/'+pose, lambda: enemy(kind, 'body'))
     POSE[0] = False
 
+# ---------- the small wild creatures (critters.gd): whole animals, so each is only two or three quads ----------
+def whole(bug, slots):
+    for s in slots: part(bug, s)
+
+for key, bug, slots in [('critter_ant/legs', 'ant', ['legs']), ('critter_ant/top', 'ant', ['abdomen', 'body', 'gland', 'head']),
+                        ('critter_ant/jaws', 'ant', ['claws']), ('critter_wasp/legs', 'wasp', ['legs']),
+                        ('critter_wasp/top', 'wasp', ['body', 'gland', 'claws', 'head']), ('critter_wasp/wings', 'wasp', ['abdomen']),
+                        ('critter_spider/legs', 'spider', ['legs']), ('critter_spider/top', 'spider', ['abdomen', 'body', 'claws', 'head'])]:
+    layer(key, lambda: whole(bug, slots))
+
 # ---------- bosses built from the players' parts (positions from their boss scripts) ----------
 def strut(folder, root, knee, tip, height=0, thick=0.9):
     j, t = ends_leg(folder)

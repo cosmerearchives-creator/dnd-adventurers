@@ -1,6 +1,7 @@
 extends RefCounted
 
 ## One colony per round. Only plain values cross the network. Targets stay on the host.
+const Critters = preload("res://critters.gd")
 const AMBER := Color("ffcd62")
 const CREAM := Color("fff1be")
 const RED := Color("ff765b")
@@ -292,6 +293,14 @@ func update(map, arena, dt: float) -> void:
 
 
 static func ant(c: CanvasItem, p: Vector2, angle: float, color: Color, size := 1.0, jaws := false) -> void:
+	if Critters.has():
+		Critters.ant(c, p, angle, color.lightened(0.15), size * 0.24, (p.x + p.y) * 0.25, jaws)
+		return
+	_drawn_ant(c, p, angle, color, size, jaws)
+
+
+## The plain shapes: without the sprites, and for the queen until her own models are made.
+static func _drawn_ant(c: CanvasItem, p: Vector2, angle: float, color: Color, size: float, jaws: bool) -> void:
 	var d := Vector2.from_angle(angle) * size
 	var n := d.orthogonal()
 	var limbs := PackedVector2Array()
@@ -403,7 +412,7 @@ func draw_queen(c: CanvasItem, t: float) -> void:
 	for s in [-1,1]:
 		c.draw_line(Vector2(0,-6),Vector2(s*48, -29),Color("c7ad8c"),18,true)
 		c.draw_line(Vector2(0,5),Vector2(s*51, 12),Color("9f8471"),12,true)
-	ant(c, Vector2.ZERO, -PI / 2 + sin(t * 2) * 0.06, Color("f39b46"), 5.4, hostile)
+	_drawn_ant(c, Vector2.ZERO, -PI / 2 + sin(t * 2) * 0.06, Color("f39b46"), 5.4, hostile)
 	c.draw_polyline(PackedVector2Array([Vector2(-15,-43),Vector2(-11,-34),Vector2(0,-46),Vector2(11,-34),Vector2(15,-43)]), AMBER, 5, true)
 	for s in [-1,1]:
 		c.draw_circle(Vector2(s * 8, -27), 4, INK)
@@ -495,6 +504,12 @@ func draw(c: CanvasItem, map) -> void:
 					continue
 				var warn: bool = map.shift_warn(f)
 				var strain: float = state.strain[f.bridge] / 2.35
+				if Critters.has():
+					for j in 3:
+						for k in 9:
+							var at := Vector2(-112 + k * 28, f.box.position.y + 19 + j * 35 + sin(t * 15 + k) * (6 if warn else strain * 3))
+							ant(c, at, 0.0 if j % 2 else PI, RED if warn else AMBER.lerp(RED, strain), 1.15)
+					continue
 				var legs := PackedVector2Array()
 				var bodies := PackedVector2Array()
 				var heads := PackedVector2Array()

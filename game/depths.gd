@@ -1,6 +1,7 @@
 extends RefCounted
 ## One simulation per loaded world. Only plain visual state travels to clients.
 const Court = preload("res://seamstress.gd")
+const Critters = preload("res://critters.gd")
 const INK := Color("141429")
 const THREAD := Color("cbe2ef")
 const LILAC := Color("9983dd")
@@ -178,6 +179,7 @@ func tick(arena,dt:float) -> void:
 				prey=a
 				near=a.pos.distance_to(bug.p)
 		if prey!=null:
+			bug.ang=bug.p.angle_to_point(prey.pos)
 			bug.p=bug.p.move_toward(prey.pos,dt*166)
 			if near<35 and bug.wait<=0:
 				arena.terrain(prey,4,PINK)
@@ -296,7 +298,10 @@ static func trunk(c,p:Vector2,t:float) -> void:
 		c.draw_circle(p+Vector2.from_angle(j+t*0.3)*46,3,Color("86ffcf"))
 
 
-static func small_spider(c,p:Vector2,t:float) -> void:
+static func small_spider(c,p:Vector2,t:float,ang:float=PI/2) -> void:
+	if Critters.has():
+		Critters.spider(c,p,ang,0.35,t*11.0,Color(1.55,1.4,1.8))
+		return
 	for j in 4:
 		var y:=j*4-6
 		var v:=Vector2(15+sin(j+t*11)*3,y*1.7)
@@ -362,12 +367,15 @@ func draw(c:CanvasItem,view:Rect2,t:float) -> void:
 				var lurk:=p+Vector2(cos(t)*215,sin(t)*123)
 				if state.pulse>0:
 					lurk=lurk.lerp(state.at,clampf((1.25-state.pulse)*1.5,0,1))
-				for j in 4:
+				if Critters.has():
+					Critters.spider(c,lurk,PI/2,0.95,t*(9.0 if state.pulse>0 else 2.0),Color(0.62,0.55,0.8))
+				else:
+					for j in 4:
+						for side in [-1,1]:
+							c.draw_polyline(PackedVector2Array([lurk,lurk+Vector2(side*36,(j-1.5)*18),lurk+Vector2(side*59,(j-1.5)*32)]),INK,6,true)
+					c.draw_circle(lurk,29,INK)
 					for side in [-1,1]:
-						c.draw_polyline(PackedVector2Array([lurk,lurk+Vector2(side*36,(j-1.5)*18),lurk+Vector2(side*59,(j-1.5)*32)]),INK,6,true)
-				c.draw_circle(lurk,29,INK)
-				for side in [-1,1]:
-					c.draw_circle(lurk+Vector2(side*8,14),4,PINK)
+						c.draw_circle(lurk+Vector2(side*8,14),4,PINK)
 			"crossing":
 				c.draw_rect(Rect2(p-Vector2(194,315),Vector2(388,630)),Color("0d1124"))
 				for side in [-1,1]:
@@ -400,7 +408,7 @@ func draw(c:CanvasItem,view:Rect2,t:float) -> void:
 						c.draw_circle(knot,12,GOLD)
 						c.draw_arc(knot,7,0,TAU,7,INK,3,true)
 					if b.repair>0:
-						small_spider(c,y+Vector2(408*progress-204,0),t)
+						small_spider(c,y+Vector2(408*progress-204,0),t,0.0)
 			"brood","bundles":
 				if key=="bundles":
 					for side in [-1,1]:
@@ -432,6 +440,6 @@ func draw(c:CanvasItem,view:Rect2,t:float) -> void:
 						c.draw_circle(v+Vector2(3,-4),6,LILAC)
 					c.draw_arc(item.p,61,-PI/2,-PI/2+TAU*maxf(item.warm,0.001),40,PINK,4,true)
 	for bug in state.lings:
-		small_spider(c,bug.p,t)
+		small_spider(c,bug.p,t,bug.get("ang",PI/2))
 	for pal in state.pals:
 		Court.beetle(c,pal.p,Color("86ebce"))
