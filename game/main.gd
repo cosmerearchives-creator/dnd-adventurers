@@ -5173,6 +5173,24 @@ func _monster_shots() -> void:
 				Bugs.draw_monster(sheet, kind, Vector2(x, 200 + row * 310), -PI / 2.0, r, Arena.Art.tint(a), 0.0, row == 1, row == 1)
 			x += 300.0 if kind != "brute" else 360.0)
 	await _shot("monsters")
+	sheet.visible = false
+	var others := Node2D.new()
+	add_child(others)
+	others.draw.connect(func():
+		others.draw_rect(Rect2(0, 0, 1280, 720), Color(0.31, 0.29, 0.33))
+		var kinds := ["emoth", "cricket", "lacewing", "clicker", "lure", "tumbler", "marshal", "needlewing", "fiddler", "hermit", "trapdoor"]
+		for i in kinds.size():
+			var a := Arena.Actor.new()
+			a.kind = kinds[i]
+			a.radius = Data.FOES[kinds[i]].r * 1.6
+			a.pos = Vector2(160 + 240 * (i % 5), 150 + 220 * (i / 5))
+			a.look = Vector2.UP
+			a.facing = Vector2.UP
+			a.mind = {"mode": "open" if a.kind == "lure" else "guard", "mark": a.pos, "dir": Vector2.UP}
+			Arena.Art.actor(others, a, false, false)
+			others.draw_set_transform(Vector2.ZERO)
+			others.draw_string(ThemeDB.fallback_font, a.pos + Vector2(-100, 100), Data.FOES[a.kind].name, 1, 200, 18))
+	await _shot("monsters2")
 	get_tree().quit()
 
 

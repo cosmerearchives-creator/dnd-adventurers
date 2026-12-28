@@ -379,4 +379,113 @@ KIT = {
 }
 for key, recipe in KIT.items():
     layer(key, recipe)
+
+# ---------- the other regular enemies, put together from existing pieces ----------
+def limbs(folder, lines):
+    legs(lambda i, c: folder, lines + [[(-x, y) for x, y in l] for l in lines])
+
+def arm(folder_r, folder_l, root, tip, side=None, height=14):
+    SIDE[0] = side; claws(folder_r, folder_l, root, tip, height); SIDE[0] = None
+
+def emoth(ready):
+    fit_box('Moth - Thorax', (-11, -20, 11, 26), 18)
+    fit_box('Moth - Head', (-14, -36, 14, -14), 27)
+    if ready: arm('Moth - Claw', 'Moth - Claw', (8, -18), (20, -46))
+
+def lacewing(ready):
+    fit_box('Dragonfly - Tail', (-6, -2, 6, 34), 8)
+    fit_box('Dragonfly - Thorax', (-9, -16, 9, 6), 18)
+    fit_box('Dragonfly - Head', (-13, -30 if ready else -27, 13, -10 if ready else -9), 27)
+
+def cricket(ready):
+    fit_box('Pill Bug - Abdomen', (-13, -4, 13, 36), 8)
+    fit_box('Beetle - Thorax', (-15, -20, 15, 5), 18)
+    fit_box('Ant - Head', (-10, -31, 10, -13), 27)
+    arm('Pill Bug - Right Claw', 'Pill Bug - Left Claw', (9, -13), (33, -30) if ready else (22, -38))
+
+def clicker(ready):
+    wing_pair('Beetle - Elytron', (0, -8, 13, 36), 12, 1.0)
+    fit_box('Beetle - Thorax', (-15, -23, 15, -2), 18)
+    fit_box('Beetle - Head', (-10, -34, 10, -19), 27)
+
+for kind, recipe, lines in [
+        ('emoth', emoth, None), ('lacewing', lacewing, None),
+        ('cricket', cricket, [[(11, 2), (24, 0), (30, 8)], [(10, 10), (25, 14), (22, 34)]]),
+        ('clicker', clicker, [[(10, -8), (21, -14), (25, -23)], [(11, 3), (24, 4), (28, 13)], [(9, 14), (19, 22), (20, 32)]])]:
+    if kind == 'emoth':
+        layer(kind+'/legs', lambda: wing_pair('Moth - Wing', (3, -28, 46, 34), 8, 1.0))
+    elif kind == 'lacewing':
+        layer(kind+'/legs', lambda: (wing_pair('Dragonfly - Fore Wing', (4, -28, 48, -1), 8), wing_pair('Dragonfly - Hind Wing', (3, 2, 30, 36), 7)))
+    else:
+        layer(kind+'/legs', lambda: limbs('Beetle - Leg' if kind == 'clicker' else 'Pill Bug - Leg Left', lines))
+    layer(kind+'/calm', lambda: recipe(False))
+    layer(kind+'/ready', lambda: recipe(True))
+
+def frontier_legs(folder):
+    limbs(folder, [[(12, y), (31, y-5), (39, y+7)] for y in (-12, 2, 16)])
+
+def tumbler():
+    frontier_legs('Beetle - Leg')
+    wing_pair('Beetle - Elytron', (0, -6, 24, 38), 10, 1.0)
+    fit_box('Beetle - Thorax', (-23, -28, 23, 3), 18)
+    fit_box('Beetle - Head', (-14, -40, 14, -20), 27)
+    lay('Stampede - Nose Horn', (0, 1), (0, -30), (0, -62), 36)
+
+def marshal():
+    frontier_legs('Ant - Leg')
+    fit_box('Ant - Abdomen', (-18, -3, 18, 38), 8, 1.05)
+    fit_box('Ant - Thorax', (-19, -24, 19, 6), 18)
+    fit_box('Ant - Head', (-19, -46, 19, -17), 27)
+
+def needle():
+    frontier_legs('Wasp - Leg')
+    lay('Thorn - Stinger', (0, 1), (0, 22), (0, 56), 6)
+    fit_box('Colony - Ant Gaster', (-16, -2, 16, 36), 10)
+    fit_box('Wasp - Thorax', (-17, -26, 17, 4), 18)
+    fit_box('Wasp - Head', (-17, -46, 17, -22), 27)
+
+# the shore's crabs and the Trapdoor Spider: facing up, the same places islander.gd draws them
+def shore_legs(folder):
+    lines = []
+    for j in range(4):
+        x = j*13 - 21
+        lines.append([(14, -x), (46, -1.6*x), (67, -(2*x+9))])
+    limbs(folder, lines)
+
+def crab_body():
+    shore_legs('Crab - Leg')
+    fit_box('Crab - Thorax', (-31, -28, 31, 30), 18)
+    fit_box('Crab - Head', (-14, -38, 14, -16), 27)
+
+def fiddler():
+    crab_body()
+    arm('Crab - Claw', 'Crab - Claw', (24, -12), (46, -82), False)
+    arm('Crab - Claw', 'Crab - Claw', (24, -14), (34, -54), True)
+
+def hermit():
+    crab_body()
+    arm('Crab - Claw', 'Crab - Claw', (24, -14), (36, -56))
+    fit_box('Hollows - Rock Knob', (-22, -4, 22, 40), 34)
+
+def trapdoor():
+    shore_legs('Spider - Leg')
+    fit_box('Spider - Abdomen', (-23, 0, 23, 46), 10)
+    fit_box('Spider - Thorax', (-18, -28, 18, 8), 18)
+    fit_box('Spider - Head', (-17, -46, 17, -20), 27)
+    arm('Spider - Right Claw', 'Spider - Left Claw', (10, -34), (16, -62))
+
+def lure(tip):
+    limbs('Firefly - Leg', [[(8, -(j*10-12)), (20, -(j*14-17)), (31, -(j*18-23))] for j in range(3)])
+    fit_box('Beetle - Thorax', (-19, -18, 19, 23), 18)
+    fit_box('Firefly - Head', (-13, -30, 13, -10), 27)
+    arm('Slag Stag - Jaw', 'Slag Stag - Jaw', (12, -12), tip)
+
+FOES = {
+    'tumbler/top': tumbler, 'marshal/top': marshal, 'needlewing/top': needle,
+    'needlewing/wing': lambda: fit_box('Wasp - Wing', (9, -16, 58, 26), 30),
+    'fiddler/top': fiddler, 'hermit/top': hermit, 'trapdoor/top': trapdoor,
+    'lure/shut': lambda: lure((5, -50)), 'lure/open': lambda: lure((24, -48)),
+}
+for key, recipe in FOES.items():
+    layer(key, recipe)
 print('MISSING', sorted(missing))

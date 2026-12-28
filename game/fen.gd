@@ -256,6 +256,14 @@ static func draw_lure(c,a) -> void:
 	if mode=="open":
 		c.draw_circle(m.mark,58,Color(ROSE,0.22))
 		c.draw_arc(m.mark,58,0,TAU,32,ROSE,3,true)
+	var bugs = load("res://bugs.gd")
+	if bugs.atlas != null:
+		var light: Color = Color(1.8, 1.8, 1.8) if a.hurt_t > 0.0 else Color.WHITE
+		bugs._stamp(c, "lure/open" if mode=="open" else "lure/shut", Transform2D(a.facing.angle() + PI / 2.0, p), light)
+		c.draw_set_transform(p,a.facing.angle())
+		dot_light(c,Vector2(-17,0),GOLD,8)
+		c.draw_set_transform(Vector2.ZERO)
+		return
 	c.draw_set_transform(p,a.facing.angle())
 	for side in [-1,1]:
 		for j in 3:

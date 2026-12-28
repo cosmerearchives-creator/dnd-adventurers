@@ -232,6 +232,11 @@ static func beetle(c,p:Vector2,col:Color) -> void:
 static func draw(c:CanvasItem,a) -> void:
 	var pen=Kit.Pen.new(c,a,INK)
 	var large:bool=a.kind=="seamstress"
+	var bugs = load("res://bugs.gd")
+	if not large and bugs.atlas != null:
+		bugs._stamp(c, "trapdoor/top", pen.xf, Color(1.8, 1.8, 1.8) if pen.flash else Color.WHITE)
+		pen.done()
+		return
 	var shell:=Color("805598") if large else Color("855f57")
 	for j in 4:
 		var f:=sin(a.anim*5+j)*4

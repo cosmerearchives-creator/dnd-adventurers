@@ -26,6 +26,29 @@ def finish(im):
     return base
 
 
+# Borrowed pieces are dyed the enemy's own colour: shadow, middle, highlight.
+DYES = {
+    'cricket': ((45, 26, 14), (150, 101, 58), (245, 208, 150)),
+    'lacewing': ((20, 60, 45), (106, 200, 138), (232, 255, 240)),
+    'clicker': ((14, 18, 44), (66, 78, 132), (205, 214, 255)),
+    'tumbler': ((70, 26, 10), (222, 122, 50), (255, 224, 160)),
+    'marshal': ((70, 46, 6), (224, 176, 48), (255, 244, 180)),
+    'needlewing': ((48, 14, 70), (166, 86, 204), (245, 210, 255)),
+    'fiddler': ((66, 12, 10), (226, 66, 44), (255, 196, 150)),
+    'hermit': ((70, 24, 16), (214, 92, 62), (255, 214, 170)),
+    'trapdoor': ((34, 24, 58), (118, 92, 164), (232, 214, 255)),
+    'lure': ((28, 14, 52), (108, 72, 150), (240, 190, 226)),
+}
+
+
+def dye(im, dark, mid, light):
+    alpha = im.getchannel('A')
+    lum = ImageEnhance.Brightness(im.convert('L')).enhance(1.2)
+    im = ImageOps.colorize(lum, dark, light, mid=mid, midpoint=105).convert('RGBA')
+    im.putalpha(alpha)
+    return im
+
+
 def save(key, im):
     box = im.getchannel('A').point(lambda a: 255 if a > 8 else 0).getbbox()
     if box is None:
@@ -88,6 +111,12 @@ for path in sorted(glob.glob(os.path.join(src, '*__*.png'))):
                 if al and max(r, g, b) - min(r, g, b) < 40 and max(r, g, b) > 40:
                     v = (r + g + b) / 3
                     px[x, y] = (min(255, int(v * 1.7)), min(255, int(v * 1.3)), int(v * 0.5), al)
+    if el in DYES:
+        im = dye(im, *DYES[el])
+        if key == 'clicker/ready':  # it lights up before it clicks
+            alpha = im.getchannel('A')
+            im = ImageEnhance.Brightness(im.convert('RGB')).enhance(1.45).convert('RGBA')
+            im.putalpha(alpha)
     if key.endswith('/body'):
         band = split_band(im)
         if band:

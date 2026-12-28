@@ -197,6 +197,14 @@ static func draw(c:CanvasItem,a, preview_scale:float=1.0) -> void:
 	var d:Vector2=m.get("dir",a.facing) if mode in ["charge","hold","warn","rush","rest","surge","windup","wave"] else a.facing
 	if mode=="warn":
 		c.draw_line(p,p+d*175,Color(RED,0.6),24,true)
+	var bugs = load("res://bugs.gd")
+	if not big and bugs.atlas != null:
+		var light: Color = Color(1.8, 1.8, 1.8) if a.hurt_t > 0.0 else Color.WHITE
+		bugs._stamp(c, a.kind + "/top", Transform2D(d.angle() + PI / 2.0, Vector2.ONE * k, 0.0, p), light)
+		c.draw_set_transform_matrix(Transform2D.IDENTITY)
+		if mode=="exposed":
+			Kit.stars(c,a)
+		return
 	if k>0.02:
 		c.draw_set_transform(p,d.angle(),Vector2.ONE*k)
 		for s in [-1,1]:

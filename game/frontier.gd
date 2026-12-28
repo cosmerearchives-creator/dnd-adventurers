@@ -185,6 +185,18 @@ static func draw(c:CanvasItem,a) -> void:
 	if a.mind.has("aim"):
 		Kit.draw_path(c,a.pos,a.mind.aim,350,28)
 	var pen = Kit.Pen.new(c,a,INK)
+	var bugs = load("res://bugs.gd")
+	if bugs.atlas != null and not a.boss():
+		var light: Color = Color(1.8, 1.8, 1.8) if pen.flash else Color.WHITE
+		if k == 2:  # its wings blur as it hovers
+			var flutter: float = 0.16 * sin(a.anim * 40.0)
+			for s in [1.0, -1.0]:
+				bugs._stamp(c, "needlewing/wing", pen.xf * Transform2D(Vector2(s, 0), Vector2(0, 1), Vector2.ZERO) * Transform2D(flutter, Vector2.ZERO), light)
+		bugs._stamp(c, a.kind + "/top", pen.xf, light)
+		pen.done()
+		if a.mind.get("state","") == "rest" and a.rush_t <= 0:
+			Kit.stars(c,a)
+		return
 	for i in 3:
 		var y := i*14-12
 		pen.limbs([Vector2(12,y),Vector2(31,y-5),Vector2(39,y+7+sin(a.anim*9+i*3)*4)],4,col.darkened(0.4))
