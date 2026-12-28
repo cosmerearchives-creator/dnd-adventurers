@@ -34,6 +34,7 @@ extends RefCounted
 ##   wall   a, b                   a wall (a log in the grove); with period, phase and up it
 ##                                 rises out of the floor for `up` seconds, then sinks
 
+const Ground = preload("res://ground.gd")
 const Garden = preload("res://garden.gd")
 const Tide = preload("res://tide.gd")
 const Cinders = preload("res://cinders.gd")
@@ -1770,6 +1771,9 @@ func draw_platform(c: CanvasItem, t: float) -> void:
 			var ghost: PackedVector2Array = shape.duplicate()
 			ghost.append(shape[0])
 			c.draw_polyline(ghost, Color(0, 0, 0, 0.25), 2.0, true)
+	if Ground.has(theme) and not webbed() and not walled():
+		Ground.platform(c, theme, pieces, func(p): return not on_floor(p))
+		return
 	var under := Color(0.13, 0.09, 0.1)
 	c.draw_set_transform(Vector2(0, 14))
 	for i in pieces.size():

@@ -1,0 +1,139 @@
+"""Seamless ground pictures, shaded from a height map and lit from the upper left like the 3D sprites.
+Run with a Python that has numpy and Pillow; writes game/art3d/ground_*.png."""
+import math, os
+import numpy as np
+from PIL import Image
+
+N = 512
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'game', 'art3d')
+rng = np.random.default_rng(7)
+Y, X = np.mgrid[0:N, 0:N].astype(np.float32)
+
+
+def noise(scale):
+    """Smooth noise in -1..1 that wraps round; `scale` is roughly the size of a blob in pixels."""
+    f = np.fft.fftfreq(N)
+    r2 = f[None, :]**2 + f[:, None]**2
+    a = np.fft.ifft2(np.fft.fft2(rng.standard_normal((N, N))) * np.exp(-r2 * (scale*2.2)**2)).real
+    return (a / (np.abs(a).max() + 1e-9)).astype(np.float32)
+
+
+def near(cx, cy):
+    """Offsets from a point, the short way round the tile."""
+    return (X - cx + N/2) % N - N/2, (Y - cy + N/2) % N - N/2
+
+
+def mix(a, b, t):
+    return a + (np.array(b, np.float32) - a) * t[..., None]
+
+
+def light(col, h, strength=1.0):
+    gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / 2
+    gy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / 2
+    nz = 1.0 / np.sqrt(gx*gx + gy*gy + 1)
+    nx, ny = -gx*nz, -gy*nz
+    L = np.array((-0.45, -0.6, 0.66)); L /= np.linalg.norm(L)
+    lit = nx*L[0] + ny*L[1] + nz*L[2]
+    shine = np.clip(lit, 0, 1)**14 - L[2]**14
+    k = 1 + (lit - L[2]) * 0.9 * strength
+    return col * k[..., None] + (shine * 34 * strength)[..., None]
+
+
+def voronoi(n):
+    """Cells that wrap round: distance to the nearest edge, and which cell each pixel is in."""
+    side = int(math.sqrt(n))
+    pts = [((i + rng.uniform(.15, .85))*N/side, (j + rng.uniform(.15, .85))*N/side) for j in range(side) for i in range(side)]
+    wx, wy = X + noise(14)*9, Y + noise(14)*9
+    d1 = np.full((N, N), 1e9, np.float32); d2 = d1.copy(); who = np.zeros((N, N), int)
+    for i, (px, py) in enumerate(pts):
+        d = np.hypot((wx - px + N/2) % N - N/2, (wy - py + N/2) % N - N/2)
+        won = d < d1
+        d2 = np.where(won, d1, np.minimum(d2, d))
+        who = np.where(won, i, who)
+        d1 = np.where(won, d, d1)
+    return d2 - d1, who, len(pts)
+
+
+def save(name, col):
+    Image.fromarray(np.clip(col, 0, 255).astype(np.uint8)).save(os.path.join(OUT, name + '.png'))
+
+
+def lump(col, h, cx, cy, rx, ry, a, rise, tone, rib=False):
+    """A pebble or a fallen leaf lying on the ground, with a soft shadow below and to the right."""
+    dx, dy = near(cx + rx*.3, cy + ry*.45)
+    u, v = dx*math.cos(a) + dy*math.sin(a), -dx*math.sin(a) + dy*math.cos(a)
+    col *= (1 - 0.28*np.clip(1.25 - np.sqrt((u/rx)**2 + (v/ry)**2), 0, 1))[..., None]
+    dx, dy = near(cx, cy)
+    u, v = dx*math.cos(a) + dy*math.sin(a), -dx*math.sin(a) + dy*math.cos(a)
+    d = (u/rx)**2 + (np.abs(v)/ry)**2
+    if rib:  # pointed at both ends
+        d = (u/rx)**2 + np.abs(v)/(ry*np.clip(1 - (u/rx)**2, 0.02, 1))
+    inside = np.clip((1 - d)*min(rx, ry)/2.0, 0, 1)
+    dome = np.sqrt(np.clip(1 - d, 0, 1))
+    if rib:
+        dome = dome - 0.35*np.clip(1 - np.abs(v)/1.6, 0, 1)*(d < 1)
+    col = mix(col, tone, inside)
+    return col, np.maximum(h, inside*(h + dome*rise))
+
+
+def grove():
+    col = np.zeros((N, N, 3), np.float32) + (66, 82, 50)
+    col = mix(col, (84, 74, 50), np.clip(noise(46)*1.7, 0, 1))        # bare soil
+    col = mix(col, (78, 104, 54), np.clip(noise(30)*1.9 - .1, 0, 1))  # moss
+    h = noise(24)*5 + noise(6)*1.3 + noise(2.0)*0.8
+    col *= (1 + noise(2.5)*0.09 + noise(9)*0.06)[..., None]
+    for _ in range(170):  # leaf litter
+        tone = [(92, 120, 56), (112, 108, 54), (66, 94, 50), (116, 88, 50)][rng.integers(4)]
+        L = rng.uniform(8, 15)
+        col, h = lump(col, h, rng.uniform(0, N), rng.uniform(0, N), L, L*0.46, rng.uniform(0, 6.3), 2.2, tone, True)
+    for _ in range(46):  # pebbles
+        r = rng.uniform(3, 8)
+        col, h = lump(col, h, rng.uniform(0, N), rng.uniform(0, N), r, r*rng.uniform(.7, 1), rng.uniform(0, 3), r*0.8, (112, 112, 98))
+    save('ground_grove', light(col, h, 0.8))
+
+
+def around_grove():
+    col = np.zeros((N, N, 3), np.float32) + (13, 30, 26)
+    col *= (1 + noise(30)*0.3)[..., None]
+    h = noise(20)*4
+    for layer, (count, tone, size) in enumerate([(240, (19, 45, 34), 30), (150, (30, 66, 42), 34), (70, (46, 92, 48), 36)]):
+        for _ in range(count):
+            L = rng.uniform(size*.7, size*1.15)
+            jit = rng.uniform(.85, 1.15)
+            col, h = lump(col, h, rng.uniform(0, N), rng.uniform(0, N), L, L*0.42, rng.uniform(0, 6.3), 5.0, tuple(v*jit for v in tone), True)
+    save('ground_grove_around', light(col, h, 0.75))
+
+
+def lava_floor():
+    edge, who, n = voronoi(36)
+    col = np.zeros((N, N, 3), np.float32)
+    tones = np.array([(94, 74, 76), (86, 68, 72), (102, 82, 80), (90, 70, 68)], np.float32)
+    col += tones[rng.integers(0, 4, n)][who]
+    slab = np.clip(edge/11.0, 0, 1)
+    h = np.sqrt(slab)*7 + noise(16)*4 + noise(5)*1.6 + noise(1.8)*0.8
+    col *= (1 + noise(3)*0.09 + noise(20)*0.08)[..., None]
+    crack = np.clip(1 - edge/4.0, 0, 1)
+    col = mix(col, (44, 28, 30), crack)
+    col = light(col, h, 0.85)
+    col = mix(col, (168, 70, 34), crack*np.clip(noise(40)*2.2 - .5, 0, 1)*0.8)  # embers in a few cracks
+    save('ground_lava', col)
+
+
+def lava_sea():
+    edge, who, n = voronoi(30)
+    flow = noise(36)
+    col = np.zeros((N, N, 3), np.float32) + (150, 40, 14)
+    col = mix(col, (232, 100, 22), np.clip(flow*1.6 + .2, 0, 1))
+    crust = np.clip((edge - 9 - noise(10)*9)/6.0, 0, 1)*np.clip(.75 + noise(50)*1.4, 0, 1)
+    glow = np.clip(1 - np.abs(edge - 7)/13.0, 0, 1)
+    col = mix(col, (255, 184, 56), glow*np.clip(.55 + flow, 0, 1)*0.75)
+    rock = np.zeros((N, N, 3), np.float32) + (70, 27, 22)
+    rock *= (1 + noise(3)*0.14 + noise(14)*0.16)[..., None]
+    h = crust*7 + noise(8)*2.5*crust + noise(2.5)*0.8
+    lit = light(mix(col, (0, 0, 0), crust*0) , h*0, 0)
+    rock = light(rock, h, 0.9)
+    save('ground_lava_sea', lit + (rock - lit)*crust[..., None])
+
+
+for make in (grove, around_grove, lava_floor, lava_sea):
+    make()

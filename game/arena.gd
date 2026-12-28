@@ -4,6 +4,7 @@ extends Node2D
 
 signal finished(result: String)  # "won", "lost" or "quit"
 
+const Ground = preload("res://ground.gd")
 const Wildlife = preload("res://wildlife.gd")
 const Data = preload("res://data.gd")
 const Actor = preload("res://actor.gd")
@@ -190,7 +191,9 @@ func _ready() -> void:
 			var age: float = time + INTRO - maxf(0.0, intro_t)
 			var half: Vector2 = get_viewport_rect().size / 2.0 + Vector2(220, 220)
 			if map.backdrop == "lava":
-				Art.lava(c, age, 1.0, cam.position, half)
+				Ground.around(c, "lava", cam.position, half, Vector2(age * 7.0, age * 3.0))
+			elif map.theme == "grove" and not (map.nest or map.shore or map.colony or map.glow or map.webbed() or map.deadly()):
+				Ground.around(c, "grove", cam.position, half)
 			elif map.nest:
 				map.nest.forest(c, cam.position, half)
 			elif map.shore:
@@ -205,9 +208,11 @@ func _ready() -> void:
 				Art.sky(c, age, 1.0, cam.position, half)
 			else:
 				Art.surroundings(c, map.theme, age, cam.position, half)
+	lava_layer.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	add_child(lava_layer)
 	platform_layer = Layer.new()
 	platform_layer.show_behind_parent = true
+	platform_layer.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	platform_layer.painter = func(c):
 		var t: float = time + INTRO - maxf(0.0, intro_t)
 		if adventure:
