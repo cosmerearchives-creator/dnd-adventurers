@@ -137,3 +137,23 @@ def lava_sea():
 
 for make in (grove, around_grove, lava_floor, lava_sea):
     make()
+
+
+def surface(name, h, depth):
+    """A normal map from a height map, for ground that is lit in 3D."""
+    gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1))/2*depth
+    gy = (np.roll(h, -1, 0) - np.roll(h, 1, 0))/2*depth
+    n = np.dstack((-gx, gy, np.ones_like(h)))
+    n /= np.linalg.norm(n, axis=2)[..., None]
+    save(name, n*127.5 + 127.5)
+
+
+# The unlit colour and the bumps of the grove floor, for the 3D test.
+_keep, light_real = save, light
+heights = {}
+light = lambda col, h, strength=1.0: (heights.__setitem__('h', h), col)[1]
+save = lambda name, col: _keep('../proto3d/albedo_' + name, col)
+rng = np.random.default_rng(11)
+grove()
+save = _keep
+surface('../proto3d/normal_ground_grove', heights['h'], 1.0)
