@@ -22,3 +22,4 @@ __pycache__/
 /win-build/
 /web-build/
 /app/src/main/assets/
+game/models/*_Image_*.jpg

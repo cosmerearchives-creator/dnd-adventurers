@@ -5,6 +5,7 @@ extends Node2D
 signal finished(result: String)  # "won", "lost" or "quit"
 
 const Ground = preload("res://ground.gd")
+const View3D = preload("res://view3d.gd")
 const Wildlife = preload("res://wildlife.gd")
 const Data = preload("res://data.gd")
 const Actor = preload("res://actor.gd")
@@ -159,6 +160,7 @@ var radial_sel := -1  # slot chosen by the swipe, or -1
 var prev_held := [false, false, false, false, false, false, false]
 var swallow := true  # buttons still held from a menu do nothing until let go
 
+var view3d: Node3D = null  # the 3D arena, when this map has one and it was asked for
 
 func _ready() -> void:
 	diff = Data.DIFFICULTY[clampi(int(Game.data.get("ai", 1)), 0, 2)]
@@ -176,12 +178,20 @@ func _ready() -> void:
 		elif not adventure:
 			_spawn_enemies()
 	_load_map(map_id)
+	Art.modelled = false
+	if Game.threed and not adventure and map.id in View3D.MAPS:
+		view3d = View3D.new()
+		add_child(view3d)
+		view3d.setup(map)
+		Art.modelled = true
 	if net == "host":
 		_net_claim()
 	# Slow-changing scenery sits behind the actors and is only repainted now and then.
 	lava_layer = Layer.new()
 	lava_layer.show_behind_parent = true
 	lava_layer.painter = func(c):
+		if view3d:
+			return
 		if adventure:
 			if area != "" and World.large(area):
 				World.draw_land(c, area)
@@ -215,7 +225,7 @@ func _ready() -> void:
 	platform_layer.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	platform_layer.painter = func(c):
 		var t: float = time + INTRO - maxf(0.0, intro_t)
-		if adventure:
+		if adventure or view3d:
 			return
 		if map.shapes.is_empty():
 			Art.platform(c, radius, full_radius, t, Color(0.31, 0.29, 0.33), Color(0.24, 0.22, 0.27))
@@ -225,6 +235,8 @@ func _ready() -> void:
 	# Leaves hang over everything else.
 	cover_layer = Layer.new()
 	cover_layer.painter = func(c):
+		if view3d:
+			return  # the tall grass is really there
 		var half: Vector2 = get_viewport_rect().size / 2.0 + Vector2(90, 90)
 		map.draw_cover(c, actors.filter(func(a): return a.team == 0), Rect2(cam.position - half, half * 2.0) if adventure else Rect2())
 	add_child(cover_layer)
@@ -571,6 +583,9 @@ func _process(delta: float) -> void:
 		var view := get_viewport_rect().size
 		cam.zoom = Vector2.ONE * (1.0 if map.shapes.is_empty() else minf(1.0, minf(view.x / 1180.0, view.y / 700.0)))
 	cam.offset = Vector2(randf_range(-shake, shake), randf_range(-shake, shake))
+	if view3d:
+		view3d.follow(cam, get_viewport_rect().size, actors, me)
+		cam.zoom.y = cam.zoom.x * View3D.SQUASH
 	if practice:
 		_practice_upkeep(delta)
 	else:
@@ -2366,7 +2381,8 @@ func _draw() -> void:
 		map.glow.viewer = me.team
 	if map.colony:
 		map.colony.viewer = me.team
-	map.draw_floor(self, view)
+	if view3d == null:
+		map.draw_floor(self, view)
 	if adventure and area != "":
 		var w := world_state()
 		World.draw_things(self, area, w.chests + w.used, w.petals, time, view, int(w.fed))

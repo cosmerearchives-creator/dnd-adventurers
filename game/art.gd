@@ -255,6 +255,9 @@ static func mound(c: CanvasItem, p: Vector2, r: float, flash: bool, t: float) ->
 			c.draw_circle(at, r * 0.1, Color(0.85, 0.25, 0.2))
 
 
+static var modelled := false  # the 3D view draws the bugs themselves; only what floats over them is drawn here
+
+
 static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 	# In hiding she looks just like the false flowers: no shadow, no health bar.
 	if Wildlife.species.has(a.kind) and not a.under:
@@ -292,7 +295,8 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 		p.y -= (12.0 if a.mind.get("swoop", 0.0) > 0.0 else 22.0) + 3.0 * sin(a.anim * 4.0)
 	var r: float = a.radius
 	var bob: float = sin(a.anim * 9.0) * 2.0 if a.move != Vector2.ZERO else 0.0
-	_oval(c, a.pos + Vector2(0, r * 0.7), r * 1.05, r * 0.45, Color(0, 0, 0, 0.35))
+	if not modelled:
+		_oval(c, a.pos + Vector2(0, r * 0.7), r * 1.05, r * 0.45, Color(0, 0, 0, 0.35))
 	if is_me:
 		c.draw_arc(p, r + (21.0 if a.kind == "wizard" else 8.0), 0, TAU, 40, Color(1, 1, 1, 0.55), 2.5, true)
 	if a.aura_t > 0.0:
@@ -305,13 +309,17 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 	if a.kind == "dummy" and a.hurt_t > 0.0:
 		body = Color.WHITE
 	var o := p + Vector2(0, bob)
-	match a.kind:
+	var shown: String = a.kind
+	if modelled and a.kind in ["errand", "imp", "spitter", "brute", "warden"]:
+		shown = ""
+	match shown:
 		"wizard":
 			var parts: Dictionary = Bugs.build(a.spells, a.base if a.base != "" else a.element)
 			var walk: float = sin(a.anim * 16.0) if a.move != Vector2.ZERO else 0.0
 			# The models carry their family's colours, so a ring underneath says whose side it is on.
 			c.draw_arc(p, a.radius * 1.35, 0.0, TAU, 32, Color(a.color, 0.95), 3.5, true)
-			Bugs.draw(c, parts, p, a.look.angle(), BUG_SIZE, a.color, walk, a.act_slot if a.act_t > 0.0 else -1, a.hurt_t > 0.0, a.growth, a.base)
+			if not modelled:
+				Bugs.draw(c, parts, p, a.look.angle(), BUG_SIZE, a.color, walk, a.act_slot if a.act_t > 0.0 else -1, a.hurt_t > 0.0, a.growth, a.base)
 		"errand":
 			var walk: float = sin(a.anim * 20.0) if a.move != Vector2.ZERO else 0.0
 			var grow: float = 1.0 if a.burrow_t <= 0.0 else clampf(a.burrow_t / 0.5, 0.0, 1.0)

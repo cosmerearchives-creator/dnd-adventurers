@@ -321,6 +321,14 @@ func show_title(on_sound: bool = false, on_difficulty: bool = false, on_race: bo
 		var go := UI.button(entry[0] + (" (the host starts)" if guest else ""), entry[1], 50)
 		go.disabled = guest
 		box.add_child(go)
+	var trial := HBoxContainer.new()
+	trial.add_theme_constant_override("separation", 6)
+	box.add_child(trial)
+	for entry in [["3D Test", true], ["Same in 2D", false]]:
+		var t := UI.button(entry[0], start_grass_test.bind(entry[1]), 44)
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		t.add_theme_font_size_override("font_size", 24)
+		trial.add_child(t)
 	var learn := HBoxContainer.new()
 	learn.add_theme_constant_override("separation", 6)
 	box.add_child(learn)
@@ -779,6 +787,29 @@ func _apply_picks(picks: Array, slot: int) -> void:
 		else:
 			kits[m][slot] = picks[m]
 			levels[m][slot] = 1
+
+
+## A fight on the Tall Grass with a ready-made team, to try the 3D arena against the 2D one.
+func start_grass_test(three: bool) -> void:
+	Game.threed = three
+	duel = {}
+	levels = []
+	bases = ["beetle", "fire", "grass"]
+	kits = [Data.kit("beetle"), Data.kit("fire"), Data.kit("grass")]
+	pool = ["beetle", "fire", "grass"]
+	round_index = 2
+	run_maps = Maps.ids()
+	while run_maps.size() < Data.ROUNDS.size():
+		run_maps.append("grass")
+	run_maps[round_index] = "grass"
+	_clear_screen()
+	start_round()
+	arena.finished.disconnect(_on_round_finished)
+	arena.finished.connect(func(_result):
+		arena.queue_free()
+		arena = null
+		Game.threed = false
+		show_title())
 
 
 func start_practice() -> void:

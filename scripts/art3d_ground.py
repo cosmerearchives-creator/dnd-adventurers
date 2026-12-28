@@ -152,8 +152,8 @@ def surface(name, h, depth):
 _keep, light_real = save, light
 heights = {}
 light = lambda col, h, strength=1.0: (heights.__setitem__('h', h), col)[1]
-save = lambda name, col: _keep('../proto3d/albedo_' + name, col)
+save = lambda name, col: _keep('../models/albedo_' + name, col)
 rng = np.random.default_rng(11)
 grove()
 save = _keep
-surface('../proto3d/normal_ground_grove', heights['h'], 1.0)
+surface('../models/normal_ground_grove', heights['h'], 1.0)

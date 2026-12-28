@@ -13,6 +13,7 @@ var _players: Array = []
 var _last := {}
 var _next := 0
 
+var threed := false  # draw arena maps that have 3D scenery in 3D (not saved)
 
 func _ready() -> void:
 	load_save()
