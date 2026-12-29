@@ -1396,17 +1396,20 @@ func _sync_bugs() -> void:
 		seen[a] = true
 		var key: String = a.kind
 		var parts := {}
+		var chassis := ""  # the thorax every bug is built on; it is none of the six ability parts
 		if a.kind == "wizard":
 			parts = Bugs.build(a.spells, a.base if a.base != "" else a.element)
+			chassis = Bugs._chassis(parts, a.base)
 		elif a.kind == "errand":
 			parts = Bugs.errand_parts(a.spells[Data.MELEE])
+			chassis = "ant"
 		if not parts.is_empty():
-			key = str(parts.values())
+			key = chassis + str(parts.values())
 		if bugs.has(a) and bugs[a].key != key:
 			bugs[a].node.queue_free()
 			bugs.erase(a)
 		if not bugs.has(a):
-			bugs[a] = _build_bug(a.kind, key, parts)
+			bugs[a] = _build_bug(a.kind, key, parts, chassis)
 		_pose(a, bugs[a], watcher)
 	for a in bugs.keys():
 		if not seen.has(a):
@@ -1414,12 +1417,12 @@ func _sync_bugs() -> void:
 			bugs.erase(a)
 
 
-func _build_bug(kind: String, key: String, parts: Dictionary) -> Dictionary:
+func _build_bug(kind: String, key: String, parts: Dictionary, chassis := "") -> Dictionary:
 	var node := Node3D.new()
 	add_child(node)
 	var names: Array = [kind]
 	if not parts.is_empty():
-		names = []
+		names = [Bugs._chassis(parts, chassis) + "_body"]
 		for slot in parts:
 			names.append(parts[slot] + "_" + slot)
 	var b := {"node": node, "key": key, "legs": [], "wings": [], "claws": [], "meshes": [], "flash": false}
