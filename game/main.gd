@@ -5477,6 +5477,7 @@ func _first_meadow_test() -> void:
 			await _shot("first_%d" % mode)
 	await _meadow_life_check(land, check, render)
 	await _discovery_check(land, check, render)
+	await _town_check(land, check, render)
 	arena.load_area("warren", "", Vector2(0,-480))
 	arena.travel_to = "n"
 	arena._process(0.033)
@@ -5658,6 +5659,202 @@ func _discovery_check(land: Dictionary, check: Callable, render: bool) -> void:
 			print("PERF find %s %d: %d fps, %d triangles" % [name, mode, Engine.get_frames_per_second(), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
 	arena.set_process(false)
 	arena.world_state().guide = []
+	arena.bloom_camera = 2
+
+
+## Villages: where they stand, talking, services, their troubles and what is saved.
+func _town_check(_old: Dictionary, check: Callable, render: bool) -> void:
+	var Town = preload("res://town.gd")
+	var World = preload("res://world.gd")
+	var crowded := 0
+	for n in 40:
+		World.prepare(n * 977 + 3, true)
+		var one: Dictionary = World.AREAS.first_meadow
+		for v in one.towns:
+			crowded += one.camps.filter(func(c): return not str(c[3]).begins_with("raid") and Vector2(c[0], c[1]).distance_to(v.at) < 430.0).size()
+			crowded += one.sites.filter(func(site): return Rect2(site.at - site.reach, site.reach * 2.0).grow(100.0).has_point(v.at)).size()
+	World.prepare(int(arena.adv.seed), true)
+	check.call(crowded == 0, "in 40 layouts no village is crowded by a camp or site (%d)" % crowded)
+	var land: Dictionary = arena.area_def()
+	arena.bloom_camera = 0
+	var w: Dictionary = arena.world_state()
+	for key in ["town", "silk", "lost", "healed", "amber", "clock"]:
+		w.erase(key)
+	w.found = []
+	w.cleared = []
+	check.call(land.towns.size() == 4, "four villages")
+	var bad := 0
+	for village in land.towns:
+		for camp in land.camps:
+			if not str(camp[3]).begins_with("raid") and Vector2(camp[0], camp[1]).distance_to(village.at) < 430.0:
+				bad += 1
+		for feature in land.f:
+			if not feature.has("hut") and feature.has("p") and feature.p.distance_to(village.at) < 300.0:
+				bad += 1
+	check.call(bad == 0, "villages stand on clear ground, away from camps (%d)" % bad)
+	var go := func(p: Vector2):
+		for a in arena.actors:
+			if a.team != 0:
+				a.alive = false
+		if arena.paused:
+			arena.toggle_pause()
+		arena.me.pos = p
+		arena.me.placed = false
+		arena.cam.position = p
+		arena.map.follow(p)
+		arena._stir(0.3)
+		arena.me.pos = p
+		arena.me.placed = false
+		arena.banner_t = 0.0
+		Town.step(arena, 0.1)
+	var page := func(): return arena.pause_layer.get_child(0)
+	var talk := func(village: Dictionary, role: String):
+		go.call(village.at + Vector2(0, 260))  # step away first
+		for one in Town.people(village, w):
+			if one.role == role:
+				go.call(one.at + Vector2(0, 30))
+		await get_tree().process_frame
+		if arena.overlay != "talk":
+			return false
+		page.call().t = 1.0
+		return arena.talk_ref.role == role
+	var first: Dictionary = land.towns[0]
+	go.call(first.at + Vector2(0, 260))
+	check.call(w.found.has("town 0"), "arriving marks a village as visited")
+	check.call(preload("res://discovery.gd").waypoints(land, w).any(func(o): return o.name == first.name), "and it can be travelled back to")
+	check.call(await talk.call(first, "villager"), "walking up to someone starts a conversation")
+	await get_tree().process_frame
+	check.call(get_viewport().gui_get_focus_owner() != null, "a controller has a button to press")
+	var back := InputEventJoypadButton.new()
+	back.button_index = JOY_BUTTON_B
+	back.pressed = true
+	arena._unhandled_input(back)
+	Town.step(arena, 0.1)
+	check.call(not arena.paused and arena.overlay == "", "B leaves, and it does not start again underfoot")
+	# Each village's trouble, start to finish.
+	for i in 4:
+		var village: Dictionary = land.towns[i]
+		check.call(await talk.call(village, "elder"), "%s: the elder speaks" % village.name)
+		if arena.overlay != "talk":
+			continue
+		page.call().finish()
+		check.call(Town.state(w, i) == 0, "nothing to report yet")
+		page.call().accept()
+		check.call(Town.state(w, i) == 1 and w.guide.size() == 2, "the trouble is taken on, with a way to it")
+		match Town.VILLAGES[i].kind:
+			"raid":
+				go.call(village.goal + Vector2(0, 600))
+				var id := "first_meadow#%d" % village.camp
+				arena._stir(0.3)
+				w.cleared.append(id)
+			"lost":
+				go.call(village.goal)
+				check.call(w.get("lost", false), "the forager is found")
+			"silk":
+				for p in village.bundles:
+					go.call(p)
+				check.call(w.get("silk", []).size() == 3, "all the silk is gathered")
+		check.call(await talk.call(village, "elder"), "back to the elder")
+		if arena.overlay != "talk":
+			continue
+		var amber := int(w.get("amber", 0))
+		page.call().finish()
+		check.call(Town.state(w, i) == 2 and int(w.amber) == amber + 30, "%s is helped and pays once" % village.name)
+		page.call().t = 1.0
+		page.call().finish()
+		check.call(int(w.amber) == amber + 30, "and only once")
+	check.call(Town.price(0, w, "jelly") == 16 and Town.price(1, w, "jelly") == 20, "a helped village lowers its prices")
+	# Services.
+	w.amber = 0
+	check.call(await talk.call(first, "merchant"), "the merchant speaks")
+	var jelly: int = arena.adv.jelly
+	page.call().buy("jelly")
+	check.call(arena.adv.jelly == jelly, "no amber, no jelly")
+	w.amber = 100
+	page.call().t = 1.0
+	page.call().buy("jelly")
+	check.call(arena.adv.jelly == jelly + 1 and w.amber == 84, "amber buys jelly")
+	page.call().t = 1.0
+	page.call().buy("chart")
+	check.call(w.fog.count("1") > 300, "a chart uncovers the district")
+	check.call(await talk.call(first, "healer"), "the healer speaks")
+	arena.me.hp = 1.0
+	page.call().heal()
+	check.call(arena.me.hp >= arena.me.max_hp - 0.5, "healed")
+	arena.me.hp = 1.0
+	page.call().t = 1.0
+	page.call().heal()
+	check.call(arena.me.hp < 2.0 and Town.heal_wait(0, w) > 0.0, "the healer must rest between")
+	var stop: int = Town.trader_village(w)
+	go.call(first.at + Vector2(0, 260))
+	go.call(first.at + Town.BED)
+	await get_tree().process_frame
+	check.call(arena.overlay == "talk" and arena.talk_ref.role == "bed", "the leaf bed")
+	if arena.overlay == "talk":
+		page.call().t = 1.0
+		page.call().rest()
+		check.call(Town.trader_village(w) == (stop + 1) % 4 and Town.heal_wait(0, w) == 0.0 and arena.me.hp > 1.0, "resting passes the time")
+	var host: Dictionary = land.towns[Town.trader_village(w)]
+	check.call(await talk.call(host, "trader"), "the trader has moved there")
+	if arena.paused:
+		arena.toggle_pause()
+	# The guards keep foes off.
+	var id := "first_meadow#%d" % land.towns[0].camp
+	w.cleared.erase(id)
+	arena.actors = arena.actors.filter(func(a): return a.team == 0)
+	arena.map.follow(land.towns[0].goal)
+	arena.me.pos = land.towns[0].goal + Vector2(0, 700)
+	arena.me.placed = false
+	arena._stir(0.3)
+	var beasts: Array = arena.actors.filter(func(a): return a.alive and a.camp == id)
+	check.call(not beasts.is_empty(), "the raiders are in their camp")
+	if not beasts.is_empty():
+		var beast = beasts[0]
+		beast.awake = true
+		beast.pos = first.at + Vector2(0, 250)
+		arena.me.pos = first.at
+		arena.me.placed = false
+		Town.step(arena, 0.1)
+		check.call(not beast.awake and beast.going_home, "a chase ends at the village")
+	var saved = JSON.parse_string(JSON.stringify(w))
+	check.call(Town.state(saved, 2) == 2 and saved.amber > 0 and saved.silk.size() == 3 and saved.lost, "village progress is saved")
+	if arena.paused:
+		arena.toggle_pause()
+	if not render:
+		arena.bloom_camera = 2
+		return
+	start_adventure("great_wilds")
+	await _wait(0.6)
+	land = arena.area_def()
+	arena.set_process(true)
+	for i in 4:
+		var village: Dictionary = land.towns[i]
+		for mode in ([0, 1, 2] if i == 0 else [2]):
+			arena.bloom_camera = mode
+			for a in arena.actors:
+				if a.team != 0:
+					a.alive = false
+			arena.me.pos = village.at + Vector2(0, 300)
+			arena.me.placed = false
+			arena.me.facing = Vector2.UP
+			arena.me.look = Vector2.UP
+			arena.map.follow(arena.me.pos)
+			arena._stir(0.3)
+			arena.cam.position = arena.me.pos
+			arena.me.reborn_t = 99.0
+			await _wait(1.2)
+			arena.banner_t = 0.0
+			await _wait(0.1)
+			await _shot("town_%d_%d" % [i, mode])
+			print("PERF town %d view %d: %d fps, %d triangles" % [i, mode, Engine.get_frames_per_second(), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
+	arena.bloom_camera = 0
+	arena.world_state().amber = 40
+	var merchant: Dictionary = Town.people(land.towns[0], arena.world_state()).filter(func(o): return o.role == "merchant")[0]
+	arena.open_talk(land.towns[0], merchant)
+	await _wait(0.8)
+	await _shot("town_talk")
+	arena.toggle_pause()
+	arena.set_process(false)
 	arena.bloom_camera = 2
 
 

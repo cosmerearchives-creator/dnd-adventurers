@@ -138,6 +138,9 @@ static func waypoints(land: Dictionary, w: Dictionary) -> Array:
 	for one in land.finds.landmarks:
 		if found(w, one.id):
 			out.append({"name": one.name, "at": one.at + Vector2(0, 110)})
+	for village in land.get("towns", []):
+		if found(w, "town %d" % village.i):
+			out.append({"name": village.name, "at": village.at + Vector2(0, 250)})
 	return out
 
 
@@ -220,6 +223,7 @@ static func _claim(arena, id: String, district: int, message: String, xp: int, j
 	if w.found.has(id):
 		return
 	w.found.append(id)
+	w.amber = int(w.get("amber", 0)) + int({"cache": 8, "puzzle": 10, "seed": 3, "rare": 10}.get(id.get_slice(" ", 0), 0))
 	arena.banner = message
 	arena.banner_t = 3.0
 	arena.reward(xp, jelly)

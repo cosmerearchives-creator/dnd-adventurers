@@ -304,6 +304,8 @@ func _draw() -> void:
 		_minimap(a, Vector2(s.x - MAP_SIZE.x - 14, pr.end.y + 10))
 		if a.land_finds():
 			_guide(a, s)
+			var mr := map_rect()
+			_text(Vector2(mr.position.x, mr.end.y + 40), "Amber %d" % int(a.world_state().get("amber", 0)), 17, Color(1.0, 0.82, 0.4), mr.size.x)
 		if a.banner_t > 0.0:
 			_text(Vector2(0, 118), a.banner, 34, Color(1.0, 0.9, 0.55, minf(1.0, a.banner_t * 2.0)), s.x)
 		if a.fade > 0.0:
@@ -527,6 +529,9 @@ func _minimap(a, at: Vector2) -> void:
 				World._blob(self, on_map.call(m.p), 4.5, Color(0, 0, 0, 0.8))
 				World._blob(self, on_map.call(m.p), 3.2, m.c if m.al else m.c.darkened(0.55))
 	if a.land_finds():
+		for village in World.AREAS[key].get("towns", []):
+			if w.get("found", []).has("town %d" % village.i):
+				draw_rect(Rect2(on_map.call(village.at) - Vector2(4, 4), Vector2(8, 8)), Color(1.0, 0.82, 0.45))
 		for m in w.get("marks", []):
 			World._blob(self, on_map.call(Vector2(m[0], m[1])), 4.0, Color(1.0, 0.35, 0.3))
 		var guide: Array = w.get("guide", [])

@@ -916,6 +916,10 @@ func _make_thing(f: Dictionary) -> Node3D:
 				turned.position.y = 0.3
 			return both
 		"rock":
+			if f.has("hut"):  # solid, but town3d.gd builds what stands there
+				var plot := Node3D.new()
+				scenery.add_child(plot)
+				return plot
 			var seed_by: int = absi(int(f.p.x * 7.0 + f.p.y * 13.0))
 			var name: String = ["rock_round", "rock_jagged", "rock_slab"][seed_by % 3]
 			var node := _standing(name, f.r * S * 2.3, scenery, 0.8)

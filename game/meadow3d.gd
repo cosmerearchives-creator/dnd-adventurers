@@ -2,6 +2,8 @@ extends RefCounted
 ## The Bloom's visual relief never changes a spell's level or the navigation grid.
 const World = preload("res://world.gd")
 const Wilds = preload("res://wilds3d.gd")
+const Town = preload("res://town.gd")
+var towns: Array = []  # villages: level, trodden ground
 ## The First Meadow's grass leans and springs back in the breeze.
 const SWAY := """
 shader_type spatial;
@@ -68,6 +70,9 @@ func build(v, land: Dictionary) -> void:
 			_level(Rect2(f.p, Vector2.ZERO).grow(f.r))
 	for mid in logs:
 		_level(Rect2(mid - Vector2(180, 135), Vector2(360,270)))
+	towns = land.get("towns", [])
+	for village in towns:
+		_level(Rect2(village.at, Vector2.ZERO).grow(Town.RADIUS))
 	for y in grid_size.y:
 		for x in grid_size.x:
 			var p := (Vector2(x,y) * 20.0 - half_size) * S
@@ -248,7 +253,7 @@ func _flora(v, key: Vector2i, close: bool) -> void:
 			if Geometry2D.get_closest_point_to_segment(p,path[0],path[1]).distance_to(p) < 74:
 				clear = true
 				break
-		if clear or ceiling(p) < INF or v.map.solid_at(p,12) != null or v.map.height(p) != 0:
+		if clear or ceiling(p) < INF or v.map.solid_at(p,12) != null or v.map.height(p) != 0 or towns.any(func(t): return t.at.distance_to(p) < Town.RADIUS):
 			continue
 		var h := rng.randf_range(0.16,0.61)
 		var color := Color("ffb3d2") if i%13 == 0 else Color.WHITE

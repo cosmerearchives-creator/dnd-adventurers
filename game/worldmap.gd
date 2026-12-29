@@ -214,6 +214,11 @@ func _draw() -> void:
 			draw_colored_polygon(shape, First.PETALS[one.district])
 			draw_polyline(PackedVector2Array([shape[0], shape[1], shape[2], shape[0]]), Color.BLACK, 2.0)
 			_words(p + Vector2(0, 23), one.name, 15, Color(0.95, 0.95, 0.9), 240.0)
+	for village in land.towns:
+		if Discovery.found(w, "town %d" % village.i):
+			var p := to_map(village.at)
+			draw_colored_polygon(PackedVector2Array([p + Vector2(-8, 7), p + Vector2(-8, -2), p + Vector2(0, -10), p + Vector2(8, -2), p + Vector2(8, 7)]), Color(1.0, 0.82, 0.45))
+			_words(p + Vector2(0, 24), village.name, 15, Color(1.0, 0.88, 0.6), 240.0)
 	var marks: Array = w.get("marks", [])
 	for i in marks.size():
 		var p := to_map(Vector2(marks[i][0], marks[i][1]))

@@ -7,6 +7,8 @@ const World = preload("res://world.gd")
 const ModelSkin = preload("res://modelskin.gd")
 const Ecology = preload("res://ecology.gd")
 const Discovery3D = preload("res://discovery3d.gd")
+const Town3D = preload("res://town3d.gd")
+var towns: RefCounted
 var finds: RefCounted
 const S := 0.02
 
@@ -82,6 +84,9 @@ func build(v, the_land: Dictionary) -> void:
 	if land.has("finds"):
 		finds = Discovery3D.new()
 		finds.build(v, self, land)
+	if land.has("towns"):
+		towns = Town3D.new()
+		towns.build(v, kit, land)
 
 
 ## One giant to a stretch of country, standing on a boulder that has no spire.
@@ -89,7 +94,7 @@ func _grow_giants() -> void:
 	var taken := {}
 	var spires: Array = view.meadow.towers.map(func(t): return t[1])
 	for f in land.f:
-		if f.t != "rock" or f.r < 34 or f.p in spires or f.has("landmark"):
+		if f.t != "rock" or f.r < 34 or f.p in spires or f.has("landmark") or f.has("hut"):
 			continue
 		var cell := Vector2i(((f.p + land.half) / Vector2(820, 760)).floor())
 		if taken.has(cell):
@@ -165,6 +170,8 @@ func _free(p: Vector2, trails: Array, room: float) -> bool:
 	for site in land.sites:
 		if Rect2(site.at - site.reach, site.reach * 2).grow(room).has_point(p):
 			return false
+	if land.get("towns", []).any(func(t): return t.at.distance_to(p) < 360.0 + room * 0.2):
+		return false
 	return view.meadow.ceiling(p) == INF and Ecology.clear_of(solid, p, 16.0)
 
 
@@ -217,6 +224,8 @@ func _plan(key: Vector2i) -> Array:
 func follow(resident: Array, at: Vector2, is_close: bool) -> void:
 	if finds:
 		finds.follow(at, is_close, view.arena.time)
+	if towns:
+		towns.follow(at, is_close)
 	var reach := Vector2(1100, 1000) if is_close else Vector2(750, 550)
 	var keys: Array = World.Maps.chunks_in(Rect2(at - reach, reach * 2))
 	if resident != far:

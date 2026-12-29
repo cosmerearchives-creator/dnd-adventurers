@@ -12,6 +12,8 @@ const Actor = preload("res://actor.gd")
 const Ecology = preload("res://ecology.gd")
 const Discovery = preload("res://discovery.gd")
 const WorldMap = preload("res://worldmap.gd")
+const Town = preload("res://town.gd")
+const Talk = preload("res://talk.gd")
 const Brain = preload("res://brain.gd")
 const Art = preload("res://art.gd")
 const Bugs = preload("res://bugs.gd")
@@ -163,6 +165,8 @@ var radial_sel := -1  # slot chosen by the swipe, or -1
 var prev_held := [false, false, false, false, false, false, false]
 var swallow := true  # buttons still held from a menu do nothing until let go
 
+var town_left := false    # walked away from whoever you last spoke to
+var talk_ref := {}        # who you are speaking to
 var burrow_used := false  # in a burrow mouth already: step out before it takes you again
 var puzzle_done := {}     # puzzle id -> stones touched in order
 var puzzle_last := ""     # the stone being stood on
@@ -600,6 +604,7 @@ func _process(delta: float) -> void:
 		_stir(delta)
 		_visit()
 		Discovery.step(self)
+		Town.step(self, delta)
 		_guard_egg(delta)
 		_scent(delta)
 	_update_shots(delta)
@@ -1269,6 +1274,8 @@ func _die(a) -> void:
 			_remember_member(a, world_state())
 		if not a.bred:
 			_add_xp(int(Data.XP.get(a.kind, 10)))
+			if land_finds():
+				world_state().amber = int(world_state().get("amber", 0)) + (5 if a.elite else 1)
 		if Maps.Garden.holding(map, a):
 			_feed(a)
 		var w := world_state()
@@ -2411,7 +2418,7 @@ func open_menu() -> void:
 	pause_layer.layer = 10
 	add_child(pause_layer)
 	if overlay != "":
-		var page: Control = WorldMap.new() if overlay == "map" else Cocoon.new() if overlay in ["cocoon","twist"] else Molt.new() if overlay == "molt" else (PartPicker.new() if overlay == "parts" else Visit.new())
+		var page: Control = Talk.new() if overlay == "talk" else WorldMap.new() if overlay == "map" else Cocoon.new() if overlay in ["cocoon","twist"] else Molt.new() if overlay == "molt" else (PartPicker.new() if overlay == "parts" else Visit.new())
 		page.arena = self
 		pause_layer.add_child(page)
 		page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -2499,6 +2506,7 @@ func _draw_ground(c: CanvasItem, view: Rect2) -> void:
 					c.draw_line(bug.pos, bug.pos + bug.facing * ab.range, danger, 3)
 	if land_finds():
 		Discovery.draw_floor(c, World.AREAS[area], world_state(), view)
+		Town.draw_floor(c, World.AREAS[area], world_state(), view)
 
 
 func _draw() -> void:
@@ -2529,8 +2537,10 @@ func _draw() -> void:
 		view = view3d.paint_rect
 	if life != null:
 		life.draw(self, view, me.pos if camera_mode() != 0 else cam.position)
-	if land_finds() and view3d == null:
-		Discovery.draw_standing(self, World.AREAS[area], world_state(), view, time)
+	if land_finds():
+		if view3d == null:
+			Discovery.draw_standing(self, World.AREAS[area], world_state(), view, time)
+		Town.draw_people(self, World.AREAS[area], world_state(), view, time, me.pos, view3d == null)
 	var order := actors.filter(func(a): return a.alive and view.has_point(a.pos))
 	order.sort_custom(func(a, b): return a.pos.y < b.pos.y)
 	for a in order:
@@ -3450,6 +3460,57 @@ func open_world_map() -> void:
 		toggle_pause()
 
 
+func open_talk(village: Dictionary, one: Dictionary) -> void:
+	if paused or end_t >= 0.0:
+		return
+	town_left = true
+	talk_ref = one
+	overlay = "talk"
+	toggle_pause()
+
+
+## Marks a village as visited, which makes it somewhere you can travel back to.
+func note_visit(id: String, title: String) -> void:
+	var w := world_state()
+	if not w.has("found"):
+		w.found = []
+	if not w.found.has(id):
+		w.found.append(id)
+		banner = "%s. You can travel here from the map." % title
+		banner_t = 3.0
+		Run.save(self)
+
+
+## Heals everyone on your side by a share of their health, and gets the fallen up.
+func mend(share: float) -> void:
+	for a in actors:
+		if a.team == 0 and a.kind == "wizard":
+			if not a.alive:
+				a.alive = true
+				a.hp = 1.0
+			heal(a, a.max_hp * share)
+	Game.sfx("win", me.pos)
+
+
+func reward_twist() -> void:
+	_award_party("Village merchant")
+
+
+## Uncovers the whole of one district on the map.
+func chart(district: int) -> void:
+	var w := world_state()
+	var size: Vector2i = World.fog_size(area)
+	if w.fog.length() != size.x * size.y:
+		w.fog = "0".repeat(size.x * size.y)
+	var half: Vector2 = World.half(area)
+	var fog: String = w.fog
+	for y in size.y:
+		for x in size.x:
+			if World.First.district((Vector2(x, y) + Vector2(0.5, 0.5)) * World.FOG - half) == district:
+				fog[y * size.x + x] = "1"
+	w.fog = fog
+
+
 ## Takes the whole party somewhere far off in this area: a burrow, or travel from the map.
 func move_party(to: Vector2) -> void:
 	_snapshot_camps()
@@ -3968,7 +4029,7 @@ func _net_adventure(peer: int, focus) -> Dictionary:
 	if net_tick % 20 == peer % 20 or not net_sent_world.has(peer) or net_sent_world[peer] != area:
 		net_sent_world[peer] = area
 		var w: Dictionary = world_state()
-		out["w"] = {"used": w.used, "chests": w.chests, "petals": w.petals, "fed": int(w.fed), "boss": w.boss, "fog": w.fog, "seen": w.seen, "found": w.get("found", []),
+		out["w"] = {"used": w.used, "chests": w.chests, "petals": w.petals, "fed": int(w.fed), "boss": w.boss, "fog": w.fog, "seen": w.seen, "found": w.get("found", []), "town": w.get("town", {}), "amber": w.get("amber", 0), "clock": w.get("clock", 0.0), "silk": w.get("silk", []), "lost": w.get("lost", false),
 			"husks": w.husks.filter(func(h): return h.area == area), "drops": w.drops.filter(func(d): return d.area == area and int(d.get("who", 0)) == peer),
 			"spot": w.spot, "cleared": w.cleared}
 	if net_tick % 4 == peer % 4 and focus != null:

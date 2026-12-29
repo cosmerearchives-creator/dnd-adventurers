@@ -317,6 +317,7 @@ static func prepare(run_seed: int, wilds := false) -> void:
 		var plan := First.layout()
 		AREAS.first_meadow = _large("The First Meadow", "meadow", plan.places, plan.paths, First.HALF, run_seed, plan.logs)
 		load("res://discovery.gd").place(AREAS.first_meadow, run_seed)
+		load("res://town.gd").place(AREAS.first_meadow, run_seed)
 		return
 	AREAS.bloom = _bloom(run_seed)
 	AREAS.ember = _ember(run_seed)
