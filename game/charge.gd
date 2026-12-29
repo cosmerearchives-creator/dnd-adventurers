@@ -231,10 +231,11 @@ static func draw(c, map) -> void:
 				c.draw_line(f.p - Vector2(0, 205), f.p + Vector2(0, 205), Color(0,0,0,0.24), 18.0)
 				for side in [-1, 1]:
 					var p: Vector2 = f.p + Vector2(0, h * side)
-					c.draw_circle(p, JAW + 3, INK)
-					c.draw_circle(p, JAW, Color("918375"))
-					c.draw_circle(p, JAW - 10, Color("48404a"))
-					c.draw_circle(p, JAW - 17, Color("756568"))
+					if not c.get_viewport().disable_3d:  # the 3D view brings its own jaws
+						c.draw_circle(p, JAW + 3, INK)
+						c.draw_circle(p, JAW, Color("918375"))
+						c.draw_circle(p, JAW - 10, Color("48404a"))
+						c.draw_circle(p, JAW - 17, Color("756568"))
 					c.draw_arc(p, JAW - 5, -side * PI / 2 - 0.9, -side * PI / 2 + 0.9, 20, Color("ff6844") if t > 0.8 and t < 2.9 else GOLD, 9, true)
 
 

@@ -14,6 +14,9 @@ const Shore = preload("res://shore.gd")
 const World = preload("res://world.gd")
 const Brain = preload("res://brain.gd")
 const ModelSkin = preload("res://modelskin.gd")
+const Charge = preload("res://charge.gd")
+const Cinders = preload("res://cinders.gd")
+const Ground = preload("res://ground.gd")
 
 const PITCH := 60.0      # degrees down from level
 const SQUASH := 0.8660254  # sin(PITCH)
@@ -79,6 +82,9 @@ var meshes := {}         # shared meshes for scenery
 var paint_rect := Rect2()   # what each painting covers, in map units
 var behind_rect := Rect2()
 var clams: Array = []
+var linked := {}          # the links of this area that stand
+var mossed := {}          # "model theme" -> materials with the moss in the theme's colour
+var dim_mat: StandardMaterial3D
 var stamped := {}         # "key colour" -> [nodes] standing where the flat game would stamp a sprite
 var sprites := {}         # key -> {"scene", "low", "mats"}
 var husk: Node3D
@@ -100,6 +106,10 @@ func setup(the_arena) -> void:
 	ground_mat = _projection(paint, 0.95, 1.0)
 	top_mat = _projection(paint, 1.08, 0.0)
 	behind_mat = _projection(behind, 0.9, 0.0)
+	dim_mat = StandardMaterial3D.new()
+	dim_mat.albedo_color = Color(0.1, 0.1, 0.12, 0.55)
+	dim_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dim_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	ground_mat.set_shader_parameter("detail", load("res://models/albedo_ground_grove.png"))
 	ground_mat.set_shader_parameter("bumps", load("res://models/normal_ground_grove.png"))
 	floor_plane = _plane(ground_mat, 0.0)
@@ -179,6 +189,7 @@ func follow(eye: Camera2D, view: Vector2) -> void:
 		var k: float = map.radius / built_radius
 		skirt.scale = Vector3(k, 1, k)
 	_sync_things()
+	_sync_links()
 	_sync_clams()
 	_sync_husk()
 	_sync_bugs()
@@ -232,6 +243,7 @@ func _build() -> void:
 	things.clear()
 	falling.clear()
 	clams = []
+	linked.clear()
 	stamped.clear()
 	husk = null
 	skirt = null
@@ -533,23 +545,11 @@ func _standing(name: String, width: float, under: Node3D, lift := 1.0) -> Node3D
 	return holder
 
 
-## Which features this view builds itself, so the floor painting leaves them out.
-static func stands(f: Dictionary, id: String) -> bool:
-	match f.t:
-		"rock":
-			return id != "palace" and not f.has("cap") and not f.has("root")
-		"wall":
-			return true
-		"leaves":
-			return f.get("look", "") != "lava"
-	return false
-
-
 func _sync_things() -> void:
 	var live := {}
 	for f in map.features:
 		var kind: String = f.t
-		if not (stands(f, map.id) or kind in ["high", "ramp", "roller", "pylon", "ball"]):
+		if not map.built(f):
 			continue
 		# A rolling ball moves, so it goes by its place in the list.
 		var key := "ball %d" % map.features.find(f) if kind == "ball" else "%s %s %s" % [kind, f.get("p", f.get("box", f.get("a"))), f.get("b", "")]
@@ -559,6 +559,19 @@ func _sync_things() -> void:
 		var node: Node3D = things[key]
 		if kind == "wall":
 			node.visible = map.standing(f)
+		elif kind == "stun" or kind == "node":
+			_overlay(node, dim_mat if f.wait > 0.0 else null)  # dull while it recharges
+		elif kind == "bumper":
+			_overlay(node, flash_mat if map.time - f.get("flash", -9.0) < 0.15 else null)
+		elif kind == "press":
+			var gap: float = Charge.gap(map, f)
+			for i in 2:
+				node.get_child(i).position = Vector3(f.p.x * S, 0.02, (f.p.y + (gap if i else -gap)) * S)
+		elif kind == "slab":
+			# Cracking underfoot it shudders; sunk, only the painted shadow is left.
+			var age: float = map.time - f.step if f.has("step") else -1.0
+			node.visible = age < Cinders.CRACK
+			node.position.x = f.box.get_center().x * S + (sin(map.time * 60.0) * 0.03 if age >= 0.0 else 0.0)
 		elif kind == "ball":
 			node.position = Vector3(f.p.x * S, f.r * S, f.p.y * S)
 			var rolled: Vector2 = node.get_meta("was", f.p)
@@ -582,6 +595,54 @@ func _sync_things() -> void:
 
 func _make_thing(f: Dictionary) -> Node3D:
 	match f.t:
+		"pit":
+			return _rim(f.box)
+		"slab":
+			var plank := _fitted("slab", Vector3(f.box.size.x * S * 0.98, 0.16, f.box.size.y * S * 0.98), scenery)
+			plank.position = Vector3(f.box.get_center().x * S, -0.1, f.box.get_center().y * S)
+			return plank
+		"tree":
+			var stump := _standing("stump", f.r * S * 3.0, scenery)
+			stump.position = Vector3(f.p.x * S, -0.03, f.p.y * S)
+			return stump
+		"bumper":
+			var dome := _standing("bumper", f.r * S * 2.3, scenery)
+			dome.position = Vector3(f.p.x * S, -0.02, f.p.y * S)
+			return dome
+		"node":
+			var post := _standing("node", 0.7, scenery)
+			post.position = Vector3(f.p.x * S, -0.02, f.p.y * S)
+			return post
+		"stun":
+			var pad := _fitted("stun", Vector3(56, 6, 56) * S, scenery)
+			pad.position = Vector3(f.p.x * S, -0.04, f.p.y * S)
+			return pad
+		"vent":
+			# Kept low: bugs walk over it between eruptions.
+			var cone := _fitted("vent", Vector3(f.r * 0.9, f.r * 0.2, f.r * 0.9) * S, scenery)
+			cone.position = Vector3(f.p.x * S, -0.03, f.p.y * S)
+			return cone
+		"gate":
+			var pair := Node3D.new()
+			scenery.add_child(pair)
+			for end in [f.p, f.q]:
+				var ring := _standing("gate", 1.2, pair)
+				ring.position = Vector3(end.x * S, 0, (end.y - 26.0) * S)
+			return pair
+		"press":
+			# The jaws lie on their backs, spikes towards each other.
+			var both := Node3D.new()
+			scenery.add_child(both)
+			for i in 2:
+				var side := Node3D.new()
+				both.add_child(side)
+				var turned := Node3D.new()
+				side.add_child(turned)
+				turned.basis = Basis(Vector3.UP, PI if i else 0.0) * Basis(Vector3.RIGHT, -PI / 2.0)
+				var jaw := _fitted("jaw", Vector3(Charge.JAW * 2.0, Charge.JAW * 1.8, 30.0) * S, turned)
+				jaw.position = Vector3(0, -Charge.JAW * 0.9 * S, 0)
+				turned.position.y = 0.3
+			return both
 		"rock":
 			var seed_by: int = absi(int(f.p.x * 7.0 + f.p.y * 13.0))
 			var name: String = ["rock_round", "rock_jagged", "rock_slab"][seed_by % 3]
@@ -594,12 +655,25 @@ func _make_thing(f: Dictionary) -> Node3D:
 			scenery.add_child(holder)
 			var a: Vector2 = f.a
 			var b: Vector2 = f.b
-			var count := maxi(2, int(a.distance_to(b) / 30.0))
+			var long: float = a.distance_to(b)
+			var way: Vector2 = (b - a).normalized()
+			var yaw := atan2(-way.y, way.x)
+			if f.has("wood") or (map.colony == null and f.get("look", map.theme) == "grove"):
+				# Logs, end to end.
+				var count := maxi(1, int(round(long / 120.0)))
+				for i in count:
+					var spot: Vector2 = a.lerp(b, (i + 0.5) / count)
+					var trunk := _fitted("log", Vector3(long / count + 6.0, 36.0, 34.0) * S, holder)
+					trunk.position = Vector3(spot.x * S, -0.04, spot.y * S)
+					trunk.rotation.y = yaw + (PI if i % 2 else 0.0)
+				return holder
+			var heaped: bool = map.colony != null
+			var count := maxi(2, int(long / 30.0))
 			for i in count + 1:
 				var p: Vector2 = a.lerp(b, float(i) / count) * S
-				var rock := _standing("rock_round" if i % 3 else "rock_slab", 0.72 + 0.1 * (i % 2), holder, 0.8)
-				rock.position = Vector3(p.x, -0.06, p.y)
-				rock.rotation.y = i * 2.3
+				var lump := _standing("nest" if heaped else ("rock_round" if i % 3 else "rock_slab"), 0.72 + 0.1 * (i % 2), holder, 1.0 if heaped else 0.8)
+				lump.position = Vector3(p.x, -0.06, p.y)
+				lump.rotation.y = i * 2.3
 			return holder
 		"leaves":
 			return _patch(f)
@@ -633,43 +707,153 @@ func _patch(f: Dictionary) -> Node3D:
 	return holder
 
 
-## A step of high ground, or the ramp up to it: its top wears the painted floor.
+## A step of high ground, faced with cliff pieces under the painted floor, or the stairs up to it.
 func _block(f: Dictionary) -> Node3D:
 	var box: Rect2 = f.box
 	var high: float = f.h * LEVEL
 	var low: float = (f.h - 1) * LEVEL
-	var up: Vector2 = f.get("up", Vector2.ZERO)
-	var corners: Array = [box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)]
-	var tops: Array = []
-	var feet: Array = []
-	for p in corners:
-		var rise := high
-		if f.t == "ramp":
-			rise = high if (p - box.get_center()).dot(up) > 0.0 else low
-		tops.append(Vector3(p.x * S, rise + 0.012, p.y * S))
-		feet.append(Vector3(p.x * S, 0.0, p.y * S))
+	var mid := Vector3(box.get_center().x * S, 0, box.get_center().y * S)
 	var holder := Node3D.new()
 	scenery.add_child(holder)
+	if f.t == "ramp":
+		var up: Vector2 = f.up
+		var along: float = absf(box.size.x * up.x) + absf(box.size.y * up.y)
+		var across: float = absf(box.size.x * up.y) + absf(box.size.y * up.x)
+		var flight := _fitted("stairs", Vector3(along * S, high - low + 0.02, across * S), holder)
+		_moss(flight, "stairs")
+		flight.position = Vector3(mid.x, low, mid.z)
+		flight.rotation.y = atan2(-up.y, up.x)
+		return holder
+	var corners: Array = [box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)]
 	var top := SurfaceTool.new()
 	top.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in [0, 1, 2, 0, 2, 3]:
 		top.set_normal(Vector3.UP)
-		top.add_vertex(tops[i])
+		top.add_vertex(Vector3(corners[i].x * S, high + 0.012, corners[i].y * S))
 	_add(top.commit(), top_mat, Vector3.ZERO, holder)
-	var side := SurfaceTool.new()
-	side.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var tone := _earth_colour()
+	var thick := 0.34
 	for i in 4:
-		var j := (i + 1) % 4
-		var quad := [[tops[i], tone], [tops[j], tone], [feet[j], tone.darkened(0.55)], [feet[i], tone.darkened(0.55)]]
-		for n in [0, 1, 2, 0, 2, 3]:
-			side.set_color(quad[n][1])
-			side.add_vertex(quad[n][0])
-	side.generate_normals()
-	var earth := _mat(Color.WHITE, 1.0)
-	earth.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_add(side.commit(), earth, Vector3.ZERO, holder)
+		var a: Vector2 = corners[i] * S
+		var b: Vector2 = corners[(i + 1) % 4] * S
+		var way := (b - a).normalized()
+		var inward := Vector2(-way.y, way.x)
+		var yaw := atan2(-way.y, way.x)
+		var count := maxi(1, int(round(a.distance_to(b) / 0.8)))
+		for k in count:
+			var at: Vector2 = a.lerp(b, (k + 0.5) / count) + inward * (thick / 2.0 - 0.05)
+			var face := _fitted("ledge", Vector3(a.distance_to(b) / count + 0.03, high + 0.02, thick), holder)
+			_moss(face, "ledge")
+			face.position = Vector3(at.x, 0, at.y)
+			face.rotation.y = yaw + PI  # the carved side outwards
+		var corner := _fitted("ledge_corner", Vector3(thick + 0.06, high + 0.03, thick + 0.06), holder)
+		_moss(corner, "ledge_corner")
+		var tuck: Vector2 = a + (way + inward) * (thick / 2.0 - 0.06)
+		corner.position = Vector3(tuck.x, 0, tuck.y)
+		corner.rotation.y = yaw
 	return holder
+
+
+## Edge stones round a drop.
+func _rim(box: Rect2) -> Node3D:
+	var holder := Node3D.new()
+	scenery.add_child(holder)
+	if map.theme in ["trap", "sky", "silk"]:  # made floors keep their painted edges
+		return holder
+	var out := box.grow(9.0)
+	var corners: Array = [out.position, Vector2(out.end.x, out.position.y), out.end, Vector2(out.position.x, out.end.y)]
+	for i in 4:
+		var a: Vector2 = corners[i]
+		var b: Vector2 = corners[(i + 1) % 4]
+		var way := (b - a).normalized()
+		var count := maxi(1, int(round(a.distance_to(b) / 34.0)))
+		for k in count:
+			var at: Vector2 = a.lerp(b, (k + 0.5) / count)
+			var stone := _fitted("pit_stone", Vector3(a.distance_to(b) / count * (0.98 + 0.08 * (k % 2)), 9.0 + 3.0 * (k % 3), 20.0) * Vector3(S, S, S), holder)
+			_moss(stone, "pit_stone")
+			stone.position = Vector3(at.x * S, -0.05, at.y * S)
+			stone.rotation.y = atan2(-way.y, way.x) + (PI if k % 2 else 0.0)
+	return holder
+
+
+## A model stretched to exactly `size` metres, centred, its foot on the holder's origin.
+func _fitted(name: String, size: Vector3, under: Node3D) -> Node3D:
+	var holder := Node3D.new()
+	under.add_child(holder)
+	var piece := _model(name)
+	if piece == null:
+		return holder
+	var box := AABB()
+	var first := true
+	for mesh in piece.find_children("*", "MeshInstance3D", true, false):
+		var b: AABB = mesh.transform * mesh.mesh.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	var by := Vector3(size.x / box.size.x, size.y / box.size.y, size.z / box.size.z)
+	var stretch := Node3D.new()
+	holder.add_child(stretch)
+	stretch.scale = by
+	stretch.add_child(piece)
+	piece.position -= Vector3(box.get_center().x, box.position.y, box.get_center().z)
+	return holder
+
+
+func _overlay(node: Node, mat: Material) -> void:
+	for mesh in node.find_children("*", "MeshInstance3D", true, false):
+		mesh.material_overlay = mat
+
+
+## The pictures were painted with grass and moss: elsewhere it takes the colour of that world's edges.
+func _moss(node: Node, name: String) -> void:
+	if not Ground.LIPS.has(map.theme) or map.theme == "grove":
+		return
+	var key: String = name + " " + map.theme
+	for mesh in node.find_children("*", "MeshInstance3D", true, false):
+		for i in mesh.mesh.get_surface_count():
+			var from = mesh.mesh.surface_get_material(i)
+			if not (from is StandardMaterial3D) or from.albedo_texture == null:
+				continue
+			if not mossed.has(key):
+				var img: Image = from.albedo_texture.get_image()
+				if img.is_compressed():
+					img.decompress()
+				img.convert(Image.FORMAT_RGBA8)
+				var tone: Color = Ground.LIPS[map.theme][1]
+				for y in img.get_height():
+					for x in img.get_width():
+						var c := img.get_pixel(x, y)
+						if c.h > 0.13 and c.h < 0.45 and c.s > 0.4:
+							img.set_pixel(x, y, Color.from_hsv(tone.h, tone.s, minf(1.0, c.v * tone.v), c.a))
+				img.generate_mipmaps()
+				var mat: StandardMaterial3D = from.duplicate()
+				mat.albedo_texture = ImageTexture.create_from_image(img)
+				mossed[key] = mat
+			mesh.set_surface_override_material(i, mossed[key])
+
+
+## The ways in and out of Adventure's areas: burrow mounds, stairways and the lips of holes.
+func _sync_links() -> void:
+	if not arena.adventure or not World.AREAS.has(arena.area):
+		return
+	var links: Array = World.AREAS[arena.area].get("links", [])
+	for link in links:
+		var box: Rect2 = link.box
+		var mid := box.get_center()
+		var key := "link %s %s" % [link.kind, box]
+		if linked.has(key):
+			continue
+		var made: Node3D
+		if link.kind == "hole":
+			made = _rim(box)
+		else:
+			made = Node3D.new()
+			scenery.add_child(made)
+			var burrow: bool = link.kind == "burrow"
+			var wide: float = 190.0 if burrow else box.size.x * 1.35
+			var deep: float = wide * (0.62 if burrow else 0.7)
+			var mound := _fitted("burrow" if burrow else "stairway", Vector3(wide, wide * 0.5, deep) * S, made)
+			# The mouth is at the spot you step on; the mound lies behind it.
+			mound.position = Vector3(mid.x * S, -0.05, (mid.y - deep * 0.45) * S)
+		linked[key] = made
 
 
 ## Stones on their way down from a cave-in.

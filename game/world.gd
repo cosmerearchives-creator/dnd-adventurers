@@ -942,15 +942,19 @@ static func draw_things(c: CanvasItem, key: String, opened: Array, petals: int, 
 		if link.kind == "burrow":
 			# A mound of earth with a dark mouth, shut by a closed bud until you have the petals.
 			var mid := box.get_center()
-			_blob(c, mid + Vector2(0, 14), 118.0, Color(0, 0, 0, 0.3))
-			_blob(c, mid, 112.0, Color(0.3, 0.21, 0.14))
-			_blob(c, mid + Vector2(-12, -16), 88.0, Color(0.4, 0.29, 0.19))
-			_blob(c, mid, 64.0, Color(0.1, 0.065, 0.05))
-			_blob(c, mid, 52.0, Color(0.02, 0.012, 0.02))
+			var stands: bool = c.get_viewport().disable_3d  # the 3D view stands the burrow here
+			if not stands:
+				_blob(c, mid + Vector2(0, 14), 118.0, Color(0, 0, 0, 0.3))
+				_blob(c, mid, 112.0, Color(0.3, 0.21, 0.14))
+				_blob(c, mid + Vector2(-12, -16), 88.0, Color(0.4, 0.29, 0.19))
+				_blob(c, mid, 64.0, Color(0.1, 0.065, 0.05))
+				_blob(c, mid, 52.0, Color(0.02, 0.012, 0.02))
 			var need := int(link.get("petals", 0))
 			for i in need:
 				var way := Vector2.from_angle(TAU * i / need - PI / 2.0)
 				var won: bool = i < petals
+				if stands:  # in a row before the mouth
+					way = Vector2((i - (need - 1) / 2.0) * 0.5, 0.95)
 				_blob(c, mid + way * 78.0, 17.0, Color(0.1, 0.07, 0.05))
 				_blob(c, mid + way * 78.0, 13.0, Color(1.0, 0.55, 0.75) if won else Color(0.3, 0.25, 0.25))
 			if petals < need:
@@ -964,7 +968,7 @@ static func draw_things(c: CanvasItem, key: String, opened: Array, petals: int, 
 			c.draw_rect(box, Color(0.02, 0.012, 0.02))
 			c.draw_rect(box.grow(-16.0), Color(0, 0, 0, 0.6))
 			c.draw_rect(box.grow(9.0), Color(1.0, 0.75, 0.3, 0.55 + 0.25 * sin(t * 4.0)), false, 3.0)
-		else:
+		elif not c.get_viewport().disable_3d:
 			# Steps going up: lighter and lighter, with a glow so it reads as a way out.
 			var rungs := 6
 			for i in rungs:

@@ -1942,6 +1942,20 @@ func _cloud(c: CanvasItem, p: Vector2, r: float, color: Color) -> void:
 static var solid3d := false  # the 3D view builds rocks, walls and tall grass itself, so they are not painted
 
 
+## Whether the 3D view stands a model up for this feature.
+func built(f: Dictionary) -> bool:
+	match f.t:
+		"rock":
+			return id != "palace" and not f.has("cap") and not f.has("root")
+		"wall":
+			return theme != "charge" or f.has("wood")  # the charge rails stay flat
+		"leaves":
+			return f.get("look", "") != "lava"
+		"high", "ramp", "pit", "roller", "pylon", "ball", "tree", "bumper", "vent", "stun", "node", "gate", "press", "slab":
+			return true
+	return false
+
+
 func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 	for f in features:
 		if f.t == "tide" and _seen(f, view):
@@ -2043,7 +2057,8 @@ func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 	for f in features:
 		if not _seen(f, view):
 			continue
-		if solid3d and (f.t == "wall" or (f.t == "rock" and id != "palace" and not f.has("cap") and not f.has("root"))):
+		# A wall that comes and goes keeps its painting: that is its warning.
+		if solid3d and built(f) and (f.t == "rock" or f.t == "tree" or (f.t == "wall" and not f.has("period"))):
 			continue
 		if f.t == "rock" and id != "palace":
 			if f.has("cap"):

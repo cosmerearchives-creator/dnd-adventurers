@@ -2424,6 +2424,15 @@ func _draw() -> void:
 		map.colony.viewer = me.team
 	if view3d == null:
 		_draw_ground(self, view)
+	else:
+		# Logs show their damage over the 3D model, as they do on the flat one.
+		for f in map.features:
+			if f.t == "wall" and f.has("wood") and f.wood > 0 and f.wood < 3:
+				var axis: Vector2 = (f.b - f.a).normalized()
+				var across := axis.orthogonal()
+				for i in 3 - int(f.wood):
+					var at: Vector2 = f.a.lerp(f.b, 0.34 + i * 0.3) - Vector2(0, 16)
+					draw_polyline(PackedVector2Array([at - across * 14, at + axis * 9, at + across * 14]), Color(0.1, 0.06, 0.04), 5.0, true)
 	if me.alive and me.control == "local":
 		_draw_aim()
 	var order := actors.filter(func(a): return a.alive and view.has_point(a.pos))
