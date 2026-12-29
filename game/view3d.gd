@@ -89,7 +89,7 @@ var drops := {}           # heaps of parts to pick up
 var shell_mat: StandardMaterial3D
 var mossed := {}          # "model theme" -> materials with the moss in the theme's colour
 var dim_mat: StandardMaterial3D
-var stamped := {}         # "key colour" -> [nodes] standing where the flat game would stamp a sprite
+var stamped := {}         # "key colour" -> [MultiMeshInstance3D] where the flat game would stamp sprites
 var sprites := {}         # key -> {"scene", "low", "mats"}
 var husk: Node3D
 
@@ -676,11 +676,23 @@ func _make_thing(f: Dictionary) -> Node3D:
 					trunk.position = Vector3(spot.x * S, -0.04, spot.y * S)
 					trunk.rotation.y = yaw + (PI if i % 2 else 0.0)
 				return holder
-			var heaped: bool = map.colony != null
+			if map.colony == null:
+				# Barriers, end to end: metal on the metal floors, silk in the webs, stone elsewhere.
+				var made: String = "barrier_metal" if map.theme == "trap" else ("barrier_silk" if map.theme == "silk" else "barrier_stone")
+				var count := maxi(1, int(round(long / 64.0)))
+				for i in count:
+					var spot: Vector2 = a.lerp(b, (i + 0.5) / count)
+					var length: float = long / count + (10.0 if made == "barrier_stone" else 6.0)
+					var section := _fitted(made, Vector3(length, 42.0, 32.0) * S, holder)
+					if made == "barrier_stone":
+						_moss(section, made)
+					section.position = Vector3(spot.x * S, -0.03, spot.y * S)
+					section.rotation.y = yaw
+				return holder
 			var count := maxi(2, int(long / 30.0))
 			for i in count + 1:
 				var p: Vector2 = a.lerp(b, float(i) / count) * S
-				var lump := _standing("nest" if heaped else ("rock_round" if i % 3 else "rock_slab"), 0.72 + 0.1 * (i % 2), holder, 1.0 if heaped else 0.8)
+				var lump := _standing("nest", 0.72 + 0.1 * (i % 2), holder)
 				lump.position = Vector3(p.x, -0.06, p.y)
 				lump.rotation.y = i * 2.3
 			return holder
@@ -766,7 +778,7 @@ func _block(f: Dictionary) -> Node3D:
 func _rim(box: Rect2) -> Node3D:
 	var holder := Node3D.new()
 	scenery.add_child(holder)
-	if map.theme in ["trap", "sky", "silk"]:  # made floors keep their painted edges
+	if map.theme in ["trap", "sky", "silk", "swarm"]:  # these floors keep their painted edges
 		return holder
 	var out := box.grow(9.0)
 	var corners: Array = [out.position, Vector2(out.end.x, out.position.y), out.end, Vector2(out.position.x, out.end.y)]
@@ -827,6 +839,8 @@ func _moss(node: Node, name: String) -> void:
 					img.decompress()
 				img.convert(Image.FORMAT_RGBA8)
 				var tone: Color = Ground.LIPS[map.theme][1]
+				if name.begins_with("barrier"):
+					tone = tone.darkened(0.35)
 				for y in img.get_height():
 					for x in img.get_width():
 						var c := img.get_pixel(x, y)
@@ -1135,7 +1149,7 @@ const DYES := {
 }
 
 
-## One picture's model, with its colours changed once, the first time it is wanted.
+## One picture's model as plain meshes, with its colours changed once, the first time it is wanted.
 func _sprite(key: String) -> Dictionary:
 	if sprites.has(key):
 		return sprites[key]
@@ -1143,14 +1157,22 @@ func _sprite(key: String) -> Dictionary:
 	var probe: Node3D = scene.instantiate()
 	ModelSkin.dress(probe)
 	var low := 0.0
-	var mats: Array = []
+	var parts: Array = []
 	for mesh in probe.find_children("*", "MeshInstance3D", true, false):
-		var b: AABB = mesh.transform * mesh.mesh.get_aabb()
-		low = minf(low, b.position.y)
-		for i in mesh.mesh.get_surface_count():
-			mats.append(_dyed(key, mesh.mesh.surface_get_material(i)))
+		var local := Transform3D.IDENTITY
+		var up: Node = mesh
+		while up != probe:
+			local = up.transform * local
+			up = up.get_parent()
+		low = minf(low, (local * mesh.mesh.get_aabb()).position.y)
+		var copy: Mesh = mesh.mesh.duplicate()
+		for i in copy.get_surface_count():
+			var mat := _dyed(key, copy.surface_get_material(i))
+			mat.cull_mode = BaseMaterial3D.CULL_DISABLED  # mirrored limbs turn their faces inside out
+			copy.surface_set_material(i, mat)
+		parts.append([copy, local])
 	probe.free()
-	sprites[key] = {"scene": scene, "low": low, "mats": mats}
+	sprites[key] = {"low": low, "parts": parts}
 	return sprites[key]
 
 
@@ -1194,26 +1216,11 @@ func _dyed(key: String, from: Material) -> StandardMaterial3D:
 	return mat
 
 
-func _sprite_node(key: String, light: Color) -> Node3D:
-	var about := _sprite(key)
-	var node: Node3D = about.scene.instantiate()
-	scenery.add_child(node)
-	var i := 0
-	for mesh in node.find_children("*", "MeshInstance3D", true, false):
-		for surface in mesh.mesh.get_surface_count():
-			var mat: StandardMaterial3D = about.mats[i]
-			if light != Color.WHITE:
-				mat = mat.duplicate()
-				mat.albedo_color = mat.albedo_color * Color(light, 1.0)
-			mesh.set_surface_override_material(surface, mat)
-			i += 1
-	return node
-
-
 ## Stands a model wherever the flat drawing wanted a sprite: every creature, boss, plant and landmark
-## keeps the movement its own drawing code gives it.
+## keeps the movement its own drawing code gives it. All the copies of one model in one colour are
+## drawn together, so that hundreds of ants cost about as much as one.
 func _sync_stamps() -> void:
-	var used := {}
+	var placed := {}  # "key colour" -> [key, colour, transforms]
 	var order := 0
 	for canvas in Bugs.world3d:
 		if not is_instance_valid(canvas):
@@ -1224,23 +1231,50 @@ func _sync_stamps() -> void:
 			var xf: Transform2D = s[1]
 			var light: Color = s[2]
 			var id := key + light.to_html(false)
-			if not stamped.has(id):
-				stamped[id] = []
-			var nodes: Array = stamped[id]
-			var n: int = used.get(id, 0)
-			used[id] = n + 1
-			if n >= nodes.size():
-				nodes.append(_sprite_node(key, light))
-			var node: Node3D = nodes[n]
+			if not placed.has(id):
+				placed[id] = [key, light, []]
 			var tall := sqrt(absf(xf.determinant()))
 			var ground: float = -DEEP if beyond else _floor_at(xf.origin)
 			order += 1
-			node.visible = true
-			node.transform = Transform3D(Basis(Vector3(xf.x.x, 0, xf.x.y) * S, Vector3(0, tall * S, 0), Vector3(xf.y.x, 0, xf.y.y) * S),
-				Vector3(xf.origin.x * S, ground - float(sprites[key].low) * tall * S + 0.01 + order * 0.0004, xf.origin.y * S))
+			placed[id][2].append(Transform3D(Basis(Vector3(xf.x.x, 0, xf.x.y) * S, Vector3(0, tall * S, 0), Vector3(xf.y.x, 0, xf.y.y) * S),
+				Vector3(xf.origin.x * S, ground - float(_sprite(key).low) * tall * S + 0.01 + order * 0.0004, xf.origin.y * S)))
+	for id in placed:
+		if not stamped.has(id):
+			stamped[id] = _batch(placed[id][0], placed[id][1])
+		var spots: Array = placed[id][2]
+		var parts: Array = _sprite(placed[id][0]).parts
+		for p in parts.size():
+			var many: MultiMesh = stamped[id][p].multimesh
+			if many.instance_count < spots.size():
+				many.instance_count = spots.size() + 8
+			many.visible_instance_count = spots.size()
+			for i in spots.size():
+				many.set_instance_transform(i, spots[i] * parts[p][1])
+			stamped[id][p].visible = true
 	for id in stamped:
-		for i in range(int(used.get(id, 0)), stamped[id].size()):
-			stamped[id][i].visible = false
+		if not placed.has(id):
+			for node in stamped[id]:
+				node.visible = false
+
+
+func _batch(key: String, light: Color) -> Array:
+	var out: Array = []
+	for part in _sprite(key).parts:
+		var many := MultiMesh.new()
+		many.transform_format = MultiMesh.TRANSFORM_3D
+		var mesh: Mesh = part[0]
+		if light != Color.WHITE:
+			mesh = mesh.duplicate()
+			for i in mesh.get_surface_count():
+				var mat: StandardMaterial3D = mesh.surface_get_material(i).duplicate()
+				mat.albedo_color = mat.albedo_color * Color(light, 1.0)
+				mesh.surface_set_material(i, mat)
+		many.mesh = mesh
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = many
+		scenery.add_child(node)
+		out.append(node)
+	return out
 
 
 ## Only its own canvases: a new round's view may already have listed its own.

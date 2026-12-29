@@ -322,7 +322,19 @@ static func _drawn_ant(c: CanvasItem, p: Vector2, angle: float, color: Color, si
 			c.draw_line(p + d * 6 + n * s * 2, p + d * 11 + n * s * 6, CREAM, size * 1.5, true)
 
 
+## Whether the 3D view will stand the model `key` here, `wide` map units across.
+static func _model_at(c: CanvasItem, key: String, p: Vector2, wide: float) -> bool:
+	var bugs = load("res://bugs.gd")
+	if not bugs.world3d.has(c) or not bugs.has_model(key):
+		return false
+	var k := wide / 100.0
+	bugs.world3d[c].append([key, Transform2D(Vector2(k, 0), Vector2(0, k), p), Color.WHITE])
+	return true
+
+
 static func food(c: CanvasItem, p: Vector2, kind: int) -> void:
+	if _model_at(c, ["food/leaf", "food/seed", "food/berry"][clampi(kind, 0, 2)], p, [32.0, 26.0, 22.0][clampi(kind, 0, 2)]):
+		return
 	if kind == 0:
 		c.draw_colored_polygon(PackedVector2Array([p+Vector2(-12,9),p-Vector2(7,7),p+Vector2(13,-10),p+Vector2(8,6)]), GREEN)
 		c.draw_line(p+Vector2(-12,9),p+Vector2(9,-7),Color("356837"),2,true)
@@ -455,6 +467,8 @@ func draw(c: CanvasItem, map) -> void:
 			if queen and command(t) == 3:
 				p.x += signf(p.x) * 268 * smoothstep(0.0, 3.8, fposmod(t,4))
 				ant(c, p + Vector2(0,16), 0 if p.x > 0 else PI, AMBER, 1.35)
+			if _model_at(c, "food/eggs", p, 50.0):
+				continue
 			for j in 3:
 				var egg := p + Vector2.from_angle(j * TAU / 3) * 12
 				c.draw_line(egg - Vector2(2,6), egg + Vector2(2,6), CREAM, 15, true)

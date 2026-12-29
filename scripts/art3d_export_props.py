@@ -6,6 +6,7 @@ from mathutils import Matrix
 DATA = 'F:/Local3D/Hunyuan3D-2/phone_app/data/'
 FIXED = 'F:/Local3D/Output/rocks/fixed/'
 SCENERY = 'F:/Local3D/Output/ground_devices/fixed/'
+BARRIERS = 'F:/Local3D/Output/barriers_food/fixed/'
 OUT = sys.argv[sys.argv.index('--') + 1].rstrip('/') + '/'
 ONLY = sys.argv[sys.argv.index('--') + 2:]  # names, to redo just those
 # name in the game: (model folder, hand-fixed file or None, lay the picture down flat, triangles)
@@ -21,6 +22,13 @@ PROPS = {
     'stump': ('Tree Stump', SCENERY + 'Tree Stump fixed', False, 1600), 'slab': ('Bridge - Slab', SCENERY + 'Bridge - Slab fixed', False, 800),
     'vent': ('Lava Vent', None, False, 1400), 'nest': ('Ant Nest', SCENERY + 'Ant Nest fixed', False, 800),
     'bumper': ('Bumper', None, False, 1400), 'node': ('Power Node', None, False, 1200), 'stun': ('Stun Plate', SCENERY + 'Stun Plate fixed', False, 900),
+    'barrier_metal': ('Barrier - Metal', BARRIERS + 'Barrier - Metal fixed', False, 700),
+    'barrier_stone': ('Barrier - Stone', BARRIERS + 'Barrier - Stone fixed', False, 900),
+    'barrier_silk': ('Barrier - Silk', None, False, 1200),
+    # Named like sprite layers: the game stamps them by that name (see colony.gd).
+    'food__leaf': ('Food - Leaf', None, False, 300), 'food__seed': ('Food - Seed', None, False, 300),
+    'food__berry': ('Food - Berry', BARRIERS + 'Food - Berry fixed', False, 500),
+    'food__eggs': ('Colony Eggs', BARRIERS + 'Colony Eggs fixed', False, 1400),
     'jaw': ('Press - Jaw', None, False, 1400), 'gate': ('Warp Gate', None, False, 1400),
 }
 
@@ -42,11 +50,20 @@ for name, (folder, fixed, flat, budget) in PROPS.items():
         o.data.transform(m)
         o.matrix_world = Matrix.Identity(4)
         d = o.modifiers.new('d', 'DECIMATE'); d.ratio = min(1.0, budget / total)
+    stamped = '__' in name
+    if stamped:  # 100 units across and centred, so the game can size it
+        points = [v.co for o in meshes for v in o.data.vertices]
+        low = [min(p[i] for p in points) for i in range(3)]
+        high = [max(p[i] for p in points) for i in range(3)]
+        k = 100.0 / max(high[0] - low[0], high[1] - low[1])
+        fit = Matrix.Scale(k, 4) @ Matrix.Translation((-(low[0] + high[0]) / 2, -(low[1] + high[1]) / 2, -low[2]))
+        for o in meshes:
+            o.data.transform(fit)
     for o in [o for o in bpy.data.objects if o.type != 'MESH']:
         bpy.data.objects.remove(o)
     for img in bpy.data.images:
         if max(img.size) > 256:
             img.scale(256, 256)
-    bpy.ops.export_scene.gltf(filepath=OUT + name + '.glb', export_apply=True,
+    bpy.ops.export_scene.gltf(filepath=OUT + ('sprites/' if stamped else '') + name + '.glb', export_apply=True,
                               export_image_format='JPEG', export_image_quality=82)
     print('BUILT', name, total)
