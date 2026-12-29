@@ -38,6 +38,11 @@ uniform float cut = 1.0;  // leave holes where nothing is painted
 uniform sampler2D detail : filter_linear_mipmap, repeat_enable;
 uniform sampler2D bumps : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform float grain = 0.0;  // ground painted in flat colour gets its relief here
+// Depth without bumps: the floor stays flat, but cracks look sunk into it. `deep` is how far down
+// each spot of the ground picture lies (white is the top).
+uniform sampler2D deep : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float sunk = 0.0;    // metres the deepest crack seems to go; 0 is off
+uniform float deep_tile = 7.68;
 // Where the floor is left open, for pits, pools and whirlpools (wells3d.gd).
 uniform int rounds = 0;
 uniform vec4 round_line[32];
@@ -48,8 +53,45 @@ varying vec3 world;
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
+float speck(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)),
+		dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + vec2(1, 1), vec2(127.1, 311.7)))) * 43758.5);
+	return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
 void fragment() {
-	vec4 c = texture(paint, (world.xz - rect.xy) / rect.zw);
+	vec2 at = world.xz;
+	float relief = 1.0;
+	if (sunk > 0.0) {
+		vec2 dx = dFdx(world.xz) / deep_tile;
+		vec2 dy = dFdy(world.xz) / deep_tile;
+		// Follow the eye down into the floor until it meets the ground of the picture.
+		vec3 eye = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+		vec2 step_to = -eye.xz / max(eye.y, 0.22) * sunk / 20.0;
+		float down = 0.0;
+		float floor_at = 1.0 - textureGrad(deep, at / deep_tile, dx, dy).r;
+		float before = floor_at;
+		for (int i = 0; i < 20 && down < floor_at; i++) {
+			at += step_to;
+			down += 0.05;
+			before = floor_at - (down - 0.05);
+			floor_at = 1.0 - textureGrad(deep, at / deep_tile, dx, dy).r;
+		}
+		float after = floor_at - down;
+		at -= step_to * clamp(after / min(after - before, -0.0001), 0.0, 1.0);
+		float here = textureGrad(deep, at / deep_tile, dx, dy).r;
+		// Darker down in the cracks, and in the shade of whatever stands between it and the light.
+		float shadow = 0.0;
+		for (int j = 1; j <= 6; j++) {
+			float there = textureGrad(deep, (at + vec2(-0.68, -0.73) * sunk * 0.5 * float(j)) / deep_tile, dx, dy).r;
+			shadow = max(shadow, there - here - 0.09 * float(j));
+		}
+		relief = mix(0.5, 1.08, smoothstep(0.05, 0.75, here)) * (1.0 - clamp(shadow * 1.6, 0.0, 0.45));
+		relief *= 1.0 + (speck(at * 24.0) - 0.5) * 0.16 + (speck(at * 9.0) - 0.5) * 0.12;
+	}
+	vec4 c = texture(paint, (at - rect.xy) / rect.zw);
 	if (c.a < 0.5 && cut > 0.5) {
 		discard;
 	}
@@ -67,7 +109,7 @@ void fragment() {
 		}
 	}
 	float lumps = dot(texture(detail, world.xz / 7.7).rgb, vec3(0.33));
-	ALBEDO = c.rgb * shade * mix(1.0, lumps * 2.9, grain);
+	ALBEDO = c.rgb * shade * relief * mix(1.0, lumps * 2.9, grain);
 	if (grain > 0.0) {
 		NORMAL_MAP = texture(bumps, world.xz / 7.7).rgb;
 		NORMAL_MAP_DEPTH = grain * 1.6;
@@ -103,6 +145,7 @@ var paint_rect := Rect2()   # what each painting covers, in map units
 var behind_rect := Rect2()
 var clams: Array = []
 var linked := {}          # the links of this area that stand
+const SUNK_STAGES := ["pools"]  # trying the depth effect on one stage first
 const RISE := 0.42         # as high as high ground stands
 var blocks := {}          # feature index -> a slab of rising ground, or the rim of an opening pit
 var runners: Array = []   # the stampede's beetles
@@ -230,6 +273,11 @@ func follow(eye: Camera2D, view: Vector2) -> void:
 	_sync_herd()
 	_sync_shifts()
 	wells.sync(map, ground_mat, paint_rect)
+	var sinks: bool = not arena.adventure and map.id in SUNK_STAGES
+	ground_mat.set_shader_parameter("sunk", 0.13 if sinks else 0.0)
+	if sinks:
+		ground_mat.set_shader_parameter("deep", load("res://art3d/ground_lava_deep.png"))
+		ground_mat.set_shader_parameter("deep_tile", Ground.TILE * S * map.radius / 345.0)
 	_sync_left_behind()
 	_sync_clams()
 	_sync_husk()

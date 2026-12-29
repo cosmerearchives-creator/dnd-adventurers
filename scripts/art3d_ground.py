@@ -114,6 +114,12 @@ def lava_floor():
     col *= (1 + noise(3)*0.09 + noise(20)*0.08)[..., None]
     crack = np.clip(1 - edge/4.0, 0, 1)
     col = mix(col, (44, 28, 30), crack)
+    # How far down each spot looks, for the sunk-crack effect (white is the top), at twice the size so
+    # that the cracks stay sharp close up.
+    def twice(a):
+        return np.asarray(Image.fromarray(a.astype(np.float32)).resize((N*2, N*2), Image.BICUBIC))
+    deep = np.sqrt(np.clip(twice(edge)/11.0, 0, 1))*0.8 + np.clip(twice(h - np.sqrt(slab)*7)/6.0, -1, 1)*0.2
+    Image.fromarray((np.clip(deep, 0, 1)*255).astype(np.uint8)).save(os.path.join(OUT, 'ground_lava_deep.png'))
     col = light(col, h, 0.85)
     col = mix(col, (168, 70, 34), crack*np.clip(noise(40)*2.2 - .5, 0, 1)*0.8)  # embers in a few cracks
     save('ground_lava', col)
