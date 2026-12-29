@@ -262,6 +262,9 @@ static func rim(c: CanvasItem, outlines: Array, pieces: Array) -> void:
 
 
 static func draw_cobweb(c: CanvasItem, f: Dictionary, t: float) -> void:
+	if c.get_viewport().disable_3d:  # the 3D view strings a real one (wells3d.gd)
+		c.draw_circle(f.p, f.r, Color(0.9, 0.92, 1.0, 0.12))
+		return
 	var r: float = f.r
 	c.draw_circle(f.p, r, Color(0.9, 0.92, 1.0, 0.1))
 	for i in 8:

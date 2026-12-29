@@ -442,6 +442,8 @@ func draw(c: CanvasItem, map) -> void:
 		"breakers": breaker(c,t)
 		"drains":
 			for i in 2:
+				if c.get_viewport().disable_3d:
+					continue  # the 3D view dips a real funnel here
 				swirl(c,DRAINS[i],t * (2.5 if i else -2.5),145)
 		"pearls":
 			for i in CLAMS.size():

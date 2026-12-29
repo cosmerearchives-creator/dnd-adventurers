@@ -17,6 +17,7 @@ const ModelSkin = preload("res://modelskin.gd")
 const Charge = preload("res://charge.gd")
 const Cinders = preload("res://cinders.gd")
 const Ground = preload("res://ground.gd")
+const Wells = preload("res://wells3d.gd")
 
 const PITCH := 60.0      # degrees down from level
 const SQUASH := 0.8660254  # sin(PITCH)
@@ -37,6 +38,12 @@ uniform float cut = 1.0;  // leave holes where nothing is painted
 uniform sampler2D detail : filter_linear_mipmap, repeat_enable;
 uniform sampler2D bumps : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform float grain = 0.0;  // ground painted in flat colour gets its relief here
+// Where the floor is left open, for pits, pools and whirlpools (wells3d.gd).
+uniform int rounds = 0;
+uniform vec4 round_line[32];
+uniform float round_wide[32];
+uniform int squares = 0;
+uniform vec4 square[16];
 varying vec3 world;
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -45,6 +52,19 @@ void fragment() {
 	vec4 c = texture(paint, (world.xz - rect.xy) / rect.zw);
 	if (c.a < 0.5 && cut > 0.5) {
 		discard;
+	}
+	for (int i = 0; i < squares; i++) {
+		if (world.x > square[i].x && world.z > square[i].y && world.x < square[i].z && world.z < square[i].w) {
+			discard;
+		}
+	}
+	for (int i = 0; i < rounds; i++) {
+		vec2 a = round_line[i].xy;
+		vec2 along = round_line[i].zw - a;
+		float t = clamp(dot(world.xz - a, along) / max(dot(along, along), 0.0001), 0.0, 1.0);
+		if (distance(world.xz, a + along * t) < round_wide[i]) {
+			discard;
+		}
 	}
 	float lumps = dot(texture(detail, world.xz / 7.7).rgb, vec3(0.33));
 	ALBEDO = c.rgb * shade * mix(1.0, lumps * 2.9, grain);
@@ -94,6 +114,7 @@ var dim_mat: StandardMaterial3D
 var stamped := {}         # "key colour" -> [MultiMeshInstance3D] where the flat game would stamp sprites
 var sprites := {}         # key -> {"scene", "low", "mats"}
 var husk: Node3D
+var wells: Node3D         # pits, pools, whirlpools and webs
 
 
 func setup(the_arena) -> void:
@@ -120,6 +141,8 @@ func setup(the_arena) -> void:
 	ground_mat.set_shader_parameter("bumps", load("res://models/normal_ground_grove.png"))
 	floor_plane = _plane(ground_mat, 0.0)
 	behind_plane = _plane(behind_mat, -DEEP)
+	wells = Wells.new()
+	add_child(wells)
 	cam = Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	cam.far = 200.0
@@ -198,6 +221,7 @@ func follow(eye: Camera2D, view: Vector2) -> void:
 	_sync_links()
 	_sync_herd()
 	_sync_shifts()
+	wells.sync(map, ground_mat, paint_rect)
 	_sync_left_behind()
 	_sync_clams()
 	_sync_husk()
@@ -255,6 +279,7 @@ func _build() -> void:
 	linked.clear()
 	runners.clear()
 	blocks.clear()
+	wells.clear()
 	shells.clear()
 	drops.clear()
 	stamped.clear()
