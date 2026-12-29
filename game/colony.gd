@@ -1,6 +1,7 @@
 extends RefCounted
 
 ## One colony per round. Only plain values cross the network. Targets stay on the host.
+const Ground = preload("res://ground.gd")
 const Critters = preload("res://critters.gd")
 const Giants = preload("res://giants.gd")
 const AMBER := Color("ffcd62")
@@ -366,7 +367,7 @@ static func floor_art(c: CanvasItem, map) -> void:
 		c.draw_polyline(rim, INK, 54, true)
 		c.draw_polyline(rim, Color("8f5841"), 42, true)
 		c.draw_polyline(rim, Color("b58050"), 17, true)
-		c.draw_colored_polygon(shape, Color("684336"))
+		Ground.fill(c, shape, Ground.FLOORS["swarm"], Color(0.92, 0.9, 0.9))
 	var grit := PackedVector2Array()
 	for i in 170:
 		var p := Vector2(529 * sin(i * 1.84), 293 * cos(i * 0.93))

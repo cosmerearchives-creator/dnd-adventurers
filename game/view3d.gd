@@ -83,6 +83,8 @@ var paint_rect := Rect2()   # what each painting covers, in map units
 var behind_rect := Rect2()
 var clams: Array = []
 var linked := {}          # the links of this area that stand
+const RISE := 0.42         # as high as high ground stands
+var blocks := {}          # feature index -> a slab of rising ground, or the rim of an opening pit
 var runners: Array = []   # the stampede's beetles
 var shells := {}          # shed shells lying about
 var drops := {}           # heaps of parts to pick up
@@ -195,6 +197,7 @@ func follow(eye: Camera2D, view: Vector2) -> void:
 	_sync_things()
 	_sync_links()
 	_sync_herd()
+	_sync_shifts()
 	_sync_left_behind()
 	_sync_clams()
 	_sync_husk()
@@ -251,6 +254,7 @@ func _build() -> void:
 	clams = []
 	linked.clear()
 	runners.clear()
+	blocks.clear()
 	shells.clear()
 	drops.clear()
 	stamped.clear()
@@ -877,6 +881,52 @@ func _sync_links() -> void:
 			# The mouth is at the spot you step on; the mound lies behind it.
 			mound.position = Vector3(mid.x * S, -0.05, (mid.y - deep * 0.45) * S)
 		linked[key] = made
+
+
+## Ground that rises out of the floor, and the stones round a pit that has opened.
+func _sync_shifts() -> void:
+	for i in map.features.size():
+		var f: Dictionary = map.features[i]
+		if f.t != "shift":
+			continue
+		var live: bool = map.shift_live(f)
+		if not live:
+			if blocks.has(i):
+				blocks[i].visible = false
+			continue
+		var box: Rect2 = f.box
+		if not blocks.has(i):
+			blocks[i] = _rise(box) if f.d > 0 else _rim(box)
+		if not is_instance_valid(blocks[i]):
+			continue
+		blocks[i].visible = true
+		if f.d > 0:
+			var cyc: float = map._cycle(f)
+			var rise := clampf(minf(cyc - map.SHIFT_WARN, map.SHIFT_WARN + f.up - cyc) / 0.2, 0.1, 1.0)
+			blocks[i].position.y = -RISE * (1.0 - rise)
+
+
+## A block of the floor itself, standing as high as high ground does.
+func _rise(box: Rect2) -> Node3D:
+	var node := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(box.size.x * S, RISE, box.size.y * S)
+	node.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	if Ground.has(map.theme):
+		mat.albedo_texture = Ground.FLOORS[map.theme]
+		mat.albedo_color = Color(1.12, 1.1, 1.08)
+		mat.uv1_triplanar = true
+		mat.uv1_scale = Vector3.ONE / (Ground.TILE * S)
+	else:
+		mat.albedo_color = map.THEMES[map.theme].floor.lightened(0.08)
+	mat.roughness = 0.9
+	node.material_override = mat
+	var holder := Node3D.new()
+	scenery.add_child(holder)
+	node.position = Vector3(box.get_center().x * S, RISE / 2.0, box.get_center().y * S)
+	holder.add_child(node)
+	return holder
 
 
 ## The stampede's charging beetles.

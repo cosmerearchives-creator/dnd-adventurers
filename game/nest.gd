@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Ground = preload("res://ground.gd")
 const Critters = preload("res://critters.gd")
 const GOLD := Color("ffca44")
 const INK := Color("291e32")
@@ -266,7 +267,7 @@ func platform(c,map) -> void:
 	c.draw_polyline(rim,INK,45,true)
 	c.draw_polyline(rim,Color("bf8950"),23,true)
 	c.draw_polyline(rim,Color("644034"),11,true)
-	c.draw_colored_polygon(shape,Color("765045") if map.id in ["disturb","palace"] else Color("635047"))
+	Ground.fill(c,shape,Ground.FLOORS["venom"],Color(0.84,0.76,0.8) if map.id in ["disturb","palace"] else Color(0.72,0.72,0.76))
 	var outlines := PackedVector2Array()
 	var asleep := PackedVector2Array()
 	var awake := PackedVector2Array()

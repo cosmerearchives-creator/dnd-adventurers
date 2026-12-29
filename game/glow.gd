@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Ground = preload("res://ground.gd")
 const MINT := Color("70ffd0")
 const ROSE := Color("ff759f")
 const SUN := Color("fff39b")
@@ -244,7 +245,7 @@ static func platform(c: CanvasItem, map) -> void:
 		c.draw_polyline(rim, Color("175566"), 18, true)
 		c.draw_polyline(rim, Color("60d7be"), 8, true)
 	for shape in map.shapes:
-		c.draw_colored_polygon(shape, fill)
+		Ground.fill(c, shape, Ground.FLOORS["glow"], Color(0.6, 1.15, 0.9) if lily else Color.WHITE)
 	if lily:
 		for j in 16:
 			var d := Vector2.from_angle(TAU * (j + 0.5) / 16) * Vector2(492,290)

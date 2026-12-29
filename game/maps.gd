@@ -1849,6 +1849,8 @@ func _draw_shift(c: CanvasItem, f: Dictionary) -> void:
 		c.draw_line(box.position + Vector2(box.size.x * 0.3, 0), box.position + Vector2(box.size.x * 0.4, box.size.y), ground.darkened(0.22), 2.0)
 		return
 	var rise := clampf(minf(cyc - SHIFT_WARN, SHIFT_WARN + f.up - cyc) / 0.2, 0.1, 1.0)
+	if f.d > 0 and c.get_viewport().disable_3d:
+		return  # the 3D view raises a block here
 	if f.d < 0:
 		c.draw_rect(box.grow(7.0), ground.darkened(0.55))
 		c.draw_rect(box, Color(0.035, 0.02, 0.045))

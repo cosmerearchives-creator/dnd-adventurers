@@ -161,3 +161,4 @@ Godot 4.5.1 is at `D:\The Amnesia Dimension\Local Toolchain\Godot451\` (newer th
 - Menus, ability demos, molting and the title are still 2D.
 - Models: `scripts/art3d_export.py` (bug parts, Arena monsters), `art3d_export_sprites.py` (all sprite layers), `art3d_export_props.py` (scenery and devices; names after the output folder redo just those), then always `art3d_slim.py` (pictures into `models/tex`, one copy each; `modelskin.gd` puts them back). Floor textures: `art3d_ground.py`.
 - Size: the Android updater refuses an APK over 100 MB. `[importer_defaults]` in `project.godot` imports textures lossy and meshes without extras; keep it.
+- **First person is planned**: build stages so they hold up seen from the ground. Anything a bug would walk into, fall in or be hidden by gets real geometry with height (walls, blocks, ledges, pits, the platform side, scenery beyond the edge); painting on the floor is only for ground markings and warnings.

@@ -1,6 +1,7 @@
 extends RefCounted
 
 ## Each round owns its own shore. Only the host keeps references to bugs and caught shots.
+const Ground = preload("res://ground.gd")
 const Giants = preload("res://giants.gd")
 const FOAM := Color("dbfff5")
 const SEA := Color("116c83")
@@ -255,7 +256,7 @@ static func beach(c: CanvasItem, map) -> void:
 		c.draw_polyline(rim, SURF, 48 + 6 * sin(map.time * 2), true)
 		c.draw_polyline(rim, FOAM, 16, true)
 	for shape in map.shapes:
-		c.draw_colored_polygon(shape, SAND)
+		Ground.fill(c, shape, Ground.FLOORS["tide"], Color(0.96, 0.95, 0.93))
 	var grit := PackedVector2Array()
 	for i in 250:
 		var p := Vector2(fposmod(i * 159.3, 1070)-535, fposmod(i*i*13.7 + i * 21.0,620)-310)

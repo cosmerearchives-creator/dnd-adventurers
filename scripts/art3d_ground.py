@@ -232,3 +232,71 @@ save('ground_charge', soil((118, 94, 66), (138, 112, 78), 60, 22))
 save('ground_trap', plates((66, 72, 96), (26, 30, 46), (120, 220, 255), 23))
 save('ground_sky', slabs((112, 126, 152), (70, 80, 108), 25, 24))
 save('ground_silk', woven((84, 80, 104), (196, 194, 220), 25))
+
+
+def rippled(base, pale, seed):
+    """Wet sand: ripples running one way, shell grit and pebbles."""
+    global rng
+    rng = np.random.default_rng(seed)
+    col = np.zeros((N, N, 3), np.float32) + base
+    col = mix(col, pale, np.clip(noise(44)*1.8, 0, 1))
+    wave = np.sin((Y + noise(34)*46 + noise(12)*10)*2*math.pi*13/N)
+    h = wave*2.6*np.clip(.7 + noise(60)*1.2, 0, 1) + noise(22)*3 + noise(1.8)*0.9
+    col *= (1 + noise(1.6)*0.09 + noise(12)*0.04)[..., None]
+    for _ in range(120):
+        r = rng.uniform(1.8, 5.5)
+        tone = [(236, 214, 176), (172, 134, 98), (214, 150, 126)][rng.integers(3)]
+        col, h = lump(col, h, rng.uniform(0, N), rng.uniform(0, N), r, r*rng.uniform(.55, .95), rng.uniform(0, 3), r*0.7, tone)
+    return light(col, h, 0.75)
+
+
+def comb(base, rim, seed):
+    """Paper comb: rows of six-sided cells."""
+    global rng
+    rng = np.random.default_rng(seed)
+    across, down = 8, 10  # an even number of rows, so that it wraps
+    w, v = N/across, N/down
+    d1 = np.full((N, N), 1e9, np.float32); d2 = d1.copy(); who = np.zeros((N, N), int)
+    wx, wy = X + noise(12)*3, Y + noise(12)*3
+    for j in range(down):
+        for i in range(across):
+            px, py = (i + .5*(j % 2))*w, j*v
+            d = np.hypot((wx - px + N/2) % N - N/2, (wy - py + N/2) % N - N/2)
+            won = d < d1
+            d2 = np.where(won, d1, np.minimum(d2, d))
+            who = np.where(won, j*across + i, who)
+            d1 = np.where(won, d, d1)
+    edge = d2 - d1
+    col = np.zeros((N, N, 3), np.float32) + base
+    col *= (rng.uniform(.9, 1.1, across*down)[who])[..., None]
+    wall = np.clip(1 - edge/9.0, 0, 1)
+    h = wall*4.5 + noise(20)*2 + noise(3)*0.6
+    col *= (1 + noise(3)*0.07 + noise(26)*0.08)[..., None]
+    col = mix(col, rim, np.clip(wall*1.6, 0, 1)*0.8)
+    return light(col, h, 0.85)
+
+
+def pond(base, moss, seed):
+    """Wet night-time stones with moss between them that glows here and there."""
+    global rng
+    rng = np.random.default_rng(seed)
+    edge, who, n = voronoi(49)
+    col = np.zeros((N, N, 3), np.float32) + base
+    col *= (rng.uniform(.86, 1.14, n)[who])[..., None]
+    h = np.sqrt(np.clip(edge/16.0, 0, 1))*6 + noise(20)*3 + noise(3)*0.8
+    col *= (1 + noise(3)*0.07 + noise(24)*0.09)[..., None]
+    gap = np.clip(1 - (edge - noise(16)*9)/8.0, 0, 1)
+    col = mix(col, moss, gap)
+    col = light(col, h, 0.85)
+    for _ in range(46):
+        px, py = near(rng.uniform(0, N), rng.uniform(0, N))
+        d = np.hypot(px, py)
+        col = mix(col, (170, 255, 214), np.clip(1 - d/rng.uniform(2.0, 3.6), 0, 1))
+        col = mix(col, (90, 210, 180), np.clip(1 - d/11.0, 0, 1)*0.3)
+    return col
+
+
+save('ground_glow', pond((44, 78, 96), (30, 98, 80), 31))
+save('ground_tide', rippled((196, 160, 114), (214, 182, 134), 32))
+save('ground_swarm', soil((128, 80, 60), (100, 60, 46), 190, 33))
+save('ground_venom', comb((132, 100, 68), (188, 152, 98), 34))
