@@ -13,6 +13,7 @@ const Works = preload("res://works.gd")
 const Shore = preload("res://shore.gd")
 const World = preload("res://world.gd")
 const Brain = preload("res://brain.gd")
+const ModelSkin = preload("res://modelskin.gd")
 
 const PITCH := 60.0      # degrees down from level
 const SQUASH := 0.8660254  # sin(PITCH)
@@ -78,6 +79,8 @@ var meshes := {}         # shared meshes for scenery
 var paint_rect := Rect2()   # what each painting covers, in map units
 var behind_rect := Rect2()
 var clams: Array = []
+var stamped := {}         # "key colour" -> [nodes] standing where the flat game would stamp a sprite
+var sprites := {}         # key -> {"scene", "low", "mats"}
 var husk: Node3D
 
 
@@ -94,9 +97,9 @@ func setup(the_arena) -> void:
 	_sky()
 	paint = _painter()
 	behind = _painter()
-	ground_mat = _projection(paint, 0.82, 1.0)
-	top_mat = _projection(paint, 0.95, 0.0)
-	behind_mat = _projection(behind, 0.78, 0.0)
+	ground_mat = _projection(paint, 0.95, 1.0)
+	top_mat = _projection(paint, 1.08, 0.0)
+	behind_mat = _projection(behind, 0.9, 0.0)
 	ground_mat.set_shader_parameter("detail", load("res://models/albedo_ground_grove.png"))
 	ground_mat.set_shader_parameter("bumps", load("res://models/normal_ground_grove.png"))
 	floor_plane = _plane(ground_mat, 0.0)
@@ -179,6 +182,7 @@ func follow(eye: Camera2D, view: Vector2) -> void:
 	_sync_clams()
 	_sync_husk()
 	_sync_bugs()
+	_sync_stamps()
 
 
 func _frame(v: SubViewport, plane: MeshInstance3D, mat: ShaderMaterial, rect: Rect2, zoom: float) -> void:
@@ -200,13 +204,13 @@ func _sky() -> void:
 	env.background_color = Color(0.05, 0.04, 0.06)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.82, 0.86, 0.9)
-	env.ambient_light_energy = 0.92
+	env.ambient_light_energy = 0.72
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.light_color = Color(1.0, 0.94, 0.82)
-	sun.light_energy = 0.9
+	sun.light_energy = 0.75
 	sun.rotation_degrees = Vector3(-52, -38, 0)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 80.0
@@ -228,6 +232,7 @@ func _build() -> void:
 	things.clear()
 	falling.clear()
 	clams = []
+	stamped.clear()
 	husk = null
 	skirt = null
 	shapes = []
@@ -495,7 +500,11 @@ func _model(name: String) -> Node3D:
 	if not models.has(name):
 		var path := "res://models/%s.glb" % name
 		models[name] = load(path) if ResourceLoader.exists(path) else null
-	return models[name].instantiate() if models[name] != null else null
+	if models[name] == null:
+		return null
+	var piece: Node3D = models[name].instantiate()
+	ModelSkin.dress(piece)
+	return piece
 
 
 ## A model scaled to `width` metres across and stood on the ground.
@@ -576,7 +585,7 @@ func _make_thing(f: Dictionary) -> Node3D:
 		"rock":
 			var seed_by: int = absi(int(f.p.x * 7.0 + f.p.y * 13.0))
 			var name: String = ["rock_round", "rock_jagged", "rock_slab"][seed_by % 3]
-			var node := _standing(name, f.r * S * 2.3, scenery, 1.7)
+			var node := _standing(name, f.r * S * 2.3, scenery, 0.8)
 			node.position = Vector3(f.p.x * S, -0.05, f.p.y * S)
 			node.rotation.y = seed_by * 0.7
 			return node
@@ -588,7 +597,7 @@ func _make_thing(f: Dictionary) -> Node3D:
 			var count := maxi(2, int(a.distance_to(b) / 30.0))
 			for i in count + 1:
 				var p: Vector2 = a.lerp(b, float(i) / count) * S
-				var rock := _standing("rock_round" if i % 3 else "rock_slab", 0.72 + 0.1 * (i % 2), holder, 1.7)
+				var rock := _standing("rock_round" if i % 3 else "rock_slab", 0.72 + 0.1 * (i % 2), holder, 0.8)
 				rock.position = Vector3(p.x, -0.06, p.y)
 				rock.rotation.y = i * 2.3
 			return holder
@@ -790,7 +799,7 @@ func _pose(a, b: Dictionary, watcher) -> void:
 	if a.kind == "errand":
 		size *= 0.5
 	elif a.kind in ENEMIES:
-		size *= 1.25 if a.elite else 1.0
+		size = a.radius / 20.0 * Bugs.MONSTER_SCALE * S  # as big as its flat sprite
 	node.scale = Vector3.ONE * size
 	node.position = Vector3(a.pos.x * S, a.lift * S + _floor_at(a.pos) + 0.28, a.pos.y * S)
 	node.rotation.y = -(a.look.angle() + PI / 2.0)  # models face -Z
@@ -811,3 +820,134 @@ func _pose(a, b: Dictionary, watcher) -> void:
 		b.flash = hurt
 		for mesh in b.meshes:
 			mesh.material_overlay = flash_mat if hurt else null
+
+
+## Borrowed pieces are dyed the creature's own colour, as their flat sprites are: shadow, middle, light.
+const DYES := {
+	"cricket": [Color8(45, 26, 14), Color8(150, 101, 58), Color8(245, 208, 150)],
+	"lacewing": [Color8(20, 60, 45), Color8(106, 200, 138), Color8(232, 255, 240)],
+	"clicker": [Color8(14, 18, 44), Color8(66, 78, 132), Color8(205, 214, 255)],
+	"tumbler": [Color8(70, 26, 10), Color8(222, 122, 50), Color8(255, 224, 160)],
+	"marshal": [Color8(70, 46, 6), Color8(224, 176, 48), Color8(255, 244, 180)],
+	"needlewing": [Color8(48, 14, 70), Color8(166, 86, 204), Color8(245, 210, 255)],
+	"fiddler": [Color8(66, 12, 10), Color8(226, 66, 44), Color8(255, 196, 150)],
+	"hermit": [Color8(70, 24, 16), Color8(214, 92, 62), Color8(255, 214, 170)],
+	"trapdoor": [Color8(34, 24, 58), Color8(118, 92, 164), Color8(232, 214, 255)],
+	"lure": [Color8(28, 14, 52), Color8(108, 72, 150), Color8(240, 190, 226)],
+	"orchid": [Color8(105, 28, 68), Color8(232, 128, 178), Color8(255, 240, 246)],
+}
+
+
+## One picture's model, with its colours changed once, the first time it is wanted.
+func _sprite(key: String) -> Dictionary:
+	if sprites.has(key):
+		return sprites[key]
+	var scene: PackedScene = load("res://models/sprites/%s.glb" % key.replace("/", "__"))
+	var probe: Node3D = scene.instantiate()
+	ModelSkin.dress(probe)
+	var low := 0.0
+	var mats: Array = []
+	for mesh in probe.find_children("*", "MeshInstance3D", true, false):
+		var b: AABB = mesh.transform * mesh.mesh.get_aabb()
+		low = minf(low, b.position.y)
+		for i in mesh.mesh.get_surface_count():
+			mats.append(_dyed(key, mesh.mesh.surface_get_material(i)))
+	probe.free()
+	sprites[key] = {"scene": scene, "low": low, "mats": mats}
+	return sprites[key]
+
+
+func _dyed(key: String, from: Material) -> StandardMaterial3D:
+	var mat: StandardMaterial3D = from.duplicate() if from is StandardMaterial3D else StandardMaterial3D.new()
+	mat.roughness = 0.75
+	var who := key.split("/")[0]
+	var grey := who == "kit" or who == "critter_ant"  # pale grey, to be tinted by the colony's colour
+	var gold := who == "emperor" and not key.ends_with("wing")
+	if key == "boss_thunder" or who == "thunder":
+		mat.albedo_color = Color(0.62, 0.85, 1.12)
+	if key == "clicker/ready" or key == "boss_islander/island":
+		mat.emission_enabled = true
+		mat.emission = Color(0.22, 0.24, 0.3) if who == "clicker" else Color(0.1, 0.16, 0.06)
+	if mat.albedo_texture == null or not (DYES.has(who) or grey or gold):
+		return mat
+	var img: Image = mat.albedo_texture.get_image()
+	if img.is_compressed():
+		img.decompress()
+	img.convert(Image.FORMAT_RGBA8)
+	for y in img.get_height():
+		for x in img.get_width():
+			var c := img.get_pixel(x, y)
+			var lum := c.get_luminance()
+			if grey:
+				var v := minf(1.0, lum * 1.6)
+				c = Color(v, v, v, c.a)
+			elif gold:
+				var high := maxf(c.r, maxf(c.g, c.b))
+				if high - minf(c.r, minf(c.g, c.b)) < 0.16 and high > 0.16:
+					var v := (c.r + c.g + c.b) / 3.0
+					c = Color(minf(1.0, v * 1.7), minf(1.0, v * 1.3), v * 0.5, c.a)
+			else:
+				var shades: Array = DYES[who]
+				lum = minf(1.0, lum * 1.2)
+				var split := 0.41
+				c = shades[0].lerp(shades[1], lum / split) if lum < split else shades[1].lerp(shades[2], (lum - split) / (1.0 - split))
+			img.set_pixel(x, y, c)
+	img.generate_mipmaps()
+	mat.albedo_texture = ImageTexture.create_from_image(img)
+	return mat
+
+
+func _sprite_node(key: String, light: Color) -> Node3D:
+	var about := _sprite(key)
+	var node: Node3D = about.scene.instantiate()
+	scenery.add_child(node)
+	var i := 0
+	for mesh in node.find_children("*", "MeshInstance3D", true, false):
+		for surface in mesh.mesh.get_surface_count():
+			var mat: StandardMaterial3D = about.mats[i]
+			if light != Color.WHITE:
+				mat = mat.duplicate()
+				mat.albedo_color = mat.albedo_color * Color(light, 1.0)
+			mesh.set_surface_override_material(surface, mat)
+			i += 1
+	return node
+
+
+## Stands a model wherever the flat drawing wanted a sprite: every creature, boss, plant and landmark
+## keeps the movement its own drawing code gives it.
+func _sync_stamps() -> void:
+	var used := {}
+	var order := 0
+	for canvas in Bugs.world3d:
+		if not is_instance_valid(canvas):
+			continue
+		var beyond: bool = canvas.get_parent() == behind
+		for s in Bugs.world3d[canvas]:
+			var key: String = s[0]
+			var xf: Transform2D = s[1]
+			var light: Color = s[2]
+			var id := key + light.to_html(false)
+			if not stamped.has(id):
+				stamped[id] = []
+			var nodes: Array = stamped[id]
+			var n: int = used.get(id, 0)
+			used[id] = n + 1
+			if n >= nodes.size():
+				nodes.append(_sprite_node(key, light))
+			var node: Node3D = nodes[n]
+			var tall := sqrt(absf(xf.determinant()))
+			var ground: float = -DEEP if beyond else _floor_at(xf.origin)
+			order += 1
+			node.visible = true
+			node.transform = Transform3D(Basis(Vector3(xf.x.x, 0, xf.x.y) * S, Vector3(0, tall * S, 0), Vector3(xf.y.x, 0, xf.y.y) * S),
+				Vector3(xf.origin.x * S, ground - float(sprites[key].low) * tall * S + 0.01 + order * 0.0004, xf.origin.y * S))
+	for id in stamped:
+		for i in range(int(used.get(id, 0)), stamped[id].size()):
+			stamped[id][i].visible = false
+
+
+## Only its own canvases: a new round's view may already have listed its own.
+func _exit_tree() -> void:
+	for canvas in Bugs.world3d.keys():
+		if not is_instance_valid(canvas) or canvas == arena or canvas.get_parent() == paint or canvas.get_parent() == behind or canvas.get_parent() == arena:
+			Bugs.world3d.erase(canvas)

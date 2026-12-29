@@ -981,7 +981,28 @@ static var atlas: Texture2D = null
 static var cells := {}  # key -> {"src": pixels in the atlas, "dst": the same area in drawing units}
 
 
+## The 3D view's canvases: what would be stamped on them is listed here, for it to stand a model there.
+static var world3d := {}  # CanvasItem -> [[key, transform, light]]
+static var models := {}   # key -> whether there is a model of it
+
+
+static func has_model(key: String) -> bool:
+	if not models.has(key):
+		# The Titan Beetle is the floor itself, so it stays painted.
+		models[key] = not key.begins_with("boss_titan/") and ResourceLoader.exists("res://models/sprites/%s.glb" % key.replace("/", "__"))
+	return models[key]
+
+
+## Starts a canvas's list over, at the top of its drawing.
+static func fresh(c: CanvasItem) -> void:
+	if world3d.has(c):
+		world3d[c].clear()
+
+
 static func _stamp(c: CanvasItem, key: String, xform: Transform2D, light: Color) -> void:
+	if light.a > 0.9 and world3d.has(c) and has_model(key):  # faint ones stay flat
+		world3d[c].append([key, xform, light])
+		return
 	c.draw_set_transform_matrix(xform)
 	if not cells.has(key):
 		c.draw_texture_rect(_loose(key), Art3D.CELLS[key], false, light)

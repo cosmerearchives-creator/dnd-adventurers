@@ -185,6 +185,7 @@ func _ready() -> void:
 	lava_layer = Layer.new()
 	lava_layer.show_behind_parent = true
 	lava_layer.painter = func(c):
+		Bugs.fresh(c)
 		if adventure:
 			if area != "" and World.large(area):
 				World.draw_land(c, area)
@@ -221,6 +222,7 @@ func _ready() -> void:
 	platform_layer.show_behind_parent = true
 	platform_layer.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	platform_layer.painter = func(c):
+		Bugs.fresh(c)
 		var t: float = time + INTRO - maxf(0.0, intro_t)
 		if adventure:
 			return
@@ -232,6 +234,7 @@ func _ready() -> void:
 	# Leaves hang over everything else.
 	cover_layer = Layer.new()
 	cover_layer.painter = func(c):
+		Bugs.fresh(c)
 		var half: Vector2 = get_viewport_rect().size / 2.0 + Vector2(90, 90)
 		map.draw_cover(c, actors.filter(func(a): return a.team == 0), Rect2(cam.position - half, half * 2.0) if adventure else Rect2())
 	add_child(cover_layer)
@@ -244,6 +247,7 @@ func _ready() -> void:
 		view3d.setup(self)
 		floor_layer = Layer.new()
 		floor_layer.painter = func(c):
+			Bugs.fresh(c)
 			if not (net == "client" and adventure and net_area == "") and view3d.paint_rect.has_area():
 				_draw_ground(c, view3d.paint_rect)
 		for layer_in in [lava_layer, platform_layer, floor_layer]:
@@ -255,6 +259,8 @@ func _ready() -> void:
 		(view3d.paint if adventure else view3d.behind).add_child(lava_layer)
 		view3d.paint.add_child(platform_layer)
 		view3d.paint.add_child(floor_layer)
+		for canvas in [self, lava_layer, platform_layer, floor_layer, cover_layer]:
+			Bugs.world3d[canvas] = []
 	cam = Camera2D.new()
 	add_child(cam)
 	cam.make_current()
@@ -2406,6 +2412,7 @@ func _draw_ground(c: CanvasItem, view: Rect2) -> void:
 
 
 func _draw() -> void:
+	Bugs.fresh(self)
 	if net == "client" and adventure and net_area == "":
 		return
 	# Anything off screen is skipped: the island is much bigger than the view.
