@@ -245,6 +245,13 @@ func _process(_delta: float) -> void:
 func follow(eye: Camera2D, view: Vector2) -> void:
 	if arena.map != map or arena.area != area:
 		_build()
+	var mode: int = arena.camera_mode()
+	if close_view != (mode != 0):
+		close_view = mode != 0
+		arena.self_modulate.a = 0.0 if close_view else 1.0
+		arena.cover_layer.visible = not close_view
+		cam.environment = bloom_env if close_view else null
+		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	eye.zoom.y = eye.zoom.x * SQUASH
 	var zoom: float = eye.zoom.x
 	var centre := eye.get_screen_center_position()
@@ -259,6 +266,10 @@ func follow(eye: Camera2D, view: Vector2) -> void:
 	if not ground_eye.is_empty():
 		paint_rect = Rect2(-750, -480, 1500, 960)  # the whole stage, not just what the game's camera sees
 		zoom = 1.35
+	if close_view:
+		paint_rect = Rect2(arena.me.pos - Vector2(1200, 1200), Vector2(2400, 2400))
+		zoom = 0.75
+		_follow_bug(mode)
 	_frame(paint, floor_plane, ground_mat, paint_rect, zoom)
 	top_mat.set_shader_parameter("rect", ground_mat.get_shader_parameter("rect"))
 	# The lower plane is seen lower on the screen than the ground, so it is centred further back.
@@ -314,7 +325,40 @@ func _frame(v: SubViewport, plane: MeshInstance3D, mat: ShaderMaterial, rect: Re
 	mat.set_shader_parameter("rect", Vector4(rect.position.x * S, rect.position.y * S, metres.x, metres.y))
 
 
+var bloom_env := Environment.new()
+var close_view := false
+
+func _follow_bug(mode: int) -> void:
+	var bug = arena.me
+	var p: Vector2 = bug.pos
+	var f: Vector2 = bug.facing.normalized()
+	var head := Vector3(p.x * S, _floor_at(p) + bug.lift * S + 0.56, p.y * S)
+	var forward := Vector3(f.x, 0, f.y)
+	var eye := head
+	var pitch := 0.18
+	if mode == 1:
+		# Retract the boom before it crosses walls, trunks or a higher terrace.
+		var reach := 0.0
+		for i in range(1, 27):
+			var sample := p - f * (i * 5.0)
+			if map.solid_at(sample, 8.0) != null or _floor_at(sample) > head.y + reach * 0.65 - 0.12:
+				break
+			reach = i * 5.0 * S
+		eye += Vector3.UP * (1.25 + reach * 0.38) - forward * reach
+		pitch = 1.25 / (reach + 0.4) + 0.12
+	cam.projection = Camera3D.PROJECTION_PERSPECTIVE
+	cam.fov = 72.0
+	cam.look_at_from_position(eye, eye + forward - Vector3.UP * pitch)
+
 func _sky() -> void:
+	bloom_env.background_mode = Environment.BG_COLOR
+	bloom_env.background_color = Color("aedbe1")
+	bloom_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	bloom_env.ambient_light_color = Color("d8e6ee")
+	bloom_env.ambient_light_energy = 0.72
+	bloom_env.fog_enabled = true
+	bloom_env.fog_light_color = Color("aedbe1")
+	bloom_env.fog_density = 0.048
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.05, 0.04, 0.06)
@@ -1284,7 +1328,7 @@ func _pose(a, b: Dictionary, watcher) -> void:
 	node.rotation.y = -(a.look.angle() + PI / 2.0)  # models face -Z
 	var concealed: bool = a.team != watcher.team and ((a.cloak_t > 0.0 and a.pos.distance_to(watcher.pos) > 95.0)
 		or (map.glow != null and a.hidden and a.pos.distance_to(watcher.pos) > Brain.HIDDEN_SIGHT))
-	node.visible = not concealed and not a.under and not a.buried
+	node.visible = not (a == watcher and arena.camera_mode() == 2) and not concealed and not a.under and not a.buried
 	var walking: bool = a.move != Vector2.ZERO
 	var t: float = a.anim
 	for i in b.legs.size():

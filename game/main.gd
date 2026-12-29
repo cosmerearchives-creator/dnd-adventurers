@@ -4933,6 +4933,37 @@ func _adv_shots() -> void:
 		Bugs.atlas = null  # draw the shapes themselves, as when painting them once has failed
 	_new_run("beetle")
 	await get_tree().create_timer(1.5).timeout
+	if OS.get_cmdline_user_args().has("--cameras"):
+		for mode in [1, 2, 0]:
+			if mode == 1:
+				var key := InputEventKey.new()
+				key.physical_keycode = KEY_V
+				key.pressed = true
+				arena._unhandled_input(key)
+			elif mode == 2:
+				arena._touch_down(0, arena.hud.camera_rect().get_center())
+			else:
+				await _pad(JOY_BUTTON_RIGHT_STICK)
+			await _wait(0.15)
+			if mode != 0:
+				var start: Vector2 = arena.me.pos
+				var heading: Vector2 = arena.me.facing
+				arena.stick_vec = Vector2.UP
+				await _wait(0.25)
+				assert((arena.me.pos - start).dot(heading) > 5)
+				arena.stick_vec = Vector2.RIGHT if mode == 1 else Vector2.LEFT
+				await _wait(0.22)
+				arena.stick_vec = Vector2.ZERO
+				assert(absf(heading.angle_to(arena.me.facing)) > 0.1)
+				if mode == 2:
+					arena.me.casts.append([Data.PRIMARY, arena.facing_aim(Data.PRIMARY)])
+					await _wait(0.35)
+					assert(not arena.shots.is_empty())
+			await _wait(0.1)
+			assert(arena.camera_mode() == mode)
+			await _shot("bloom_camera_%d" % mode)
+		get_tree().quit()
+		return
 	await _shot("adv_start")
 	_to_meadow(Vector2(-700, 1750))
 	await get_tree().create_timer(1.0).timeout

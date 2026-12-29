@@ -2089,6 +2089,18 @@ func _spin(z: Dictionary, delta: float) -> void:
 const PAD_BUTTONS := [JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_B, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_DPAD_UP, JOY_BUTTON_Y, JOY_BUTTON_RIGHT_SHOULDER]
 
 
+var bloom_camera := 0
+
+func can_switch_camera() -> bool:
+	return adventure and area == "bloom" and view3d != null
+
+func camera_mode() -> int:
+	return bloom_camera if can_switch_camera() else 0
+
+func cycle_camera() -> void:
+	if can_switch_camera() and not paused:
+		bloom_camera = (bloom_camera + 1) % 3
+
 func _read_local() -> void:
 	var v := Vector2.ZERO
 	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
@@ -2113,6 +2125,12 @@ func _read_local() -> void:
 		pad_mode = true
 	else:
 		me.move = stick_vec
+	if camera_mode() != 0:
+		# Both inputs travel through the normal controller and network paths.
+		var drive: Vector2 = me.move if me.turn_only == Vector2.ZERO else me.turn_only
+		var throttle: float = -drive.y if me.turn_only == Vector2.ZERO else 0.0
+		me.move = me.facing * throttle
+		me.turn_only = me.facing.rotated(drive.x) if drive != Vector2.ZERO else Vector2.ZERO
 	# Holding a trigger (or Z / C) as you attack bends that attack: left (counterclockwise) or right
 	# (clockwise), one strength, kept for its whole flight. On a phone the two bend buttons stay on
 	# until you tap them off, and tilting the phone (if switched on) bends too.
@@ -2180,7 +2198,7 @@ func _turn(a, delta: float) -> void:
 	if a.stun_t > 0.0:
 		return
 	var rate: float = TURN_RATE * (1.0 + AIR_OUT_TURN * scramble(a))
-	if a.alive and a.move != Vector2.ZERO:
+	if a.alive and a.move != Vector2.ZERO and a.turn_only == Vector2.ZERO:
 		var turn: float = a.facing.angle_to(a.move)
 		a.facing = a.facing.rotated(clampf(turn, -rate * delta, rate * delta))
 	elif a.alive and a.turn_only != Vector2.ZERO:
@@ -2207,6 +2225,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		pad_mode = false
 		if event.physical_keycode == KEY_ESCAPE:
 			toggle_pause()
+		elif event.physical_keycode == KEY_V:
+			cycle_camera()
 		elif event.physical_keycode == KEY_R:
 			try_molt()
 	elif event is InputEventJoypadButton and event.pressed:
@@ -2214,12 +2234,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		pad_mode = true
 		if event.button_index == JOY_BUTTON_START or (paused and event.button_index == JOY_BUTTON_B):
 			toggle_pause()
+		elif event.button_index == JOY_BUTTON_RIGHT_STICK:
+			cycle_camera()
 		elif event.button_index == JOY_BUTTON_DPAD_DOWN:
 			try_molt()
 	elif event is InputEventMouseButton and event.pressed and event.device != InputEvent.DEVICE_ID_EMULATION:
 		touch_mode = false
 		pad_mode = false
-		if hud.pause_rect().has_point(event.position):
+		if can_switch_camera() and hud.camera_rect().has_point(event.position):
+			swallow = true
+			cycle_camera()
+		elif hud.pause_rect().has_point(event.position):
 			toggle_pause()
 	elif event is InputEventScreenTouch:
 		touch_mode = true
@@ -2256,6 +2281,9 @@ func _tilt() -> float:
 
 func _touch_down(index: int, p: Vector2) -> void:
 	if paused:
+		return
+	if can_switch_camera() and hud.camera_rect().has_point(p):
+		cycle_camera()
 		return
 	if hud.pause_rect().has_point(p):
 		toggle_pause()
@@ -2436,6 +2464,8 @@ func _draw() -> void:
 					draw_polyline(PackedVector2Array([at - across * 14, at + axis * 9, at + across * 14]), Color(0.1, 0.06, 0.04), 5.0, true)
 	if me.alive and me.control == "local":
 		_draw_aim()
+	if camera_mode() != 0:
+		view = view3d.paint_rect
 	var order := actors.filter(func(a): return a.alive and view.has_point(a.pos))
 	order.sort_custom(func(a, b): return a.pos.y < b.pos.y)
 	for a in order:

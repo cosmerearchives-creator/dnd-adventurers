@@ -43,6 +43,28 @@ func _draw_stick() -> void:
 	_stick.draw_circle(arena.stick_origin + arena.stick_vec * 70.0, 34, Color(1, 1, 1, 0.4))
 
 
+func camera_rect() -> Rect2:
+	var pr := pause_rect()
+	return Rect2(pr.position - Vector2(158, 0), Vector2(150, pr.size.y))
+
+func _camera_hud(a) -> void:
+	var box := camera_rect()
+	var mode: int = a.camera_mode()
+	var key := "" if a.touch_mode else ("R3  " if a.pad_mode else "V  ")
+	draw_rect(box, Color("183035da"))
+	_text(box.position + Vector2(0, box.size.y * 0.5 + 6), key + ["Overhead", "Third person", "First person"][mode], 17, Color.WHITE, box.size.x)
+	if mode == 0:
+		return
+	var camera: Camera3D = a.view3d.cam
+	for shot in a.shots:
+		var p: Vector2 = shot.pos
+		var point := Vector3(p.x * a.view3d.S, a.view3d._floor_at(p) + 0.36, p.y * a.view3d.S)
+		if camera.is_position_in_frustum(point):
+			var screen := camera.unproject_position(point)
+			var radius := clampf(screen.distance_to(camera.unproject_position(point + camera.global_basis.x * shot.r * a.view3d.S)), 3, 50)
+			draw_circle(screen, radius + 2, Color.BLACK)
+			draw_circle(screen, radius, shot.color)
+
 func pause_rect() -> Rect2:
 	var side := 70.0 if arena != null and arena.touch_mode else 44.0
 	return Rect2(get_viewport_rect().size.x - side - 14, 14, side, side)
@@ -148,6 +170,8 @@ func _draw() -> void:
 
 	_text(Vector2(18, s.y - 14), "%d fps" % Engine.get_frames_per_second(), 16, Color(1, 1, 1, 0.5), 120, HORIZONTAL_ALIGNMENT_LEFT)
 
+	if a.can_switch_camera():
+		_camera_hud(a)
 	var pr := pause_rect()
 	draw_rect(pr, Color(0, 0, 0, 0.45))
 	var unit: float = pr.size.x / 70.0
