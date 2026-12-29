@@ -300,6 +300,7 @@ func follow(eye: Camera2D, view: Vector2) -> void:
 	_sync_husk()
 	_sync_bugs()
 	_sync_stamps()
+	_sync_projectiles()
 
 
 ## Puts the camera where a bug's eyes would be.
@@ -324,6 +325,54 @@ func _frame(v: SubViewport, plane: MeshInstance3D, mat: ShaderMaterial, rect: Re
 	plane.position = Vector3(mid.x, plane.position.y, mid.y)
 	mat.set_shader_parameter("rect", Vector4(rect.position.x * S, rect.position.y * S, metres.x, metres.y))
 
+
+# Pool the meshes across volleys. The coloured body and hot core share depth
+# with scenery, unlike a screen-space marker over a wall.
+var missiles: Array = []
+var orb := SphereMesh.new()
+
+func combat_point(p: Vector2, lift: float) -> Vector3:
+	return Vector3(p.x * S, _floor_at(p) + lift, p.y * S)
+
+func _sync_projectiles() -> void:
+	var used := 0
+	if close_view:
+		for shot in arena.shots:
+			if not paint_rect.has_point(shot.pos):
+				continue
+			if used == missiles.size():
+				if missiles.is_empty():
+					orb.radial_segments = 16
+					orb.rings = 8
+				var body := Node3D.new()
+				add_child(body)
+				for i in 3:
+					var mat := _mat(Color.WHITE)
+					if i != 0:
+						mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+					var piece := _add(orb, mat, Vector3.ZERO, body)
+					piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				missiles.append(body)
+			var node: Node3D = missiles[used]
+			used += 1
+			node.visible = true
+			node.position = combat_point(shot.pos, 0.36)
+			node.rotation.y = -shot.vel.angle()
+			var r: float = shot.r * S
+			var width := 0.24 if shot.get("wave", false) else 1.0
+			var hostile: bool = shot.get("team", arena.me.team) != arena.me.team or shot.get("wild", false)
+			var tint: Color = shot.color
+			for i in 3:
+				var part: MeshInstance3D = node.get_child(i)
+				part.material_override.albedo_color = [tint, tint.lightened(0.78), Color("ff472c") if hostile else tint.darkened(0.3)][i]
+				part.scale = Vector3(width, width, 1) * r * [1.9, 1.35, 0.68][i]
+				part.position = Vector3([0.0, -0.12, -1.3][i] * r * width, 0.45 * r * width if i == 1 else 0.0, 0)
+				if i == 1:
+					part.scale *= 0.84
+				if i == 2:
+					part.scale.x *= 4.0
+	for i in range(used, missiles.size()):
+		missiles[i].visible = false
 
 var bloom_env := Environment.new()
 var close_view := false

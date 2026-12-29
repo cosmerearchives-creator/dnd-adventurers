@@ -25,7 +25,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_age += delta
-	if _age > 0.05:
+	if _age > 0.05 or (arena != null and arena.camera_mode() != 0):
 		_age = 0.0
 		queue_redraw()
 	_stick.queue_redraw()
@@ -55,15 +55,118 @@ func _camera_hud(a) -> void:
 	_text(box.position + Vector2(0, box.size.y * 0.5 + 6), key + ["Overhead", "Third person", "First person"][mode], 17, Color.WHITE, box.size.x)
 	if mode == 0:
 		return
+	_combat(a)
+
+
+# Trace the primary along its actual heading, including bend. This is a sight,
+# never a lock: turning the bug is still the only way to aim.
+func _sight(a, candidates: Array) -> Dictionary:
+	var me = a.me
+	var id: String = me.spells[Data.PRIMARY]
+	var ab: Dictionary = Data.ABILITIES.get(id, {})
+	var r: float = ab.get("r", 0.0)
+	var heading: Vector2 = me.facing
+	var start: Vector2 = me.pos + heading * (me.radius + r)
+	var p := start
+	var step: float = ab.get("range", 160.0) / 48.0
+	var turn: float = a.bend_of(me, id) * step / ab.get("speed", 500.0)
+	var path := PackedVector2Array([p])
+	for i in 48:
+		heading = heading.rotated(turn)
+		p += heading * step
+		if a.map.solid_at(p, r) != null or a.map.height(p) > me.level + Maps.STEP or a.map.sundew_at(p) != null:
+			break
+		if i % 4 == 0:
+			path.append(p)
+		for bug in candidates:
+			if bug.team != me.team and bug.dodge_t <= 0 and bug.level <= me.level + Maps.STEP and p.distance_to(bug.pos) <= r + bug.radius:
+				return {"target": bug, "point": p, "path": path}
+	return {"target": null, "point": p, "path": path}
+
+
+func _threat(a, origin: Vector2, center: Vector2) -> void:
+	var dir: Vector2 = (origin - a.me.pos).normalized().rotated(-a.me.facing.angle() - PI / 2)
+	var side := dir.orthogonal() * 10
+	var tip := center + dir * 112
+	draw_colored_polygon(PackedVector2Array([tip, tip - dir * 17 + side, tip - dir * 11, tip - dir * 17 - side]), Color("ff5533"))
+
+
+func _combat(a) -> void:
 	var camera: Camera3D = a.view3d.cam
+	var center := get_viewport_rect().size * 0.5
+	var candidates := []
+	var warning := ""
+	for bug in a.actors:
+		if bug == a.me or not bug.alive or bug.under or bug.buried or bug.kind == "errand":
+			continue
+		var gap: float = bug.pos.distance_to(a.me.pos)
+		if gap > 750 or (bug.team != a.me.team and bug.cloak_t > 0 and gap > 95):
+			continue
+		if bug.team != a.me.team and gap < 480 and (bug.casting >= 0 or bug.mind.has("aim") or bug.windup > 0 or bug.rush_t > 0):
+			_threat(a, bug.pos, center)
+			if bug.kind == "leaf_nipper" and gap < 90:
+				warning = "BITE"
+		if not a.map.blocked(a.me.pos, bug.pos):
+			candidates.append(bug)
+	var sight := _sight(a, candidates)
+	for bug in candidates:
+		var head: Vector3 = a.view3d.combat_point(bug.pos, (bug.lift + bug.radius * 1.7 + 14) * a.view3d.S)
+		if camera.is_position_behind(head):
+			continue
+		var at := camera.unproject_position(head)
+		at.y = maxf(76, at.y)
+		var focus: bool = bug == sight.target
+		var width := 86.0 if focus else 54.0
+		var bar := Rect2(at - Vector2(width * 0.5, 0), Vector2(width, 6))
+		draw_rect(bar.grow(2), Color.GOLD if focus else Color.BLACK)
+		draw_rect(bar, Color("27191d"))
+		bar.size.x *= clampf(bug.hp / maxf(1, bug.max_hp), 0, 1)
+		draw_rect(bar, Color("ff564c") if bug.team != a.me.team else Color.SKY_BLUE)
+		if bug.shield_hp > 0 or bug.guard_t > 0:
+			draw_line(at + Vector2(-width/2, 10), at + Vector2(width/2, 10), Color.CYAN, 3)
+		var label: String = bug.title if focus else ""
+		if focus and label != "":
+			label += "  %d/%d" % [ceili(bug.hp), ceili(bug.max_hp)]
+		if bug.casting >= 0 and bug.spells[bug.casting] != "":
+			label = "%s  %.1f" % [Data.ABILITIES[bug.spells[bug.casting]].name, bug.cast_left]
+		elif bug.mind.has("aim") or bug.windup > 0:
+			label = "Bite!" if bug.kind == "leaf_nipper" else ("Volley!" if bug.kind == "thorn_archer" else "Attack!")
+		if label != "":
+			_text(at - Vector2(100, 6), label, 16, Color.GOLD, 200)
+	for mark in sight.path:
+		var dot: Vector3 = a.view3d.combat_point(mark, 0.36)
+		if camera.is_position_in_frustum(dot):
+			draw_circle(camera.unproject_position(dot), 2, Color(1,1,1,0.65))
+	var point: Vector3 = a.view3d.combat_point(sight.point, 0.36)
+	if not camera.is_position_behind(point):
+		var cross := camera.unproject_position(point)
+		for i in 4:
+			var axis := Vector2.RIGHT.rotated(i * PI / 2)
+			draw_line(cross + axis * 5, cross + axis * 14, Color.BLACK, 5)
+			draw_line(cross + axis * 5, cross + axis * 14, Color.GOLD if sight.target != null else Color.WHITE, 3)
 	for shot in a.shots:
-		var p: Vector2 = shot.pos
-		var point := Vector3(p.x * a.view3d.S, a.view3d._floor_at(p) + 0.36, p.y * a.view3d.S)
-		if camera.is_position_in_frustum(point):
-			var screen := camera.unproject_position(point)
-			var radius := clampf(screen.distance_to(camera.unproject_position(point + camera.global_basis.x * shot.r * a.view3d.S)), 3, 50)
-			draw_circle(screen, radius + 2, Color.BLACK)
-			draw_circle(screen, radius, shot.color)
+		if shot.get("team", a.me.team) == a.me.team and not shot.get("wild", false):
+			continue
+		var near := Geometry2D.get_closest_point_to_segment(a.me.pos, shot.pos, shot.pos + shot.vel * minf(0.8, shot.get("life", 0.8)))
+		if near.distance_to(a.me.pos) <= a.me.radius + shot.r + 8:
+			_threat(a, shot.pos, center)
+	for z in a.zones:
+		if z.kind == "slam" and z.team != a.me.team and z.pos.distance_to(a.me.pos) <= z.r + a.me.radius and not a.map.blocked(z.pos, a.me.pos):
+			warning = "DODGE  %.1f" % z.delay
+	for n in a.nums:
+		var pos: Vector3 = a.view3d.combat_point(n.pos, 0.88)
+		if camera.is_position_in_frustum(pos):
+			_text(camera.unproject_position(pos) - Vector2(65, 0), n.text, 20, n.color, 130)
+	if a.me.casting >= 0 and a.me.spells[a.me.casting] != "":
+		var id: String = a.me.spells[a.me.casting]
+		var progress := 1.0 - clampf(a.me.cast_left / maxf(Data.cast_time(id), 0.01), 0, 1)
+		draw_rect(Rect2(center + Vector2(-52, 100), Vector2(104, 6)), Color.BLACK)
+		draw_rect(Rect2(center + Vector2(-50, 101), Vector2(progress * 100, 4)), Color.GOLD)
+	if a.me.hurt_t > 0:
+		draw_rect(get_viewport_rect(), Color(1,0.12,0.04,0.65), false, 14)
+	if warning != "":
+		_text(center + Vector2(-120, 78), warning, 24, Color("ff7953"), 240)
+
 
 func pause_rect() -> Rect2:
 	var side := 70.0 if arena != null and arena.touch_mode else 44.0

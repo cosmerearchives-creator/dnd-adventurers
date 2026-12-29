@@ -4933,6 +4933,30 @@ func _adv_shots() -> void:
 		Bugs.atlas = null  # draw the shapes themselves, as when painting them once has failed
 	_new_run("beetle")
 	await get_tree().create_timer(1.5).timeout
+	if OS.get_cmdline_user_args().has("--combatviews"):
+		var foe = arena._make_foe("thorn_archer")
+		arena._place_sleeper(foe, arena.me.pos + arena.me.facing * 190, 0.0)
+		foe.attack_t = 8.0
+		for mode in [1, 2]:
+			arena.cycle_camera()
+			foe.mind.aim = -arena.me.facing
+			foe.mind.wait = 2.0
+			arena.slam(foe, arena.me.pos, 91, 1.6, 1, 0)
+			arena.spit(foe, (-arena.me.facing).rotated(0.135), 350, 1, 0)
+			arena.spit(foe, (-arena.me.facing).rotated(-0.135), 350, 1, 0)
+			await _wait(0.24)
+			assert(arena.hud._sight(arena, [foe]).target == foe)
+			await _shot("combat_view_%d" % mode)
+			arena.zones.clear()
+			arena.shots.clear()
+		arena.me.casts.append([Data.PRIMARY, arena.facing_aim(Data.PRIMARY)])
+		await _wait(0.8)
+		assert(foe.hp < foe.max_hp)
+		arena.cycle_camera()
+		await _wait(0.2)
+		print("COMBAT VIEWS OK")
+		get_tree().quit()
+		return
 	if OS.get_cmdline_user_args().has("--cameras"):
 		for mode in [1, 2, 0]:
 			if mode == 1:

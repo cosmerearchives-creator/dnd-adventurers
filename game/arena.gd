@@ -2438,6 +2438,29 @@ func _draw_ground(c: CanvasItem, view: Rect2) -> void:
 			Art.zone(c, z)
 	if boss_ref != null:
 		Bosses.draw_warning(c, boss_ref, map)
+	if camera_mode() != 0:
+		_draw_effects(c, view)
+		for bug in actors:
+			if not bug.alive or not view.has_point(bug.pos):
+				continue
+			if bug.shield_hp > 0 or bug.guard_t > 0:
+				c.draw_arc(bug.pos, bug.radius + 10, 0, TAU, 32, Color.SKY_BLUE, 4)
+			if bug.team == me.team:
+				continue
+			var danger := Color(1, 0.22, 0.09, 0.75)
+			if bug.kind == "leaf_nipper" and bug.mind.has("aim"):
+				var at: Vector2 = bug.pos + bug.mind.aim * 34
+				c.draw_circle(at, 32, Color(danger, 0.35))
+				c.draw_arc(at, 32, 0, TAU, 32, danger, 3)
+			elif bug.kind == "thorn_archer" and bug.mind.has("aim"):
+				for angle in [-0.135, 0.135]:
+					c.draw_line(bug.pos, bug.pos + bug.mind.aim.rotated(angle) * (bug.radius + 350 * 2.2), danger, 3)
+			elif bug.casting >= 0 and bug.spells[bug.casting] != "" and bug.cloak_t <= 0:
+				var ab: Dictionary = Data.ABILITIES[bug.spells[bug.casting]]
+				if ab.kind == "melee":
+					_draw_cone(c, bug.pos, bug.facing, ab.range, ab.get("half", MELEE_HALF), Color(danger, 0.4))
+				elif ab.kind == "shot":
+					c.draw_line(bug.pos, bug.pos + bug.facing * ab.range, danger, 3)
 
 
 func _draw() -> void:
@@ -2499,24 +2522,9 @@ func _draw() -> void:
 	for p in shots:
 		if view.has_point(p.pos):
 			Art.shot(self, p)
-	for f in fx:
-		if not view.grow(f.get("r", 100.0)).has_point(f.pos):
-			continue
-		var k: float = f.t / f.max
-		if f.kind == "ring":
-			draw_circle(f.pos, f.r * (1.0 - k * 0.5), Color(f.color, 0.22 * k))
-			draw_arc(f.pos, f.r * (1.0 - k * 0.5), 0, TAU, 48, Color(f.color, k), 4.0, true)
-		elif f.kind == "fall":
-			draw_circle(f.pos, f.r * k, f.color.darkened(1.0 - k))
-		elif f.kind == "cone":
-			_draw_cone(f.pos, f.dir, f.r * (1.0 - k * 0.3), f.half, Color(f.color, 0.55 * k))
-		elif f.kind == "beam":
-			var side: Vector2 = f.dir.orthogonal() * f.w * (0.4 + 0.6 * k)
-			var tip: Vector2 = f.pos + f.dir * f.len
-			draw_colored_polygon(PackedVector2Array([f.pos - side, tip - side * 0.5, tip + side * 0.5, f.pos + side]), Color(f.color, 0.6 * k))
-			draw_line(f.pos, tip, Color(1, 1, 1, k), 4.0 * k + 1.0, true)
-		else:
-			draw_circle(f.pos, f.r * k, Color(f.color, k))
+	if camera_mode() != 0:
+		return
+	_draw_effects(self, view)
 	var font := ThemeDB.fallback_font
 	for n in nums:
 		if not view.has_point(n.pos):
@@ -2529,6 +2537,26 @@ func _draw() -> void:
 		map.colony.orders(self, map.time)
 
 
+func _draw_effects(c: CanvasItem, view: Rect2) -> void:
+	for f in fx:
+		if not view.grow(f.get("r", 100.0)).has_point(f.pos):
+			continue
+		var k: float = f.t / f.max
+		if f.kind == "ring":
+			c.draw_circle(f.pos, f.r * (1.0 - k * 0.5), Color(f.color, 0.22 * k))
+			c.draw_arc(f.pos, f.r * (1.0 - k * 0.5), 0, TAU, 48, Color(f.color, k), 4.0, true)
+		elif f.kind == "fall":
+			c.draw_circle(f.pos, f.r * k, f.color.darkened(1.0 - k))
+		elif f.kind == "cone":
+			_draw_cone(c, f.pos, f.dir, f.r * (1.0 - k * 0.3), f.half, Color(f.color, 0.55 * k))
+		elif f.kind == "beam":
+			var side: Vector2 = f.dir.orthogonal() * f.w * (0.4 + 0.6 * k)
+			var tip: Vector2 = f.pos + f.dir * f.len
+			c.draw_colored_polygon(PackedVector2Array([f.pos - side, tip - side * 0.5, tip + side * 0.5, f.pos + side]), Color(f.color, 0.6 * k))
+			c.draw_line(f.pos, tip, Color(1, 1, 1, k), 4.0 * k + 1.0, true)
+		else:
+			c.draw_circle(f.pos, f.r * k, Color(f.color, k))
+
 func _draw_aim() -> void:
 	var f: Vector2 = me.facing
 	# A small arrow always shows which way you are facing.
@@ -2539,13 +2567,13 @@ func _draw_aim() -> void:
 	draw_line(tip, tip - f.rotated(-0.55) * 13.0, white, 3.0, true)
 
 
-func _draw_cone(origin: Vector2, dir: Vector2, reach: float, half: float, color: Color) -> void:
+func _draw_cone(c: CanvasItem, origin: Vector2, dir: Vector2, reach: float, half: float, color: Color) -> void:
 	var pts := PackedVector2Array([origin])
 	for i in 13:
 		pts.append(origin + dir.rotated(-half + 2.0 * half * i / 12.0) * reach)
-	draw_colored_polygon(pts, color)
-	draw_line(origin, pts[1], Color(color, 0.9), 2.0, true)
-	draw_line(origin, pts[13], Color(color, 0.9), 2.0, true)
+	c.draw_colored_polygon(pts, color)
+	c.draw_line(origin, pts[1], Color(color, 0.9), 2.0, true)
+	c.draw_line(origin, pts[13], Color(color, 0.9), 2.0, true)
 
 
 # ---------------------------------------------------------------- adventure
@@ -3573,7 +3601,7 @@ const NET_LIVE := ["hp", "max_hp", "alive", "cds", "act_slot", "act_t", "aura_r"
 	"guard_t", "haste_t", "hurt_t", "lift", "marked_t", "move", "reborn_t", "ring", "ring_t", "root_t", "shield_hp", "shield_t",
 	"slow_t", "stun_t", "under", "venom", "venom_t", "windup", "wrap_t", "hidden", "level", "attack_t", "rush_t", "web_guard",
 	"curve_in", "swarm_t", "burn_dps", "casting", "cast_left"]
-const NET_SHOT := ["pos", "vel", "r", "color", "blast", "wave", "ant"]
+const NET_SHOT := ["team", "life", "wild", "pos", "vel", "r", "color", "blast", "wave", "ant"]
 const NET_FLOOR := ["wait", "flash"]
 static var _fresh = null
 
