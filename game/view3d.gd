@@ -57,6 +57,8 @@ uniform vec4 square[16];
 uniform sampler2D hills : filter_linear, repeat_disable;
 uniform bool meadow = false;
 uniform float shear = 0.0;
+uniform float districts = 0.0;  // the First Meadow colours its ground by district
+uniform vec3 tint_a; uniform vec3 tint_b; uniform vec3 tint_c; uniform vec3 tint_d;
 varying float hillside;
 float hill(vec2 p) {
 	return textureLod(hills, p / (0.4 * vec2(textureSize(hills, 0))) + vec2(0.5), 0.0).r;
@@ -141,6 +143,11 @@ void fragment() {
 		NORMAL_MAP_DEPTH = grain * 1.6;
 	}
 	ROUGHNESS = 1.0;
+	if (districts > 0.5) {
+		float east = smoothstep(-9.0, 9.0, world.x);
+		float north = smoothstep(9.0, -9.0, world.z);
+		ALBEDO *= mix(mix(tint_a, tint_b, east), mix(tint_c, tint_d, east), north);
+	}
 }
 """
 
@@ -287,6 +294,11 @@ func follow(eye: Camera2D, view: Vector2) -> void:
 	if meadow:
 		ground_mat.set_shader_parameter("shear", 0.0 if close_view else Meadow.SHEAR)
 		meadow.follow(self, close_view)
+		if meadow.wild:
+			meadow.wild.air(arena.me.pos if close_view else centre, bloom_env)
+		elif close_view:
+			bloom_env.background_color = Color("aedbe1")
+			bloom_env.fog_light_color = Color("aedbe1")
 	if close_view:
 		paint_rect = Rect2(arena.me.pos - Vector2(1200, 1200), Vector2(2400, 2400))
 		zoom = 0.75
@@ -490,6 +502,11 @@ func _build() -> void:
 	if area in ["bloom", "first_meadow"]:
 		meadow = Meadow.new()
 		meadow.build(self, World.AREAS[area])
+	ground_mat.set_shader_parameter("districts", 1.0 if meadow and meadow.wild else 0.0)
+	if meadow and meadow.wild:
+		for i in 4:
+			var tint: Color = meadow.Wilds.GROUND[i]
+			ground_mat.set_shader_parameter("tint_" + "abcd"[i], Vector3(tint.r, tint.g, tint.b))
 	if arena.adventure:
 		return
 	var k: float = map.radius / 345.0
@@ -1552,7 +1569,7 @@ func _sync_stamps() -> void:
 			var ground: float = -DEEP if beyond else _floor_at(xf.origin)
 			order += 1
 			placed[id][2].append(Transform3D(Basis(Vector3(xf.x.x, 0, xf.x.y) * S, Vector3(0, tall * S, 0), Vector3(xf.y.x, 0, xf.y.y) * S),
-				Vector3(xf.origin.x * S, ground - float(_sprite(key).low) * tall * S + 0.01 + order * 0.0004, xf.origin.y * S + _shift(xf.origin))))
+				Vector3(xf.origin.x * S, ground + float(s[3]) - float(_sprite(key).low) * tall * S + 0.01 + order * 0.0004, xf.origin.y * S + _shift(xf.origin))))
 	for id in placed:
 		if not stamped.has(id):
 			stamped[id] = _batch(placed[id][0], placed[id][1])

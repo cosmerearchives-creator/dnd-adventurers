@@ -1,6 +1,25 @@
 extends RefCounted
 ## The Bloom's visual relief never changes a spell's level or the navigation grid.
 const World = preload("res://world.gd")
+const Wilds = preload("res://wilds3d.gd")
+## The First Meadow's grass leans and springs back in the breeze.
+const SWAY := """
+shader_type spatial;
+render_mode cull_disabled;
+void vertex() {
+	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float gust = sin(TIME * 1.7 + at.x * 0.9 + at.z * 0.6) + 0.5 * sin(TIME * 3.3 + at.x * 2.1);
+	VERTEX.x += gust * 0.09 * VERTEX.y * VERTEX.y;
+}
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	BACKLIGHT = vec3(0.25, 0.35, 0.1);
+	ROUGHNESS = 0.9;
+}
+"""
+## Grass by district: colour and how tall it grows.
+const GRASS := [[Color(1.0, 1.0, 0.9), 1.0], [Color(1.3, 1.05, 0.6), 1.15], [Color(0.65, 0.85, 0.75), 1.45], [Color(1.05, 0.85, 1.15), 0.9]]
+var wild: RefCounted
 const S := 0.02
 const SHEAR := 0.577350269 # cotangent of the overhead camera pitch
 var horizon := ShaderMaterial.new()
@@ -76,6 +95,14 @@ func build(v, land: Dictionary) -> void:
 			continue
 		occupied[cell] = true
 		_spire(v, f.p, cell.x + 2 * cell.y)
+	if half_size == World.First.HALF:
+		var shader := Shader.new()
+		shader.code = SWAY
+		var breeze := ShaderMaterial.new()
+		breeze.shader = shader
+		grass = breeze
+		wild = Wilds.new()
+		wild.build(v, land)
 
 
 # Beyond the moving paint viewport only the silhouette and a muted base
@@ -151,6 +178,8 @@ func follow(v, close: bool) -> void:
 	for key in v.arena.ground_tiles:
 		if not beds.has(key):
 			_flora(v, key, close)
+	if wild:
+		wild.follow(v.arena.ground_tiles.keys(), v.arena.me.pos if close else v.arena.cam.position, close)
 	if perspective == int(close):
 		return
 	perspective = int(close)
@@ -223,6 +252,10 @@ func _flora(v, key: Vector2i, close: bool) -> void:
 			continue
 		var h := rng.randf_range(0.16,0.61)
 		var color := Color("ffb3d2") if i%13 == 0 else Color.WHITE
+		if wild:
+			var kind: Array = GRASS[World.First.district(p)]
+			h *= kind[1]
+			color = Wilds.PETALS_HERE[World.First.district(p)] if i%9 == 0 else kind[0]
 		var h0 := height_at(p)
 		for j in 7:
 			var size := Vector3(h*1.2,h,h) * rng.randf_range(0.6,1.12)

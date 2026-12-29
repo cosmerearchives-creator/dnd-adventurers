@@ -9,6 +9,7 @@ const View3D = preload("res://view3d.gd")
 const Wildlife = preload("res://wildlife.gd")
 const Data = preload("res://data.gd")
 const Actor = preload("res://actor.gd")
+const Ecology = preload("res://ecology.gd")
 const Brain = preload("res://brain.gd")
 const Art = preload("res://art.gd")
 const Bugs = preload("res://bugs.gd")
@@ -160,6 +161,7 @@ var radial_sel := -1  # slot chosen by the swipe, or -1
 var prev_held := [false, false, false, false, false, false, false]
 var swallow := true  # buttons still held from a menu do nothing until let go
 
+var life: RefCounted = null  # the First Meadow's harmless wildlife (ecology.gd)
 var view3d: Node3D = null  # draws the game in 3D, unless the player chose flat graphics
 var floor_layer: Node2D
 
@@ -512,6 +514,8 @@ func _process(delta: float) -> void:
 		platform_age = 0.0
 		drawn_radius = radius
 		platform_layer.queue_redraw()
+	if life != null and (not paused or _live_pause() or net == "client") and not (net == "client" and net_area == ""):
+		life.step(self, delta)
 	if net == "client":
 		_client_step(delta)
 		return
@@ -2502,6 +2506,8 @@ func _draw() -> void:
 		_draw_aim()
 	if camera_mode() != 0:
 		view = view3d.paint_rect
+	if life != null:
+		life.draw(self, view, me.pos if camera_mode() != 0 else cam.position)
 	var order := actors.filter(func(a): return a.alive and view.has_point(a.pos))
 	order.sort_custom(func(a, b): return a.pos.y < b.pos.y)
 	for a in order:
@@ -2669,6 +2675,7 @@ func load_area(key: String, from_side: String, at: Vector2 = Vector2.INF, hurt: 
 	gust = Vector2.ZERO
 	map = World.make_map(key)
 	map.radius = radius
+	life = Ecology.new() if key == "first_meadow" else null
 	checkpoint_age = 0.0
 	place = ""
 	_lay_ground()
@@ -2743,6 +2750,10 @@ func _spawn_camp(n: int) -> void:
 			members.append(_make_rival(rng, kind == "novice") if kind in ["rival", "novice"] else _make_foe(kind))
 	if area=="depths" and int(adv.stage)==3 and camp[2].has("trapdoor") and members.size()==1:
 		members.append(_make_foe("trapdoor"))
+	var roaming: bool = area == "first_meadow" and (camp.size() < 4 or camp[3] == "") and absi(hash(id)) % 3 == 0
+	for member in members:
+		member.wary = area == "first_meadow"
+		member.roams = roaming
 	if n in def.get("elites",[]):
 		for leader in members:
 			if Wildlife.species.has(leader.kind):

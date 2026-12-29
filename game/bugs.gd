@@ -982,7 +982,8 @@ static var cells := {}  # key -> {"src": pixels in the atlas, "dst": the same ar
 
 
 ## The 3D view's canvases: what would be stamped on them is listed here, for it to stand a model there.
-static var world3d := {}  # CanvasItem -> [[key, transform, light]]
+static var world3d := {}  # CanvasItem -> [[key, transform, light, metres off the ground]]
+static var air := 0.0      # height given to the next stamps, for things on the wing
 static var models := {}   # key -> whether there is a model of it
 
 
@@ -1001,7 +1002,7 @@ static func fresh(c: CanvasItem) -> void:
 
 static func _stamp(c: CanvasItem, key: String, xform: Transform2D, light: Color) -> void:
 	if light.a > 0.75 and world3d.has(c) and has_model(key):  # faint ones stay flat; wasp wings are 0.8
-		world3d[c].append([key, xform, light])
+		world3d[c].append([key, xform, light, air])
 		return
 	c.draw_set_transform_matrix(xform)
 	if not cells.has(key):

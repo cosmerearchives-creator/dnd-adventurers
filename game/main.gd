@@ -1,6 +1,7 @@
 extends Node
 ## Menus, the ability races, the arena run (nine rounds) and the adventure.
 
+const Ecology = preload("res://ecology.gd")
 const Maps = preload("res://maps.gd")
 const Silk = preload("res://silk.gd")
 const Data = preload("res://data.gd")
@@ -5474,6 +5475,7 @@ func _first_meadow_test() -> void:
 			check.call(arena.ground_tiles.has(key) and arena.map.active_chunks.has(key), "ground %d at %s" % [mode, key])
 		if render:
 			await _shot("first_%d" % mode)
+	await _meadow_life_check(land, check, render)
 	arena.load_area("warren", "", Vector2(0,-480))
 	arena.travel_to = "n"
 	arena._process(0.033)
@@ -5509,6 +5511,105 @@ func _first_meadow_test() -> void:
 	print("FIRST failures ", failures)
 	print("FIRST ", "OK" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)
+
+
+## The living meadow: harmless creatures, roaming camps, warnings, and (rendered) each district.
+func _meadow_life_check(land: Dictionary, check: Callable, render: bool) -> void:
+	arena.bloom_camera = 0
+	var go := func(p: Vector2):
+		arena.me.pos = arena.map.safe_spot(p)
+		arena.me.placed = false  # a jump, not a step up a cliff
+		arena.cam.position = arena.me.pos
+		arena.stir_t = 0.0
+		arena._stir(0.3)
+		arena.banner_t = 0.0
+	var run := func(steps: int):
+		for i in steps:
+			arena.me.reborn_t = 99.0
+			arena._process(1.0 / 30.0)
+			arena.paused = false
+	go.call(land.start)
+	run.call(2)
+	var before: Array = arena.life.all()
+	var stuck := before.filter(func(c): return not c.kind in Ecology.FLYERS and arena.map.height(c.pos) != 0)
+	check.call(stuck.is_empty(), "no walker starts in a pit or on a ledge (%d)" % stuck.size())
+	check.call(before.size() > 10, "wildlife near the start (%d)" % before.size())
+	var spots: Array = before.map(func(c): return c.pos)
+	var fighters: int = arena.actors.size()
+	run.call(90)
+	var moved := 0
+	var after: Array = arena.life.all()
+	for i in mini(spots.size(), after.size()):
+		if after[i].pos.distance_to(spots[i]) > 3.0:
+			moved += 1
+	check.call(moved > spots.size() / 3, "wildlife moves on its own (%d of %d)" % [moved, spots.size()])
+	check.call(arena.actors.size() <= fighters + 12, "wildlife adds no combatants")
+	var shy = after.filter(func(c): return c.kind in ["butterfly", "ladybird", "cricket", "ant"])[0]
+	var start_at: Vector2 = shy.pos
+	arena.me.pos = shy.pos + Vector2(30, 0)
+	for i in 20:
+		arena.me.pos = start_at + Vector2(30, 0)
+		arena.life.step(arena, 1.0 / 30.0)
+	check.call(shy.pos.distance_to(arena.me.pos) > 45.0, "%s flees a bug (%d)" % [shy.kind, shy.pos.distance_to(arena.me.pos)])
+	# A roaming camp walks its round; a wary one warns before it attacks.
+	var walker = null
+	var guard = null
+	for n in land.camps.size():
+		var camp: Array = land.camps[n]
+		if walker != null and guard != null:
+			break
+		go.call(Vector2(camp[0], camp[1]) + Vector2(0, 700))
+		for a in arena.actors:
+			if a.team != 1 or not a.alive or a.awake:
+				continue
+			if walker == null and a.roams:
+				walker = a
+				var from: Vector2 = a.pos
+				run.call(120)
+				check.call(a.awake or a.pos.distance_to(from) > 25.0, "a roaming camp walks (%d)" % a.pos.distance_to(from))
+				break
+			if guard == null and walker != null and a.wary and a.kind != "wizard":
+				for side in 8:
+					var at: Vector2 = a.pos + Vector2.from_angle(TAU * side / 8.0) * a.aggro * 1.25
+					if arena.map.solid_at(at, 24) == null and arena.map.height(at) == arena.map.height(a.pos):
+						guard = a
+						arena.me.pos = at
+						break
+				if guard != null:
+					run.call(8)
+					check.call(guard.alert and not guard.awake, "a guard warns first")
+					break
+	check.call(walker != null and guard != null, "found a roaming camp and a guard")
+	arena.bloom_camera = 2  # the caller's last view
+	if not render:
+		return
+	arena.set_process(true)
+	var names := ["vale", "honey", "thistle", "heights"]
+	for d in 4:
+		var middle := Vector2(3600 if d % 2 else -3600, -2400 if d >= 2 else 2400)
+		for mode in [0, 2]:
+			arena.bloom_camera = mode
+			arena.me.facing = Vector2.UP
+			arena.me.look = Vector2.UP
+			go.call(middle)
+			arena.me.reborn_t = 99.0
+			await _wait(1.2)
+			await _shot("life_%s_%d" % [names[d], mode])
+			print("PERF %s view %d: %d fps, %d draw calls, %d triangles, %d creatures" % [names[d], mode, Engine.get_frames_per_second(),
+				Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+				Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), arena.life.all().size()])
+	# Flat graphics: the same wildlife, painted from the atlas.
+	var three: bool = Game.data.get("three", true)
+	Game.data.three = false
+	start_adventure("great_wilds")
+	await _wait(0.6)
+	go.call(Vector2(3600, 2400))
+	arena.me.reborn_t = 99.0
+	await _wait(1.0)
+	await _shot("life_flat")
+	Game.data.three = three
+	arena.set_process(false)
+	arena.bloom_camera = 2
 
 
 ## Exercise streaming without touching the installed save. The rendered variant

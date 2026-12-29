@@ -22,6 +22,8 @@ static func think(a, arena, delta: float) -> void:
 			else:
 				a.move = arena.map.steer(a, back.normalized(), {"pos": a.home})
 				return
+		if a.roams and not a.alert:
+			_patrol(a, arena)
 		# Looking around is checked a few times a second, not every frame.
 		a.think_t -= delta
 		if a.think_t <= 0.0:
@@ -32,6 +34,8 @@ static func think(a, arena, delta: float) -> void:
 				if o.alive and o.team == 0 and o.pos.distance_to(a.pos) < sight:
 					arena.wake(a)
 					break
+			if a.wary and not a.awake:
+				_watch(a, arena)
 		return
 	if a.kind == "wizard":
 		_wizard(a, arena, delta)
@@ -39,6 +43,35 @@ static func think(a, arena, delta: float) -> void:
 		_errand(a, arena, delta)
 	else:
 		_monster(a, arena, delta)
+
+
+## A camp out in the open walks a small round together, one corner every few seconds.
+static func _patrol(a, arena) -> void:
+	var corner := (int(arena.map.time / 7.0) + absi(hash(a.camp))) % 4
+	var goal: Vector2 = a.home + Vector2.from_angle(corner * TAU / 4.0) * 170.0
+	if a.pos.distance_to(goal) < 30.0:
+		return
+	a.move = arena.map.steer(a, a.pos.direction_to(goal), {"pos": goal}) * 0.4
+	if a.kind != "wizard" and a.move != Vector2.ZERO:
+		a.facing = a.move.normalized()
+
+
+## Its ground: just outside the range at which it attacks, it stops, faces you and warns.
+static func _watch(a, arena) -> void:
+	var close = null
+	for o in arena.actors:
+		if o.alive and o.team == 0 and o.cloak_t <= 0.0 and o.pos.distance_to(a.pos) < a.aggro * 1.5:
+			close = o
+			break
+	if close == null:
+		a.alert = false
+		return
+	if not a.alert:
+		a.alert = true
+		arena.say(a.pos, "!", Color(1.0, 0.8, 0.25))
+	# Rival bugs turn only by walking, so they hold still; wild ones turn to face you.
+	if a.kind != "wizard":
+		a.facing = a.pos.direction_to(close.pos)
 
 
 static func nearest_foe(a, arena):
