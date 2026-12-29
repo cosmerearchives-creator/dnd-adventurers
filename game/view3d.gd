@@ -43,6 +43,8 @@ uniform float grain = 0.0;  // ground painted in flat colour gets its relief her
 uniform sampler2D deep : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float sunk = 0.0;    // metres the deepest crack seems to go; 0 is off
 uniform float deep_tile = 7.68;
+uniform float dark = 0.5;    // how much darker the lowest spot is
+uniform sampler2D fine : filter_linear_mipmap_anisotropic, repeat_enable;  // grain for close up; grey is none
 // Where the floor is left open, for pits, pools and whirlpools (wells3d.gd).
 uniform int rounds = 0;
 uniform vec4 round_line[32];
@@ -52,14 +54,6 @@ uniform vec4 square[16];
 varying vec3 world;
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-}
-float speck(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)),
-		dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + vec2(1, 1), vec2(127.1, 311.7)))) * 43758.5);
-	return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
 }
 void fragment() {
 	vec2 at = world.xz;
@@ -88,10 +82,23 @@ void fragment() {
 			float there = textureGrad(deep, (at + vec2(-0.68, -0.73) * sunk * 0.5 * float(j)) / deep_tile, dx, dy).r;
 			shadow = max(shadow, there - here - 0.09 * float(j));
 		}
-		relief = mix(0.5, 1.08, smoothstep(0.05, 0.75, here)) * (1.0 - clamp(shadow * 1.6, 0.0, 0.45));
-		relief *= 1.0 + (speck(at * 24.0) - 0.5) * 0.16 + (speck(at * 9.0) - 0.5) * 0.12;
+		relief = mix(1.0 - dark, 1.0 + dark * 0.16, smoothstep(0.05, 0.75, here)) * (1.0 - clamp(shadow * 1.6, 0.0, 0.45));
+		// Two sizes of grain, one turned, so that the repeat does not show.
+		float near_grain = texture(fine, at / 1.3).r - 0.5;
+		float wide_grain = texture(fine, vec2(at.y, -at.x) / 3.7).r - 0.5;
+		relief *= 1.0 + near_grain * 0.85 + wide_grain * 0.35;
 	}
-	vec4 c = texture(paint, (at - rect.xy) / rect.zw);
+	vec2 spot = (at - rect.xy) / rect.zw;
+	vec4 c = texture(paint, spot);
+	if (sunk > 0.0) {
+		// Crisper edges where the picture is stretched.
+		vec2 px = 1.0 / vec2(textureSize(paint, 0));
+		vec3 around = (texture(paint, spot + vec2(px.x, 0)).rgb + texture(paint, spot - vec2(px.x, 0)).rgb
+			+ texture(paint, spot + vec2(0, px.y)).rgb + texture(paint, spot - vec2(0, px.y)).rgb) * 0.25;
+		c.rgb = clamp(c.rgb + (c.rgb - around) * 0.55, 0.0, 1.0);
+	}
+	// What is off the platform is judged where the floor is, not down in a crack.
+	c.a = texture(paint, (world.xz - rect.xy) / rect.zw).a;
 	if (c.a < 0.5 && cut > 0.5) {
 		discard;
 	}
@@ -145,7 +152,6 @@ var paint_rect := Rect2()   # what each painting covers, in map units
 var behind_rect := Rect2()
 var clams: Array = []
 var linked := {}          # the links of this area that stand
-const SUNK_STAGES := ["pools"]  # trying the depth effect on one stage first
 const RISE := 0.42         # as high as high ground stands
 var blocks := {}          # feature index -> a slab of rising ground, or the rim of an opening pit
 var runners: Array = []   # the stampede's beetles
@@ -273,11 +279,7 @@ func follow(eye: Camera2D, view: Vector2) -> void:
 	_sync_herd()
 	_sync_shifts()
 	wells.sync(map, ground_mat, paint_rect)
-	var sinks: bool = not arena.adventure and map.id in SUNK_STAGES
-	ground_mat.set_shader_parameter("sunk", 0.13 if sinks else 0.0)
-	if sinks:
-		ground_mat.set_shader_parameter("deep", load("res://art3d/ground_lava_deep.png"))
-		ground_mat.set_shader_parameter("deep_tile", Ground.TILE * S * map.radius / 345.0)
+	_sync_depth()
 	_sync_left_behind()
 	_sync_clams()
 	_sync_husk()
@@ -1018,6 +1020,19 @@ func _rise(box: Rect2) -> Node3D:
 	node.position = Vector3(box.get_center().x * S, RISE / 2.0, box.get_center().y * S)
 	holder.add_child(node)
 	return holder
+
+
+## Sunk cracks and close-up grain for the floor of this stage.
+func _sync_depth() -> void:
+	var how: Array = [] if arena.adventure or map.id == "titan" else Ground.SUNK.get(map.theme, [])
+	for mat in [ground_mat, top_mat]:
+		mat.set_shader_parameter("sunk", 0.0 if how.is_empty() else how[0])
+		if how.is_empty():
+			continue
+		mat.set_shader_parameter("dark", how[1])
+		mat.set_shader_parameter("deep", load("res://art3d/ground_%s_deep.png" % map.theme))
+		mat.set_shader_parameter("fine", load("res://art3d/grain_%s.png" % how[2]))
+		mat.set_shader_parameter("deep_tile", Ground.TILE * S * map.radius / 345.0)
 
 
 ## The stampede's charging beetles.

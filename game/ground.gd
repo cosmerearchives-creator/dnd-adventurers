@@ -18,6 +18,12 @@ const LIPS := {"grove": [Color("3f5a2c"), Color("a9d873")], "lava": [Color("3a2a
 	"swarm": [Color("4a2a20"), Color("e8a06a")], "venom": [Color("3c2c34"), Color("d8b06a")]}
 
 
+## Depth without bumps, for the 3D view: [metres the lowest spot seems sunk, how dark it gets, grain].
+const SUNK := {"lava": [0.13, 0.5, "stone"], "sky": [0.09, 0.4, "stone"], "glow": [0.09, 0.4, "stone"],
+	"venom": [0.05, 0.22, "fibre"], "trap": [0.05, 0.32, "metal"], "earth": [0.022, 0.1, "soil"], "charge": [0.022, 0.1, "soil"],
+	"swarm": [0.022, 0.1, "soil"], "grove": [0.03, 0.15, "moss"], "tide": [0.018, 0.09, "sand"], "silk": [0.035, 0.18, "fibre"]}
+
+
 static func has(theme: String) -> bool:
 	return FLOORS.has(theme)
 

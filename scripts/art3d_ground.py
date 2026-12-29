@@ -28,6 +28,8 @@ def mix(a, b, t):
 
 
 def light(col, h, strength=1.0):
+    global last_h
+    last_h = h
     gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / 2
     gy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / 2
     nz = 1.0 / np.sqrt(gx*gx + gy*gy + 1)
@@ -52,6 +54,9 @@ def voronoi(n):
         who = np.where(won, i, who)
         d1 = np.where(won, d, d1)
     return d2 - d1, who, len(pts)
+
+
+last_h = None
 
 
 def save(name, col):
@@ -163,6 +168,7 @@ rng = np.random.default_rng(11)
 grove()
 save = _keep
 surface('../models/normal_ground_grove', heights['h'], 1.0)
+light = light_real  # the floors below are lit like the first ones
 
 
 # ---------- the other themes' floors, in the colours the game gives them ----------
@@ -171,7 +177,7 @@ def soil(base, spots, stones, seed):
     rng = np.random.default_rng(seed)
     col = np.zeros((N, N, 3), np.float32) + base
     col = mix(col, spots, np.clip(noise(40)*1.7, 0, 1))
-    h = noise(26)*5 + noise(7)*1.5 + noise(2.0)*0.8
+    h = noise(26)*1.2 + noise(7)*0.6 + noise(2.0)*0.5
     col *= (1 + noise(2.5)*0.08 + noise(10)*0.06)[..., None]
     for _ in range(stones):
         r = rng.uniform(2.5, 9)
@@ -247,7 +253,7 @@ def rippled(base, pale, seed):
     col = np.zeros((N, N, 3), np.float32) + base
     col = mix(col, pale, np.clip(noise(44)*1.8, 0, 1))
     wave = np.sin((Y + noise(34)*46 + noise(12)*10)*2*math.pi*13/N)
-    h = wave*2.6*np.clip(.7 + noise(60)*1.2, 0, 1) + noise(22)*3 + noise(1.8)*0.9
+    h = wave*1.0*np.clip(.7 + noise(60)*1.2, 0, 1) + noise(22)*0.8 + noise(1.8)*0.5
     col *= (1 + noise(1.6)*0.09 + noise(12)*0.04)[..., None]
     for _ in range(120):
         r = rng.uniform(1.8, 5.5)
@@ -276,7 +282,7 @@ def comb(base, rim, seed):
     col = np.zeros((N, N, 3), np.float32) + base
     col *= (rng.uniform(.9, 1.1, across*down)[who])[..., None]
     wall = np.clip(1 - edge/9.0, 0, 1)
-    h = wall*4.5 + noise(20)*2 + noise(3)*0.6
+    h = wall*2.4 + noise(20)*0.8 + noise(3)*0.4
     col *= (1 + noise(3)*0.07 + noise(26)*0.08)[..., None]
     col = mix(col, rim, np.clip(wall*1.6, 0, 1)*0.8)
     return light(col, h, 0.85)
@@ -306,3 +312,66 @@ save('ground_glow', pond((44, 78, 96), (30, 98, 80), 31))
 save('ground_tide', rippled((196, 160, 114), (214, 182, 134), 32))
 save('ground_swarm', soil((128, 80, 60), (100, 60, 46), 190, 33))
 save('ground_venom', comb((132, 100, 68), (188, 152, 98), 34))
+
+
+# ---------- how far down each spot lies, for the sunk-crack effect (white is the top) ----------
+def depth_of(name, make):
+    """Runs a floor's recipe again with the same seed and keeps its heights: the lowest goes black,
+    the usual level three quarters white, and what stands proud of it lighter still."""
+    make()
+    lo, usual = np.percentile(last_h, 1), np.percentile(last_h, 60)
+    deep = np.clip((last_h - lo)/(usual - lo + 1e-6)*0.75, 0, 1)
+    Image.fromarray((deep*255).astype(np.uint8)).save(os.path.join(OUT, name + '_deep.png'))
+
+
+real_save, save = save, lambda name, col: None
+for name, make in (
+        ('ground_earth', lambda: soil((108, 85, 64), (90, 68, 48), 90, 21)),
+        ('ground_charge', lambda: soil((118, 94, 66), (138, 112, 78), 60, 22)),
+        ('ground_trap', lambda: plates((66, 72, 96), (26, 30, 46), (120, 220, 255), 23)),
+        ('ground_sky', lambda: slabs((112, 126, 152), (70, 80, 108), 25, 24)),
+        ('ground_silk', lambda: woven((84, 80, 104), (196, 194, 220), 25)),
+        ('ground_glow', lambda: pond((44, 78, 96), (30, 98, 80), 31)),
+        ('ground_tide', lambda: rippled((196, 160, 114), (214, 182, 134), 32)),
+        ('ground_swarm', lambda: soil((128, 80, 60), (100, 60, 46), 190, 33)),
+        ('ground_venom', lambda: comb((132, 100, 68), (188, 152, 98), 34))):
+    depth_of(name, make)
+rng = np.random.default_rng(7)
+grove, save = grove, lambda name, col: None
+depth_of('ground_grove', grove)
+save = real_save
+
+
+# ---------- fine grain, shown close up where the floor picture runs out of pixels ----------
+def grain(name, seed, flecks, size, long, rise, rough, lean=None):
+    """Grey with 0.5 as no change: little raised flecks (long > 1 draws fibres or blades) on noise."""
+    global rng
+    rng = np.random.default_rng(seed)
+    h = noise(3)*rough + noise(1.2)*rough*0.6 + noise(9)*rough
+    tone = np.zeros((N, N), np.float32)
+    for _ in range(flecks):
+        r = rng.uniform(size*0.6, size*1.5)
+        cx, cy = rng.uniform(0, N), rng.uniform(0, N)
+        a = rng.uniform(0, 3.15) if lean is None else lean + rng.uniform(-.12, .12)
+        reach = int(r*long) + 2
+        ys = (np.arange(-reach, reach + 1) + int(cy)) % N
+        xs = (np.arange(-reach, reach + 1) + int(cx)) % N
+        v, u = np.mgrid[-reach:reach + 1, -reach:reach + 1].astype(np.float32)
+        along, across = u*math.cos(a) + v*math.sin(a), -u*math.sin(a) + v*math.cos(a)
+        dome = np.sqrt(np.clip(1 - (along/(r*long))**2 - (across/r)**2, 0, 1))
+        patch = np.ix_(ys, xs)
+        h[patch] += dome*rise
+        tone[patch] += (dome > 0)*rng.uniform(-0.1, 0.1)
+    col = np.zeros((N, N, 3), np.float32) + 128
+    col *= (1 + tone + noise(2)*0.06)[..., None]
+    col = light(col, h, 0.9)
+    grey = col[..., 0]
+    Image.fromarray(np.clip(grey - grey.mean() + 128, 0, 255).astype(np.uint8)).save(os.path.join(OUT, name + '.png'))
+
+
+grain('grain_stone', 41, 700, 3.0, 1.3, 1.6, 1.1)
+grain('grain_soil', 42, 1500, 3.4, 1.2, 2.4, 0.8)
+grain('grain_sand', 43, 5000, 1.8, 1.2, 1.3, 0.5)
+grain('grain_metal', 44, 500, 0.8, 22.0, 0.5, 0.15, 0.2)
+grain('grain_fibre', 45, 900, 1.1, 14.0, 0.9, 0.35)
+grain('grain_moss', 46, 1400, 2.2, 3.6, 1.8, 0.6)
