@@ -29,8 +29,8 @@ const FOE_DAMAGE := [1.0, 1.2, 1.35]
 const REACH := 46.0           # how close you stand to a part to look at it
 
 
-static func fresh(base: String, seed_value: int) -> Dictionary:
-	return {"v": VERSION, "seed": seed_value, "worlds": draw_worlds(seed_value), "bases": [base], "kits": [[Data.ELEMENTS[base].kit[Data.PRIMARY], "", "", "", "", "", ""]],
+static func fresh(base: String, seed_value: int, wilds := false) -> Dictionary:
+	return {"v": VERSION, "seed": seed_value, "worlds": ["first_meadow"] if wilds else draw_worlds(seed_value), "bases": [base], "kits": [[Data.ELEMENTS[base].kit[Data.PRIMARY], "", "", "", "", "", ""]],
 		"levels": [[1, 1, 1, 1, 1, 1, 1]], "body": {"gun": 0, "can": 0, "melee": 0, "leg": 0, "pack": 0, "head": 0, "shell": 0, "toll": 0}, "gifts": 0, "jelly": 0, "shells": 1, "hp": 1.0,
 		"level": 1, "xp": 0, "points": 0, "molt": [], "world": {},
 		"stage": 1, "twists": ["", "", "", "", "", "", ""], "cocoon": []}
@@ -47,8 +47,8 @@ static func draw_worlds(seed_value: int) -> Array:
 
 
 ## The saved run, with the numbers the save file turned into decimals put back. Empty if there is none.
-static func saved() -> Dictionary:
-	var adv: Dictionary = Game.data.adventure
+static func saved(slot := "adventure") -> Dictionary:
+	var adv: Dictionary = Game.data.get(slot, {})
 	if int(adv.get("v", 0)) != VERSION:
 		return {}
 	if not adv.has("stage"):
@@ -155,7 +155,8 @@ static func save(arena) -> void:
 static func open_slots(adv: Dictionary) -> Array:
 	var out: Array = []
 	for slot in Data.SLOTS:
-		if adv.kits[0][slot] == "" and (slot != Data.ULTIMATE or int(adv.get("stage", 1)) >= ULTIMATE_STAGE):
+		if adv.kits[0][slot] == "" and (slot != Data.ULTIMATE or int(adv.get("stage", 1)) >= ULTIMATE_STAGE
+				or (adv.worlds.has("first_meadow") and int(adv.get("world", {}).get("petals", 0)) >= 2)):
 			out.append(slot)
 	return out
 

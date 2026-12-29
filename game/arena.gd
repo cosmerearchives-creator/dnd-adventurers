@@ -282,7 +282,7 @@ func _ready() -> void:
 		host_adv = adv
 		me.run = adv
 		me.hp = me.max_hp * clampf(float(adv.hp), 0.05, 1.0)
-		World.prepare(int(adv.seed))
+		World.prepare(int(adv.seed), Run.world_key(adv) == "first_meadow")
 		var w := world_state()
 		bloom_camera = clampi(int(adv.get("bloom_camera", 0)), 0, 2)
 		if World.large(w.at) and w.has("heading"):
@@ -571,7 +571,13 @@ func _process(delta: float) -> void:
 		fade = maxf(0.0, fade - delta * 2.8)
 		banner_t = maxf(0.0, banner_t - delta)
 		if travel_to != "":
-			load_area(World.AREAS[area].out[0], "", World.AREAS[area].out[1])
+			var dest: Array = World.AREAS[area].out
+			if dest[0] == "bloom" and Run.world_key(adv) == "first_meadow":
+				for site in World.AREAS.first_meadow.sites:
+					if site.get("to","") == area:
+						dest = ["first_meadow", site.at + Vector2(0, 190)]
+						break
+			load_area(dest[0], "", dest[1])
 		elif not link_to.is_empty():
 			var link: Dictionary = link_to
 			link_to = {}
@@ -2099,7 +2105,7 @@ const PAD_BUTTONS := [JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_B, JOY_BUTTON_LEFT_
 var bloom_camera := 0
 
 func can_switch_camera() -> bool:
-	return adventure and area == "bloom" and view3d != null
+	return adventure and area in ["bloom", "first_meadow"] and view3d != null
 
 func camera_mode() -> int:
 	return bloom_camera if can_switch_camera() else 0
@@ -2872,7 +2878,7 @@ func _stir(delta: float) -> void:
 	for point in points:
 		_clear_fog(w, point)
 	var site: Dictionary = World.site_at(area, me.pos)
-	place = site.get("name", "")
+	place = site.get("name", World.First.DISTRICTS[World.First.district(me.pos)] if area == "first_meadow" else "")
 	if not site.is_empty() and not w.seen.has(site.id):
 		w.seen.append(site.id)
 		if banner != Maps.Tide.WARNING or banner_t <= 0.0:
@@ -3853,7 +3859,7 @@ func _net_pack(peer: int = 0) -> Dictionary:
 
 ## What only an Adventure adds: where you are, your own run, the banner and (now and then) the shared world.
 func _net_adventure(peer: int, focus) -> Dictionary:
-	var out := {"area": area, "seed": int(host_adv.seed), "stage": int(host_adv.stage), "bn": banner if banner_t > 0.0 else "", "mine": _net_mine(focus), "boss": boss_ref.nid if boss_ref != null else 0,
+	var out := {"area": area, "worlds": host_adv.worlds, "seed": int(host_adv.seed), "stage": int(host_adv.stage), "bn": banner if banner_t > 0.0 else "", "mine": _net_mine(focus), "boss": boss_ref.nid if boss_ref != null else 0,
 		"party": party().map(func(m): return {"n": "You" if m == focus else ("Host" if m == host_me else m.title), "hp": m.hp, "mx": m.max_hp, "al": m.alive,
 			"c": m.color, "p": m.pos, "you": m == focus, "lv": Run.instar(m.run), "sh": int(m.run.shells)})}
 	if net_tick % 20 == peer % 20 or not net_sent_world.has(peer) or net_sent_world[peer] != area:
@@ -4029,11 +4035,12 @@ func net_apply(s: Dictionary) -> void:
 
 ## Adventure on a friend's screen: the area, their own run and the shared world, as the host says.
 func _net_adv_apply(ad: Dictionary) -> void:
-	if int(adv.seed) != int(ad.seed) or int(adv.stage) != int(ad.stage):
+	if int(adv.seed) != int(ad.seed) or int(adv.stage) != int(ad.stage) or adv.worlds != ad.get("worlds", adv.worlds):
 		adv = Run.fresh("beetle", int(ad.seed))
 		adv.stage = int(ad.stage)
 		adv.world = {}
-		World.prepare(int(ad.seed))
+		adv.worlds = ad.get("worlds", adv.worlds)
+		World.prepare(int(ad.seed), Run.world_key(adv) == "first_meadow")
 		net_area = ""
 	if ad.area != net_area:
 		boss_ref = null

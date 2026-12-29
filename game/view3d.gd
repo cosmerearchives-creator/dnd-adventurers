@@ -59,7 +59,7 @@ uniform bool meadow = false;
 uniform float shear = 0.0;
 varying float hillside;
 float hill(vec2 p) {
-	return textureLod(hills, (p / 0.4 + vec2(180.5,120.5)) / vec2(361.0,241.0), 0.0).r;
+	return textureLod(hills, p / (0.4 * vec2(textureSize(hills, 0))) + vec2(0.5), 0.0).r;
 }
 varying vec3 world;
 void vertex() {
@@ -482,14 +482,14 @@ func _build() -> void:
 	shapes = []
 	built_radius = map.radius
 	meadow = null
-	ground_mat.set_shader_parameter("meadow", area == "bloom")
+	ground_mat.set_shader_parameter("meadow", area in ["bloom", "first_meadow"])
 	var plane: PlaneMesh = floor_plane.mesh
-	plane.subdivide_width = 119 if area == "bloom" else 0
+	plane.subdivide_width = 119 if area in ["bloom", "first_meadow"] else 0
 	plane.subdivide_depth = plane.subdivide_width
 	floor_plane.extra_cull_margin = 3.0
-	if area == "bloom":
+	if area in ["bloom", "first_meadow"]:
 		meadow = Meadow.new()
-		meadow.build(self, World.AREAS.bloom)
+		meadow.build(self, World.AREAS[area])
 	if arena.adventure:
 		return
 	var k: float = map.radius / 345.0

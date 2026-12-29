@@ -5,9 +5,10 @@ const S := 0.02
 const SHEAR := 0.577350269 # cotangent of the overhead camera pitch
 var horizon := ShaderMaterial.new()
 var far_plane: MeshInstance3D
-const GRID := Vector2i(361, 241)
-const HALF := Vector2(3600, 2400)
-var field := Image.create(GRID.x, GRID.y, false, Image.FORMAT_RF)
+var half_size: Vector2
+var grid_size: Vector2i
+var field: Image
+var logs: Array
 const BARK := """
 shader_type spatial;
 uniform vec3 wood : source_color;
@@ -34,6 +35,10 @@ var perspective := -1
 
 func build(v, land: Dictionary) -> void:
 	# Keep cliffs, shafts, entrance lips and log walls on their authored datum.
+	half_size = land.half
+	grid_size = Vector2i(half_size / 10) + Vector2i.ONE
+	field = Image.create(grid_size.x, grid_size.y, false, Image.FORMAT_RF)
+	logs = land.logs
 	field.fill(Color.WHITE)
 	for f in land.f + land.links:
 		if f.has("box"):
@@ -42,17 +47,17 @@ func build(v, land: Dictionary) -> void:
 			_level(Rect2(f.a, Vector2.ZERO).expand(f.b).grow(22))
 		elif f.t in ["leaves", "tree"]:
 			_level(Rect2(f.p, Vector2.ZERO).grow(f.r))
-	for mid in World.LOGS:
+	for mid in logs:
 		_level(Rect2(mid - Vector2(180, 135), Vector2(360,270)))
-	for y in GRID.y:
-		for x in GRID.x:
-			var p := (Vector2(x,y) * 20.0 - HALF) * S
+	for y in grid_size.y:
+		for x in grid_size.x:
+			var p := (Vector2(x,y) * 20.0 - half_size) * S
 			var h := 1.12 * sin(p.x * 0.23 + sin(p.y * 0.27)) * cos(p.y * 0.32) + 0.48 * sin(p.x * 0.48 + p.y * 0.19)
 			field.set_pixel(x,y,Color(h * field.get_pixel(x,y).r, 0, 0))
 	v.ground_mat.set_shader_parameter("hills", ImageTexture.create_from_image(field))
 	_distant_ground(v)
 	v.scenery.add_child(roofs)
-	for mid in World.LOGS:
+	for mid in logs:
 		_tunnel(v, mid)
 	blade = v._blade(0.094,0.54,Color("244f20"),Color("bada50"))
 	grass = v._mat(Color.WHITE,0.9,true)
@@ -66,7 +71,7 @@ func build(v, land: Dictionary) -> void:
 	for f in land.f:
 		if f.t != "rock" or f.r < 38:
 			continue
-		var cell := Vector2i(((f.p + HALF) / Vector2(1550,1350)).floor())
+		var cell := Vector2i(((f.p + half_size) / Vector2(1550,1350)).floor())
 		if occupied.has(cell):
 			continue
 		occupied[cell] = true
@@ -84,7 +89,7 @@ uniform vec2 center;
 varying vec2 at;
 void vertex() {
 	at = VERTEX.xz;
-	VERTEX.y = textureLod(terrain, (at / 0.4 + vec2(180.5,120.5)) / vec2(361.0,241.0), 0.0).r - 0.045;
+	VERTEX.y = textureLod(terrain, at / (0.4 * vec2(textureSize(terrain, 0))) + vec2(0.5), 0.0).r - 0.045;
 }
 void fragment() {
 	vec2 gap = abs(at - center);
@@ -95,25 +100,25 @@ void fragment() {
 	horizon.shader = shader
 	horizon.set_shader_parameter("terrain",v.ground_mat.get_shader_parameter("hills"))
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(144,96)
-	plane.subdivide_width = 179
-	plane.subdivide_depth = 119
+	plane.size = half_size * 2 * S
+	plane.subdivide_width = int(half_size.x / 20) - 1
+	plane.subdivide_depth = int(half_size.y / 20) - 1
 	far_plane = v._add(plane,horizon,Vector3.ZERO,v.scenery)
 	far_plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	far_plane.extra_cull_margin = 2
 
 
 func _level(box: Rect2) -> void:
-	var lo := Vector2i(((box.position + HALF) / 20).floor()) - Vector2i(12,12)
-	var hi := Vector2i(((box.end + HALF) / 20).ceil()) + Vector2i(12,12)
-	for y in range(maxi(lo.y,0), mini(hi.y,GRID.y)):
-		for x in range(maxi(lo.x,0), mini(hi.x,GRID.x)):
-			var d := ((Vector2(x,y) * 20 - HALF - box.get_center()).abs() - box.size * 0.5).max(Vector2.ZERO)
+	var lo := Vector2i(((box.position + half_size) / 20).floor()) - Vector2i(12,12)
+	var hi := Vector2i(((box.end + half_size) / 20).ceil()) + Vector2i(12,12)
+	for y in range(maxi(lo.y,0), mini(hi.y,grid_size.y)):
+		for x in range(maxi(lo.x,0), mini(hi.x,grid_size.x)):
+			var d := ((Vector2(x,y) * 20 - half_size - box.get_center()).abs() - box.size * 0.5).max(Vector2.ZERO)
 			field.set_pixel(x,y,Color(minf(field.get_pixel(x,y).r, smoothstep(38,225,d.length())),0,0))
 
 
 func height_at(p: Vector2) -> float:
-	var uv := ((p + HALF) / 20).clamp(Vector2.ZERO, Vector2(GRID) - Vector2(1.001,1.001))
+	var uv := ((p + half_size) / 20).clamp(Vector2.ZERO, Vector2(grid_size) - Vector2(1.001,1.001))
 	var x := int(uv.x)
 	var y := int(uv.y)
 	return lerpf(lerpf(field.get_pixel(x,y).r, field.get_pixel(x+1,y).r, uv.x-x),
@@ -121,7 +126,7 @@ func height_at(p: Vector2) -> float:
 
 
 func ceiling(p: Vector2) -> float:
-	for mid in World.LOGS:
+	for mid in logs:
 		var d: Vector2 = (p-mid).abs()
 		if d.x <= World.LOG_LENGTH * 0.5 + 8 and d.y < 115:
 			return 0.58 + 3.07 * sqrt(maxf(0, 1.0 - pow(d.y / World.LOG_RADIUS, 2)))
@@ -259,7 +264,10 @@ func _spire(v, p: Vector2, index: int) -> void:
 	var ball := SphereMesh.new()
 	ball.radial_segments = 14
 	ball.rings = 7
-	var petals: Material = v._mat([Color("ffe05a"), Color("ff779e"), Color("ede8ff")][index%3])
+	var tint: Color = [Color("ffe05a"), Color("ff779e"), Color("ede8ff")][index%3]
+	if half_size == World.First.HALF:
+		tint = World.First.PETALS[World.First.district(p)]
+	var petals: Material = v._mat(tint)
 	var ring := []
 	for i in 13:
 		var angle := TAU*i/13

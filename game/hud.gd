@@ -250,7 +250,7 @@ func _draw() -> void:
 		return
 	var s := get_viewport_rect().size
 	var def: Dictionary = {"name": "Try every ability"} if a.practice else ({"name": "Instar %d  ·  %s" % [Run.instar(a.adv), a.place if a.place != "" else a.map.title]} if a.adventure else ({"name": "You %d, Rival %d" % [a.duel_score[0], a.duel_score[1]]} if a.duel else Data.ROUNDS[a.round_index]))
-	var heading := "Practice Range" if a.practice else ("Adventure" if a.adventure else ("Duel round %d" % (a.duel_round + 1) if a.duel else "Round %d/%d" % [a.round_index + 1, Data.ROUNDS.size()]))
+	var heading := "Practice Range" if a.practice else (("Great Wilds" if a.adv.get("worlds", []).has("first_meadow") else "Adventure") if a.adventure else ("Duel round %d" % (a.duel_round + 1) if a.duel else "Round %d/%d" % [a.round_index + 1, Data.ROUNDS.size()]))
 	_text(Vector2(18, 36), heading, 28, Color.WHITE, 260, HORIZONTAL_ALIGNMENT_LEFT)
 	_text(Vector2(18, 64), def.name if a.map.title == "" or a.adventure else "%s  ·  %s" % [def.name, a.map.title], 21, Color(1.0, 0.85, 0.5), 420, HORIZONTAL_ALIGNMENT_LEFT)
 	var y := 90.0
@@ -506,13 +506,13 @@ func _minimap(a, at: Vector2) -> void:
 	_text(at + Vector2(0, MAP_SIZE.y + 20), "%ss %d/%d" % [World.GOAL[key][0].capitalize(), w.petals, World.PETALS_NEEDED], 17, GOAL_COLOR[key].lightened(0.3), MAP_SIZE.x)
 
 
-const GOAL_COLOR := {"bloom": Color(1.0, 0.55, 0.75), "ember": Color(1.0, 0.6, 0.25), "hollows": Color(0.45, 0.9, 0.8),
+const GOAL_COLOR := {"first_meadow": Color("ff94bb"), "bloom": Color(1.0, 0.55, 0.75), "ember": Color(1.0, 0.6, 0.25), "hollows": Color(0.45, 0.9, 0.8),
 	"windshelf": Color(0.8, 0.95, 1.0), "stampede":Color("ffab59"), "colony":Color("ffd952"), "thorn":Color("da92ff"), "fen":Color("b9fff2"), "reach": Color("7dfbe0"), "depths": Color("e9c3ff"), "yard": Color(1.0, 0.95, 0.4)}
 
 
 ## What marks a great site on the map: a flower in the Bloom, a cut gem in its world's colour elsewhere.
 func _draw_goal(p: Vector2, key: String, color: Color) -> void:
-	if key == "bloom":
+	if key in ["bloom","first_meadow"]:
 		_draw_petal(p, color)
 		return
 	for k in 2:

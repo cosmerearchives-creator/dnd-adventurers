@@ -192,6 +192,9 @@ func _ready() -> void:
 	if args.has("--advpadtest"):
 		_adv_pad_test.call_deferred()
 		return
+	if args.has("--firstmeadowtest"):
+		_first_meadow_test.call_deferred()
+		return
 	if args.has("--streamtest"):
 		_stream_test.call_deferred()
 		return
@@ -335,7 +338,15 @@ func show_title(on_sound: bool = false, on_difficulty: bool = false, on_race: bo
 	for entry in [["Arena", start_run], ["Duel (1 v 1)", start_duel], ["Adventure", show_adventure_menu]]:
 		var go := UI.button(entry[0] + (" (the host starts)" if guest else ""), entry[1], 50)
 		go.disabled = guest
-		box.add_child(go)
+		if entry[0] == "Adventure" and not guest:
+			var row := HBoxContainer.new()
+			box.add_child(row)
+			var wild := UI.button("Great Wilds", show_wilds, 50)
+			for button in [go, wild]:
+				button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				row.add_child(button)
+		else:
+			box.add_child(go)
 	var learn := HBoxContainer.new()
 	learn.add_theme_constant_override("separation", 6)
 	box.add_child(learn)
@@ -1150,12 +1161,27 @@ func show_adventure_menu() -> void:
 	back_action = show_title
 
 
+func show_wilds() -> void:
+	var v := _new_screen()
+	v.add_child(UI.label("The Great Wilds", 60, Color("ffd554"), true))
+	v.add_child(UI.label("The First Meadow", 38, Color("acd978"), true))
+	v.add_child(UI.label("Follow the east trail to Low Meadow and defeat the rival to earn a part.\nGather three petals to open the Orchid Bower in the northeast.", 24, Color.WHITE, true))
+	var box := _narrow_box(v)
+	var saved := Run.saved("great_wilds")
+	if not saved.is_empty():
+		box.add_child(UI.button("Continue as " + Data.BUGS[saved.bases[0]], start_adventure.bind("great_wilds"), 80))
+	box.add_child(UI.button("New Expedition", _choose_bug.bind("great_wilds"), 72))
+	box.add_child(UI.button("Back", show_title, 64))
+	v.add_child(UI.label("Your Adventure run has its own save.", 20, Color("d0c4ae"), true))
+	back_action = show_title
+
+
 ## A new run: which bug to be. You have nothing but its primary attack.
-func _choose_bug() -> void:
+func _choose_bug(slot := "adventure") -> void:
 	var v := _new_screen()
 	v.add_child(UI.label("Choose your bug", 48, Color(1.0, 0.62, 0.25), true))
 	v.add_child(UI.label("You start with one ability. Everything else you win on the way." +
-		(" This replaces the run you have going." if not Run.saved().is_empty() else ""), 24, Color(0.9, 0.82, 0.8), true))
+		(" This replaces the run you have going." if not Run.saved(slot).is_empty() else ""), 24, Color(0.9, 0.82, 0.8), true))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(row)
@@ -1163,7 +1189,7 @@ func _choose_bug() -> void:
 		var kit := ["", "", "", "", "", "", ""]
 		kit[Data.PRIMARY] = Data.ELEMENTS[el].kit[Data.PRIMARY]
 		var ab: Dictionary = Data.ABILITIES[kit[Data.PRIMARY]]
-		var card := UI.card(Data.BUGS[el], "%s: %s" % [ab.name, ab.desc], Data.element_color(el), 450, _new_run.bind(el))
+		var card := UI.card(Data.BUGS[el], "%s: %s" % [ab.name, ab.desc], Data.element_color(el), 450, _new_run.bind(el, slot))
 		card.custom_minimum_size.x = 350
 		row.add_child(card)
 		var column: VBoxContainer = card.get_meta("content").get_child(0)
@@ -1172,18 +1198,18 @@ func _choose_bug() -> void:
 		column.move_child(pic, 1)
 		_bars(column, kit, el)
 	var box := _narrow_box(v)
-	back_action = show_title if Run.saved().is_empty() else show_adventure_menu
+	back_action = show_wilds if slot == "great_wilds" else (show_title if Run.saved().is_empty() else show_adventure_menu)
 	box.add_child(UI.button("Back", back_action, 64))
 
 
-func _new_run(el: String) -> void:
-	Game.data.adventure = Run.fresh(el, rng.randi())
+func _new_run(el: String, slot := "adventure") -> void:
+	Game.data[slot] = Run.fresh(el, rng.randi(), slot == "great_wilds")
 	Game.save()
-	start_adventure()
+	start_adventure(slot)
 
 
-func start_adventure() -> void:
-	var adv := Run.saved()
+func start_adventure(slot := "adventure") -> void:
+	var adv := Run.saved(slot)
 	_clear_screen()
 	arena = Arena.new()
 	arena.adventure = true
@@ -1210,20 +1236,21 @@ func _on_adventure_finished(result: String) -> void:
 	if result == "quit":
 		show_title()
 		return
-	Game.data.adventure = {}
+	var wild: bool = adv.worlds.has("first_meadow")
+	Game.data["great_wilds" if wild else "adventure"] = {}
 	Game.save()
 	var won := result == "won"
-	_show_end("The Scorpion Falls" if won else "The Run Is Over", "Your %s reached instar %d with %d of %d abilities." % [Data.BUGS[adv.bases[0]],
-		Run.instar(adv), Run.owned(adv), Data.SLOTS], true)
+	_show_end(("The Meadow Blooms" if wild else "The Scorpion Falls") if won else "The Run Is Over", "Your %s reached instar %d with %d of %d abilities." % [Data.BUGS[adv.bases[0]],
+		Run.instar(adv), Run.owned(adv), Data.SLOTS], true, wild)
 
 
-func _show_end(title: String, body: String, adventure_end: bool = false) -> void:
+func _show_end(title: String, body: String, adventure_end: bool = false, wild := false) -> void:
 	var v := _new_screen()
 	v.add_child(UI.label(title, 68, Color(1.0, 0.62, 0.25), true))
 	v.add_child(UI.label(body, 30, Color.WHITE, true))
 	var box := _narrow_box(v)
 	if adventure_end:
-		box.add_child(UI.button("New Run", show_adventure_menu, 100))
+		box.add_child(UI.button("New Run", show_wilds if wild else show_adventure_menu, 100))
 	else:
 		box.add_child(UI.button("New Arena Run", start_run, 100))
 	box.add_child(UI.button("Main Menu", show_title, 72))
@@ -1898,7 +1925,7 @@ func _adventure_test() -> void:
 	# Every site and chest of the large world, one after the other, whatever the scenery this run.
 	var land := "bloom"
 	for word in only:
-		if word in Run.WORLDS:
+		if word in Run.WORLDS or word == "first_meadow":
 			land = word
 	var tour := 0.0
 	var first := 7  # a number picks other layouts, to try many side by side
@@ -1906,7 +1933,7 @@ func _adventure_test() -> void:
 		if word.is_valid_int():
 			first = int(word)
 	for run_seed in ([first, first + 1, first + 2] if part.call("walks") else []):
-		World.prepare(run_seed)
+		World.prepare(run_seed, land == "first_meadow")
 		var map = World.make_map(land)
 		var at: Vector2 = World.AREAS[land].start
 		tour = 0.0
@@ -5384,6 +5411,92 @@ func _perf_test() -> void:
 	get_tree().quit()
 
 
+## Cross the region in each camera, then exercise both shared underground entrances.
+func _first_meadow_test() -> void:
+	Game.persist = false
+	Game.data.three = true
+	var render := OS.get_cmdline_user_args().has("--render")
+	if render:
+		show_title()
+		await _shot("first_title")
+		show_wilds()
+		await _shot("first_menu")
+	Game.data.adventure = Run.fresh("grass", 99)
+	Game.data.great_wilds = Run.fresh("beetle", 7, true)
+	start_adventure("great_wilds")
+	arena.set_process(false)
+	var land: Dictionary = Arena.World.AREAS.first_meadow
+	print("FIRST ", land.sites.size(), " sites, ", land.camps.size(), " camps, ", land.paths.size(), " paths, ", land.f.size(), " features")
+	var failures := []
+	var check := func(test: bool, label: String):
+		if not test:
+			failures.append(label)
+	check.call(land.half * 2 == Vector2(14400,9600) and land.sites.size() == 48 and land.camps.size() >= 100, "layout")
+	var designs := Arena.World.First.sites()
+	for id in designs:
+		check.call(Arena.World.SITES[id].name == designs[id].name, id)
+	arena.intro_t = 0
+	arena.fade = 0
+	arena.me.facing = Vector2.RIGHT
+	arena.me.look = Vector2.RIGHT
+	for mode in 3:
+		if render and mode > 0:
+			arena.cycle_camera()
+			check.call(arena.camera_mode() == mode, "cycle %d" % mode)
+		else:
+			arena.bloom_camera = mode
+		for p in [land.sites[47].at, land.sites[20].at, land.start]:
+			arena.me.pos = p
+			arena.cam.position = p
+			arena.stir_t = 0
+			arena._stir(0.3)
+			arena.banner_t = 0
+			arena.queue_redraw()
+			var key := Arena.Maps.chunk_at(p)
+			if render:
+				for frame in 5:
+					await get_tree().process_frame
+				check.call(arena.can_switch_camera() and arena.view3d.meadow.beds.has(key), "vegetation %d at %s" % [mode, key])
+			check.call(arena.ground_tiles.has(key) and arena.map.active_chunks.has(key), "ground %d at %s" % [mode, key])
+		if render:
+			await _shot("first_%d" % mode)
+	arena.load_area("warren", "", Vector2(0,-480))
+	arena.travel_to = "n"
+	arena._process(0.033)
+	check.call(arena.area == "first_meadow" and arena.me.pos.distance_to(land.sites[3].at) < 250, "warren exit")
+	Run.save(arena)
+	_on_adventure_finished("quit")
+	Game.data.great_wilds = JSON.parse_string(JSON.stringify(Game.data.great_wilds))
+	start_adventure("great_wilds")
+	check.call(arena.area == "first_meadow" and arena.bloom_camera == 2 and arena.me.pos.distance_to(land.sites[3].at) < 250, "resume")
+	arena.set_process(false)
+	var gate: Vector2 = land.sites[47].at
+	var w: Dictionary = arena.world_state()
+	for chest in land.chests.filter(func(c): return c.major).slice(0, 3):
+		arena.me.pos = gate
+		arena._keep_in_area(arena.me)
+		check.call(arena.link_to.is_empty(), "closed gate")
+		w.cleared.append_array(Arena.World.guards("first_meadow", chest))
+		arena._open(chest)
+		check.call((Data.ULTIMATE in Run.open_slots(arena.adv)) == (w.petals >= 2), "ultimate")
+	arena._keep_in_area(arena.me)
+	# A random rare chest can open a modal twist choice on the next tick.
+	arena.adv["prizes"] = []
+	check.call(w.petals == 3 and arena.link_to.get("to", "") == "den", "three petals")
+	arena._process(0.033)
+	check.call(arena.area == "den" and arena.boss_ref != null and Run.last_world(arena.adv), "boss")
+	arena.travel_to = "s"
+	arena._process(0.033)
+	check.call(arena.area == "first_meadow" and arena.me.pos.distance_to(gate) < 250, "den exit")
+	_on_adventure_finished("won")
+	check.call(Run.saved("great_wilds").is_empty() and Run.saved().seed == 99, "separate slots")
+
+	var ok := failures.is_empty()
+	print("FIRST failures ", failures)
+	print("FIRST ", "OK" if ok else "FAIL")
+	get_tree().quit(0 if ok else 1)
+
+
 ## Exercise streaming without touching the installed save. The rendered variant
 ## also verifies the local camera's floor and vegetation at a signed boundary.
 func _stream_test() -> void:
@@ -6526,10 +6639,10 @@ func _world_map() -> void:
 	var World = Arena.World
 	var land := "bloom"
 	for word in OS.get_cmdline_user_args():
-		if word in Run.WORLDS:
+		if word in Run.WORLDS or word == "first_meadow":
 			land = word
-	World.prepare(7)
-	var scale := 0.25
+	World.prepare(7, land == "first_meadow")
+	var scale := 0.125 if land == "first_meadow" else 0.25
 	var port := SubViewport.new()
 	port.size = Vector2i(((World.half(land) * 2.0 + Vector2(240, 240)) * scale).round())
 	port.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -6552,8 +6665,8 @@ func _draw_area_picture(c: Node2D, key: String) -> void:
 	var def: Dictionary = World.AREAS[key]
 	World.draw_land(c, key)
 	var size: Vector2 = World.half(key)
-	for x in 8:
-		for y in 6:
+	for x in ceili(size.x / 450):
+		for y in ceili(size.y / 400):
 			World.draw_tile(c, key, Rect2(-size + Vector2(x * 900, y * 800), Vector2(900, 800)))
 	var map = World.make_map(key)
 	map.features = map.everything

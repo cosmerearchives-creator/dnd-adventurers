@@ -233,7 +233,8 @@ const BLOOM_ALWAYS := ["nest", "nest", "nest", "pond"]
 const BLOOM_SMALL := ["well", "husk", "snail", "stone"]
 
 ## What a world's major sites give, and what that opens.
-const GOAL := {"thorn":["sting barb","The Hanging Hive in the north-east"], "colony":["amber bead","The Royal Vault in the south-east"], "stampede":["horn shard","The Thunder Bowl in the north-west"], "fen":["moon drop","Moonfall Lake in the north-east"], "reach":["sea pearl","The Sleeping Cay in the south-east"], "bloom": ["petal", "The Orchid Bower in the north-east"], "ember": ["ember", "The Scorpion's Den in the north-west"],
+const First = preload("res://firstmeadow.gd")
+const GOAL := {"first_meadow":["petal","The Orchid Bower in the north-east"], "thorn":["sting barb","The Hanging Hive in the north-east"], "colony":["amber bead","The Royal Vault in the south-east"], "stampede":["horn shard","The Thunder Bowl in the north-west"], "fen":["moon drop","Moonfall Lake in the north-east"], "reach":["sea pearl","The Sleeping Cay in the south-east"], "bloom": ["petal", "The Orchid Bower in the north-east"], "ember": ["ember", "The Scorpion's Den in the north-west"],
 	"hollows": ["geode", "The Antlion's Pit in the south-east"], "windshelf": ["feather", "The Emperor's Eyrie in the south-west"],
 	"depths": ["silk spool", "The Hanging Court in the north-west"],
 	"yard": ["spark", "The Resonance Chamber in the north-east"]}
@@ -309,7 +310,13 @@ static var AREAS := {
 
 
 ## Lays a world out afresh for this run: which site is where, the scenery and the small camps.
-static func prepare(run_seed: int) -> void:
+static func prepare(run_seed: int, wilds := false) -> void:
+	if wilds:
+		if not SITES.has("haven"):
+			SITES.merge(First.sites())
+		var plan := First.layout()
+		AREAS.first_meadow = _large("The First Meadow", "meadow", plan.places, plan.paths, First.HALF, run_seed, plan.logs)
+		return
 	AREAS.bloom = _bloom(run_seed)
 	AREAS.ember = _ember(run_seed)
 	for key in LATER:
@@ -325,13 +332,15 @@ const LOG_RADIUS := 105.0
 static func _bloom(run_seed: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("sites %d" % run_seed)
-	var land := _large("The Bloom", "meadow", _fill(BLOOM, BLOOM_BIG, 3, rng), BLOOM_PATHS, Vector2(3600, 2400), run_seed)
-	for mid in LOGS:
+	return _large("The Bloom", "meadow", _fill(BLOOM, BLOOM_BIG, 3, rng), BLOOM_PATHS, Vector2(3600, 2400), run_seed, LOGS)
+
+
+static func _tunnels(land: Dictionary) -> void:
+	for mid in land.logs:
 		for side in [-1, 1]:
 			var p: Vector2 = mid + Vector2(0, side * LOG_RADIUS)
 			var span := Vector2(LOG_LENGTH / 2, 0)
 			land.f.append({"t":"wall", "a":p-span, "b":p+span, "look":"grove", "hollow":true})
-	return land
 
 
 static func _ember(run_seed: int) -> Dictionary:
@@ -418,7 +427,7 @@ static func _reach(site: Dictionary) -> Vector2:
 	return out
 
 
-static func _large(title: String, theme: String, places: Array, paths: Array, half_size: Vector2, run_seed: int) -> Dictionary:
+static func _large(title: String, theme: String, places: Array, paths: Array, half_size: Vector2, run_seed: int, logs: Array = []) -> Dictionary:
 	var world := {"name": title, "theme": theme, "half": half_size, "start": places[0][1] + Vector2(0, 110), "exits": "",
 		"sites": [], "paths": [], "camps": [], "chests": [], "links": [], "spots": [], "f": []}
 	for i in places.size():
@@ -467,11 +476,13 @@ static func _large(title: String, theme: String, places: Array, paths: Array, ha
 	if theme == "meadow":
 		for i in range(world.f.size() - 1, fixed_count - 1, -1):
 			var f: Dictionary = world.f[i]
-			for mid in LOGS:
+			for mid in logs:
 				var clear := Rect2(mid - Vector2(205, 138), Vector2(410, 276))
 				if (f.has("p") and clear.grow(f.get("r", 20)).has_point(f.p)) or (f.has("a") and clear.intersects(Rect2(f.a, Vector2.ZERO).expand(f.b).grow(16))):
 					world.f.remove_at(i)
 					break
+		world.logs = logs
+		_tunnels(world)
 	Wildlife.populate(world)
 	# Dew Pond is present in every layout and has clear ground to its north.
 	for site in world.sites:
@@ -502,6 +513,7 @@ const AREAS_MAJOR := ["warren"]  # areas below a site whose chest holds a petal
 static func _scatter(world: Dictionary, run_seed: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("scatter %d" % run_seed)
+	var wide: bool = world.half == First.HALF
 	var burnt: bool = world.theme == "lava"
 	var wild: bool = NATIVE.has(world.theme)
 	var taken: Array = []  # [middle, room it needs]
@@ -519,30 +531,30 @@ static func _scatter(world: Dictionary, run_seed: int) -> void:
 				return false
 		return true
 	var spot := func(room: float, from_path: float) -> Vector2:
-		for attempt in 60:
+		for attempt in (14 if wide else 60):
 			var p := Vector2(rng.randf_range(-world.half.x, world.half.x), rng.randf_range(-world.half.y, world.half.y))
 			if free.call(p, room, from_path):
 				taken.append([p, room])
 				return p
 		return Vector2.INF
 	# Small camps first, stronger the further you are from where you start.
-	for i in 16:
+	for i in (84 if wide else 16):
 		var p: Vector2 = spot.call(230.0, 60.0)
 		if p == Vector2.INF:
 			continue
-		var far: float = p.distance_to(world.start) / 2000.0 + (0.6 if wild else 0.0)
+		var far: float = p.distance_to(world.start) / (4000.0 if wide else 2000.0) + (0.6 if wild else 0.0)
 		var kinds: Array = [{"imp": 1}, {"imp": 2}, {"spitter": 1}] if far < 1.0 else ([{"imp": 3}, {"spitter": 1, "imp": 1}, {"brute": 1}] if far < 2.0 else [{"brute": 1, "imp": 1}, {"spitter": 2}, {"imp": 4}])
 		if wild:
 			var own: String = NATIVE[world.theme]
 			kinds += [{own: 1}, {own: 1, "imp": 1}] if far < 1.5 else [{own: 2}, {own: 1, "brute": 1}]
 		world.camps.append([p.x, p.y, kinds[rng.randi() % kinds.size()], ""])
-	for i in 5:
+	for i in (18 if wide else 5):
 		# A terrace with a ramp up its south side.
 		var p: Vector2 = spot.call(250.0, 70.0)
 		if p != Vector2.INF:
 			world.f.append({"t": "high", "box": Rect2(p.x - 190, p.y - 190, 380, 220), "h": 1, "look": world.theme})
 			world.f.append({"t": "ramp", "box": Rect2(p.x - 70, p.y + 30, 140, 130), "up": Vector2(0, -1), "h": 1, "look": world.theme})
-	for i in 10:
+	for i in (32 if wide else 10):
 		var p: Vector2 = spot.call(130.0, 80.0)
 		if p != Vector2.INF:
 			var size := Vector2(rng.randf_range(150, 230), rng.randf_range(110, 170))
@@ -598,22 +610,22 @@ static func _scatter(world: Dictionary, run_seed: int) -> void:
 				if p != Vector2.INF:
 					var along := Vector2.from_angle(rng.randf() * TAU) * 140.0
 					world.f.append({"t": "arc", "a": p - along, "b": p + along, "period": 4.5, "phase": rng.randf() * 4.5, "look": world.theme})
-	for i in (12 if wild else 46):
+	for i in (12 if wild else (184 if wide else 46)):
 		var r := rng.randf_range(80.0, 125.0)
 		var p: Vector2 = spot.call(r, 20.0)
 		if p != Vector2.INF:
 			world.f.append({"t": "leaves", "p": p, "r": r, "look": world.theme})
-	for i in 40:
+	for i in (160 if wide else 40):
 		var r := rng.randf_range(32.0, 62.0)
 		var p: Vector2 = spot.call(r, 70.0)
 		if p != Vector2.INF:
 			world.f.append({"t": "rock", "p": p, "r": r, "look": world.theme})
-	for i in 12:
+	for i in (48 if wide else 12):
 		var p: Vector2 = spot.call(130.0, 60.0)
 		if p != Vector2.INF:
 			var along := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(70, 120)
 			world.f.append({"t": "wall", "a": p - along, "b": p + along, "look": world.theme if wild else "grove"})
-	for i in 14:
+	for i in (64 if wide else 14):
 		var p: Vector2 = spot.call(25.0, 40.0)
 		if p != Vector2.INF:
 			world.f.append({"t": "bloom", "p": p, "look": world.theme})
@@ -849,8 +861,8 @@ static func draw_land(c: CanvasItem, key: String) -> void:
 		for i in 25:
 			line.append(way[0].lerp(way[1], i / 24.0) + bend * sin(TAU * i / 24.0))
 		c.draw_polyline(line, path, 110.0)  # one draw call a path
-	if key == "bloom":
-		for mid in LOGS:
+	if area.has("logs"):
+		for mid in area.logs:
 			# A cutaway shadow and end bands mark both mouths from above.
 			c.draw_rect(Rect2(mid - Vector2(160,105), Vector2(320,210)), Color(0.13,0.06,0.02,0.36))
 			for side in [-1,1]:
@@ -879,7 +891,9 @@ static func draw_tile(c: CanvasItem, key: String, tile: Rect2) -> void:
 	for i in 5:
 		var mid := tile.position + Vector2(rng.randf(), rng.randf()) * tile.size
 		var petal: Color = [Color(0.95, 0.6, 0.75), Color(0.98, 0.9, 0.55), Color(0.85, 0.8, 1.0)][rng.randi() % 3]
-		if area.theme == "lava":
+		if key == "first_meadow":
+			petal = First.PETALS[First.district(mid)]
+		elif area.theme == "lava":
 			petal = Color(0.75, 0.3, 0.14)  # embers in the ash
 		elif area.theme in Maps.Trails.THEMES:
 			petal=Maps.Trails.Foe.PALETTE[Maps.Trails.THEMES.find(area.theme)]
