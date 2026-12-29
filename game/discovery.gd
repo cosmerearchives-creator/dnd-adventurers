@@ -262,7 +262,9 @@ static func draw_floor(c: CanvasItem, land: Dictionary, w: Dictionary, view: Rec
 		for stone in one.stones:
 			c.draw_circle(stone.at, 34.0, Color(0.46, 0.47, 0.52))
 			for k in stone.pips:
-				c.draw_circle(stone.at + Vector2((k - (stone.pips - 1) * 0.5) * 14.0, 0), 5.5, Color(0.75, 0.97, 1.0))
+				var pip: Vector2 = stone.at + Vector2((k - (stone.pips - 1) * 0.5) * 17.0, 0)
+				c.draw_circle(pip, 8.0, Color(0.06, 0.1, 0.16))
+				c.draw_circle(pip, 6.0, Color(0.75, 0.97, 1.0))
 
 
 ## What stands up, for flat graphics: in 3D these are models (discovery3d.gd).
