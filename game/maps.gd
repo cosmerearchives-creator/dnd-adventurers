@@ -1948,7 +1948,7 @@ static var solid3d := false  # the 3D view builds rocks, walls and tall grass it
 func built(f: Dictionary) -> bool:
 	match f.t:
 		"rock":
-			return id != "palace" and not f.has("cap") and not f.has("root")
+			return not f.has("cap") and not f.has("root")
 		"wall":
 			return theme != "charge" or f.has("wood")  # the charge rails stay flat
 		"leaves":
@@ -2152,7 +2152,7 @@ func _draw_clock(c: CanvasItem) -> void:
 	var stems := PackedVector2Array()
 	var tufts := PackedVector2Array()
 	var tips := PackedVector2Array()
-	for i in 32:
+	for i in (0 if c.get_viewport().disable_3d else 32):  # in 3D the head is a model
 		var a := i * 2.4
 		var root := Vector2.from_angle(a + 0.045 * sin(time * 2.0 + a))
 		var stem := root * (61.0 + 16.0 * sin(a * 5.1)) * (1.0 - 0.33 * charge) * growth

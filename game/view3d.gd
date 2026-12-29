@@ -18,6 +18,7 @@ const Charge = preload("res://charge.gd")
 const Cinders = preload("res://cinders.gd")
 const Ground = preload("res://ground.gd")
 const Wells = preload("res://wells3d.gd")
+const Scenery = preload("res://scenery3d.gd")
 
 const PITCH := 60.0      # degrees down from level
 const SQUASH := 0.8660254  # sin(PITCH)
@@ -164,6 +165,7 @@ var stamped := {}         # "key colour" -> [MultiMeshInstance3D] where the flat
 var sprites := {}         # key -> {"scene", "low", "mats"}
 var husk: Node3D
 var ground_eye: Array = []  # [spot, heading]: a look from a bug's height, to judge the stages (--groundshots)
+var stage: Node3D          # surroundings and stage objects (scenery3d.gd)
 var wells: Node3D         # pits, pools, whirlpools and webs
 
 
@@ -280,6 +282,8 @@ func follow(eye: Camera2D, view: Vector2) -> void:
 	_sync_shifts()
 	wells.sync(map, ground_mat, paint_rect)
 	_sync_depth()
+	if stage != null:
+		stage.sync(dim_mat)
 	_sync_left_behind()
 	_sync_clams()
 	_sync_husk()
@@ -352,6 +356,7 @@ func _build() -> void:
 	drops.clear()
 	stamped.clear()
 	husk = null
+	stage = null
 	skirt = null
 	shapes = []
 	built_radius = map.radius
@@ -363,6 +368,9 @@ func _build() -> void:
 		for p in shape:
 			piece.append(p * k * S)
 		shapes.append(piece)
+	stage = Scenery.new()
+	scenery.add_child(stage)
+	stage.build(self, map)
 	if shapes.is_empty() or map.id == "titan":
 		return
 	_sides()
@@ -700,6 +708,10 @@ func _sync_things() -> void:
 
 
 func _make_thing(f: Dictionary) -> Node3D:
+	if map.id == "palace" and f.t == "rock":
+		var cell := _fitted("obj_cell", Vector3(74.0, 46.0, 66.0) * S, scenery)
+		cell.position = Vector3(f.p.x * S, -0.02, f.p.y * S)
+		return cell
 	match f.t:
 		"pit":
 			return _rim(f.box)

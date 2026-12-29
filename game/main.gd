@@ -5309,7 +5309,7 @@ func _fp_shots() -> void:
 	run_maps = Maps.ids()
 	while run_maps.size() % Data.ROUNDS.size() != 0:
 		run_maps.append(run_maps[0])
-	for id in ["grass", "pools", "breathing", "lightsout", "gates", "loom", "shellrush", "switchback", "antbridges", "palace", "stampede", "disturb"]:
+	for id in ["grass", "pools", "breathing", "lightsout", "gates", "loom", "shellrush", "switchback", "nursery", "palace", "stampede", "disturb"]:
 		round_index = 2
 		run_maps[round_index] = id
 		kits = [Data.kit("fire"), Data.kit("plasma"), Data.kit("grass")]

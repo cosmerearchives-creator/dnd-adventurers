@@ -326,6 +326,8 @@ func draw(c: CanvasItem, map) -> void:
 				halo(c, p, 79.0, MINT, k)
 				if k > 0.01:
 					c.draw_arc(p, 78, -PI/2, -PI/2 + TAU * k, 48, Color(color, 0.55), 1.8, true)
+				if c.get_viewport().disable_3d:
+					continue  # the 3D view grows its mushrooms here
 				for j in 3:
 					var at := p + Vector2((j - 1) * 20, 11 if j != 1 else -7)
 					var r := 19.0 if j == 1 else 12.0
@@ -340,7 +342,8 @@ func draw(c: CanvasItem, map) -> void:
 			for i in 16:
 				var pos: Vector2 = Vector2.from_angle(i * TAU / 16) * Vector2(506, 285) * (map.radius / 345.0)
 				halo(c, pos, 44, SUN, 1.0 - dark)
-				c.draw_circle(pos, 4, SUN.lerp(BLUE, dark))
+				if not c.get_viewport().disable_3d:
+					c.draw_circle(pos, 4, SUN.lerp(BLUE, dark))
 		"chasing":
 			var p := swarm(t)
 			halo(c, p, 89, MINT)

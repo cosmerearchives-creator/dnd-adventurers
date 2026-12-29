@@ -163,4 +163,5 @@ Godot 4.5.1 is at `D:\The Amnesia Dimension\Local Toolchain\Godot451\` (newer th
 - Size: the Android updater refuses an APK over 100 MB. `[importer_defaults]` in `project.godot` imports textures lossy and meshes without extras; keep it.
 - **First person is planned**: build stages so they hold up seen from the ground. Anything a bug would walk into, fall in or be hidden by gets real geometry with height (walls, blocks, ledges, pits, the platform side, scenery beyond the edge); painting on the floor is only for ground markings and warnings.
 - Floors stay flat; depth is a shader effect (`Ground.SUNK`: per theme, from `art3d/ground_<theme>_deep.png`) with a close-up grain (`art3d/grain_*.png`), all made by `scripts/art3d_ground.py`.
+- `scenery3d.gd` scatters each theme's surroundings (`models/around_*.glb`) below and behind the platform and stands the stage objects (`models/obj_*.glb`), following their game state.
 - `wells3d.gd` builds what is sunk into or strung over the floor (pits, lava pools and rivers, whirlpools, cobwebs); the ground shader is cut open over each hole.

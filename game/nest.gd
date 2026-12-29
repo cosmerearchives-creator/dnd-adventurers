@@ -319,6 +319,8 @@ func draw(c,map) -> void:
 				if i in state.broken:
 					c.draw_arc(p,31,0.6,4.2,12,PAPER,3)
 					continue
+				if c.get_viewport().disable_3d:
+					continue  # the 3D view stands a paper cell here
 				hex(c,p,42,INK)
 				hex(c,p,39,PAPER)
 				hex(c,p,32,Color("aa6441"))
@@ -338,6 +340,8 @@ func draw(c,map) -> void:
 					if f.spent:
 						for j in 29:
 							c.draw_circle(p+f.dir.rotated(sin(j*7)*0.5)*minf(230,-left*(270+j*16)),4,TOX)
+				if c.get_viewport().disable_3d:
+					continue  # the 3D view stands its flower here
 				for j in 8:
 					var v := Vector2.from_angle(j*PI/4+t*0.2)
 					var at := p+v*(20+clampf(1-left,0,1)*8)
@@ -366,7 +370,7 @@ func draw(c,map) -> void:
 					c.draw_arc(p,76,0,TAU,48,col,3,true)
 					for j in 12:
 						c.draw_circle(p+Vector2.from_angle(j*2.4)*sqrt(j)*19,3+sin(t*5+j)*2,col)
-				elif age < 0.35 or age >= 7:
+				elif (age < 0.35 or age >= 7) and not c.get_viewport().disable_3d:
 					var at := p+Vector2(0,-26+clampf(age*80,0,26) if age<0.35 else -26)
 					c.draw_circle(p,26,Color(INK,0.45))
 					c.draw_line(at+Vector2(-32,-52),at,INK,6,true)

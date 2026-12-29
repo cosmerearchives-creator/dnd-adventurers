@@ -7,6 +7,7 @@ DATA = 'F:/Local3D/Hunyuan3D-2/phone_app/data/'
 FIXED = 'F:/Local3D/Output/rocks/fixed/'
 SCENERY = 'F:/Local3D/Output/ground_devices/fixed/'
 BARRIERS = 'F:/Local3D/Output/barriers_food/fixed/'
+STAGE = 'F:/Local3D/Output/stage_scenery/fixed/'
 OUT = sys.argv[sys.argv.index('--') + 1].rstrip('/') + '/'
 ONLY = sys.argv[sys.argv.index('--') + 2:]  # names, to redo just those
 # name in the game: (model folder, hand-fixed file or None, lay the picture down flat, triangles)
@@ -29,6 +30,26 @@ PROPS = {
     'food__leaf': ('Food - Leaf', None, False, 300), 'food__seed': ('Food - Seed', None, False, 300),
     'food__berry': ('Food - Berry', BARRIERS + 'Food - Berry fixed', False, 500),
     'food__eggs': ('Colony Eggs', BARRIERS + 'Colony Eggs fixed', False, 1400),
+    'around_grove': ('Around - Grove Leaves', None, False, 1100),
+    'around_lava': ('Around - Lava Spire', STAGE + 'Around - Lava Spire fixed', False, 1200),
+    'around_earth': ('Around - Cave Columns', None, False, 900),
+    'around_charge': ('Around - Dry Grass', None, False, 1600),
+    'around_trap': ('Around - Energy Tower', None, False, 900),
+    'around_sky': ('Around - Cloud', None, False, 600),
+    'around_silk': ('Around - Web Branch', None, False, 1400),
+    'around_lily': ('Around - Lily Pad', None, False, 900),
+    'around_reeds': ('Around - Cattails', None, False, 1100),
+    'around_coral': ('Around - Coral', None, False, 1400),
+    'around_rock': ('Around - Sea Rock', None, False, 1000),
+    'around_swarm': ('Around - Root Arch', None, False, 1300),
+    'around_venom': ('Around - Paper Nest', None, False, 1100),
+    'obj_mushrooms': ('Glow Mushrooms', None, False, 1400),
+    'obj_lamp': ('Glow Lamp Bud', None, False, 900),
+    'obj_moonflower': ('Moon Flower', None, False, 1500),
+    'obj_bloom': ('Venom Bloom', None, False, 1600),
+    'obj_fruit': ('Orchard Fruit', None, False, 900),
+    'obj_cell': ('Paper Cell', STAGE + 'Paper Cell fixed', False, 700),
+    'obj_dandelion': ('Dandelion Clock', STAGE + 'Dandelion Clock fixed', False, 12000),
     'jaw': ('Press - Jaw', None, False, 1400), 'gate': ('Warp Gate', None, False, 1400),
 }
 
