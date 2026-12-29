@@ -302,6 +302,8 @@ func _draw() -> void:
 				draw_rect(mr, Color(1.0, 0.75, 0.35, 1.0 if calm else 0.4), false, 4.0)
 			_text(Vector2(mr.position.x, mr.get_center().y + 9), "Molt" if a.touch_mode else "Press %s to molt" % ("D-pad down" if a.pad_mode else "R"), 26, Color(1.0, 0.85, 0.5, 1.0 if calm else 0.45), mr.size.x)
 		_minimap(a, Vector2(s.x - MAP_SIZE.x - 14, pr.end.y + 10))
+		if a.land_finds():
+			_guide(a, s)
 		if a.banner_t > 0.0:
 			_text(Vector2(0, 118), a.banner, 34, Color(1.0, 0.9, 0.55, minf(1.0, a.banner_t * 2.0)), s.x)
 		if a.fade > 0.0:
@@ -425,6 +427,31 @@ func _draw_radial() -> void:
 
 const MAP_SIZE := Vector2(216, 144)
 
+
+## Where the minimap is: in the Great Wilds, tap or click it for the whole map.
+func map_rect() -> Rect2:
+	var pr := pause_rect()
+	return Rect2(Vector2(get_viewport_rect().size.x - MAP_SIZE.x - 14, pr.end.y + 10), MAP_SIZE)
+
+
+## An arrow towards the place you asked to be guided to. In the close views "up" is straight ahead.
+func _guide(a, s: Vector2) -> void:
+	var w: Dictionary = a.world_state()
+	var goal: Array = w.get("guide", [])
+	if goal.is_empty():
+		return
+	var to: Vector2 = Vector2(goal[0], goal[1]) - a.me.pos
+	if to.length() < 150.0:
+		w.guide = []
+		return
+	var way: Vector2 = to.normalized()
+	if a.camera_mode() != 0:
+		way = way.rotated(-a.me.look.angle() - PI / 2.0)
+	var at := Vector2(s.x / 2.0, 172.0)
+	draw_circle(at, 30.0, Color(0, 0, 0, 0.45))
+	draw_colored_polygon(PackedVector2Array([at + way * 25.0, at + way.rotated(2.5) * 17.0, at + way * -5.0, at + way.rotated(-2.5) * 17.0]), Color(0.5, 1.0, 0.9))
+	_text(at + Vector2(-60, 52), "%d m" % int(to.length() * 0.02), 17, Color(0.8, 1.0, 0.95), 120)
+
 var _fog_seen := ""
 var _fog_pic: ImageTexture
 
@@ -499,6 +526,12 @@ func _minimap(a, at: Vector2) -> void:
 			if not m.you:
 				World._blob(self, on_map.call(m.p), 4.5, Color(0, 0, 0, 0.8))
 				World._blob(self, on_map.call(m.p), 3.2, m.c if m.al else m.c.darkened(0.55))
+	if a.land_finds():
+		for m in w.get("marks", []):
+			World._blob(self, on_map.call(Vector2(m[0], m[1])), 4.0, Color(1.0, 0.35, 0.3))
+		var guide: Array = w.get("guide", [])
+		if not guide.is_empty():
+			draw_arc(on_map.call(Vector2(guide[0], guide[1])), 7.0, 0, TAU, 16, Color(0.5, 1.0, 0.9), 2.0)
 	var me_at: Vector2 = on_map.call(you)
 	var way: Vector2 = a.me.look
 	draw_colored_polygon(PackedVector2Array([me_at + way * 10.0, me_at + way.rotated(2.4) * 8.0, me_at + way.rotated(-2.4) * 8.0]), Color.BLACK)

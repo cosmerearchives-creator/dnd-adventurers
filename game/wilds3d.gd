@@ -6,6 +6,8 @@ extends RefCounted
 const World = preload("res://world.gd")
 const ModelSkin = preload("res://modelskin.gd")
 const Ecology = preload("res://ecology.gd")
+const Discovery3D = preload("res://discovery3d.gd")
+var finds: RefCounted
 const S := 0.02
 
 ## Ground tint, sky, and what drifts in the air, by district: Buttercup Vale, the Honeybanks,
@@ -77,6 +79,9 @@ func build(v, the_land: Dictionary) -> void:
 			leaves[key].append(f)
 	_grow_giants()
 	_motes()
+	if land.has("finds"):
+		finds = Discovery3D.new()
+		finds.build(v, self, land)
 
 
 ## One giant to a stretch of country, standing on a boulder that has no spire.
@@ -84,7 +89,7 @@ func _grow_giants() -> void:
 	var taken := {}
 	var spires: Array = view.meadow.towers.map(func(t): return t[1])
 	for f in land.f:
-		if f.t != "rock" or f.r < 34 or f.p in spires:
+		if f.t != "rock" or f.r < 34 or f.p in spires or f.has("landmark"):
 			continue
 		var cell := Vector2i(((f.p + land.half) / Vector2(820, 760)).floor())
 		if taken.has(cell):
@@ -191,7 +196,7 @@ func _plan(key: Vector2i) -> Array:
 		var tall: Array = PLANTS[district][0] if district < 3 else PLANTS[district][2]
 		for i in 6:
 			var p: Vector2 = patch.p + Vector2.from_angle(TAU * i / 6.0 + patch.p.x) * patch.r * 0.95
-			var size := rng.randf_range(0.65, 0.95)
+			var size := rng.randf_range(0.42, 0.65)
 			var turn := rng.randf() * TAU
 			if Ecology.clear_of(solid, p):
 				out.append([tall[0], p, size, turn])
@@ -210,6 +215,8 @@ func _plan(key: Vector2i) -> Array:
 
 ## Giants show from as far as the ground is laid; small growth only round the camera.
 func follow(resident: Array, at: Vector2, is_close: bool) -> void:
+	if finds:
+		finds.follow(at, is_close, view.arena.time)
 	var reach := Vector2(1100, 1000) if is_close else Vector2(750, 550)
 	var keys: Array = World.Maps.chunks_in(Rect2(at - reach, reach * 2))
 	if resident != far:

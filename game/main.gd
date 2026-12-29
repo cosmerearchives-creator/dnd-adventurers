@@ -5476,6 +5476,7 @@ func _first_meadow_test() -> void:
 		if render:
 			await _shot("first_%d" % mode)
 	await _meadow_life_check(land, check, render)
+	await _discovery_check(land, check, render)
 	arena.load_area("warren", "", Vector2(0,-480))
 	arena.travel_to = "n"
 	arena._process(0.033)
@@ -5511,6 +5512,153 @@ func _first_meadow_test() -> void:
 	print("FIRST failures ", failures)
 	print("FIRST ", "OK" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)
+
+
+## Everything there is to discover, the map, travel and what is saved.
+func _discovery_check(land: Dictionary, check: Callable, render: bool) -> void:
+	var Discovery = preload("res://discovery.gd")
+	var World = preload("res://world.gd")
+	var finds: Dictionary = land.finds
+	arena.bloom_camera = 0
+	arena.world_state().found = []
+	arena.world_state().marks = []
+	arena.world_state().guide = []
+	check.call(finds.landmarks.size() == 8 and finds.clearings.size() == 8 and finds.puzzles.size() == 4 and finds.seeds.size() == 24 and finds.rares.size() == 4 and finds.burrows.size() == 2, "all the discoveries are placed")
+	var spots: Array = []
+	for kind in ["landmarks", "clearings", "puzzles", "seeds", "rares"]:
+		for one in finds[kind]:
+			spots.append(one.at)
+	for one in finds.burrows:
+		spots.append_array(one.ends)
+	var bad := spots.filter(func(p): return land.f.any(func(f):
+		if f.t in ["pit", "high"]:
+			return f.box.has_point(p)
+		return f.t == "rock" and not f.has("landmark") and p.distance_to(f.p) < f.r))
+	check.call(bad.is_empty(), "none is in a pit, on a ledge or inside a rock (%d)" % bad.size())
+	World.prepare(int(arena.adv.seed), true)
+	var again: Dictionary = World.AREAS.first_meadow
+	check.call(again.finds.landmarks.map(func(o): return o.at) == finds.landmarks.map(func(o): return o.at) and again.camps.size() == land.camps.size(), "the same seed hides them in the same places")
+	World.AREAS.first_meadow = land
+	var go := func(p: Vector2):
+		for a in arena.actors:
+			if a.team != 0:
+				a.alive = false
+		arena.me.pos = p
+		arena.me.placed = false
+		arena.cam.position = p
+		arena.map.follow(p)
+		arena._stir(0.3)
+		arena.me.pos = p
+		arena.me.placed = false
+		arena.banner_t = 0.0
+		Discovery.step(arena)
+	var has := func(id: String) -> bool: return arena.world_state().found.has(id)
+	var xp_before: int = arena.adv.xp + arena.adv.level * 1000
+	go.call(finds.landmarks[0].at + Vector2(0, 100))
+	check.call(has.call("land 0") and arena.adv.xp + arena.adv.level * 1000 > xp_before, "a landmark is discovered and rewarded")
+	go.call(finds.clearings[0].at)
+	check.call(has.call("cache 0"), "a hidden cache opens")
+	go.call(finds.seeds[0].at)
+	check.call(has.call("seed 0"), "a glimmer seed is collected")
+	var puzzle: Dictionary = finds.puzzles[0]
+	var by_order: Array = puzzle.stones.duplicate()
+	by_order.sort_custom(func(a, b): return a.pips < b.pips)
+	go.call(by_order[1].at)
+	go.call(puzzle.at)
+	check.call(not has.call("puzzle 0") and arena.puzzle_done.get("puzzle 0", 0) == 0, "the wrong stone starts it again")
+	var jelly: int = arena.adv.jelly
+	for stone in by_order:
+		go.call(stone.at)
+		go.call(puzzle.at)
+	check.call(has.call("puzzle 0") and arena.adv.jelly == jelly + 1, "the stones in order pay royal jelly")
+	var burrow: Dictionary = finds.burrows[0]
+	go.call(burrow.ends[0])
+	check.call(arena.me.pos.distance_to(burrow.ends[1]) < 200.0 and has.call("burrow 0"), "a burrow comes out at its other end")
+	Discovery.step(arena)
+	check.call(arena.me.pos.distance_to(burrow.ends[1]) < 200.0, "and does not throw you straight back")
+	go.call(land.start)
+	var rare: Dictionary = finds.rares[0]
+	arena.me.pos = rare.at + Vector2(0, 700)
+	arena.me.placed = false
+	arena.map.follow(arena.me.pos)
+	arena._stir(0.3)
+	var id: String = World.camp_id("first_meadow", rare.camp)
+	var beasts: Array = arena.actors.filter(func(a): return a.alive and a.camp == id)
+	check.call(beasts.size() == 1 and beasts[0].elite and beasts[0].title == rare.name, "the rare bug waits")
+	if not beasts.is_empty():
+		arena.world_state().cleared.append(id)
+		Discovery.step(arena)
+		check.call(has.call("rare 0"), "beating it is recorded")
+	# The map: open, mark, guide, travel, close.
+	go.call(land.start)
+	arena.paused = false
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_M
+	key.pressed = true
+	arena._unhandled_input(key)
+	await get_tree().process_frame
+	check.call(arena.paused and arena.overlay == "map", "M opens the map")
+	var page = arena.pause_layer.get_child(0)
+	page.cursor = finds.landmarks[0].at
+	page.do("Marker")
+	check.call(arena.world_state().marks.size() == 1, "a marker is placed")
+	page.do("Guide me")
+	check.call(arena.world_state().guide.size() == 2, "a place to be guided to")
+	page.do("Marker")
+	check.call(arena.world_state().marks.is_empty(), "and the marker taken off")
+	page.do("Marker")
+	page.cursor = finds.landmarks[1].at
+	page.do("Travel")
+	check.call(arena.overlay == "map", "no travel to a landmark not yet found")
+	if render:
+		arena.set_process(true)
+		await _wait(0.5)
+		await _shot("find_map")
+		arena.set_process(false)
+	page.cursor = finds.landmarks[0].at
+	page.do("Travel")
+	check.call(not arena.paused and arena.me.pos.distance_to(finds.landmarks[0].at) < 260.0, "fast travel to a found landmark")
+	var back := InputEventJoypadButton.new()
+	back.button_index = JOY_BUTTON_BACK
+	back.pressed = true
+	arena._unhandled_input(back)
+	await get_tree().process_frame
+	check.call(arena.overlay == "map", "a controller opens the map")
+	arena.pause_layer.get_child(0).do("Close")
+	check.call(not arena.paused and arena.overlay == "", "and closes it")
+	var saved = JSON.parse_string(JSON.stringify(arena.adv.world))
+	check.call(saved.found.has("puzzle 0") and saved.marks.size() == 1 and saved.has("guide"), "discoveries and markers are saved")
+	if not render:
+		arena.bloom_camera = 2
+		return
+	arena.world_state().found = []
+	start_adventure("great_wilds")  # back in 3D after the flat-graphics shot
+	await _wait(0.6)
+	arena.set_process(true)
+	var views := {"mark": finds.landmarks[0].at + Vector2(0, 330), "clear": finds.clearings[0].at + Vector2(0, 260), "stones": finds.puzzles[0].at + Vector2(0, 330)}
+	for name in views:
+		for mode in [0, 2]:
+			arena.bloom_camera = mode
+			arena.world_state().found = ["land 0"]
+			for a in arena.actors:
+				if a.team != 0:
+					a.alive = false
+			arena.me.pos = views[name]
+			arena.me.placed = false
+			arena.me.facing = Vector2.UP
+			arena.me.look = Vector2.UP
+			arena.map.follow(views[name])
+			arena._stir(0.3)
+			arena.cam.position = views[name]
+			arena.world_state().guide = [finds.landmarks[1].at.x, finds.landmarks[1].at.y]
+			arena.me.reborn_t = 99.0
+			arena.banner_t = 0.0
+			await _wait(1.2)
+			await _shot("find_%s_%d" % [name, mode])
+			print("PERF find %s %d: %d fps, %d triangles" % [name, mode, Engine.get_frames_per_second(), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
+	arena.set_process(false)
+	arena.world_state().guide = []
+	arena.bloom_camera = 2
 
 
 ## The living meadow: harmless creatures, roaming camps, warnings, and (rendered) each district.

@@ -10,6 +10,8 @@ const Wildlife = preload("res://wildlife.gd")
 const Data = preload("res://data.gd")
 const Actor = preload("res://actor.gd")
 const Ecology = preload("res://ecology.gd")
+const Discovery = preload("res://discovery.gd")
+const WorldMap = preload("res://worldmap.gd")
 const Brain = preload("res://brain.gd")
 const Art = preload("res://art.gd")
 const Bugs = preload("res://bugs.gd")
@@ -161,6 +163,9 @@ var radial_sel := -1  # slot chosen by the swipe, or -1
 var prev_held := [false, false, false, false, false, false, false]
 var swallow := true  # buttons still held from a menu do nothing until let go
 
+var burrow_used := false  # in a burrow mouth already: step out before it takes you again
+var puzzle_done := {}     # puzzle id -> stones touched in order
+var puzzle_last := ""     # the stone being stood on
 var life: RefCounted = null  # the First Meadow's harmless wildlife (ecology.gd)
 var view3d: Node3D = null  # draws the game in 3D, unless the player chose flat graphics
 var floor_layer: Node2D
@@ -594,6 +599,7 @@ func _process(delta: float) -> void:
 		_look_at_parts()
 		_stir(delta)
 		_visit()
+		Discovery.step(self)
 		_guard_egg(delta)
 		_scent(delta)
 	_update_shots(delta)
@@ -2246,6 +2252,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			cycle_camera()
 		elif event.physical_keycode == KEY_R:
 			try_molt()
+		elif event.physical_keycode == KEY_M:
+			open_world_map()
 	elif event is InputEventJoypadButton and event.pressed:
 		touch_mode = false
 		pad_mode = true
@@ -2255,6 +2263,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			cycle_camera()
 		elif event.button_index == JOY_BUTTON_DPAD_DOWN:
 			try_molt()
+		elif event.button_index == JOY_BUTTON_BACK:
+			open_world_map()
 	elif event is InputEventMouseButton and event.pressed and event.device != InputEvent.DEVICE_ID_EMULATION:
 		touch_mode = false
 		pad_mode = false
@@ -2263,6 +2273,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			cycle_camera()
 		elif hud.pause_rect().has_point(event.position):
 			toggle_pause()
+		elif land_finds() and hud.map_rect().has_point(event.position):
+			swallow = true
+			open_world_map()
 	elif event is InputEventScreenTouch:
 		touch_mode = true
 		pad_mode = false
@@ -2297,6 +2310,9 @@ func _tilt() -> float:
 
 
 func _touch_down(index: int, p: Vector2) -> void:
+	if not paused and land_finds() and hud.map_rect().has_point(p):
+		open_world_map()
+		return
 	if paused:
 		return
 	if can_switch_camera() and hud.camera_rect().has_point(p):
@@ -2375,6 +2391,8 @@ func _client_menu(v: VBoxContainer) -> void:
 	v.add_child(UI.label("Menu", 56, Color.WHITE, true))
 	v.add_child(UI.label("The game goes on without a pause.", 24, Color(0.85, 0.8, 0.8), true))
 	v.add_child(UI.button("Resume", toggle_pause))
+	if land_finds():
+		v.add_child(UI.button("World Map", open_world_map))
 	var snd := UI.button("Sound: %s" % ("on" if Game.data.sound else "off"), func():
 		Game.data.sound = not Game.data.sound
 		Game.save()
@@ -2393,11 +2411,12 @@ func open_menu() -> void:
 	pause_layer.layer = 10
 	add_child(pause_layer)
 	if overlay != "":
-		var page: Control = Cocoon.new() if overlay in ["cocoon","twist"] else Molt.new() if overlay == "molt" else (PartPicker.new() if overlay == "parts" else Visit.new())
+		var page: Control = WorldMap.new() if overlay == "map" else Cocoon.new() if overlay in ["cocoon","twist"] else Molt.new() if overlay == "molt" else (PartPicker.new() if overlay == "parts" else Visit.new())
 		page.arena = self
 		pause_layer.add_child(page)
 		page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		UI.focus_first.call_deferred(page, keep)
+		if overlay != "map":  # the map is worked by its own cursor
+			UI.focus_first.call_deferred(page, keep)
 		return
 	var root := ColorRect.new()
 	root.color = Color(0, 0, 0, 0.8 if practice else 0.65)
@@ -2478,6 +2497,8 @@ func _draw_ground(c: CanvasItem, view: Rect2) -> void:
 					_draw_cone(c, bug.pos, bug.facing, ab.range, ab.get("half", MELEE_HALF), Color(danger, 0.4))
 				elif ab.kind == "shot":
 					c.draw_line(bug.pos, bug.pos + bug.facing * ab.range, danger, 3)
+	if land_finds():
+		Discovery.draw_floor(c, World.AREAS[area], world_state(), view)
 
 
 func _draw() -> void:
@@ -2508,6 +2529,8 @@ func _draw() -> void:
 		view = view3d.paint_rect
 	if life != null:
 		life.draw(self, view, me.pos if camera_mode() != 0 else cam.position)
+	if land_finds() and view3d == null:
+		Discovery.draw_standing(self, World.AREAS[area], world_state(), view, time)
 	var order := actors.filter(func(a): return a.alive and view.has_point(a.pos))
 	order.sort_custom(func(a, b): return a.pos.y < b.pos.y)
 	for a in order:
@@ -2754,6 +2777,13 @@ func _spawn_camp(n: int) -> void:
 	for member in members:
 		member.wary = area == "first_meadow"
 		member.roams = roaming
+	if camp.size() > 3 and str(camp[3]).begins_with("rare "):
+		for member in members:
+			member.elite = true
+			member.title = Discovery.RARES[int(str(camp[3]).get_slice(" ", 1))][1]
+			member.hp *= 2.2
+			member.max_hp *= 2.2
+			member.speed *= 1.1
 	if n in def.get("elites",[]):
 		for leader in members:
 			if Wildlife.species.has(leader.kind):
@@ -3400,6 +3430,68 @@ func _open_overlay(kind: String) -> void:
 		toggle_pause()
 
 
+## The layout of where you are.
+func area_def() -> Dictionary:
+	return World.AREAS[area]
+
+
+## Whether there are things to discover here (the Great Wilds).
+func land_finds() -> bool:
+	return adventure and area == "first_meadow" and World.AREAS[area].has("finds")
+
+
+func open_world_map() -> void:
+	if not land_finds() or (paused and overlay != "") or end_t >= 0.0:
+		return
+	overlay = "map"
+	if paused:
+		open_menu()
+	else:
+		toggle_pause()
+
+
+## Takes the whole party somewhere far off in this area: a burrow, or travel from the map.
+func move_party(to: Vector2) -> void:
+	_snapshot_camps()
+	map.follow(to)
+	var i := 0
+	for a in actors:
+		if a.team != 0 or a.kind == "errand" or not a.alive:
+			continue
+		var beside := Vector2.ZERO if a == me else Vector2((i % 2) * 120.0 - 60.0, 50.0)
+		a.pos = map.safe_spot(to + beside)
+		a.last_pos = a.pos
+		a.placed = false
+		a.knock = Vector2.ZERO
+		a.rush_t = 0.0
+		i += 1
+	shots.clear()
+	zones.clear()
+	cam.position = _camera_spot()
+	fade = 1.0
+	burrow_used = true
+	stir_t = 0.0
+	_stir(0.3)
+	Run.save(self)
+
+
+## Experience and royal jelly for the whole party.
+func reward(xp: int, jelly: int) -> void:
+	if xp > 0:
+		_add_xp(xp)
+	if jelly > 0:
+		for p in _party():
+			_as(p, func(): adv.jelly = int(adv.jelly) + jelly)
+	Game.sfx("win", me.pos)
+
+
+func hud_draw_petal(c: CanvasItem, p: Vector2, color: Color) -> void:
+	for i in 5:
+		World._blob(c, p + Vector2.from_angle(TAU * i / 5.0 - PI / 2.0) * 4.5, 4.0, Color(0.1, 0.05, 0.08, color.a))
+	for i in 5:
+		World._blob(c, p + Vector2.from_angle(TAU * i / 5.0 - PI / 2.0) * 4.5, 2.8, color)
+
+
 ## Standing on parts opens the choice; after turning them down you have to step away first.
 func _look_at_parts() -> void:
 	for p in _party():
@@ -3876,7 +3968,7 @@ func _net_adventure(peer: int, focus) -> Dictionary:
 	if net_tick % 20 == peer % 20 or not net_sent_world.has(peer) or net_sent_world[peer] != area:
 		net_sent_world[peer] = area
 		var w: Dictionary = world_state()
-		out["w"] = {"used": w.used, "chests": w.chests, "petals": w.petals, "fed": int(w.fed), "boss": w.boss, "fog": w.fog, "seen": w.seen,
+		out["w"] = {"used": w.used, "chests": w.chests, "petals": w.petals, "fed": int(w.fed), "boss": w.boss, "fog": w.fog, "seen": w.seen, "found": w.get("found", []),
 			"husks": w.husks.filter(func(h): return h.area == area), "drops": w.drops.filter(func(d): return d.area == area and int(d.get("who", 0)) == peer),
 			"spot": w.spot, "cleared": w.cleared}
 	if net_tick % 4 == peer % 4 and focus != null:
