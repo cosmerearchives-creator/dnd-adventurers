@@ -218,12 +218,13 @@ static func draw(c, map) -> void:
 				var dir: Vector2 = f.v.normalized()
 				for i in 4:
 					c.draw_circle(f.p - dir * (30 + i * 13), 19 - i * 4, Color(0.95, 0.74, 0.45, 0.23))
-				c.draw_circle(f.p, f.r + 3, INK)
-				c.draw_circle(f.p, f.r, Color("78767c"))
-				c.draw_circle(f.p + Vector2(-5,-6), f.r * 0.76, Color("aca8a0"))
-				for i in 3:
-					var a: float = f.v.angle() + map.time * 5 + i * TAU / 3
-					c.draw_arc(f.p, 25, a, a + 1.3, 10, GOLD if f.v.length() > 240 else INK, 5.0, true)
+				if not c.get_viewport().disable_3d:  # the 3D view rolls its model here
+					c.draw_circle(f.p, f.r + 3, INK)
+					c.draw_circle(f.p, f.r, Color("78767c"))
+					c.draw_circle(f.p + Vector2(-5,-6), f.r * 0.76, Color("aca8a0"))
+					for i in 3:
+						var a: float = f.v.angle() + map.time * 5 + i * TAU / 3
+						c.draw_arc(f.p, 25, a, a + 1.3, 10, GOLD if f.v.length() > 240 else INK, 5.0, true)
 			"press":
 				var h := gap(map, f)
 				var t: float = map._cycle(f)

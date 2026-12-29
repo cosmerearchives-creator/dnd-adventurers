@@ -225,7 +225,7 @@ static func draw(c: CanvasItem, map, view: Rect2) -> void:
 				for end in [f.a, f.b]:
 					blobs._blob(c, end, f.r + 14.0, Color(0.1, 0.07, 0.05))
 				var at := roller_at(map, f)
-				if at != Vector2.INF:
+				if at != Vector2.INF and not c.get_viewport().disable_3d:
 					blobs._blob(c, at + Vector2(0, 10), f.r + 4.0, Color(0, 0, 0, 0.35))
 					blobs._blob(c, at, f.r, Color(0.13, 0.1, 0.09))
 					blobs._blob(c, at, f.r - 4.0, Color(0.5, 0.42, 0.34))
@@ -290,7 +290,7 @@ static func draw_stone(c: CanvasItem, z: Dictionary) -> void:
 	blobs._blob(c, z.pos, z.r * (0.5 + 0.5 * k), Color(0, 0, 0, 0.16 + 0.3 * k))
 	c.draw_arc(z.pos, z.r, 0, TAU, 36, Color(1.0, 0.45, 0.3, 0.8), 3.0, true)
 	var at: Vector2 = z.pos - Vector2(0, (1.0 - k) * 420.0)
-	if k > 0.35:
+	if k > 0.35 and not c.get_viewport().disable_3d:
 		blobs._blob(c, at, 27.0, Color(0.14, 0.1, 0.08))
 		blobs._blob(c, at, 23.0, Color(0.5, 0.41, 0.32))
 		blobs._blob(c, at - Vector2(6, 7), 9.0, Color(0.62, 0.53, 0.42))

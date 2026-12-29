@@ -1,53 +1,106 @@
 extends Node3D
-## The arena drawn in real 3D, seen from above with a slight tilt. The tilt is chosen so that squashing the
-## 2D view by `SQUASH` puts every flat effect (shots, rings, bars) exactly over its place on the 3D ground.
-## So far only the Tall Grass map has 3D scenery.
+## The game drawn in 3D, seen from above with a slight tilt. The tilt is chosen so that squashing the 2D
+## view by `SQUASH` puts every flat effect (shots, rings, bars) exactly over its place on the 3D ground.
+##
+## Every map is covered: the arena's own floor drawing is painted onto the 3D ground (`paint`), so lava,
+## wind, webs and hazards sit where the rules say. What stands up from the ground is real 3D: rocks,
+## walls, high ground, tall grass, boulders and pylons, and the bugs.
 
 const Art = preload("res://art.gd")
 const Bugs = preload("res://bugs.gd")
 const Data = preload("res://data.gd")
+const Works = preload("res://works.gd")
+const Shore = preload("res://shore.gd")
+const World = preload("res://world.gd")
+const Brain = preload("res://brain.gd")
 
-const MAPS := ["grass"]
 const PITCH := 60.0      # degrees down from level
 const SQUASH := 0.8660254  # sin(PITCH)
 const S := 0.02          # metres to a map unit
 const BUG := Art.BUG_SIZE * S  # metres to a model unit: the same size as the sprites
 const ENEMIES := ["imp", "spitter", "brute", "warden"]
+const LEVEL := 0.42      # metres for each level of high ground
+const DEEP := 2.6        # how far below the ground the scenery beyond it lies
+const MARGIN := 48.0     # map units painted past the edge of the view
+
+const GROUND_SHADER := """
+shader_type spatial;
+render_mode cull_back, specular_disabled;
+uniform sampler2D paint : source_color, filter_linear;
+uniform vec4 rect;      // where the painting lies: x, z, width, depth in metres
+uniform float shade = 0.94;
+uniform float cut = 1.0;  // leave holes where nothing is painted
+uniform sampler2D detail : filter_linear_mipmap, repeat_enable;
+uniform sampler2D bumps : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform float grain = 0.0;  // ground painted in flat colour gets its relief here
+varying vec3 world;
+void vertex() {
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	vec4 c = texture(paint, (world.xz - rect.xy) / rect.zw);
+	if (c.a < 0.5 && cut > 0.5) {
+		discard;
+	}
+	float lumps = dot(texture(detail, world.xz / 7.7).rgb, vec3(0.33));
+	ALBEDO = c.rgb * shade * mix(1.0, lumps * 2.9, grain);
+	if (grain > 0.0) {
+		NORMAL_MAP = texture(bumps, world.xz / 7.7).rgb;
+		NORMAL_MAP_DEPTH = grain * 1.6;
+	}
+	ROUGHNESS = 1.0;
+}
+"""
 
 var rng := RandomNumberGenerator.new()
 var lumps := FastNoiseLite.new()
-var shapes: Array = []
-var map
+var arena
+var map                  # the map the scenery was built for
+var area := ""
 var cam: Camera3D
-var ground: Node3D       # the platform, which shrinks with the map
+var paint: SubViewport   # the ground, painted by the arena's own floor drawing
+var behind: SubViewport  # what lies beyond the platform
+var ground_mat: ShaderMaterial
+var behind_mat: ShaderMaterial
+var top_mat: ShaderMaterial
+var floor_plane: MeshInstance3D
+var behind_plane: MeshInstance3D
+var scenery: Node3D      # rebuilt with each map
+var skirt: Node3D        # the platform's sides, which shrink with it
 var built_radius := 0.0
+var shapes: Array = []
+var things := {}         # a map feature's name -> its node
+var falling := {}        # where a stone is falling -> its node
 var bugs := {}           # actor -> {node, key, legs, wings, claws, flash}
 var models := {}
 var flash_mat: StandardMaterial3D
+var meshes := {}         # shared meshes for scenery
+var paint_rect := Rect2()   # what each painting covers, in map units
+var behind_rect := Rect2()
+var clams: Array = []
+var husk: Node3D
 
 
-func setup(the_map) -> void:
-	map = the_map
-	rng.seed = 5
+func setup(the_arena) -> void:
+	arena = the_arena
+	process_priority = 100  # after the arena has moved everything
 	lumps.frequency = 0.35
 	lumps.fractal_octaves = 3
-	built_radius = map.radius
-	var k: float = map.radius / 345.0
-	for shape in map.shapes:
-		var piece := PackedVector2Array()
-		for p in shape:
-			piece.append(p * k * S)
-		shapes.append(piece)
-	ground = Node3D.new()
-	add_child(ground)
 	flash_mat = StandardMaterial3D.new()
 	flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	flash_mat.albedo_color = Color(1, 1, 1, 0.55)
+	get_viewport().msaa_3d = Viewport.MSAA_2X
 	_sky()
-	_floor()
-	_dressing(k)
-	_surroundings()
+	paint = _painter()
+	behind = _painter()
+	ground_mat = _projection(paint, 0.82, 1.0)
+	top_mat = _projection(paint, 0.95, 0.0)
+	behind_mat = _projection(behind, 0.78, 0.0)
+	ground_mat.set_shader_parameter("detail", load("res://models/albedo_ground_grove.png"))
+	ground_mat.set_shader_parameter("bumps", load("res://models/normal_ground_grove.png"))
+	floor_plane = _plane(ground_mat, 0.0)
+	behind_plane = _plane(behind_mat, -DEEP)
 	cam = Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	cam.far = 200.0
@@ -55,17 +108,633 @@ func setup(the_map) -> void:
 	cam.current = true
 
 
-## Matches the 3D camera to the 2D one and moves every bug to where the game has it.
-func follow(eye: Camera2D, view: Vector2, actors: Array, watcher) -> void:
-	var at := eye.get_screen_center_position() * S
+func _painter() -> SubViewport:
+	var v := SubViewport.new()
+	v.transparent_bg = true
+	v.disable_3d = true
+	v.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	v.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	add_child(v)
+	return v
+
+
+func _projection(from: SubViewport, shade: float, cut: float) -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = GROUND_SHADER
+	var m := ShaderMaterial.new()
+	m.shader = shader
+	m.set_shader_parameter("paint", from.get_texture())
+	m.set_shader_parameter("shade", shade)
+	m.set_shader_parameter("cut", cut)
+	return m
+
+
+func _plane(mat: Material, height: float) -> MeshInstance3D:
+	var mesh := PlaneMesh.new()
+	mesh.size = Vector2.ONE
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = mat
+	node.position.y = height
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	return node
+
+
+func _process(_delta: float) -> void:
+	if arena.cam != null and arena.map != null and arena.me != null:
+		follow(arena.cam, get_viewport().get_visible_rect().size)
+		arena.floor_layer.queue_redraw()
+
+
+## Matches the 3D camera and the paintings to the 2D camera, and moves everything that moves.
+func follow(eye: Camera2D, view: Vector2) -> void:
+	if arena.map != map or arena.area != area:
+		_build()
+	eye.zoom.y = eye.zoom.x * SQUASH
+	var zoom: float = eye.zoom.x
+	var centre := eye.get_screen_center_position()
+	var at := centre * S
 	var look := Vector3(at.x, 0, at.y)
 	var back := Vector3(0, sin(deg_to_rad(PITCH)), cos(deg_to_rad(PITCH)))
-	cam.size = view.y / eye.zoom.x * S  # the height of the view, in metres across the screen
+	cam.size = view.y / zoom * S
 	cam.look_at_from_position(look + back * 40.0, look)
-	var k: float = map.radius / built_radius
-	ground.scale = Vector3(k, 1, k)
+
+	var seen := Vector2(view.x / zoom, view.y / (zoom * SQUASH)) + Vector2.ONE * MARGIN * 2.0
+	paint_rect = Rect2(centre - seen / 2.0, seen)
+	_frame(paint, floor_plane, ground_mat, paint_rect, zoom)
+	top_mat.set_shader_parameter("rect", ground_mat.get_shader_parameter("rect"))
+	# The lower plane is seen lower on the screen than the ground, so it is centred further back.
+	var drop: float = DEEP / S / tan(deg_to_rad(PITCH))
+	var wide := seen + Vector2(160, 160)
+	behind_plane.visible = not arena.adventure
+	if not arena.adventure:
+		behind_rect = Rect2(centre - Vector2(0, drop) - wide / 2.0, wide)
+		_frame(behind, behind_plane, behind_mat, behind_rect, zoom * 0.6)
+
+	if skirt != null and built_radius > 0.0:
+		var k: float = map.radius / built_radius
+		skirt.scale = Vector3(k, 1, k)
+	_sync_things()
+	_sync_clams()
+	_sync_husk()
+	_sync_bugs()
+
+
+func _frame(v: SubViewport, plane: MeshInstance3D, mat: ShaderMaterial, rect: Rect2, zoom: float) -> void:
+	var size := Vector2i((rect.size * zoom).ceil()).clamp(Vector2i(64, 64), Vector2i(2048, 2048))
+	if v.size != size:
+		v.size = size
+	var k := Vector2(size) / rect.size
+	v.canvas_transform = Transform2D(Vector2(k.x, 0), Vector2(0, k.y), -rect.position * k)
+	var metres := rect.size * S
+	plane.scale = Vector3(metres.x, 1, metres.y)
+	var mid := rect.get_center() * S
+	plane.position = Vector3(mid.x, plane.position.y, mid.y)
+	mat.set_shader_parameter("rect", Vector4(rect.position.x * S, rect.position.y * S, metres.x, metres.y))
+
+
+func _sky() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.05, 0.04, 0.06)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.82, 0.86, 0.9)
+	env.ambient_light_energy = 0.92
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.light_color = Color(1.0, 0.94, 0.82)
+	sun.light_energy = 0.9
+	sun.rotation_degrees = Vector3(-52, -38, 0)
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 80.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	add_child(sun)
+
+
+# ---------------------------------------------------------------- building a map
+
+func _build() -> void:
+	map = arena.map
+	area = arena.area
+	ground_mat.set_shader_parameter("grain", 0.7 if arena.adventure else 0.0)
+	rng.seed = 5
+	if scenery != null:
+		scenery.queue_free()
+	scenery = Node3D.new()
+	add_child(scenery)
+	things.clear()
+	falling.clear()
+	clams = []
+	husk = null
+	skirt = null
+	shapes = []
+	built_radius = map.radius
+	if arena.adventure:
+		return
+	var k: float = map.radius / 345.0
+	for shape in map.shapes:
+		var piece := PackedVector2Array()
+		for p in shape:
+			piece.append(p * k * S)
+		shapes.append(piece)
+	if shapes.is_empty() or map.id == "titan":
+		return
+	_sides()
+	if map.theme == "grove" and not (map.nest or map.shore or map.colony or map.glow or map.webbed() or map.deadly()):
+		_foliage()
+		_litter()
+	elif map.theme in ["lava", "earth", "charge", "venom", "swarm"]:
+		_rubble()
+
+
+func _mat(colour: Color, rough := 0.85, both := false) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = colour
+	m.roughness = rough
+	m.vertex_color_use_as_albedo = true
+	if both:
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.backlight_enabled = true
+		m.backlight = Color(0.25, 0.35, 0.1)
+	return m
+
+
+func _add(mesh: Mesh, mat: Material, at: Vector3, under: Node3D) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = mat
+	node.position = at
+	under.add_child(node)
+	return node
+
+
+func _earth_colour() -> Color:
+	match map.theme:
+		"lava": return Color(0.3, 0.2, 0.19)
+		"trap": return Color(0.18, 0.2, 0.3)
+		"sky": return Color(0.3, 0.34, 0.45)
+		"silk": return Color(0.25, 0.23, 0.33)
+		"tide": return Color(0.45, 0.34, 0.22)
+		"glow": return Color(0.1, 0.2, 0.26)
+		"swarm": return Color(0.3, 0.18, 0.13)
+		_: return Color(0.34, 0.25, 0.15)
+
+
+## A rough side all the way round under the platform's edge.
+func _sides() -> void:
+	var side := SurfaceTool.new()
+	side.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tone := _earth_colour()
+	for s in shapes:
+		for i in s.size():
+			var a: Vector2 = s[i]
+			var b: Vector2 = s[(i + 1) % s.size()]
+			var steps := maxi(1, int(a.distance_to(b) / 0.5))
+			var out := (b - a).normalized().orthogonal()
+			if Geometry2D.is_point_in_polygon((a + b) / 2.0 + out * 0.1, s):
+				out = -out
+			for j in steps:
+				var p := a.lerp(b, float(j) / steps)
+				var q := a.lerp(b, float(j + 1) / steps)
+				var rows := 5
+				for r in rows:
+					var quad: Array = []
+					for c in [[p, r], [q, r], [q, r + 1], [p, r + 1]]:
+						var at: Vector2 = c[0]
+						var deep: float = float(c[1]) / rows
+						var bulge: float = (lumps.get_noise_3d(at.x * 4.0, deep * 14.0, at.y * 4.0) * 0.6 - deep * 0.7) * float(c[1] > 0)
+						var w: Vector2 = at + out * (bulge - 0.04)
+						quad.append([Vector3(w.x, -0.01 - deep * DEEP, w.y), tone.darkened(deep * 0.75)])
+					for n in [0, 1, 2, 0, 2, 3]:
+						side.set_color(quad[n][1])
+						side.add_vertex(quad[n][0])
+	side.generate_normals()
+	var earth := _mat(Color.WHITE, 1.0)
+	earth.cull_mode = BaseMaterial3D.CULL_DISABLED
+	skirt = Node3D.new()
+	scenery.add_child(skirt)
+	_add(side.commit(), earth, Vector3.ZERO, skirt)
+
+
+## A curved, pointed blade standing on the origin, one metre tall; also used flat as a leaf.
+func _blade(width: float, bend: float, base: Color, tip: Color) -> ArrayMesh:
+	var key := "blade%s%s%s%s" % [width, bend, base, tip]
+	if meshes.has(key):
+		return meshes[key]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rows := 4
+	var pts: Array = []
+	for r in rows + 1:
+		var t := float(r) / rows
+		var w: float = width * sin(PI * (0.12 + 0.88 * t)) * (1.0 - t * 0.15)
+		if r == rows:
+			w = 0.0
+		var mid := Vector3(0, t - bend * t * t * 0.5, bend * t * t)
+		pts.append([mid + Vector3(-w, 0, 0), mid + Vector3(0, 0, -w * 0.35), mid + Vector3(w, 0, 0), base.lerp(tip, t)])
+	for r in rows:
+		var a: Array = pts[r]
+		var b: Array = pts[r + 1]
+		for i in 2:
+			for v in [[a, i], [b, i], [b, i + 1], [a, i], [b, i + 1], [a, i + 1]]:
+				var row: Array = v[0]
+				st.set_color(row[3] * (1.15 if v[1] == 1 else 1.0))
+				st.add_vertex(row[v[1]])
+	st.generate_normals()
+	meshes[key] = st.commit()
+	return meshes[key]
+
+
+## A lumpy ball: pebbles.
+func _pebble() -> ArrayMesh:
+	if meshes.has("pebble"):
+		return meshes.pebble
+	var ball := SphereMesh.new()
+	ball.radius = 1.0
+	ball.height = 2.0
+	ball.radial_segments = 8
+	ball.rings = 4
+	var data := ball.get_mesh_arrays()
+	var verts: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+	var colours := PackedColorArray()
+	for i in verts.size():
+		var v := verts[i]
+		var n := lumps.get_noise_3d(v.x * 3.0, v.y * 3.0, v.z * 3.0)
+		verts[i] = v * (1.0 + n * 0.35)
+		colours.append(Color(0.5, 0.48, 0.44) * (1.0 + n))
+	data[Mesh.ARRAY_VERTEX] = verts
+	data[Mesh.ARRAY_COLOR] = colours
+	var rough := ArrayMesh.new()
+	rough.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data)
+	var st := SurfaceTool.new()
+	st.create_from(rough, 0)
+	st.generate_normals()
+	meshes.pebble = st.commit()
+	return meshes.pebble
+
+
+func _many(mesh: Mesh, mat: Material, places: Array, under: Node3D) -> void:
+	if places.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = places.size()
+	for i in places.size():
+		mm.set_instance_transform(i, places[i][0])
+		mm.set_instance_color(i, places[i][1])
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = mm
+	node.material_override = mat
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	under.add_child(node)
+
+
+func _at(p: Vector2, lift: float, turn: float, lean: float, size: Vector3) -> Transform3D:
+	var basis := Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, lean) * Basis.from_scale(size)
+	return Transform3D(basis, Vector3(p.x, lift, p.y))
+
+
+func _tint() -> Color:
+	var v := rng.randf_range(0.75, 1.2)
+	return Color(v * rng.randf_range(0.9, 1.15), v, v * rng.randf_range(0.8, 1.05))
+
+
+## A spot just inside the platform's edge, where scatter never hides a hazard.
+func _rim_spot(inward: float) -> Vector2:
+	var s: PackedVector2Array = shapes[rng.randi() % shapes.size()]
+	var i := rng.randi() % s.size()
+	var a: Vector2 = s[i]
+	var b: Vector2 = s[(i + 1) % s.size()]
+	var into := (b - a).normalized().orthogonal()
+	var p := a.lerp(b, rng.randf())
+	if not Geometry2D.is_point_in_polygon(p + into * 0.05, s):
+		into = -into
+	return p + into * rng.randf_range(0.04, inward)
+
+
+## Grass tufts, fallen leaves, pebbles and toadstools round the edge of a grove platform.
+func _litter() -> void:
+	var blade := _blade(0.07, 0.5, Color(0.12, 0.24, 0.06), Color(0.55, 0.72, 0.22))
+	var dead := _blade(0.32, 0.3, Color(0.35, 0.22, 0.08), Color(0.62, 0.45, 0.16))
+	var green := _mat(Color.WHITE, 0.8, true)
+	var tufts: Array = []
+	for i in 220:
+		var c := _rim_spot(0.6)
+		for j in 5:
+			var h := rng.randf_range(0.10, 0.24)
+			tufts.append([_at(c + Vector2.from_angle(rng.randf() * TAU) * rng.randf() * 0.14, -0.01, rng.randf() * TAU, rng.randf_range(-0.3, 0.3), Vector3.ONE * h), _tint()])
+	_many(blade, green, tufts, skirt)
+	var leaves: Array = []
+	for i in 70:
+		var size := rng.randf_range(0.16, 0.36)
+		leaves.append([_at(_rim_spot(1.6), 0.02, rng.randf() * TAU, PI / 2.0 - 0.06, Vector3(size, size, size * 0.6)), _tint()])
+	_many(dead, green, leaves, skirt)
+	_rubble()
+	var stalk := CylinderMesh.new()
+	stalk.top_radius = 0.6
+	stalk.bottom_radius = 1.0
+	stalk.height = 1.0
+	var cap := SphereMesh.new()
+	cap.radius = 1.0
+	cap.height = 1.0
+	cap.is_hemisphere = true
+	var pale := _mat(Color(0.82, 0.76, 0.62))
+	var red := _mat(Color(0.72, 0.26, 0.12), 0.35)
+	for i in 12:
+		var p := _rim_spot(0.35)
+		var h := rng.randf_range(0.18, 0.5)
+		_add(stalk, pale, Vector3(p.x, h * 0.5, p.y), skirt).scale = Vector3(h * 0.16, h, h * 0.16)
+		_add(cap, red, Vector3(p.x, h * 0.96, p.y), skirt).scale = Vector3(h * 0.55, h * 0.45, h * 0.55)
+
+
+func _rubble() -> void:
+	var tone := _earth_colour().lightened(0.35)
+	var pebbles: Array = []
+	for i in 160:
+		var size := pow(rng.randf(), 3.0) * 0.12 + 0.025
+		pebbles.append([_at(_rim_spot(0.5), 0.0, rng.randf() * TAU, 0.0, Vector3(size, size * 0.6, size * rng.randf_range(0.7, 1.3))), tone * _tint() * 1.6])
+	_many(_pebble(), _mat(Color.WHITE, 0.9), pebbles, skirt)
+
+
+## Giant grass and broad leaves standing on the forest floor round a grove platform.
+func _foliage() -> void:
+	var giant := _blade(0.055, 0.45, Color(0.05, 0.12, 0.05), Color(0.32, 0.50, 0.18))
+	var broad := _blade(0.30, 0.55, Color(0.07, 0.17, 0.08), Color(0.26, 0.46, 0.20))
+	var green := _mat(Color.WHITE, 0.75, true)
+	var stems: Array = []
+	var fans: Array = []
+	var far := 0.0
+	for s in shapes:
+		for p in s:
+			far = maxf(far, p.length())
+	for i in 1100:
+		var p := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(far * 0.55, far * 2.2)
+		var near := false
+		for s in shapes:
+			near = near or Geometry2D.is_point_in_polygon(p, s)
+			for q in s.size():
+				near = near or Geometry2D.get_closest_point_to_segment(p, s[q], s[(q + 1) % s.size()]).distance_to(p) < 1.0
+		if near:
+			continue
+		# Low near the platform, so it never hides the fight; towering further out.
+		var h: float = rng.randf_range(1.6, 3.0) + maxf(0.0, p.length() - far * 1.15) * rng.randf_range(0.3, 0.8)
+		var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.3, 0.3)) * Basis.from_scale(Vector3(h, h, h)), Vector3(p.x, -DEEP, p.y))
+		(stems if rng.randf() < 0.75 else fans).append([xf, _tint()])
+	_many(giant, green, stems, scenery)
+	_many(broad, green, fans, scenery)
+
+
+# ---------------------------------------------------------------- the map's solid things
+
+func _model(name: String) -> Node3D:
+	if not models.has(name):
+		var path := "res://models/%s.glb" % name
+		models[name] = load(path) if ResourceLoader.exists(path) else null
+	return models[name].instantiate() if models[name] != null else null
+
+
+## A model scaled to `width` metres across and stood on the ground.
+func _standing(name: String, width: float, under: Node3D, lift := 1.0) -> Node3D:
+	var holder := Node3D.new()
+	under.add_child(holder)
+	var piece := _model(name)
+	if piece == null:
+		return holder
+	holder.add_child(piece)
+	var box := AABB()
+	var first := true
+	for mesh in piece.find_children("*", "MeshInstance3D", true, false):
+		var b: AABB = mesh.transform * mesh.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+		if lift != 1.0:
+			for i in mesh.mesh.get_surface_count():
+				var mat: StandardMaterial3D = mesh.mesh.surface_get_material(i).duplicate()
+				mat.albedo_color = Color(lift, lift, lift)
+				mesh.set_surface_override_material(i, mat)
+	if box.size.x > 0.0:
+		var k: float = width / maxf(box.size.x, box.size.z)
+		piece.scale = Vector3.ONE * k
+		piece.position = -Vector3(box.get_center().x, box.position.y, box.get_center().z) * k
+	return holder
+
+
+## Which features this view builds itself, so the floor painting leaves them out.
+static func stands(f: Dictionary, id: String) -> bool:
+	match f.t:
+		"rock":
+			return id != "palace" and not f.has("cap") and not f.has("root")
+		"wall":
+			return true
+		"leaves":
+			return f.get("look", "") != "lava"
+	return false
+
+
+func _sync_things() -> void:
+	var live := {}
+	for f in map.features:
+		var kind: String = f.t
+		if not (stands(f, map.id) or kind in ["high", "ramp", "roller", "pylon", "ball"]):
+			continue
+		# A rolling ball moves, so it goes by its place in the list.
+		var key := "ball %d" % map.features.find(f) if kind == "ball" else "%s %s %s" % [kind, f.get("p", f.get("box", f.get("a"))), f.get("b", "")]
+		live[key] = true
+		if not things.has(key):
+			things[key] = _make_thing(f)
+		var node: Node3D = things[key]
+		if kind == "wall":
+			node.visible = map.standing(f)
+		elif kind == "ball":
+			node.position = Vector3(f.p.x * S, f.r * S, f.p.y * S)
+			var rolled: Vector2 = node.get_meta("was", f.p)
+			var step: Vector2 = f.p - rolled
+			if step.length() > 0.01:
+				node.rotate(Vector3(step.y, 0, -step.x).normalized(), step.length() / f.r)
+			node.set_meta("was", f.p)
+		elif kind == "roller":
+			var at: Vector2 = Works.roller_at(map, f)
+			node.visible = at != Vector2.INF
+			if node.visible:
+				node.position = Vector3(at.x * S, f.r * S, at.y * S)
+				var way: Vector2 = (f.b - f.a).normalized()
+				node.basis = Basis(Vector3(way.y, 0, -way.x), map.time * Works.ROLL / f.r)
+	for key in things.keys():
+		if not live.has(key):
+			things[key].queue_free()
+			things.erase(key)
+	_sync_stones()
+
+
+func _make_thing(f: Dictionary) -> Node3D:
+	match f.t:
+		"rock":
+			var seed_by: int = absi(int(f.p.x * 7.0 + f.p.y * 13.0))
+			var name: String = ["rock_round", "rock_jagged", "rock_slab"][seed_by % 3]
+			var node := _standing(name, f.r * S * 2.3, scenery, 1.7)
+			node.position = Vector3(f.p.x * S, -0.05, f.p.y * S)
+			node.rotation.y = seed_by * 0.7
+			return node
+		"wall":
+			var holder := Node3D.new()
+			scenery.add_child(holder)
+			var a: Vector2 = f.a
+			var b: Vector2 = f.b
+			var count := maxi(2, int(a.distance_to(b) / 30.0))
+			for i in count + 1:
+				var p: Vector2 = a.lerp(b, float(i) / count) * S
+				var rock := _standing("rock_round" if i % 3 else "rock_slab", 0.72 + 0.1 * (i % 2), holder, 1.7)
+				rock.position = Vector3(p.x, -0.06, p.y)
+				rock.rotation.y = i * 2.3
+			return holder
+		"leaves":
+			return _patch(f)
+		"high", "ramp":
+			return _block(f)
+		"roller", "ball":
+			# The ball's middle is the holder's middle, so that it can turn as it rolls.
+			var ball := Node3D.new()
+			scenery.add_child(ball)
+			var inner := _standing("boulder", f.r * S * 2.1, ball)
+			inner.position.y = -f.r * S
+			return ball
+		"pylon":
+			var tower := _standing("pylon", f.r * S * 2.4, scenery)
+			tower.position = Vector3(f.p.x * S, 0, f.p.y * S)
+			return tower
+	return Node3D.new()
+
+
+## The tall grass of a hiding patch.
+func _patch(f: Dictionary) -> Node3D:
+	var holder := Node3D.new()
+	scenery.add_child(holder)
+	var blade := _blade(0.07, 0.5, Color(0.12, 0.24, 0.06), Color(0.55, 0.72, 0.22))
+	var places: Array = []
+	for i in int(clampf(f.r * f.r / 16.0, 60.0, 420.0)):
+		var p: Vector2 = f.p * S + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * f.r * S
+		var h := rng.randf_range(0.4, 0.66)
+		places.append([_at(p, -0.02, rng.randf() * TAU, rng.randf_range(-0.25, 0.25), Vector3(h * 1.5, h, h * 1.5)), _tint()])
+	_many(blade, _mat(Color.WHITE, 0.8, true), places, holder)
+	return holder
+
+
+## A step of high ground, or the ramp up to it: its top wears the painted floor.
+func _block(f: Dictionary) -> Node3D:
+	var box: Rect2 = f.box
+	var high: float = f.h * LEVEL
+	var low: float = (f.h - 1) * LEVEL
+	var up: Vector2 = f.get("up", Vector2.ZERO)
+	var corners: Array = [box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)]
+	var tops: Array = []
+	var feet: Array = []
+	for p in corners:
+		var rise := high
+		if f.t == "ramp":
+			rise = high if (p - box.get_center()).dot(up) > 0.0 else low
+		tops.append(Vector3(p.x * S, rise + 0.012, p.y * S))
+		feet.append(Vector3(p.x * S, 0.0, p.y * S))
+	var holder := Node3D.new()
+	scenery.add_child(holder)
+	var top := SurfaceTool.new()
+	top.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in [0, 1, 2, 0, 2, 3]:
+		top.set_normal(Vector3.UP)
+		top.add_vertex(tops[i])
+	_add(top.commit(), top_mat, Vector3.ZERO, holder)
+	var side := SurfaceTool.new()
+	side.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tone := _earth_colour()
+	for i in 4:
+		var j := (i + 1) % 4
+		var quad := [[tops[i], tone], [tops[j], tone], [feet[j], tone.darkened(0.55)], [feet[i], tone.darkened(0.55)]]
+		for n in [0, 1, 2, 0, 2, 3]:
+			side.set_color(quad[n][1])
+			side.add_vertex(quad[n][0])
+	side.generate_normals()
+	var earth := _mat(Color.WHITE, 1.0)
+	earth.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_add(side.commit(), earth, Vector3.ZERO, holder)
+	return holder
+
+
+## Stones on their way down from a cave-in.
+func _sync_stones() -> void:
+	var live := {}
+	for z in arena.zones:
+		if z.get("kind", "") != "stone" or not z.has("delay"):
+			continue
+		var key := "%d %d" % [z.pos.x, z.pos.y]
+		live[key] = true
+		if not falling.has(key):
+			falling[key] = _standing("stone", 1.0, scenery)
+		var k: float = 1.0 - clampf(z.delay / z.max, 0.0, 1.0)
+		falling[key].visible = k > 0.35
+		falling[key].position = Vector3(z.pos.x * S, (1.0 - k) * 9.0, z.pos.y * S)
+	for key in falling.keys():
+		if not live.has(key):
+			falling[key].queue_free()
+			falling.erase(key)
+
+
+## The clams of the pearl map: two shells that close on a caught shot, with the pearl between.
+func _sync_clams() -> void:
+	if map.id != "pearls" or map.shore == null:
+		return
+	if clams.is_empty():
+		for p in Shore.CLAMS:
+			var holder := Node3D.new()
+			scenery.add_child(holder)
+			holder.position = Vector3(p.x * S, 0, p.y * S)
+			_standing("clam_shell", 1.45, holder)
+			var lid := Node3D.new()
+			holder.add_child(lid)
+			lid.position = Vector3(0, 0.12, 0.5)
+			_standing("clam_shell", 1.45, lid).position = Vector3(0, 0, -0.5)
+			var pearl := _standing("clam_pearl", 0.42, holder)
+			pearl.position = Vector3(0, 0.12, 0)
+			clams.append({"lid": lid, "pearl": pearl})
+	for i in clams.size():
+		var waiting: bool = map.shore.state.pearls[i] > map.time
+		clams[i].lid.rotation.x = 0.35 if waiting else 1.25
+		clams[i].pearl.scale = Vector3.ONE * (1.7 if waiting else 1.0)
+
+
+## The great shed shell of Adventure's Old Husk.
+func _sync_husk() -> void:
+	if not arena.adventure or not World.AREAS.has(arena.area):
+		return
+	var at := Vector2.INF
+	for spot in World.AREAS[arena.area].get("spots", []):
+		if spot.kind == "husk":
+			at = spot.at
+	if at == Vector2.INF:
+		if husk != null:
+			husk.visible = false
+		return
+	if husk == null:
+		husk = _standing("husk", 3.6, scenery)
+	husk.visible = true
+	husk.position = Vector3(at.x * S, 0, at.y * S)
+	husk.rotation.y = -0.5
+
+
+## How high the ground stands under a point.
+func _floor_at(p: Vector2) -> float:
+	return maxf(0.0, float(map.height(p))) * LEVEL
+
+
+# ---------------------------------------------------------------- the bugs
+
+func _sync_bugs() -> void:
 	var seen := {}
-	for a in actors:
+	var watcher = arena.me
+	for a in arena.actors:
 		if not a.alive or not (a.kind == "wizard" or a.kind == "errand" or a.kind in ENEMIES):
 			continue
 		seen[a] = true
@@ -81,7 +750,7 @@ func follow(eye: Camera2D, view: Vector2, actors: Array, watcher) -> void:
 			bugs[a].node.queue_free()
 			bugs.erase(a)
 		if not bugs.has(a):
-			bugs[a] = _build(a.kind, key, parts)
+			bugs[a] = _build_bug(a.kind, key, parts)
 		_pose(a, bugs[a], watcher)
 	for a in bugs.keys():
 		if not seen.has(a):
@@ -89,14 +758,7 @@ func follow(eye: Camera2D, view: Vector2, actors: Array, watcher) -> void:
 			bugs.erase(a)
 
 
-func _model(name: String) -> Node:
-	if not models.has(name):
-		var path := "res://models/%s.glb" % name
-		models[name] = load(path) if ResourceLoader.exists(path) else null
-	return models[name].instantiate() if models[name] != null else null
-
-
-func _build(kind: String, key: String, parts: Dictionary) -> Dictionary:
+func _build_bug(kind: String, key: String, parts: Dictionary) -> Dictionary:
 	var node := Node3D.new()
 	add_child(node)
 	var names: Array = [kind]
@@ -130,10 +792,11 @@ func _pose(a, b: Dictionary, watcher) -> void:
 	elif a.kind in ENEMIES:
 		size *= 1.25 if a.elite else 1.0
 	node.scale = Vector3.ONE * size
-	node.position = Vector3(a.pos.x * S, a.lift * S + _height(a.pos * S) + 0.3, a.pos.y * S)
-	var face: float = a.look.angle()
-	node.rotation.y = -(face + PI / 2.0)  # models face -Z
-	node.visible = not (a.team != watcher.team and a.cloak_t > 0.0 and a.pos.distance_to(watcher.pos) > 95.0)
+	node.position = Vector3(a.pos.x * S, a.lift * S + _floor_at(a.pos) + 0.28, a.pos.y * S)
+	node.rotation.y = -(a.look.angle() + PI / 2.0)  # models face -Z
+	var concealed: bool = a.team != watcher.team and ((a.cloak_t > 0.0 and a.pos.distance_to(watcher.pos) > 95.0)
+		or (map.glow != null and a.hidden and a.pos.distance_to(watcher.pos) > Brain.HIDDEN_SIGHT))
+	node.visible = not concealed and not a.under and not a.buried
 	var walking: bool = a.move != Vector2.ZERO
 	var t: float = a.anim
 	for i in b.legs.size():
@@ -148,320 +811,3 @@ func _pose(a, b: Dictionary, watcher) -> void:
 		b.flash = hurt
 		for mesh in b.meshes:
 			mesh.material_overlay = flash_mat if hurt else null
-
-
-func _sky() -> void:
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.20, 0.36, 0.40)
-	sky_mat.sky_horizon_color = Color(0.62, 0.74, 0.52)
-	sky_mat.ground_horizon_color = Color(0.30, 0.42, 0.28)
-	sky_mat.ground_bottom_color = Color(0.04, 0.08, 0.05)
-	var sky := Sky.new()
-	sky.sky_material = sky_mat
-	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.75
-	env.fog_enabled = false
-	env.fog_light_color = Color(0.33, 0.47, 0.34)
-	env.fog_density = 0.016
-	env.fog_sky_affect = 0.3
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
-	var sun := DirectionalLight3D.new()
-	sun.light_color = Color(1.0, 0.93, 0.78)
-	sun.light_energy = 1.35
-	sun.rotation_degrees = Vector3(-52, -38, 0)
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 60.0
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	add_child(sun)
-
-
-func _inside(p: Vector2) -> bool:
-	for s in shapes:
-		if Geometry2D.is_point_in_polygon(p, s):
-			return true
-	return false
-
-
-func _height(p: Vector2) -> float:
-	return lumps.get_noise_2d(p.x * 2.0, p.y * 2.0) * 0.09
-
-
-func _mat(colour: Color, rough := 0.85, both := false) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = colour
-	m.roughness = rough
-	m.vertex_color_use_as_albedo = true
-	if both:
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		m.backlight_enabled = true
-		m.backlight = Color(0.25, 0.35, 0.1)
-	return m
-
-
-func _add(mesh: Mesh, mat: Material, at := Vector3.ZERO, under: Node3D = null) -> MeshInstance3D:
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.material_override = mat
-	node.position = at
-	(under if under != null else self).add_child(node)
-	return node
-
-
-## The platform: a fine grid cut to the map's outline, with a rough earth side under its edge.
-func _floor() -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var box := Rect2(shapes[0][0], Vector2.ZERO)
-	for s in shapes:
-		for p in s:
-			box = box.expand(p)
-	var step := 0.5
-	for s in shapes:
-		var square := PackedVector2Array()
-		var x := box.position.x
-		while x < box.end.x:
-			var y := box.position.y
-			while y < box.end.y:
-				square = PackedVector2Array([Vector2(x, y), Vector2(x + step, y), Vector2(x + step, y + step), Vector2(x, y + step)])
-				for cut in Geometry2D.intersect_polygons(square, s):
-					var tris := Geometry2D.triangulate_polygon(cut)
-					for t in range(0, tris.size(), 3):
-						var three := [cut[tris[t]], cut[tris[t + 1]], cut[tris[t + 2]]]
-						if (three[1] - three[0]).cross(three[2] - three[0]) < 0.0:
-							three.reverse()
-						for p in three:
-							st.set_uv(p / 7.0)
-							st.set_color(Color.WHITE)
-							st.add_vertex(Vector3(p.x, _height(p), p.y))
-				y += step
-			x += step
-	st.generate_normals()
-	st.generate_tangents()
-	var ground_mat := _mat(Color(1.1, 1.1, 1.05), 0.95)
-	ground_mat.albedo_texture = load("res://models/albedo_ground_grove.png")
-	ground_mat.normal_enabled = true
-	ground_mat.normal_texture = load("res://models/normal_ground_grove.png")
-	ground_mat.normal_scale = 1.6
-	ground_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	_add(st.commit(), ground_mat, Vector3.ZERO, ground)
-
-	var side := SurfaceTool.new()
-	side.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for s in shapes:
-		for i in s.size():
-			var a: Vector2 = s[i]
-			var b: Vector2 = s[(i + 1) % s.size()]
-			var steps := maxi(1, int(a.distance_to(b) / 0.4))
-			var out := (b - a).normalized().orthogonal()
-			if Geometry2D.is_point_in_polygon((a + b) / 2.0 + out * 0.1, s):
-				out = -out
-			for j in steps:
-				var p := a.lerp(b, float(j) / steps)
-				var q := a.lerp(b, float(j + 1) / steps)
-				var rows := 6
-				for r in rows:
-					var quad: Array = []
-					for c in [[p, r], [q, r], [q, r + 1], [p, r + 1]]:
-						var at: Vector2 = c[0]
-						var deep: float = float(c[1]) / rows
-						var bulge: float = lumps.get_noise_3d(at.x * 4.0, deep * 14.0, at.y * 4.0) * 0.7 * float(c[1] > 0) - deep * deep * 0.9
-						var w: Vector2 = at + out * bulge
-						quad.append([Vector3(w.x, _height(at) - deep * 2.6, w.y), Color(0.32, 0.23, 0.14).lerp(Color(0.09, 0.07, 0.06), deep)])
-					for n in [0, 1, 2, 0, 2, 3]:
-						side.set_color(quad[n][1])
-						side.add_vertex(quad[n][0])
-	side.generate_normals()
-	var earth := _mat(Color.WHITE, 1.0)
-	earth.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_add(side.commit(), earth, Vector3.ZERO, ground)
-
-
-## A curved, pointed blade standing on the origin, one metre tall; also used flat as a leaf.
-func _blade(width: float, bend: float, base: Color, tip: Color) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rows := 4
-	var pts: Array = []
-	for r in rows + 1:
-		var t := float(r) / rows
-		var w: float = width * sin(PI * (0.12 + 0.88 * t)) * (1.0 - t * 0.15)
-		if r == rows:
-			w = 0.0
-		var mid := Vector3(0, t - bend * t * t * 0.5, bend * t * t)
-		pts.append([mid + Vector3(-w, 0, 0), mid + Vector3(0, 0, -w * 0.35), mid + Vector3(w, 0, 0), base.lerp(tip, t)])
-	for r in rows:
-		var a: Array = pts[r]
-		var b: Array = pts[r + 1]
-		for i in 2:
-			for v in [[a, i], [b, i], [b, i + 1], [a, i], [b, i + 1], [a, i + 1]]:
-				var row: Array = v[0]
-				st.set_color(row[3] * (1.15 if v[1] == 1 else 1.0))
-				st.add_vertex(row[v[1]])
-	st.generate_normals()
-	return st.commit()
-
-
-## A lumpy ball: rocks and pebbles.
-func _stone(seed_by: float, rough: float, detail: int) -> ArrayMesh:
-	var ball := SphereMesh.new()
-	ball.radius = 1.0
-	ball.height = 2.0
-	ball.radial_segments = detail * 2
-	ball.rings = detail
-	var data := ball.get_mesh_arrays()
-	var verts: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
-	var colours := PackedColorArray()
-	for i in verts.size():
-		var v := verts[i]
-		var n := lumps.get_noise_3d(v.x * 3.0 + seed_by, v.y * 3.0, v.z * 3.0)
-		var fine := lumps.get_noise_3d(v.x * 11.0, v.y * 11.0 + seed_by, v.z * 11.0)
-		verts[i] = v * (1.0 + n * rough + fine * rough * 0.35)
-		var moss := clampf(v.y * 1.4 + fine * 2.0 - 0.5, 0.0, 1.0)
-		colours.append(Color(0.46, 0.45, 0.42).lerp(Color(0.30, 0.44, 0.16), moss) * (1.0 + fine * 0.5))
-	data[Mesh.ARRAY_VERTEX] = verts
-	data[Mesh.ARRAY_COLOR] = colours
-	var st := SurfaceTool.new()
-	var rough_mesh := ArrayMesh.new()
-	rough_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data)
-	st.create_from(rough_mesh, 0)
-	st.generate_normals()
-	return st.commit()
-
-
-func _many(mesh: Mesh, mat: Material, places: Array) -> void:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = mesh
-	mm.instance_count = places.size()
-	for i in places.size():
-		mm.set_instance_transform(i, places[i][0])
-		mm.set_instance_color(i, places[i][1])
-	var node := MultiMeshInstance3D.new()
-	node.multimesh = mm
-	node.material_override = mat
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)
-
-
-func _at(p: Vector2, lift: float, turn: float, lean: float, size: Vector3) -> Transform3D:
-	var basis := Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, lean) * Basis.from_scale(size)
-	return Transform3D(basis, Vector3(p.x, _height(p) + lift, p.y))
-
-
-func _somewhere(box: Rect2) -> Vector2:
-	for tries in 40:
-		var p := box.position + Vector2(rng.randf(), rng.randf()) * box.size
-		if _inside(p):
-			return p
-	return Vector2.ZERO
-
-
-func _tint() -> Color:
-	var v := rng.randf_range(0.75, 1.2)
-	return Color(v * rng.randf_range(0.9, 1.15), v, v * rng.randf_range(0.8, 1.05))
-
-
-func _dressing(k: float) -> void:
-	var box := Rect2(shapes[0][0], Vector2.ZERO)
-	for s in shapes:
-		for p in s:
-			box = box.expand(p)
-	var blade := _blade(0.07, 0.5, Color(0.12, 0.24, 0.06), Color(0.55, 0.72, 0.22))
-	var leafy := _blade(0.34, 0.25, Color(0.24, 0.34, 0.10), Color(0.46, 0.58, 0.20))
-	var dead := _blade(0.32, 0.3, Color(0.35, 0.22, 0.08), Color(0.62, 0.45, 0.16))
-	var green := _mat(Color.WHITE, 0.8, true)
-	var tufts: Array = []
-	for i in 300:  # short tufts all over, thick at the rim
-		var c := _somewhere(box)
-		for j in 5:
-			var p := c + Vector2.from_angle(rng.randf() * TAU) * rng.randf() * 0.18
-			if _inside(p):
-				var h := rng.randf_range(0.10, 0.26)
-				tufts.append([_at(p, -0.01, rng.randf() * TAU, rng.randf_range(-0.3, 0.3), Vector3(h, h, h) * 1.1), _tint()])
-	var tall: Array = []
-	for f in map.features:  # the game's hiding grass
-		if f.t == "leaves":
-			for i in 260:
-				var p: Vector2 = f.p * S + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * f.r * S
-				var h := rng.randf_range(0.42, 0.7)
-				tall.append([_at(p, -0.02, rng.randf() * TAU, rng.randf_range(-0.25, 0.25), Vector3(h * 1.5, h, h * 1.5)), _tint()])
-	_many(blade, green, tufts + tall)
-	for pair in [[leafy, 90], [dead, 130]]:
-		var litter: Array = []
-		for i in pair[1]:
-			var size := rng.randf_range(0.18, 0.5)
-			litter.append([_at(_somewhere(box), 0.04, rng.randf() * TAU, PI / 2.0 - 0.06, Vector3(size, size, size * 0.6)), _tint()])
-		_many(pair[0], green, litter)
-	var pebbles: Array = []
-	for i in 360:
-		var size := pow(rng.randf(), 3.0) * 0.12 + 0.025
-		pebbles.append([_at(_somewhere(box), 0.0, rng.randf() * TAU, 0.0, Vector3(size, size * 0.6, size * rng.randf_range(0.7, 1.3))), _tint()])
-	var stone_mat := _mat(Color.WHITE, 0.9)
-	_many(_stone(3.0, 0.35, 4), stone_mat, pebbles)
-	var n := 0
-	for f in map.features:
-		if f.t == "rock":
-			n += 1
-			var r: float = f.r * S
-			var node := _add(_stone(float(n) * 9.0, 0.45, 16), stone_mat, Vector3(f.p.x * S, r * 0.35, f.p.y * S))
-			node.scale = Vector3(r, r * 0.85, r)
-	# Toadstools and clover near the rim.
-	var stalk := CylinderMesh.new()
-	stalk.top_radius = 0.6
-	stalk.bottom_radius = 1.0
-	stalk.height = 1.0
-	var cap := SphereMesh.new()
-	cap.radius = 1.0
-	cap.height = 1.0
-	cap.is_hemisphere = true
-	for i in 14:
-		var s: PackedVector2Array = shapes[0]
-		var e := rng.randi() % s.size()
-		var p: Vector2 = s[e].lerp(s[(e + 1) % s.size()], rng.randf()) * rng.randf_range(0.92, 0.97)
-		if not _inside(p):
-			continue
-		var h := rng.randf_range(0.18, 0.55)
-		var foot := _add(stalk, _mat(Color(0.82, 0.76, 0.62)), Vector3(p.x, h * 0.5, p.y))
-		foot.scale = Vector3(h * 0.16, h, h * 0.16)
-		var top := _add(cap, _mat(Color(0.72, 0.26, 0.12), 0.35), Vector3(p.x, h * 0.96, p.y))
-		top.scale = Vector3(h * 0.55, h * 0.45, h * 0.55)
-
-
-## Below and around: the forest floor, giant grass, broad leaves and drifting motes.
-func _surroundings() -> void:
-	var below := PlaneMesh.new()
-	below.size = Vector2(120, 120)
-	var dark := _mat(Color(0.55, 0.65, 0.55), 1.0)
-	dark.vertex_color_use_as_albedo = false
-	dark.albedo_texture = load("res://art3d/ground_grove_around.png")
-	dark.uv1_scale = Vector3(16, 16, 16)
-	_add(below, dark, Vector3(0, -2.7, 0))
-	var giant := _blade(0.055, 0.45, Color(0.05, 0.12, 0.05), Color(0.32, 0.50, 0.18))
-	var broad := _blade(0.30, 0.55, Color(0.07, 0.17, 0.08), Color(0.26, 0.46, 0.20))
-	var green := _mat(Color.WHITE, 0.75, true)
-	var stems: Array = []
-	var fans: Array = []
-	var far := 0.0
-	for s in shapes:
-		for p in s:
-			far = maxf(far, p.length())
-	for i in 1400:
-		var p := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(far * 0.55, far * 2.4)
-		var near := false
-		for s in shapes:
-			for q in s.size():
-				near = near or Geometry2D.get_closest_point_to_segment(p, s[q], s[(q + 1) % s.size()]).distance_to(p) < 1.0
-		if near or _inside(p):
-			continue
-		# Low near the platform, so it never hides the fight; towering further out.
-		var h: float = rng.randf_range(1.6, 3.2) + maxf(0.0, p.length() - far * 1.15) * rng.randf_range(0.3, 0.9)
-		var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.3, 0.3)) * Basis.from_scale(Vector3(h, h, h)), Vector3(p.x, -2.7, p.y))
-		(stems if rng.randf() < 0.75 else fans).append([xf, _tint()])
-	_many(giant, green, stems)
-	_many(broad, green, fans)

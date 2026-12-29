@@ -1784,11 +1784,10 @@ func draw_platform(c: CanvasItem, t: float) -> void:
 	if webbed():
 		Silk.rim(c, outlines, pieces)
 		for piece in pieces:
-			c.draw_colored_polygon(piece, look.floor)
-		for i in 110:
-			var q := Vector2(fposmod(i * 197.3, 1100.0) - 550.0, fposmod(i * 89.7 + i * i * 3.1, 640.0) - 320.0) * k
-			if on_floor(q) and on_floor(q + Vector2(10, 10)) and on_floor(q - Vector2(10, 10)):
-				c.draw_rect(Rect2(q, Vector2(6, 6) if i % 3 else Vector2(10, 4)), look.lines)
+			if Ground.has(theme):
+				Ground.fill(c, piece, Ground.FLOORS[theme])
+			else:
+				c.draw_colored_polygon(piece, look.floor)
 		return
 	if walled():
 		# A wall all the way round: a pale top, a dark face on the inside.
@@ -1798,11 +1797,10 @@ func draw_platform(c: CanvasItem, t: float) -> void:
 			c.draw_polyline(outlines[i], Color(0.36, 0.27, 0.19), 52.0, true)
 			c.draw_polyline(outlines[i], Color(0.22, 0.16, 0.11), 30.0, true)
 		for piece in pieces:
-			c.draw_colored_polygon(piece, look.floor)
-		for i in 110:
-			var q := Vector2(fposmod(i * 197.3, 1100.0) - 550.0, fposmod(i * 89.7 + i * i * 3.1, 640.0) - 320.0) * k
-			if on_floor(q) and on_floor(q + Vector2(10, 10)) and on_floor(q - Vector2(10, 10)):
-				c.draw_rect(Rect2(q, Vector2(6, 6) if i % 3 else Vector2(10, 4)), look.lines)
+			if Ground.has(theme):
+				Ground.fill(c, piece, Ground.FLOORS[theme])
+			else:
+				c.draw_colored_polygon(piece, look.floor)
 		return
 	var rim := edge_color(t)
 	for i in pieces.size():
@@ -1886,6 +1884,9 @@ func _draw_terrain(c: CanvasItem, view: Rect2) -> void:
 				var top := ground.lightened(0.09 * f.h)
 				c.draw_rect(Rect2(box.position + Vector2(10, 14), box.size), Color(0, 0, 0, 0.35))
 				c.draw_rect(box, top)
+				if Ground.has(theme):
+					Ground.fill(c, PackedVector2Array([box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)]),
+						Ground.FLOORS[theme], Color(1.0 + 0.16 * f.h, 1.0 + 0.16 * f.h, 1.0 + 0.16 * f.h), Vector2(71, 133))
 				# The face you see is the south side; the other edges get a lip.
 				var face: float = minf(26.0, box.size.y * 0.4)
 				var front := Rect2(box.position.x, box.end.y - face, box.size.x, face)
@@ -1936,6 +1937,9 @@ func _draw_drop(c: CanvasItem, box: Rect2, ground: Color) -> void:
 
 func _cloud(c: CanvasItem, p: Vector2, r: float, color: Color) -> void:
 	load("res://world.gd")._blob(c, p, r, color)
+
+
+static var solid3d := false  # the 3D view builds rocks, walls and tall grass itself, so they are not painted
 
 
 func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
@@ -2038,6 +2042,8 @@ func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 					c.draw_arc(f.p, f.r * ring, 0, TAU, 32, Color(0.3, 0.2, 0.12), 3.0, true)
 	for f in features:
 		if not _seen(f, view):
+			continue
+		if solid3d and (f.t == "wall" or (f.t == "rock" and id != "palace" and not f.has("cap") and not f.has("root"))):
 			continue
 		if f.t == "rock" and id != "palace":
 			if f.has("cap"):
@@ -2355,6 +2361,8 @@ func draw_cover(c: CanvasItem, team: Array, view: Rect2 = Rect2()) -> void:
 	for f in features:
 		if f.t == "flytrap" and _seen(f, view):
 			Garden.draw_over(c, f, time)
+		if solid3d and f.t == "leaves" and f.get("look", "") != "lava":
+			continue
 		if (f.t != "leaves" and f.t != "tree") or not _seen(f, view):
 			continue
 		var r: float = f.r if f.t == "leaves" else f.canopy

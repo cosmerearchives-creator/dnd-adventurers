@@ -157,3 +157,78 @@ rng = np.random.default_rng(11)
 grove()
 save = _keep
 surface('../models/normal_ground_grove', heights['h'], 1.0)
+
+
+# ---------- the other themes' floors, in the colours the game gives them ----------
+def soil(base, spots, stones, seed):
+    global rng
+    rng = np.random.default_rng(seed)
+    col = np.zeros((N, N, 3), np.float32) + base
+    col = mix(col, spots, np.clip(noise(40)*1.7, 0, 1))
+    h = noise(26)*5 + noise(7)*1.5 + noise(2.0)*0.8
+    col *= (1 + noise(2.5)*0.08 + noise(10)*0.06)[..., None]
+    for _ in range(stones):
+        r = rng.uniform(2.5, 9)
+        jit = rng.uniform(.9, 1.2)
+        col, h = lump(col, h, rng.uniform(0, N), rng.uniform(0, N), r, r*rng.uniform(.65, 1), rng.uniform(0, 3), r*0.8, tuple(v*jit for v in spots))
+    return light(col, h, 0.8)
+
+
+def slabs(base, gap, cells, seed):
+    global rng
+    rng = np.random.default_rng(seed)
+    edge, who, n = voronoi(cells)
+    col = np.zeros((N, N, 3), np.float32) + base
+    col *= (rng.uniform(.9, 1.1, n)[who])[..., None]
+    h = np.sqrt(np.clip(edge/12.0, 0, 1))*6 + noise(18)*4 + noise(4)*1.2
+    col *= (1 + noise(3)*0.07 + noise(22)*0.08)[..., None]
+    col = mix(col, gap, np.clip(1 - edge/3.5, 0, 1))
+    return light(col, h, 0.8)
+
+
+def plates(base, gap, glow, seed):
+    """Square metal plates with rivets."""
+    global rng
+    rng = np.random.default_rng(seed)
+    side = N//4
+    col = np.zeros((N, N, 3), np.float32) + base
+    ex = np.minimum(X % side, side - X % side); ey = np.minimum(Y % side, side - Y % side)
+    edge = np.minimum(ex, ey)
+    col *= (rng.uniform(.93, 1.07, 16)[(Y//side).astype(int)*4 + (X//side).astype(int)])[..., None]
+    h = np.clip(edge/7.0, 0, 1)*4 + noise(3)*0.3
+    for i in range(4):
+        for j in range(4):
+            for dx in (16, side - 16):
+                for dy in (16, side - 16):
+                    px, py = near(i*side + dx, j*side + dy)
+                    h += np.sqrt(np.clip(1 - (px*px + py*py)/36.0, 0, 1))*3.5
+    col *= (1 + noise(2)*0.05 + noise(30)*0.07)[..., None]
+    col = mix(col, gap, np.clip(1 - edge/3.0, 0, 1))
+    col = light(col, h, 0.9)
+    return mix(col, glow, np.clip(1 - edge/1.6, 0, 1)*np.clip(noise(60)*3 - .9, 0, 1))
+
+
+def woven(base, thread, seed):
+    """Silk laid criss-cross."""
+    global rng
+    rng = np.random.default_rng(seed)
+    col = np.zeros((N, N, 3), np.float32) + base
+    col *= (1 + noise(40)*0.1 + noise(3)*0.04)[..., None]
+    h = noise(30)*3
+    for _ in range(110):
+        px, py, a, L = rng.uniform(0, N), rng.uniform(0, N), rng.uniform(0, 3.15), rng.uniform(40, 130)
+        dx, dy = near(px, py)
+        u, v = dx*math.cos(a) + dy*math.sin(a), -dx*math.sin(a) + dy*math.cos(a)
+        line = np.clip(1.6 - np.abs(v + noise_wave[..., 0]*3), 0, 1)*np.clip((L - np.abs(u))/20, 0, 1)
+        col = mix(col, thread, line*rng.uniform(.18, .4))
+        h += line*1.2
+    return light(col, h, 0.7)
+
+
+rng = np.random.default_rng(5)
+noise_wave = np.dstack((noise(30),))
+save('ground_earth', soil((108, 85, 64), (90, 68, 48), 90, 21))
+save('ground_charge', soil((118, 94, 66), (138, 112, 78), 60, 22))
+save('ground_trap', plates((66, 72, 96), (26, 30, 46), (120, 220, 255), 23))
+save('ground_sky', slabs((112, 126, 152), (70, 80, 108), 25, 24))
+save('ground_silk', woven((84, 80, 104), (196, 194, 220), 25))

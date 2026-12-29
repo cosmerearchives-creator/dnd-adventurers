@@ -317,16 +317,15 @@ func show_title(on_sound: bool = false, on_difficulty: bool = false, on_race: bo
 	v.add_child(logo)
 	var box := _narrow_box(v)
 	box.add_theme_constant_override("separation", 6)
-	# The 3D trial sits in the corner, clear of the menu.
-	var trial := VBoxContainer.new()
-	trial.add_theme_constant_override("separation", 6)
-	trial.position = Vector2(16, 16)
-	screen.add_child(trial)
-	for entry in [["3D Test", true], ["Same in 2D", false]]:
-		var t := UI.button(entry[0], start_grass_test.bind(entry[1]), 44)
-		t.custom_minimum_size.x = 180
-		t.add_theme_font_size_override("font_size", 22)
-		trial.add_child(t)
+	var three: bool = bool(Game.data.get("three", true))
+	var look := UI.button("Graphics: 3D" if three else "Graphics: 2D", func():
+		Game.data.three = not three
+		Game.save()
+		show_title(), 44)
+	look.custom_minimum_size.x = 200
+	look.add_theme_font_size_override("font_size", 22)
+	look.position = Vector2(16, 16)
+	screen.add_child(look)
 	for entry in [["Arena", start_run], ["Duel (1 v 1)", start_duel], ["Adventure", show_adventure_menu]]:
 		var go := UI.button(entry[0] + (" (the host starts)" if guest else ""), entry[1], 50)
 		go.disabled = guest
@@ -789,29 +788,6 @@ func _apply_picks(picks: Array, slot: int) -> void:
 		else:
 			kits[m][slot] = picks[m]
 			levels[m][slot] = 1
-
-
-## A fight on the Tall Grass with a ready-made team, to try the 3D arena against the 2D one.
-func start_grass_test(three: bool) -> void:
-	Game.threed = three
-	duel = {}
-	levels = []
-	bases = ["beetle", "fire", "grass"]
-	kits = [Data.kit("beetle"), Data.kit("fire"), Data.kit("grass")]
-	pool = ["beetle", "fire", "grass"]
-	round_index = 2
-	run_maps = Maps.ids()
-	while run_maps.size() < Data.ROUNDS.size():
-		run_maps.append("grass")
-	run_maps[round_index] = "grass"
-	_clear_screen()
-	start_round()
-	arena.finished.disconnect(_on_round_finished)
-	arena.finished.connect(func(_result):
-		arena.queue_free()
-		arena = null
-		Game.threed = false
-		show_title())
 
 
 func start_practice() -> void:

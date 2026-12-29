@@ -160,7 +160,8 @@ var radial_sel := -1  # slot chosen by the swipe, or -1
 var prev_held := [false, false, false, false, false, false, false]
 var swallow := true  # buttons still held from a menu do nothing until let go
 
-var view3d: Node3D = null  # the 3D arena, when this map has one and it was asked for
+var view3d: Node3D = null  # draws the game in 3D, unless the player chose flat graphics
+var floor_layer: Node2D
 
 func _ready() -> void:
 	diff = Data.DIFFICULTY[clampi(int(Game.data.get("ai", 1)), 0, 2)]
@@ -178,20 +179,12 @@ func _ready() -> void:
 		elif not adventure:
 			_spawn_enemies()
 	_load_map(map_id)
-	Art.modelled = false
-	if Game.threed and not adventure and map.id in View3D.MAPS:
-		view3d = View3D.new()
-		add_child(view3d)
-		view3d.setup(map)
-		Art.modelled = true
 	if net == "host":
 		_net_claim()
 	# Slow-changing scenery sits behind the actors and is only repainted now and then.
 	lava_layer = Layer.new()
 	lava_layer.show_behind_parent = true
 	lava_layer.painter = func(c):
-		if view3d:
-			return
 		if adventure:
 			if area != "" and World.large(area):
 				World.draw_land(c, area)
@@ -200,24 +193,28 @@ func _ready() -> void:
 		else:
 			var age: float = time + INTRO - maxf(0.0, intro_t)
 			var half: Vector2 = get_viewport_rect().size / 2.0 + Vector2(220, 220)
+			var middle: Vector2 = cam.position
+			if view3d and view3d.behind_rect.has_area():
+				half = view3d.behind_rect.size / 2.0 + Vector2(60, 60)
+				middle = view3d.behind_rect.get_center()
 			if map.backdrop == "lava":
-				Ground.around(c, "lava", cam.position, half, Vector2(age * 7.0, age * 3.0))
+				Ground.around(c, "lava", middle, half, Vector2(age * 7.0, age * 3.0))
 			elif map.theme == "grove" and not (map.nest or map.shore or map.colony or map.glow or map.webbed() or map.deadly()):
-				Ground.around(c, "grove", cam.position, half)
+				Ground.around(c, "grove", middle, half)
 			elif map.nest:
-				map.nest.forest(c, cam.position, half)
+				map.nest.forest(c, middle, half)
 			elif map.shore:
-				map.shore.ocean(c, age, cam.position, half)
+				map.shore.ocean(c, age, middle, half)
 			elif map.colony:
-				map.colony.soil(c, cam.position, half)
+				map.colony.soil(c, middle, half)
 			elif map.glow:
-				map.glow.pond(c, age, cam.position, half)
+				map.glow.pond(c, age, middle, half)
 			elif map.webbed():
-				Silk.backdrop(c, age, cam.position, half)
+				Silk.backdrop(c, age, middle, half)
 			elif map.deadly():
-				Art.sky(c, age, 1.0, cam.position, half)
+				Art.sky(c, age, 1.0, middle, half)
 			else:
-				Art.surroundings(c, map.theme, age, cam.position, half)
+				Art.surroundings(c, map.theme, age, middle, half)
 	lava_layer.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	add_child(lava_layer)
 	platform_layer = Layer.new()
@@ -225,7 +222,7 @@ func _ready() -> void:
 	platform_layer.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	platform_layer.painter = func(c):
 		var t: float = time + INTRO - maxf(0.0, intro_t)
-		if adventure or view3d:
+		if adventure:
 			return
 		if map.shapes.is_empty():
 			Art.platform(c, radius, full_radius, t, Color(0.31, 0.29, 0.33), Color(0.24, 0.22, 0.27))
@@ -235,11 +232,29 @@ func _ready() -> void:
 	# Leaves hang over everything else.
 	cover_layer = Layer.new()
 	cover_layer.painter = func(c):
-		if view3d:
-			return  # the tall grass is really there
 		var half: Vector2 = get_viewport_rect().size / 2.0 + Vector2(90, 90)
 		map.draw_cover(c, actors.filter(func(a): return a.team == 0), Rect2(cam.position - half, half * 2.0) if adventure else Rect2())
 	add_child(cover_layer)
+	Maps.solid3d = bool(Game.data.get("three", true))
+	Art.modelled = Maps.solid3d
+	if Maps.solid3d:
+		# The ground is painted into the 3D view's own pictures instead of straight onto the screen.
+		view3d = View3D.new()
+		add_child(view3d)
+		view3d.setup(self)
+		floor_layer = Layer.new()
+		floor_layer.painter = func(c):
+			if not (net == "client" and adventure and net_area == "") and view3d.paint_rect.has_area():
+				_draw_ground(c, view3d.paint_rect)
+		for layer_in in [lava_layer, platform_layer, floor_layer]:
+			if layer_in.get_parent() != null:
+				remove_child(layer_in)
+			layer_in.show_behind_parent = false
+			layer_in.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			layer_in.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		(view3d.paint if adventure else view3d.behind).add_child(lava_layer)
+		view3d.paint.add_child(platform_layer)
+		view3d.paint.add_child(floor_layer)
 	cam = Camera2D.new()
 	add_child(cam)
 	cam.make_current()
@@ -583,9 +598,6 @@ func _process(delta: float) -> void:
 		var view := get_viewport_rect().size
 		cam.zoom = Vector2.ONE * (1.0 if map.shapes.is_empty() else minf(1.0, minf(view.x / 1180.0, view.y / 700.0)))
 	cam.offset = Vector2(randf_range(-shake, shake), randf_range(-shake, shake))
-	if view3d:
-		view3d.follow(cam, get_viewport_rect().size, actors, me)
-		cam.zoom.y = cam.zoom.x * View3D.SQUASH
 	if practice:
 		_practice_upkeep(delta)
 	else:
@@ -2371,6 +2383,28 @@ func _turn_looks(delta: float) -> void:
 		a.look = a.look.rotated(clampf(turn, -LOOK_RATE * delta, LOOK_RATE * delta))
 
 
+## The floor and everything lying on it.
+func _draw_ground(c: CanvasItem, view: Rect2) -> void:
+	map.draw_floor(c, view)
+	if adventure and area != "":
+		var w := world_state()
+		World.draw_things(c, area, w.chests + w.used, w.petals, time, view, int(w.fed))
+		var silk := _cocoon_at()
+		if silk != Vector2.INF:
+			Cocoon.draw_waiting(c, silk, time)
+		for h in w.husks:
+			if h.area == area and view.has_point(Vector2(h.x, h.y)):
+				Bugs.draw_husk(c, h.parts, Vector2(h.x, h.y), float(h.a), Art.BUG_SIZE)
+		for d in w.drops:
+			if d.area == area and int(d.get("who", 0)) == me.net_peer and view.has_point(Vector2(d.x, d.y)):
+				PartPicker.draw_drop(c, d, time)
+	for z in zones:
+		if view.grow(z.r).has_point(z.pos):
+			Art.zone(c, z)
+	if boss_ref != null:
+		Bosses.draw_warning(c, boss_ref, map)
+
+
 func _draw() -> void:
 	if net == "client" and adventure and net_area == "":
 		return
@@ -2382,24 +2416,7 @@ func _draw() -> void:
 	if map.colony:
 		map.colony.viewer = me.team
 	if view3d == null:
-		map.draw_floor(self, view)
-	if adventure and area != "":
-		var w := world_state()
-		World.draw_things(self, area, w.chests + w.used, w.petals, time, view, int(w.fed))
-		var silk := _cocoon_at()
-		if silk != Vector2.INF:
-			Cocoon.draw_waiting(self, silk, time)
-		for h in w.husks:
-			if h.area == area and view.has_point(Vector2(h.x, h.y)):
-				Bugs.draw_husk(self, h.parts, Vector2(h.x, h.y), float(h.a), Art.BUG_SIZE)
-		for d in w.drops:
-			if d.area == area and int(d.get("who", 0)) == me.net_peer and view.has_point(Vector2(d.x, d.y)):
-				PartPicker.draw_drop(self, d, time)
-	for z in zones:
-		if view.grow(z.r).has_point(z.pos):
-			Art.zone(self, z)
-	if boss_ref != null:
-		Bosses.draw_warning(self, boss_ref, map)
+		_draw_ground(self, view)
 	if me.alive and me.control == "local":
 		_draw_aim()
 	var order := actors.filter(func(a): return a.alive and view.has_point(a.pos))

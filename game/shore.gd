@@ -286,6 +286,10 @@ static func swirl(c: CanvasItem, p: Vector2, t: float, r: float, shell := false)
 
 
 static func clam(c: CanvasItem, p: Vector2, waiting: float) -> void:
+	if c.get_viewport().disable_3d:  # the 3D view stands a model on this spot; only its timer is painted
+		if waiting > 0:
+			c.draw_arc(p, 44, -PI/2, -PI/2 + TAU * clampf(waiting/0.85,0,1), 40, FOAM, 3, true)
+		return
 	var scale := 0.46 if waiting > 0 else 1.0
 	c.draw_circle(p + Vector2(0,8), 35, Color(DARK,0.3))
 	c.draw_circle(p, 34, Color("422d53"))

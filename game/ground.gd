@@ -3,11 +3,15 @@ extends RefCounted
 ## A map theme with no picture keeps its flat colours.
 
 const TILE := 384.0  # how much ground one picture covers, in map units
-const FLOORS := {"grove": preload("res://art3d/ground_grove.png"), "lava": preload("res://art3d/ground_lava.png")}
+const FLOORS := {"grove": preload("res://art3d/ground_grove.png"), "lava": preload("res://art3d/ground_lava.png"),
+	"earth": preload("res://art3d/ground_earth.png"), "charge": preload("res://art3d/ground_charge.png"),
+	"trap": preload("res://art3d/ground_trap.png"), "sky": preload("res://art3d/ground_sky.png"), "silk": preload("res://art3d/ground_silk.png")}
 const AROUND := {"grove": preload("res://art3d/ground_grove_around.png"), "lava": preload("res://art3d/ground_lava_sea.png")}
 ## The lip of the platform, and the light along the top of it.
 const DIM := {"grove": 0.8, "lava": 0.68}  # the surroundings stay quieter than the fighting ground
-const LIPS := {"grove": [Color("3f5a2c"), Color("a9d873")], "lava": [Color("3a2a2e"), Color("d3b0a2")]}
+const LIPS := {"grove": [Color("3f5a2c"), Color("a9d873")], "lava": [Color("3a2a2e"), Color("d3b0a2")],
+	"earth": [Color("4a3626"), Color("c49a6c")], "charge": [Color("4a3626"), Color("d8b47a")],
+	"trap": [Color("20304c"), Color("76deff")], "sky": [Color("47557a"), Color("dbe8ff")], "silk": [Color("4a4666"), Color("e8e6ff")]}
 
 
 static func has(theme: String) -> bool:
