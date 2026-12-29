@@ -761,6 +761,7 @@ static func make_map(key: String):
 		list.append(copy)
 	if large(key):
 		m.everything = list
+		m.index_camps(area.camps)
 		m.follow(area.start)
 	else:
 		m.features = list

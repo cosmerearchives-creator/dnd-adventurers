@@ -53,7 +53,8 @@ func _camera_hud(a) -> void:
 	var key := "" if a.touch_mode else ("R3  " if a.pad_mode else "V  ")
 	draw_rect(box, Color("183035da"))
 	_text(box.position + Vector2(0, box.size.y * 0.5 + 6), key + ["Overhead", "Third person", "First person"][mode], 17, Color.WHITE, box.size.x)
-	if mode == 0:
+	# A restored perspective can draw before the 3D view builds its first map.
+	if mode == 0 or a.view3d.map != a.map:
 		return
 	_combat(a)
 

@@ -125,10 +125,23 @@ func load_save() -> void:
 func save() -> void:
 	if not persist:
 		return
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(data))
-		f.close()
+	if not _store(SAVE_PATH, data):
+		push_warning("Could not save progress.")
+
+
+# Frequent exploration checkpoints should never truncate the previous save
+# when a write fails (for example when a phone runs out of space).
+func _store(path: String, state: Dictionary) -> bool:
+	var pending := path + ".pending"
+	var f := FileAccess.open(pending, FileAccess.WRITE)
+	if f == null:
+		return false
+	var bytes := JSON.stringify(state).to_utf8_buffer()
+	f.store_buffer(bytes)
+	f.flush()
+	var complete := f.get_error() == OK and f.get_length() == bytes.size()
+	f.close()
+	return complete and DirAccess.rename_absolute(ProjectSettings.globalize_path(pending), ProjectSettings.globalize_path(path)) == OK
 
 
 func _box(bg: Color, border: Color, radius: int = 16) -> StyleBoxFlat:

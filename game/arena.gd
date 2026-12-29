@@ -284,6 +284,10 @@ func _ready() -> void:
 		me.hp = me.max_hp * clampf(float(adv.hp), 0.05, 1.0)
 		World.prepare(int(adv.seed))
 		var w := world_state()
+		bloom_camera = clampi(int(adv.get("bloom_camera", 0)), 0, 2)
+		if World.large(w.at) and w.has("heading"):
+			me.facing = Vector2.from_angle(float(w.heading))
+			me.look = me.facing
 		load_area(w.at, "", Vector2(w.spot[0], w.spot[1]) if World.large(w.at) and not w.spot.is_empty() else Vector2.INF)
 
 
@@ -1245,6 +1249,8 @@ func _die(a) -> void:
 	a.hp = 0.0
 	a.burn_t = 0.0
 	if adventure and a.team == 1:
+		if a.camp_slot >= 0:
+			_remember_member(a, world_state())
 		if not a.bred:
 			_add_xp(int(Data.XP.get(a.kind, 10)))
 		if Maps.Garden.holding(map, a):
@@ -1263,6 +1269,7 @@ func _die(a) -> void:
 				banner_t = 4.0
 		if a.camp != "" and not actors.any(func(o): return o.alive and o.camp == a.camp) and not w.cleared.has(a.camp):
 			w.cleared.append(a.camp)
+			w.get("camp_hp", {}).erase(a.camp)
 			Run.save(self)
 		if a.kind == "wizard":
 			Run.drop(self, a.safe, a.element)
@@ -2638,6 +2645,7 @@ func world_state() -> Dictionary:
 ## Builds the area you have walked into and brings your team through its edge.
 func load_area(key: String, from_side: String, at: Vector2 = Vector2.INF, hurt: float = 0.0) -> void:
 	var w := world_state()
+	_snapshot_camps()
 	area = key
 	travel_to = ""
 	link_to = {}
@@ -2655,7 +2663,7 @@ func load_area(key: String, from_side: String, at: Vector2 = Vector2.INF, hurt: 
 	gust = Vector2.ZERO
 	map = World.make_map(key)
 	map.radius = radius
-	resting.clear()
+	checkpoint_age = 0.0
 	place = ""
 	_lay_ground()
 	var entry := Vector2(0, 110) if from_side == "" else World.door(from_side) - World.door(from_side).normalized() * 110.0
@@ -2664,6 +2672,7 @@ func load_area(key: String, from_side: String, at: Vector2 = Vector2.INF, hurt: 
 	elif from_side == "" and World.AREAS[key].has("start"):
 		entry = World.AREAS[key].start
 	map.follow(entry)
+	checkpoint_chunk = Maps.chunk_at(entry)
 	var i := 0
 	for a in actors:
 		# Fallen friends get back up when you move on.
@@ -2736,7 +2745,12 @@ func _spawn_camp(n: int) -> void:
 				leader.hp *= 1.5
 				leader.speed *= 1.12
 				break
+	var saved: Dictionary = world_state().get("camp_hp", {}).get(id, {})
 	for k in members.size():
+		var fraction := float(saved.get(str(k), 1.0))
+		if fraction <= 0:
+			continue
+		members[k].camp_slot = k
 		var spot: Vector2 = Vector2(camp[0], camp[1]) + Vector2.from_angle(TAU * k / members.size()) * (20.0 + 12.0 * members.size())
 		if members[k].kind=="trapdoor" and int(adv.stage)==3:
 			spot += Vector2.from_angle(TAU*k/members.size())*84
@@ -2747,24 +2761,72 @@ func _spawn_camp(n: int) -> void:
 			sight = Maps.Cinders.NEAR
 			members[k].buried = true
 		_place_sleeper(members[k], lies, sight)
+		members[k].hp *= minf(1.0, fraction)
 
 
 const CAMP_NEAR := Vector2(1150, 850)  # camps this close to you are on the map
 const CAMP_FAR := Vector2(1350, 1050)  # and beyond this they are put away again
 const LEASH := 900.0                   # how far foes follow you from home
 
-var resting := {}      # camps that were on the map and have been put away: id to its living members
 var stir_t := 0.0
-var place := ""        # the site you are at in a large world
-var ground_tiles: Array = []
+var place := ""
+var ground_tiles := {}
+var ground_anchor := Vector2i.MAX
+var checkpoint_age := 0.0
+var checkpoint_chunk := Vector2i.ZERO
 
 
-## A few times a second in a large world: features, camps and the map of where you have been
-## follow you about, so the size of the world costs nothing.
+# Sparse JSON deltas. Camps regenerate from the seed, including elite stats
+# and rival kits. Index a member before skipping its defeated siblings.
+func _remember_member(a, w: Dictionary) -> void:
+	if a.camp_slot < 0 or not World.large(area) or w.cleared.has(a.camp):
+		return
+	var slot := str(a.camp_slot)
+	if a.hp >= a.max_hp:
+		if w.get("camp_hp", {}).has(a.camp):
+			w.camp_hp[a.camp].erase(slot)
+			if w.camp_hp[a.camp].is_empty():
+				w.camp_hp.erase(a.camp)
+		return
+	if not w.has("camp_hp"):
+		w.camp_hp = {}
+	if not w.camp_hp.has(a.camp):
+		w.camp_hp[a.camp] = {}
+	w.camp_hp[a.camp][slot] = clampf(a.hp / a.max_hp, 0, 1)
+
+
+func _snapshot_camps() -> void:
+	if net == "client" or area == "" or not World.large(area) or adv.get("world", {}).get("at", "") != area:
+		return
+	for a in actors:
+		if a.camp_slot >= 0:
+			_remember_member(a, adv.world)
+	if me == host_me and me.alive:
+		adv.world.spot = [me.pos.x, me.pos.y]
+		adv.world.heading = me.facing.angle()
+		adv.bloom_camera = bloom_camera
+
+
+func _within(points: Array, p: Vector2, reach: Vector2) -> bool:
+	for center in points:
+		var d: Vector2 = (center - p).abs()
+		if d.x <= reach.x and d.y <= reach.y:
+			return true
+	return false
+
+
 func _stir(delta: float) -> void:
 	if not World.large(area):
 		return
-	map.follow_many(_party().map(func(p): return p.pos))
+	var points := []
+	for player in _party():
+		if player.alive:
+			points.append(player.pos)
+	if points.is_empty():
+		points.append(me.pos)
+	map.follow_many(points)
+	_stream_ground()
+	checkpoint_age += delta
 	stir_t -= delta
 	if stir_t > 0.0:
 		return
@@ -2773,39 +2835,42 @@ func _stir(delta: float) -> void:
 	var def: Dictionary = World.AREAS[area]
 	var about := {}
 	for a in actors:
-		if a.team == 1 and a.alive:
+		if a.team == 1 and a.alive and a.camp_slot >= 0:
 			if not about.has(a.camp):
 				about[a.camp] = []
 			about[a.camp].append(a)
 			if a.awake and a.pos.distance_to(a.home) > LEASH:
 				a.awake = false
 				a.going_home = true
-	# Strays from a husk or a mound do not outlast your interest.
-	actors = actors.filter(func(a): return a.team == 0 or a.camp != "" or _party_gap(a.pos).length() < CAMP_FAR.x)
-	for n in def.camps.size():
+	# Check active camps separately: teleporting can leave a camp entirely
+	# outside the new neighborhood. Keep pursuers until they leave every player.
+	var retiring := {}
+	for id in about:
+		var camp: Array = def.camps[int(id.get_slice("#", 1))]
+		if _within(points, Vector2(camp[0], camp[1]), CAMP_FAR):
+			continue
+		if about[id].any(func(a): return _within(points, a.pos, CAMP_NEAR)):
+			continue
+		for a in about[id]:
+			# Leaving a camp gives survivors time to recover, as before.
+			# Defeated slots stay empty even when the rest of the group returns.
+			a.hp = a.max_hp
+			_remember_member(a, w)
+		retiring[id] = true
+	actors = actors.filter(func(a):
+		if a.team == 0:
+			return true
+		if not a.alive:
+			return false
+		return not retiring.has(a.camp) if a.camp != "" else _within(points, a.pos, CAMP_FAR))
+	for n in map.nearby_camps:
 		var id := World.camp_id(area, n)
-		var gap: Vector2 = _party_gap(Vector2(def.camps[n][0], def.camps[n][1]))
-		if about.has(id):
-			if gap.x > CAMP_FAR.x or gap.y > CAMP_FAR.y:
-				if about[id].any(func(a): return _party_gap(a.pos).length() < CAMP_NEAR.y):
-					continue  # still after you
-				for a in about[id]:
-					a.pos = a.home
-					a.hp = a.max_hp
-					a.awake = false
-					a.going_home = false
-					a.placed = false
-					a.knock = Vector2.ZERO
-				resting[id] = about[id]
-				actors = actors.filter(func(a): return not a in about[id])
-		elif gap.x < CAMP_NEAR.x and gap.y < CAMP_NEAR.y:
-			if resting.has(id):
-				actors.append_array(resting[id])
-				resting.erase(id)
-			else:
-				_spawn_camp(n)
+		var camp: Array = def.camps[n]
+		if not about.has(id) and _within(points, Vector2(camp[0],camp[1]), CAMP_NEAR):
+			_spawn_camp(n)
 	w.spot = [me.pos.x, me.pos.y]
-	_clear_fog(w)
+	for point in points:
+		_clear_fog(w, point)
 	var site: Dictionary = World.site_at(area, me.pos)
 	place = site.get("name", "")
 	if not site.is_empty() and not w.seen.has(site.id):
@@ -2813,18 +2878,24 @@ func _stir(delta: float) -> void:
 		if banner != Maps.Tide.WARNING or banner_t <= 0.0:
 			banner = site.name
 			banner_t = 2.2
+	var chunk := Maps.chunk_at(me.pos)
+	if me.alive and (checkpoint_age >= 12.0 or (chunk != checkpoint_chunk and checkpoint_age >= 2.0)):
+		checkpoint_age = 0.0
+		checkpoint_chunk = chunk
+		Run.save(self)
 
 
 ## The map uncovers as you go: one character a square, a 1 where you have been near.
-func _clear_fog(w: Dictionary) -> void:
+func _clear_fog(w: Dictionary, point: Vector2) -> void:
 	var size: Vector2i = World.fog_size(area)
 	if w.fog.length() != size.x * size.y:
 		w.fog = "0".repeat(size.x * size.y)
 	var half: Vector2 = World.half(area)
 	var fog: String = w.fog
-	for y in size.y:
-		for x in size.x:
-			var off: Vector2 = ((Vector2(x, y) + Vector2(0.5, 0.5)) * World.FOG - half - me.pos).abs()
+	var center := Vector2i(((point + half) / World.FOG).floor())
+	for y in range(maxi(0,center.y-2), mini(size.y,center.y+3)):
+		for x in range(maxi(0,center.x-3), mini(size.x,center.x+4)):
+			var off: Vector2 = ((Vector2(x, y) + Vector2(0.5, 0.5)) * World.FOG - half - point).abs()
 			if off.x < 640.0 and off.y < 440.0 and fog[y * size.x + x] == "0":
 				fog[y * size.x + x] = "1"
 	w.fog = fog
@@ -2832,19 +2903,36 @@ func _clear_fog(w: Dictionary) -> void:
 
 ## A large world's grass and trees are painted in tiles, so only those on screen cost anything.
 func _lay_ground() -> void:
-	for tile in ground_tiles:
+	for tile in ground_tiles.values():
 		tile.queue_free()
 	ground_tiles.clear()
-	if not World.large(area):
+	ground_anchor = Vector2i.MAX
+
+
+# Only the local camera needs drawing layers, even on a split-party host.
+func _stream_ground() -> void:
+	var anchor := Vector2i((me.pos / 150.0).floor())
+	if ground_anchor == anchor:
 		return
+	ground_anchor = anchor
+	var center := Vector2(anchor) * 150 + Vector2(75,75)
 	var half: Vector2 = World.half(area)
-	var size := Vector2(900, 800)
-	for x in int(half.x * 2.0 / size.x):
-		for y in int(half.y * 2.0 / size.y):
+	var bounds := Rect2(-half, half * 2)
+	var wanted := {}
+	for key in Maps.chunks_in(Rect2(center - Vector2(1420,1420), Vector2(2840,2840))):
+		var tile_box := Rect2(Vector2(key) * Maps.CHUNK, Maps.CHUNK)
+		if not bounds.intersects(tile_box):
+			continue
+		wanted[key] = true
+		if not ground_tiles.has(key):
 			var tile := Layer.new()
-			tile.painter = World.draw_tile.bind(area, Rect2(-half + Vector2(x, y) * size, size))
+			tile.painter = World.draw_tile.bind(area, tile_box)
 			lava_layer.add_child(tile)
-			ground_tiles.append(tile)
+			ground_tiles[key] = tile
+	for key in ground_tiles.keys():
+		if not wanted.has(key):
+			ground_tiles[key].queue_free()
+			ground_tiles.erase(key)
 
 
 func _keep_in_area(a) -> void:
@@ -4068,6 +4156,7 @@ func _client_step(delta: float) -> void:
 		banner_t = maxf(0.0, banner_t - delta)
 		if World.large(area):
 			map.follow(me.pos)
+			_stream_ground()
 	var glide: float = 1.0 - exp(-20.0 * delta)
 	for a in actors:
 		a.anim += delta
@@ -4150,21 +4239,6 @@ func _as(a, f: Callable):
 	if a != host_me:
 		r.erase("world")
 	return out
-
-
-## How far the nearest living member of the party is from a point, along each axis.
-func _party_gap(p: Vector2) -> Vector2:
-	var best := Vector2(INF, INF)
-	var any := false
-	for m in party():
-		if m.alive or not any:
-			var d: Vector2 = (m.pos - p).abs()
-			if m.alive and not any:
-				best = d
-				any = true
-			else:
-				best = Vector2(minf(best.x, d.x), minf(best.y, d.y))
-	return best
 
 
 ## Is the whole party near `a` (so that going through a door takes everyone)?

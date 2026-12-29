@@ -644,9 +644,8 @@ var features: Array = []
 var taken := [0, 0]         # silk: wizards the weaver has carried off, by team
 var everything: Array = []  # a large world's features; `features` is then only what is near the player
 var centre := Vector2i.ZERO  # the cell the route grid lies round; it follows the player in a large world
-var known := PackedByteArray()  # a large world's cells worked out so far: 0 not yet, 1 open, 2 shut
+var known := {}  # 16 by 16 route pages near this player
 var scouted := 0  # how far through the cells round the player that has got
-var known_size := Vector2i.ZERO  # how many cells that is each way from the middle
 var fruits: Array = []  # {"pos", "t"}
 var time := 0.0
 var fruit_wait := 0.0
@@ -667,45 +666,127 @@ const NEAR := Vector2(1400, 1100)  # how far round the player a large world's fe
 const FOLLOW_STEP := 6             # cells you walk before that is worked out again
 
 
-## In a large world: keeps `features` and the route grid to what is round `p`.
+# Each square of scenery is also a ground tile. Index the seeded descriptors
+# once, but only activate the union of the party's windows. Indices preserve
+# generation order, including features spanning more than one chunk.
+const CHUNK := Vector2(900, 800)
+var chunk_features := {}
+var chunk_camps := {}
+var active_chunks := {}
+var nearby_camps: Array = []
+var anchors: Array = []
+var routes := {}
+
+
+static func chunk_at(p: Vector2) -> Vector2i:
+	return Vector2i((p / CHUNK).floor())
+
+
+static func chunks_in(box: Rect2) -> Array:
+	var lo := chunk_at(box.position)
+	var hi := chunk_at(box.end)
+	var result := []
+	for x in range(lo.x, hi.x + 1):
+		for y in range(lo.y, hi.y + 1):
+			result.append(Vector2i(x,y))
+	return result
+
+
+func index_camps(camps: Array) -> void:
+	for i in camps.size():
+		var key := chunk_at(Vector2(camps[i][0], camps[i][1]))
+		if not chunk_camps.has(key):
+			chunk_camps[key] = []
+		chunk_camps[key].append(i)
+
+
 func follow(p: Vector2) -> void:
-	if everything.is_empty():
+	follow_many([p])
+
+
+func follow_many(points: Array) -> void:
+	if everything.is_empty() or points.is_empty():
 		return
 	if squares.is_empty():
 		_sort_into_squares()
+	var changed := points.size() != anchors.size()
+	anchors.resize(points.size())
+	for i in points.size():
+		var at := Vector2i((points[i] / cell).round())
+		var gap: Vector2i = (at - anchors[i]).abs() if anchors[i] != null else Vector2i.ZERO
+		if anchors[i] == null or maxi(gap.x, gap.y) >= FOLLOW_STEP:
+			anchors[i] = at
+			changed = true
+	if changed:
+		var boxes := []
+		var ids := {}
+		active_chunks.clear()
+		nearby_camps.clear()
+		for at in anchors:
+			var box := Rect2(Vector2(at) * cell - NEAR, NEAR * 2)
+			boxes.append(box)
+			for key in chunks_in(box):
+				if active_chunks.has(key):
+					continue
+				active_chunks[key] = true
+				nearby_camps.append_array(chunk_camps.get(key, []))
+				for n in chunk_features.get(key, []):
+					ids[n] = true
+		nearby_camps.sort()
+		var ordered := ids.keys()
+		ordered.sort()
+		features = []
+		for n in ordered:
+			for box in boxes:
+				if _seen(everything[n], box):
+					features.append(everything[n])
+					break
+		_recenter(anchors[0])
+		for key in routes.keys():
+			if not key in anchors:
+				routes.erase(key)
 	_scout()
-	var at := Vector2i((p / cell).round())
-	if not features.is_empty() and maxi(absi(at.x - centre.x), absi(at.y - centre.y)) < FOLLOW_STEP:
-		return
-	centre = at
-	var box := Rect2(Vector2(at) * cell - NEAR, NEAR * 2.0)
-	features = everything.filter(func(f): return _seen(f, box))
-	grid = null
-	_tall = 1
-	scouted = 0
 
 
-## `follow` for a party: features near any of the points are kept; the route grid lies round the first.
-func follow_many(points: Array) -> void:
-	if points.size() <= 1:
-		follow(points[0])
-		return
-	if everything.is_empty():
-		return
-	follow(points[0])
-	var boxes: Array = []
-	for p in points:
-		boxes.append(Rect2(Vector2(Vector2i((p / cell).round())) * cell - NEAR, NEAR * 2.0))
-	var key := Vector2i((points[1] / cell).round()) / FOLLOW_STEP
-	if key == far_key and features.size() > 0 and far_n == points.size():
-		return
-	far_key = key
-	far_n = points.size()
-	features = everything.filter(func(f): return boxes.any(func(b): return _seen(f, b)))
+func _recenter(at: Vector2i) -> void:
+	if centre != at or _tall < 0:
+		centre = at
+		grid = null
+		_tall = 1
+		scouted = 0
+		var keep := Rect2i(at - extent, extent * 2 + Vector2i.ONE).grow(16)
+		for page in known.keys():
+			if not keep.has_point(page * 16):
+				known.erase(page)
 
 
-var far_key := Vector2i.ZERO
-var far_n := 0
+# A distant friend needs a separate AStar grid. Share feature references, never
+# copy a world per friend. Build only on the first route request in that window.
+func _route_for(p: Vector2):
+	var nearest := centre
+	var pos := p / cell
+	for at in anchors:
+		if pos.distance_squared_to(Vector2(at)) < pos.distance_squared_to(Vector2(nearest)):
+			nearest = at
+	if nearest == centre:
+		return self
+	if not routes.has(nearest):
+		var other = get_script().new()
+		other.id = id
+		other.theme = theme
+		other.shapes = shapes
+		other.everything = everything
+		other.squares = squares
+		other.cell = cell
+		other.extent = extent
+		other._recenter(nearest)
+		routes[nearest] = other
+	var route = routes[nearest]
+	route.features = features
+	route.time = time
+	route.radius = radius
+	return route
+
 
 const SQUARE := 256.0
 const NOTHING: Array = []
@@ -721,7 +802,8 @@ func here(p: Vector2) -> Array:
 
 
 func _sort_into_squares() -> void:
-	for f in everything:
+	for index in everything.size():
+		var f: Dictionary = everything[index]
 		var box: Rect2
 		if f.has("box"):
 			box = f.box
@@ -730,6 +812,10 @@ func _sort_into_squares() -> void:
 		else:
 			box = Rect2(f.p, Vector2.ZERO).expand(f.get("q", f.p)).grow(maxf(f.get("r", 40.0), f.get("canopy", 0.0)))
 		box = box.grow(80.0)  # the most any check looks beyond a feature's own edge
+		for key in chunks_in(box):
+			if not chunk_features.has(key):
+				chunk_features[key] = []
+			chunk_features[key].append(index)
 		var lo := Vector2i((box.position / SQUARE).floor())
 		var hi := Vector2i((box.end / SQUARE).floor())
 		for x in range(lo.x, hi.x + 1):
@@ -742,35 +828,37 @@ func _sort_into_squares() -> void:
 
 ## Works out a few route cells a frame, so that new ground never costs a long one.
 func _scout() -> void:
-	if known.is_empty():
-		var far := Vector2.ZERO
-		for p in shapes[0]:
-			far = far.max(p.abs())
-		known_size = Vector2i((far / cell).ceil()) + extent + Vector2i.ONE
-		known.resize((known_size.x * 2 + 1) * (known_size.y * 2 + 1))
-		return
 	var tall := extent.y * 2 + 1
 	var todo := 24
 	while scouted < (extent.x * 2 + 1) * tall and todo > 0:
 		var c := centre - extent + Vector2i(scouted / tall, scouted % tall)
 		scouted += 1
-		if known[_known_index(c)] == 0:
+		if _cached_cell(c) == 0:
 			_look(c)
 			todo -= 1
 
 
-func _known_index(c: Vector2i) -> int:
-	return (c.x + known_size.x) * (known_size.y * 2 + 1) + c.y + known_size.y
+func _cached_cell(c: Vector2i) -> int:
+	var page := Vector2i(c.x >> 4, c.y >> 4)
+	if not known.has(page):
+		return 0
+	return known[page][(c.x & 15) * 16 + (c.y & 15)]
 
 
-## Is this cell shut? Remembered for the whole of a large world.
 func _look(c: Vector2i) -> bool:
-	var i := _known_index(c)
-	if known[i] == 0:
+	var state := _cached_cell(c)
+	if state == 0:
+		var page := Vector2i(c.x >> 4, c.y >> 4)
+		if not known.has(page):
+			var cells := PackedByteArray()
+			cells.resize(256)
+			known[page] = cells
+		var was_fixed := _fixed_only
 		_fixed_only = true
-		known[i] = 2 if _shut(Vector2(c) * cell) else 1
-		_fixed_only = false
-	return known[i] == 2
+		state = 2 if _shut(Vector2(c) * cell) else 1
+		_fixed_only = was_fixed
+		known[page][(c.x & 15) * 16 + (c.y & 15)] = state
+	return state == 2
 
 
 ## An empty id is the plain platform.
@@ -1173,7 +1261,7 @@ func _build_static() -> void:
 	for x in range(centre.x - extent.x, centre.x + extent.x + 1):
 		for y in range(centre.y - extent.y, centre.y + extent.y + 1):
 			var p := Vector2(x, y) * cell
-			var shut: bool = _shut(p) if known.is_empty() else _look(Vector2i(x, y))
+			var shut: bool = _shut(p) if everything.is_empty() else _look(Vector2i(x, y))
 			grid.set_point_solid(Vector2i(x, y), shut)
 			static_shut[_cell_index(Vector2i(x, y))] = 1 if shut else 0
 			var wind: Vector2 = wind_at(p)
@@ -1298,6 +1386,10 @@ func clear(from: Vector2, to: Vector2, r: float) -> bool:
 
 ## Which way to walk first to get from here round to `to`. Zero if there is no way.
 func path_dir(a, to: Vector2) -> Vector2:
+	if anchors.size() > 1:
+		var local = _route_for(a.pos)
+		if local != self:
+			return local.path_dir(a, to)
 	if grid == null or radius < static_radius - 8.0 or (has_moving and time - grid_time > 0.3):
 		_build_grid()
 	# Routes lean away from going against the wind.

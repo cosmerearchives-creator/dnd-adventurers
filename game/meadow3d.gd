@@ -26,8 +26,10 @@ var roofs := Node3D.new()
 var beds := {}
 var towers := []
 var boom := 2.6
-var last_cell := Vector2i(-99, -99)
-var perspective := false
+var trails := {}
+var blade: Mesh
+var grass: Material
+var perspective := -1
 
 
 func build(v, land: Dictionary) -> void:
@@ -52,7 +54,13 @@ func build(v, land: Dictionary) -> void:
 	v.scenery.add_child(roofs)
 	for mid in World.LOGS:
 		_tunnel(v, mid)
-	_flora(v, land)
+	blade = v._blade(0.094,0.54,Color("244f20"),Color("bada50"))
+	grass = v._mat(Color.WHITE,0.9,true)
+	for path in land.paths:
+		for key in World.Maps.chunks_in(Rect2(path[0],Vector2.ZERO).expand(path[1]).grow(74)):
+			if not trails.has(key):
+				trails[key] = []
+			trails[key].append(path)
 	# Each spire grows out of a solid boulder. Pick one per region.
 	var occupied := {}
 	for f in land.f:
@@ -129,19 +137,23 @@ func ease_boom(limit: float, dt: float) -> float:
 	return boom
 
 
-func follow(p: Vector2, close: bool) -> void:
-	var cell := Vector2i((p / 300).floor())
-	if cell == last_cell and perspective == close:
+func follow(v, close: bool) -> void:
+	# Ground painting and the grass above it share the same residency window.
+	for key in beds.keys():
+		if not v.arena.ground_tiles.has(key):
+			beds[key].queue_free()
+			beds.erase(key)
+	for key in v.arena.ground_tiles:
+		if not beds.has(key):
+			_flora(v, key, close)
+	if perspective == int(close):
 		return
-	last_cell = cell
-	perspective = close
+	perspective = int(close)
 	roofs.visible = close
 	far_plane.visible = close
-	for key in beds:
-		var bed: Node3D = beds[key]
-		bed.visible = (key - cell).length_squared() < 32
-		bed.get_child(0).visible = not close
-		bed.get_child(1).visible = close
+	for bed in beds.values():
+		for child in bed.get_children():
+			child.visible = child.name == ("Hills" if close else "Overhead")
 	for entry in towers:
 		var node: Node3D = entry[0]
 		var pos: Vector2 = entry[1]
@@ -188,24 +200,22 @@ func _tunnel(v, mid: Vector2) -> void:
 	v._many(v._blade(0.15,0.42,Color("30521d"),Color("accf42")),v._mat(Color.WHITE,0.8,true),fronds,root)
 
 
-func _flora(v, land: Dictionary) -> void:
+func _flora(v, key: Vector2i, close: bool) -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 12345
-	var blade: Mesh = v._blade(0.094,0.54,Color("244f20"),Color("bada50"))
-	var mat: Material = v._mat(Color.WHITE,0.9,true)
-	var batches := {}
-	for i in 4400:
-		var p := Vector2(rng.randf_range(-3540,3540),rng.randf_range(-2340,2340))
+	rng.seed = hash("bloom grass %d %d" % [key.x,key.y])
+	var batches := [[],[]]
+	var root := Node3D.new()
+	v.scenery.add_child(root)
+	beds[key] = root
+	for i in 92:
+		var p := (Vector2(key) + Vector2(rng.randf(),rng.randf())) * World.Maps.CHUNK
 		var clear := false
-		for path in land.paths:
+		for path in trails.get(key, []):
 			if Geometry2D.get_closest_point_to_segment(p,path[0],path[1]).distance_to(p) < 74:
 				clear = true
 				break
 		if clear or ceiling(p) < INF or v.map.solid_at(p,12) != null or v.map.height(p) != 0:
 			continue
-		var key := Vector2i((p / 300).floor())
-		if not batches.has(key):
-			batches[key] = [[],[]]
 		var h := rng.randf_range(0.16,0.61)
 		var color := Color("ffb3d2") if i%13 == 0 else Color.WHITE
 		var h0 := height_at(p)
@@ -213,16 +223,15 @@ func _flora(v, land: Dictionary) -> void:
 			var size := Vector3(h*1.2,h,h) * rng.randf_range(0.6,1.12)
 			var xf: Transform3D = v._at(p*S,-0.02,j*2.4,rng.randf_range(0,0.65),size)
 			xf.origin.y += h0
-			batches[key][1].append([xf,color])
+			batches[1].append([xf,color])
 			xf.origin.z += h0*SHEAR
-			batches[key][0].append([xf,color])
-	for key in batches:
-		var root := Node3D.new()
-		v.scenery.add_child(root)
-		beds[key] = root
-		for layer in 2:
-			v._many(blade,mat,batches[key][layer],root)
-			root.get_child(layer).name = "Hills" if layer else "Overhead"
+			batches[0].append([xf,color])
+	if batches[0].is_empty():
+		return
+	for layer in 2:
+		v._many(blade,grass,batches[layer],root)
+		root.get_child(layer).name = "Hills" if layer else "Overhead"
+		root.get_child(layer).visible = layer == int(close)
 
 
 func _spire(v, p: Vector2, index: int) -> void:

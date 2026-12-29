@@ -192,6 +192,7 @@ var since_hit := 0.0
 # Adventure monsters sleep until someone comes close.
 var awake := true
 var aggro := 320.0
+var camp_slot := -1  # stable within a seeded camp across unload and resume
 var camp := ""  # which camp it belongs to, so a cleared one stays cleared
 
 

@@ -192,6 +192,9 @@ func _ready() -> void:
 	if args.has("--advpadtest"):
 		_adv_pad_test.call_deferred()
 		return
+	if args.has("--streamtest"):
+		_stream_test.call_deferred()
+		return
 	if args.has("--bigtest"):
 		_big_test.call_deferred()
 		return
@@ -1983,7 +1986,11 @@ func _adventure_test() -> void:
 	arena.me.pos = Vector2(-640, 1480)
 	arena.me.placed = false
 	await _wait(0.5)
-	print("WORLD and are there, rested, when you come back: %s" % ["ok" if woken in arena.actors and woken.hp == woken.max_hp else "FAIL"])
+	# Streamed actors have a stable camp and slot, not a stable object identity.
+	var returned: Array = arena.actors.filter(func(a): return a.camp == woken.camp and a.camp_slot == woken.camp_slot)
+	if returned.size() == 1:
+		woken = returned[0]
+	print("WORLD and are there, rested, when you come back: %s" % ["ok" if returned.size() == 1 and woken.hp == woken.max_hp else "FAIL"])
 	# Foes do not follow you across the world.
 	woken.home = arena.me.pos + Vector2(-1000, 0)
 	arena.wake(woken)
@@ -5375,6 +5382,117 @@ func _perf_test() -> void:
 			process += Performance.get_monitor(Performance.TIME_PROCESS)
 		print("PERF Bloom at %s: %.0f draw calls, %.1f ms process, %d bugs" % [at, calls / 60.0, process / 60.0 * 1000.0, arena.actors.size()])
 	get_tree().quit()
+
+
+## Exercise streaming without touching the installed save. The rendered variant
+## also verifies the local camera's floor and vegetation at a signed boundary.
+func _stream_test() -> void:
+	Game.persist = false
+	Game.data.three = true
+	Game.data.adventure = Run.fresh("beetle", 7)
+	start_adventure()
+	arena.set_process(false)
+	var render := OS.get_cmdline_user_args().has("--render")
+	var world = Arena.World
+	var maps = Arena.Maps
+	var failures := []
+	var check := func(ok: bool, label: String):
+		_check(label, ok)
+		if not ok:
+			failures.append(label)
+	var positions := [Vector2(-2600,1760), Vector2(285,1790), Vector2(2950,-1950)]
+	var m = arena.map
+	for i in [2,0,1]:
+		positions[i] += Vector2(256,0)
+		m.follow_many(positions)
+		var expected := []
+		for f in m.everything:
+			for at in m.anchors:
+				if maps._seen(f,Rect2(Vector2(at)*m.cell - maps.NEAR, maps.NEAR*2)):
+					expected.append(f)
+					break
+		check.call(expected == m.features, "player %d moves independently" % (i+1))
+	var scout = Arena.Actor.new()
+	scout.pos = positions[1]
+	m.path_dir(scout, scout.pos+Vector2(80,0))
+	var local = m._route_for(scout.pos)
+	check.call(local != m and local.grid.region.has_point(Vector2i((scout.pos/m.cell).round())), "remote player gets a local route grid")
+	m.follow(positions[0])
+	check.call(m.routes.is_empty() and not arena._within([Vector2(0,2000),Vector2(2000,0)], Vector2.ZERO, arena.CAMP_NEAR), "disconnected party retires distant routes without phantom camps")
+	var go := func(p: Vector2):
+		arena.me.pos = p
+		arena.cam.position = p
+		arena.banner_t = 0.0
+		arena.nums.clear()
+		arena.stir_t = 0
+		arena._stir(0.3)
+		arena.banner_t = 0.0
+		arena.queue_redraw()
+	var start := Vector2(-1180,2200)
+	go.call(start)
+	var id := world.camp_id("bloom",3)
+	var group := func(): return arena.actors.filter(func(a): return a.alive and a.camp == id)
+	var foes: Array = group.call()
+	check.call(foes.size() == 2, "Low Meadow pair wakes once")
+	if foes.size() != 2:
+		get_tree().quit(1)
+		return
+	arena._die(foes[0])
+	foes[1].hp = foes[1].max_hp * 0.4
+	var path := "user://stream_test_%d.json" % OS.get_process_id()
+	arena.me.facing = Vector2.LEFT
+	arena.bloom_camera = 2
+	Run.save(arena)
+	var stored := Game._store(path, {}) and Game._store(path, Game.data.adventure)
+	check.call(stored, "replace isolated save on disk")
+	if not stored:
+		get_tree().quit(1)
+		return
+	var restored = JSON.parse_string(FileAccess.get_file_as_string(path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	arena.queue_free()
+	await get_tree().process_frame
+	Game.data.adventure = restored
+	start_adventure()
+	arena.set_process(false)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	arena.fade = 0.0
+	arena.banner_t = 0.0
+	arena.intro_t = 0.0
+	check.call(arena.me.pos.distance_to(start) < 100, "resume near checkpoint")
+	check.call(arena.bloom_camera == 2 and arena.me.facing.x < -0.99, "restore heading and camera")
+	arena.me.facing = Vector2.RIGHT
+	arena.me.look = Vector2.RIGHT
+	go.call(start)
+	foes = group.call()
+	check.call(foes.size() == 1 and foes[0].camp_slot == 1 and is_equal_approx(foes[0].hp / foes[0].max_hp, 0.4), "defeat and damage survive reload")
+	var initial: Array = arena.ground_tiles.keys()
+	go.call(Vector2(2900,-1900))
+	check.call(group.call().is_empty() and not initial.any(func(k): return arena.ground_tiles.has(k)), "teleport evicts old tiles and camp")
+	go.call(start)
+	foes = group.call()
+	check.call(foes.size() == 1 and foes[0].camp_slot == 1 and foes[0].hp == foes[0].max_hp, "only the survivor returns rested")
+	if not foes.is_empty():
+		arena._die(foes[0])
+	go.call(Vector2(2900,-1900))
+	go.call(start)
+	check.call(group.call().is_empty() and arena.adv.world.cleared.has(id), "cleared camp stays empty")
+	for mode in 3:
+		arena.bloom_camera = mode
+		for x in [-2200,-1801,-1799,-1550,2000]:
+			go.call(Vector2(x,1710))
+			if render:
+				await _wait(0.15)
+			var key := maps.chunk_at(arena.me.pos)
+			var ok: bool = arena.ground_tiles.has(key) and arena.ground_tiles.size() <= 25 and arena.map.active_chunks.has(key)
+			if render:
+				ok = ok and arena.view3d.meadow.beds.has(key) and arena.view3d.meadow.beds.size() == arena.ground_tiles.size()
+				if x == -1799:
+					await _shot("stream_%d" % mode)
+			check.call(ok, "mode %d at x=%d" % [mode,x])
+	print("STREAM failures ", failures)
+	get_tree().quit(0 if failures.is_empty() else 1)
 
 
 ## godot --headless --path game -- --bigtest   what walking through a large world costs, frame by frame.

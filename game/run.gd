@@ -142,6 +142,8 @@ static func growth(adv: Dictionary) -> Dictionary:
 
 
 static func save(arena) -> void:
+	if arena.adventure:
+		arena._snapshot_camps()
 	if arena.me != null and arena.me.alive:
 		arena.adv.hp = arena.me.hp / arena.me.max_hp
 	Game.save()

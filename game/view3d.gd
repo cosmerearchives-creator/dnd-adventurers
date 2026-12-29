@@ -286,7 +286,7 @@ func follow(eye: Camera2D, view: Vector2) -> void:
 		zoom = 1.35
 	if meadow:
 		ground_mat.set_shader_parameter("shear", 0.0 if close_view else Meadow.SHEAR)
-		meadow.follow(arena.me.pos, close_view)
+		meadow.follow(self, close_view)
 	if close_view:
 		paint_rect = Rect2(arena.me.pos - Vector2(1200, 1200), Vector2(2400, 2400))
 		zoom = 0.75
@@ -795,6 +795,9 @@ func _sync_things() -> void:
 		var kind: String = f.t
 		if not map.built(f):
 			continue
+		# Simulation includes distant friends. Only this viewer needs models.
+		if meadow and not World.Maps._seen(f, paint_rect.grow(140)):
+			continue
 		# A rolling ball moves, so it goes by its place in the list.
 		var key := "ball %d" % map.features.find(f) if kind == "ball" else "%s %s %s" % [kind, f.get("p", f.get("box", f.get("a"))), f.get("b", "")]
 		live[key] = true
@@ -1211,7 +1214,7 @@ func _sync_left_behind() -> void:
 	var w: Dictionary = arena.world_state()
 	var live := {}
 	for h in w.husks:
-		if h.area != arena.area:
+		if h.area != arena.area or (meadow and not paint_rect.grow(100).has_point(Vector2(h.x,h.y))):
 			continue
 		var key := "%d %d %.2f" % [h.x, h.y, float(h.a)]
 		live[key] = true
@@ -1236,7 +1239,7 @@ func _sync_left_behind() -> void:
 			shells.erase(key)
 	live = {}
 	for d in w.drops:
-		if d.area != arena.area or int(d.get("who", 0)) != arena.me.net_peer:
+		if d.area != arena.area or int(d.get("who", 0)) != arena.me.net_peer or (meadow and not paint_rect.grow(100).has_point(Vector2(d.x,d.y))):
 			continue
 		var names: Array = []
 		for opt in d.opts:
@@ -1366,6 +1369,8 @@ func _sync_bugs() -> void:
 	var watcher = arena.me
 	for a in arena.actors:
 		if not a.alive or not (a.kind == "wizard" or a.kind == "errand" or a.kind in ENEMIES):
+			continue
+		if meadow and not paint_rect.grow(160).has_point(a.pos):
 			continue
 		seen[a] = true
 		var key: String = a.kind
