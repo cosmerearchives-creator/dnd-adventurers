@@ -1000,7 +1000,7 @@ static func fresh(c: CanvasItem) -> void:
 
 
 static func _stamp(c: CanvasItem, key: String, xform: Transform2D, light: Color) -> void:
-	if light.a > 0.9 and world3d.has(c) and has_model(key):  # faint ones stay flat
+	if light.a > 0.75 and world3d.has(c) and has_model(key):  # faint ones stay flat; wasp wings are 0.8
 		world3d[c].append([key, xform, light])
 		return
 	c.draw_set_transform_matrix(xform)

@@ -2400,7 +2400,8 @@ func _draw_ground(c: CanvasItem, view: Rect2) -> void:
 			Cocoon.draw_waiting(c, silk, time)
 		for h in w.husks:
 			if h.area == area and view.has_point(Vector2(h.x, h.y)):
-				Bugs.draw_husk(c, h.parts, Vector2(h.x, h.y), float(h.a), Art.BUG_SIZE)
+				if not c.get_viewport().disable_3d:  # the 3D view lays a shell model here
+					Bugs.draw_husk(c, h.parts, Vector2(h.x, h.y), float(h.a), Art.BUG_SIZE)
 		for d in w.drops:
 			if d.area == area and int(d.get("who", 0)) == me.net_peer and view.has_point(Vector2(d.x, d.y)):
 				PartPicker.draw_drop(c, d, time)

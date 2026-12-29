@@ -83,6 +83,10 @@ var paint_rect := Rect2()   # what each painting covers, in map units
 var behind_rect := Rect2()
 var clams: Array = []
 var linked := {}          # the links of this area that stand
+var runners: Array = []   # the stampede's beetles
+var shells := {}          # shed shells lying about
+var drops := {}           # heaps of parts to pick up
+var shell_mat: StandardMaterial3D
 var mossed := {}          # "model theme" -> materials with the moss in the theme's colour
 var dim_mat: StandardMaterial3D
 var stamped := {}         # "key colour" -> [nodes] standing where the flat game would stamp a sprite
@@ -190,6 +194,8 @@ func follow(eye: Camera2D, view: Vector2) -> void:
 		skirt.scale = Vector3(k, 1, k)
 	_sync_things()
 	_sync_links()
+	_sync_herd()
+	_sync_left_behind()
 	_sync_clams()
 	_sync_husk()
 	_sync_bugs()
@@ -244,6 +250,9 @@ func _build() -> void:
 	falling.clear()
 	clams = []
 	linked.clear()
+	runners.clear()
+	shells.clear()
+	drops.clear()
 	stamped.clear()
 	husk = null
 	skirt = null
@@ -854,6 +863,110 @@ func _sync_links() -> void:
 			# The mouth is at the spot you step on; the mound lies behind it.
 			mound.position = Vector3(mid.x * S, -0.05, (mid.y - deep * 0.45) * S)
 		linked[key] = made
+
+
+## The stampede's charging beetles.
+func _sync_herd() -> void:
+	var count := 0
+	for f in map.features:
+		if f.t != "herd":
+			continue
+		for b in Charge.herd(map, f):
+			if count >= runners.size():
+				var made := _build_bug("wizard", "herd", Bugs.build(Data.kit("beetle"), "beetle"))
+				made.node.reparent(scenery)
+				runners.append(made)
+			var bug: Dictionary = runners[count]
+			count += 1
+			bug.node.visible = true
+			bug.node.scale = Vector3.ONE * BUG * 1.06
+			bug.node.position = Vector3(b[0].x * S, 0.28, b[0].y * S)
+			bug.node.rotation.y = -((0.0 if f.dir > 0 else PI) + PI / 2.0)
+			for i in bug.legs.size():
+				bug.legs[i].rotation.y = b[1] * 0.16 * (1.0 if i % 2 else -1.0)
+	for i in range(count, runners.size()):
+		runners[i].node.visible = false
+
+
+## What bugs leave lying in Adventure: shed shells and dropped parts.
+func _sync_left_behind() -> void:
+	if not arena.adventure:
+		return
+	var w: Dictionary = arena.world_state()
+	var live := {}
+	for h in w.husks:
+		if h.area != arena.area:
+			continue
+		var key := "%d %d %.2f" % [h.x, h.y, float(h.a)]
+		live[key] = true
+		if not shells.has(key):
+			if shell_mat == null:
+				shell_mat = StandardMaterial3D.new()
+				shell_mat.albedo_color = Color(0.86, 0.74, 0.52, 0.55)
+				shell_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+				shell_mat.roughness = 0.6
+			var shell := _build_bug("wizard", "husk", h.parts)
+			shell.node.reparent(scenery)
+			for mesh in shell.meshes:
+				mesh.material_override = shell_mat
+			shell.node.scale = Vector3(BUG, BUG * 0.6, BUG)  # empty, and sagging
+			shell.node.position = Vector3(h.x * S, _floor_at(Vector2(h.x, h.y)) + 0.1, h.y * S)
+			shell.node.rotation.y = -(float(h.a) + PI / 2.0)
+			shells[key] = shell.node
+	for key in shells.keys():
+		if not live.has(key):
+			shells[key].queue_free()
+			shells.erase(key)
+	live = {}
+	for d in w.drops:
+		if d.area != arena.area or int(d.get("who", 0)) != arena.me.net_peer:
+			continue
+		var names: Array = []
+		for opt in d.opts:
+			var ab: Dictionary = Data.ABILITIES[opt.id]
+			var part := "body"  # a defensive is the shell itself
+			for p in Bugs.SLOT:
+				if Bugs.SLOT[p] == ab.slot:
+					part = p
+			names.append("%s_%s" % [ab.el if Bugs.PARTS.has(ab.el) else "fire", part])
+		var key := "%d %d %s" % [d.x, d.y, names]
+		live[key] = true
+		if not drops.has(key):
+			var heap := Node3D.new()
+			scenery.add_child(heap)
+			for i in names.size():
+				var piece := _sized(names[i], 30.0 * S, heap)
+				var way := Vector2.from_angle(TAU * i / 3.0 - PI / 2.0) * 16.0 * S
+				piece.position = Vector3(way.x, 0, way.y)
+				piece.rotation.y = -TAU * i / 3.0
+			heap.position = Vector3(d.x * S, _floor_at(Vector2(d.x, d.y)) + 0.04, d.y * S)
+			drops[key] = heap
+		drops[key].rotation.y = map.time * 0.6  # turning, so that it catches the eye
+	for key in drops.keys():
+		if not live.has(key):
+			drops[key].queue_free()
+			drops.erase(key)
+
+
+## A model centred on the holder, its longest side `span` metres.
+func _sized(name: String, span: float, under: Node3D) -> Node3D:
+	var holder := Node3D.new()
+	under.add_child(holder)
+	var piece := _model(name)
+	if piece == null:
+		return holder
+	var box := AABB()
+	var first := true
+	for mesh in piece.find_children("*", "MeshInstance3D", true, false):
+		var b: AABB = mesh.transform * mesh.mesh.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	var shrink := Node3D.new()
+	holder.add_child(shrink)
+	shrink.scale = Vector3.ONE * (span / maxf(box.size.x, box.size.z))
+	shrink.add_child(piece)
+	piece.position -= Vector3(box.get_center().x, box.position.y, box.get_center().z)
+	return holder
 
 
 ## Stones on their way down from a cave-in.

@@ -197,6 +197,21 @@ static func draw_wall(c, f) -> void:
 		c.draw_circle(end, 7, Color("8d492e") if f.has("wood") else INK)
 
 
+## Where a herd's beetles are now: [position, walk], waiting at the edge or charging across.
+static func herd(map, f) -> Array:
+	var out: Array = []
+	var t: float = map._cycle(f)
+	if t < HERD_WARN:
+		for i in 3:
+			out.append([f.p + Vector2(-535 * f.dir, (i - 1) * 48), sin(t * 32)])
+	elif t < 4.4:
+		for i in 6:
+			var p := runner(f, t, i)
+			if absf(p.x) < 600:
+				out.append([p, sin(t * 30 + i)])
+	return out
+
+
 static func draw(c, map) -> void:
 	for f in map.features:
 		match f.t:
@@ -206,14 +221,16 @@ static func draw(c, map) -> void:
 					for i in 46:
 						var pos: Vector2 = f.p + Vector2(f.dir * (fposmod(i * 83.0 + t * 190.0, 1030.0) - 515.0), sin(i * 7.7) * 57)
 						c.draw_circle(pos, 3.0 + (i % 6), Color(1.0, 0.76, 0.39, 0.2 + t * 0.27))
-					for i in 3:
-						Bugs.draw(c, Bugs.build(Data.kit("beetle"), "beetle"), f.p + Vector2(-535 * f.dir, (i - 1) * 48), 0.0 if f.dir > 0 else PI, 0.67, GOLD, sin(t * 32))
+					if not c.get_viewport().disable_3d:  # the 3D view brings its own beetles
+						for b in herd(map, f):
+							Bugs.draw(c, Bugs.build(Data.kit("beetle"), "beetle"), b[0], 0.0 if f.dir > 0 else PI, 0.67, GOLD, b[1])
 				elif t < 4.4:
 					for i in 6:
 						var p := runner(f, t, i)
 						if absf(p.x) < 600:
 							c.draw_circle(p - Vector2(f.dir * 24, 0), 19, Color(1, 0.8, 0.5, 0.24))
-							Bugs.draw(c, Bugs.build(Data.kit("beetle"), "beetle"), p, 0.0 if f.dir > 0 else PI, 0.69, GOLD, sin(t * 30 + i))
+							if not c.get_viewport().disable_3d:
+								Bugs.draw(c, Bugs.build(Data.kit("beetle"), "beetle"), p, 0.0 if f.dir > 0 else PI, 0.69, GOLD, sin(t * 30 + i))
 			"ball":
 				var dir: Vector2 = f.v.normalized()
 				for i in 4:

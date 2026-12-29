@@ -101,9 +101,10 @@ static func draw_drop(c: CanvasItem, d: Dictionary, time: float) -> void:
 		var col: Color = Data.element_color(ab.el) if ab.el != "" else Color(0.8, 0.95, 1.0)
 		var p := at + Vector2.from_angle(TAU * i / 3.0 - PI / 2.0) * 11.0
 		var dir := Vector2.from_angle(TAU * i / 3.0 - PI / 2.0)
-		var pts := PackedVector2Array([p + dir.orthogonal() * 8.0, p + dir * 15.0, p - dir.orthogonal() * 8.0, p - dir * 5.0])
-		c.draw_colored_polygon(pts, col)
-		pts.append(pts[0])
-		c.draw_polyline(pts, Bugs.OUTLINE, 2.0, true)
+		if not c.get_viewport().disable_3d:  # the 3D view lays the real parts here
+			var pts := PackedVector2Array([p + dir.orthogonal() * 8.0, p + dir * 15.0, p - dir.orthogonal() * 8.0, p - dir * 5.0])
+			c.draw_colored_polygon(pts, col)
+			pts.append(pts[0])
+			c.draw_polyline(pts, Bugs.OUTLINE, 2.0, true)
 		if int(d.opts[i].lv) > 1:
 			c.draw_circle(p + dir * 4.0, 3.5, Color(1.0, 0.95, 0.6))
