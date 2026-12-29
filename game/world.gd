@@ -316,10 +316,22 @@ static func prepare(run_seed: int) -> void:
 		AREAS[key] = _later(key, run_seed)
 
 
+# Two hollow logs on the east trail. Walls use the same collision, pathfinding
+# and projectile tests as other logs. The canopy is cut away in overhead view.
+const LOGS := [Vector2(-1740, 1710), Vector2(285, 1790)]
+const LOG_LENGTH := 320.0
+const LOG_RADIUS := 105.0
+
 static func _bloom(run_seed: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("sites %d" % run_seed)
-	return _large("The Bloom", "meadow", _fill(BLOOM, BLOOM_BIG, 3, rng), BLOOM_PATHS, Vector2(3600, 2400), run_seed)
+	var land := _large("The Bloom", "meadow", _fill(BLOOM, BLOOM_BIG, 3, rng), BLOOM_PATHS, Vector2(3600, 2400), run_seed)
+	for mid in LOGS:
+		for side in [-1, 1]:
+			var p: Vector2 = mid + Vector2(0, side * LOG_RADIUS)
+			var span := Vector2(LOG_LENGTH / 2, 0)
+			land.f.append({"t":"wall", "a":p-span, "b":p+span, "look":"grove", "hollow":true})
+	return land
 
 
 static func _ember(run_seed: int) -> Dictionary:
@@ -449,7 +461,17 @@ static func _large(title: String, theme: String, places: Array, paths: Array, ha
 			ends.append(from if places[pair[k]][2] and not SITES[places[pair[k]][0]].has("hedged") else from + way * minf(share, 0.45))
 		if ends[0].distance_to(ends[1]) > 260.0:
 			world.paths.append(ends)
+	var fixed_count: int = world.f.size()
 	_scatter(world, run_seed)
+	# Leave the seeded camp order (including existing saves) undisturbed.
+	if theme == "meadow":
+		for i in range(world.f.size() - 1, fixed_count - 1, -1):
+			var f: Dictionary = world.f[i]
+			for mid in LOGS:
+				var clear := Rect2(mid - Vector2(205, 138), Vector2(410, 276))
+				if (f.has("p") and clear.grow(f.get("r", 20)).has_point(f.p)) or (f.has("a") and clear.intersects(Rect2(f.a, Vector2.ZERO).expand(f.b).grow(16))):
+					world.f.remove_at(i)
+					break
 	Wildlife.populate(world)
 	# Dew Pond is present in every layout and has clear ground to its north.
 	for site in world.sites:
@@ -826,6 +848,14 @@ static func draw_land(c: CanvasItem, key: String) -> void:
 		for i in 25:
 			line.append(way[0].lerp(way[1], i / 24.0) + bend * sin(TAU * i / 24.0))
 		c.draw_polyline(line, path, 110.0)  # one draw call a path
+	if key == "bloom":
+		for mid in LOGS:
+			# A cutaway shadow and end bands mark both mouths from above.
+			c.draw_rect(Rect2(mid - Vector2(160,105), Vector2(320,210)), Color(0.13,0.06,0.02,0.36))
+			for side in [-1,1]:
+				for i in 3:
+					var at: Vector2 = mid + Vector2(side*(156-i*10),0)
+					c.draw_line(at-Vector2(0,93),at+Vector2(0,93),Color(0.95,0.74,0.36,0.32-i*0.07),4)
 	for site in area.sites:
 		if site.fixed and not site.id.begins_with("garden") and not site.id.begins_with("tide") and not site.id.begins_with("heave") and not site.id.begins_with("spans") and not site.id.begins_with("pylons"):
 			_blob(c, site.at, 130.0, path if site.theme == area.theme else Maps.THEMES[site.theme].floor.lightened(0.09))

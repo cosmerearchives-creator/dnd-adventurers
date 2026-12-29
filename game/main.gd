@@ -4933,6 +4933,65 @@ func _adv_shots() -> void:
 		Bugs.atlas = null  # draw the shapes themselves, as when painting them once has failed
 	_new_run("beetle")
 	await get_tree().create_timer(1.5).timeout
+	if OS.get_cmdline_user_args().has("--terrain"):
+		for k in Arena.World.LOGS.size():
+			var mid: Vector2 = Arena.World.LOGS[k]
+			arena.me.pos = mid - Vector2(310,0)
+			arena.me.facing = Vector2.RIGHT
+			arena.cam.position = arena.me.pos
+			arena.map.follow(arena.me.pos)
+			for i in range(-200,201,10):
+				assert(arena.map.solid_at(mid+Vector2(i,0),20) == null)
+			assert(arena.map.solid_at(mid+Vector2(0,105),8) != null)
+			for mode in 3:
+				await _wait(0.25)
+				if k == 0:
+					await _shot("trail_%d" % mode)
+				arena.cycle_camera()
+			arena.me.pos = mid
+			arena.cycle_camera()
+			await _wait(0.3)
+			await _shot("inside_%d" % k)
+			arena.me.facing = Vector2.UP
+			await _wait(0.2)
+			var eye: Vector3 = arena.view3d.cam.global_position
+			var sample: Vector2 = Vector2(eye.x,eye.z) / arena.view3d.S
+			assert(arena.map.solid_at(sample, 8) == null)
+			assert(eye.y < arena.view3d.meadow.ceiling(sample))
+			assert(eye.y > arena.view3d._floor_at(sample))
+			arena.me.facing = Vector2.RIGHT
+			arena.cycle_camera()
+			arena.cycle_camera()
+		arena.me.pos = Vector2(-2650, 970)
+		arena.me.facing = Vector2.UP
+		arena.cam.position = arena.me.pos
+		for mode in 3:
+			await _wait(0.35)
+			await _shot("hills_%d" % mode)
+			arena.cycle_camera()
+		# Drive through both mouths using the local input path in each view.
+		for mode in 3:
+			var mid: Vector2 = Arena.World.LOGS[0]
+			arena.me.pos = mid - Vector2(182,0)
+			arena.me.facing = Vector2.RIGHT
+			arena.stick_vec = Vector2.RIGHT if mode == 0 else Vector2.UP
+			for step in 36:
+				await _wait(0.1)
+				if arena.me.pos.x > mid.x + 180:
+					break
+			arena.stick_vec = Vector2.ZERO
+			assert(arena.me.pos.x > mid.x + 180)
+			arena.cycle_camera()
+		arena.cycle_camera()
+		arena.load_area("warren", "")
+		await _wait(0.3)
+		assert(arena.view3d.meadow == null and arena.camera_mode() == 0)
+		arena.load_area("bloom", "")
+		await _wait(0.4)
+		assert(arena.view3d.meadow != null and arena.camera_mode() == 1)
+		print("BLOOM TERRAIN OK")
+		get_tree().quit()
+		return
 	if OS.get_cmdline_user_args().has("--combatviews"):
 		var foe = arena._make_foe("thorn_archer")
 		arena._place_sleeper(foe, arena.me.pos + arena.me.facing * 190, 0.0)

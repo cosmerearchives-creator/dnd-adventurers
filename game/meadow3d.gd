@@ -1,0 +1,261 @@
+extends RefCounted
+## The Bloom's visual relief never changes a spell's level or the navigation grid.
+const World = preload("res://world.gd")
+const S := 0.02
+const SHEAR := 0.577350269 # cotangent of the overhead camera pitch
+var horizon := ShaderMaterial.new()
+var far_plane: MeshInstance3D
+const GRID := Vector2i(361, 241)
+const HALF := Vector2(3600, 2400)
+var field := Image.create(GRID.x, GRID.y, false, Image.FORMAT_RF)
+const BARK := """
+shader_type spatial;
+uniform vec3 wood : source_color;
+varying vec3 local;
+void vertex(){ local = VERTEX; }
+void fragment(){
+	float x = local.x * 6.4;
+	float y = local.z + 0.08*sin(x*3.1+local.z*4.0) + 0.035*sin(x*7.0);
+	float grain = sin(y*32.0+x*1.5)*0.09 + sin(y*109.0+x*2.0)*0.05;
+	float split = smoothstep(0.88,1.0,sin(23.0*y+x)) * smoothstep(0.1,0.8,cos(x*3.0));
+	ALBEDO = wood * (0.8+grain-0.36*split);
+	ROUGHNESS = 0.95;
+}
+"""
+var roofs := Node3D.new()
+var beds := {}
+var towers := []
+var boom := 2.6
+var last_cell := Vector2i(-99, -99)
+var perspective := false
+
+
+func build(v, land: Dictionary) -> void:
+	# Keep cliffs, shafts, entrance lips and log walls on their authored datum.
+	field.fill(Color.WHITE)
+	for f in land.f + land.links:
+		if f.has("box"):
+			_level(f.box)
+		elif f.has("a"):
+			_level(Rect2(f.a, Vector2.ZERO).expand(f.b).grow(22))
+		elif f.t in ["leaves", "tree"]:
+			_level(Rect2(f.p, Vector2.ZERO).grow(f.r))
+	for mid in World.LOGS:
+		_level(Rect2(mid - Vector2(180, 135), Vector2(360,270)))
+	for y in GRID.y:
+		for x in GRID.x:
+			var p := (Vector2(x,y) * 20.0 - HALF) * S
+			var h := 1.12 * sin(p.x * 0.23 + sin(p.y * 0.27)) * cos(p.y * 0.32) + 0.48 * sin(p.x * 0.48 + p.y * 0.19)
+			field.set_pixel(x,y,Color(h * field.get_pixel(x,y).r, 0, 0))
+	v.ground_mat.set_shader_parameter("hills", ImageTexture.create_from_image(field))
+	_distant_ground(v)
+	v.scenery.add_child(roofs)
+	for mid in World.LOGS:
+		_tunnel(v, mid)
+	_flora(v, land)
+	# Each spire grows out of a solid boulder. Pick one per region.
+	var occupied := {}
+	for f in land.f:
+		if f.t != "rock" or f.r < 38:
+			continue
+		var cell := Vector2i(((f.p + HALF) / Vector2(1550,1350)).floor())
+		if occupied.has(cell):
+			continue
+		occupied[cell] = true
+		_spire(v, f.p, cell.x + 2 * cell.y)
+
+
+# Beyond the moving paint viewport only the silhouette and a muted base
+# colour are needed. Use the same height samples so the junction stays closed.
+func _distant_ground(v) -> void:
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+uniform sampler2D terrain : filter_linear, repeat_disable;
+uniform vec2 center;
+varying vec2 at;
+void vertex() {
+	at = VERTEX.xz;
+	VERTEX.y = textureLod(terrain, (at / 0.4 + vec2(180.5,120.5)) / vec2(361.0,241.0), 0.0).r - 0.045;
+}
+void fragment() {
+	vec2 gap = abs(at - center);
+	if (max(gap.x,gap.y) < 23.7) { discard; }
+	ALBEDO = vec3(0.22,0.36,0.12);
+}
+"""
+	horizon.shader = shader
+	horizon.set_shader_parameter("terrain",v.ground_mat.get_shader_parameter("hills"))
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(144,96)
+	plane.subdivide_width = 179
+	plane.subdivide_depth = 119
+	far_plane = v._add(plane,horizon,Vector3.ZERO,v.scenery)
+	far_plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	far_plane.extra_cull_margin = 2
+
+
+func _level(box: Rect2) -> void:
+	var lo := Vector2i(((box.position + HALF) / 20).floor()) - Vector2i(12,12)
+	var hi := Vector2i(((box.end + HALF) / 20).ceil()) + Vector2i(12,12)
+	for y in range(maxi(lo.y,0), mini(hi.y,GRID.y)):
+		for x in range(maxi(lo.x,0), mini(hi.x,GRID.x)):
+			var d := ((Vector2(x,y) * 20 - HALF - box.get_center()).abs() - box.size * 0.5).max(Vector2.ZERO)
+			field.set_pixel(x,y,Color(minf(field.get_pixel(x,y).r, smoothstep(38,225,d.length())),0,0))
+
+
+func height_at(p: Vector2) -> float:
+	var uv := ((p + HALF) / 20).clamp(Vector2.ZERO, Vector2(GRID) - Vector2(1.001,1.001))
+	var x := int(uv.x)
+	var y := int(uv.y)
+	return lerpf(lerpf(field.get_pixel(x,y).r, field.get_pixel(x+1,y).r, uv.x-x),
+		lerpf(field.get_pixel(x,y+1).r, field.get_pixel(x+1,y+1).r, uv.x-x), uv.y-y)
+
+
+func ceiling(p: Vector2) -> float:
+	for mid in World.LOGS:
+		var d: Vector2 = (p-mid).abs()
+		if d.x <= World.LOG_LENGTH * 0.5 + 8 and d.y < 115:
+			return 0.58 + 3.07 * sqrt(maxf(0, 1.0 - pow(d.y / World.LOG_RADIUS, 2)))
+	return INF
+
+
+func hits_roof(p: Vector2, y: float) -> bool:
+	return y > ceiling(p) - 0.25
+
+
+func ease_boom(limit: float, dt: float) -> float:
+	boom = minf(limit, boom + dt * 5)
+	return boom
+
+
+func follow(p: Vector2, close: bool) -> void:
+	var cell := Vector2i((p / 300).floor())
+	if cell == last_cell and perspective == close:
+		return
+	last_cell = cell
+	perspective = close
+	roofs.visible = close
+	far_plane.visible = close
+	for key in beds:
+		var bed: Node3D = beds[key]
+		bed.visible = (key - cell).length_squared() < 32
+		bed.get_child(0).visible = not close
+		bed.get_child(1).visible = close
+	for entry in towers:
+		var node: Node3D = entry[0]
+		var pos: Vector2 = entry[1]
+		node.position.y = height_at(pos)
+		node.position.z = pos.y*S + (0.0 if close else node.position.y*SHEAR)
+		node.scale = Vector3.ONE * (1.0 if close else 0.18)
+
+
+func _tunnel(v, mid: Vector2) -> void:
+	# Longitudinal bark staves with a thick exposed end grain at both mouths.
+	var root := Node3D.new()
+	roofs.add_child(root)
+	root.position = Vector3(mid.x*S,0,mid.y*S)
+	var mesh := BoxMesh.new()
+	var surface := Shader.new()
+	surface.code = BARK
+	var fronds := []
+	var count := 21
+	for i in count:
+		var angle := PI * (i + 0.5) / count
+		var normal := Vector3(0,sin(angle)/3.07,cos(angle)/2.1).normalized()
+		var at := Vector3(0,0.55 + 3.07*sin(angle),2.1*cos(angle))
+		var col := Color("62351e").lerp(Color("ad6d38"), fposmod(i*0.618,1.0))
+		var bark := ShaderMaterial.new()
+		bark.shader = surface
+		bark.set_shader_parameter("wood", col)
+		var plank: Node3D = v._add(mesh,bark,at,root)
+		plank.rotation.x = atan2(normal.z,normal.y)
+		plank.scale = Vector3(World.LOG_LENGTH*S,0.24,0.52)
+		if i == 0 or i == count-1:
+			# Seat both lower edges in the soil, including the seams between logs.
+			var foot: Node3D = v._add(mesh,bark,Vector3(0,0.39,at.z),root)
+			foot.scale = Vector3(World.LOG_LENGTH*S,0.82,0.38)
+		for side in [-1,1]:
+			var end: Node3D = v._add(mesh,v._mat(col.lightened(0.27)),at + Vector3.RIGHT * side * 3.2,root)
+			end.rotation.x = plank.rotation.x
+			end.scale = Vector3(0.09 + 0.003*(i%2),0.31,0.52)
+			if i < 3 or i > 17 or i % 5 == 0:
+				continue
+			for k in 4:
+				var h := 0.23 + 0.36 * absf(sin(i*5.7+k))
+				var xf: Transform3D = v._at(Vector2(side*3.28,at.z+0.11*k),at.y+0.15, k*2.4, PI + 0.3*sin(i), Vector3(h,h,h))
+				fronds.append([xf,Color.WHITE])
+	v._many(v._blade(0.15,0.42,Color("30521d"),Color("accf42")),v._mat(Color.WHITE,0.8,true),fronds,root)
+
+
+func _flora(v, land: Dictionary) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12345
+	var blade: Mesh = v._blade(0.094,0.54,Color("244f20"),Color("bada50"))
+	var mat: Material = v._mat(Color.WHITE,0.9,true)
+	var batches := {}
+	for i in 4400:
+		var p := Vector2(rng.randf_range(-3540,3540),rng.randf_range(-2340,2340))
+		var clear := false
+		for path in land.paths:
+			if Geometry2D.get_closest_point_to_segment(p,path[0],path[1]).distance_to(p) < 74:
+				clear = true
+				break
+		if clear or ceiling(p) < INF or v.map.solid_at(p,12) != null or v.map.height(p) != 0:
+			continue
+		var key := Vector2i((p / 300).floor())
+		if not batches.has(key):
+			batches[key] = [[],[]]
+		var h := rng.randf_range(0.16,0.61)
+		var color := Color("ffb3d2") if i%13 == 0 else Color.WHITE
+		var h0 := height_at(p)
+		for j in 7:
+			var size := Vector3(h*1.2,h,h) * rng.randf_range(0.6,1.12)
+			var xf: Transform3D = v._at(p*S,-0.02,j*2.4,rng.randf_range(0,0.65),size)
+			xf.origin.y += h0
+			batches[key][1].append([xf,color])
+			xf.origin.z += h0*SHEAR
+			batches[key][0].append([xf,color])
+	for key in batches:
+		var root := Node3D.new()
+		v.scenery.add_child(root)
+		beds[key] = root
+		for layer in 2:
+			v._many(blade,mat,batches[key][layer],root)
+			root.get_child(layer).name = "Hills" if layer else "Overhead"
+
+
+func _spire(v, p: Vector2, index: int) -> void:
+	var root := Node3D.new()
+	v.scenery.add_child(root)
+	root.position = Vector3(p.x*S,0,p.y*S)
+	towers.append([root,p])
+	var h := 8.0 + (index%4)*1.6
+	var stalk := CylinderMesh.new()
+	stalk.top_radius = 0.13
+	stalk.bottom_radius = 0.29
+	stalk.height = h
+	stalk.radial_segments = 10
+	var green: Material = v._mat(Color("608336"))
+	v._add(stalk,green,Vector3.UP*h*0.5,root)
+	var leaf: Mesh = v._blade(0.19,0.45,Color("325d26"),Color("97c94e"))
+	var leaves := []
+	for i in 5:
+		leaves.append([v._at(Vector2.ZERO,h*(0.24+i*0.115),2.4*i,0.82,Vector3.ONE*2.6), Color.WHITE])
+	v._many(leaf,v._mat(Color.WHITE,0.9,true),leaves,root)
+	var head := Node3D.new()
+	root.add_child(head)
+	head.position.y = h
+	head.rotation = Vector3(0.83,index*2.4,0)
+	var ball := SphereMesh.new()
+	ball.radial_segments = 14
+	ball.rings = 7
+	var petals: Material = v._mat([Color("ffe05a"), Color("ff779e"), Color("ede8ff")][index%3])
+	var ring := []
+	for i in 13:
+		var angle := TAU*i/13
+		var basis := Basis(Vector3.UP,-angle) * Basis(Vector3.BACK,0.15)
+		var xf := Transform3D(basis * Basis.from_scale(Vector3(2.7,0.44,0.96)),Vector3(cos(angle),0,sin(angle))*1.55)
+		ring.append([xf,Color.WHITE])
+	v._many(ball,petals,ring,head)
+	v._add(ball,v._mat(Color("c87119")),Vector3.UP*0.19,head).scale = Vector3(2.15,1.0,2.15)

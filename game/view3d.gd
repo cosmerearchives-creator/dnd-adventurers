@@ -16,6 +16,8 @@ const Brain = preload("res://brain.gd")
 const ModelSkin = preload("res://modelskin.gd")
 const Charge = preload("res://charge.gd")
 const Cinders = preload("res://cinders.gd")
+const Meadow = preload("res://meadow3d.gd")
+var meadow: RefCounted
 const Ground = preload("res://ground.gd")
 const Wells = preload("res://wells3d.gd")
 const Scenery = preload("res://scenery3d.gd")
@@ -52,9 +54,25 @@ uniform vec4 round_line[32];
 uniform float round_wide[32];
 uniform int squares = 0;
 uniform vec4 square[16];
+uniform sampler2D hills : filter_linear, repeat_disable;
+uniform bool meadow = false;
+uniform float shear = 0.0;
+varying float hillside;
+float hill(vec2 p) {
+	return textureLod(hills, (p / 0.4 + vec2(180.5,120.5)) / vec2(361.0,241.0), 0.0).r;
+}
 varying vec3 world;
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	hillside = 1.0;
+	if (meadow) {
+		float h = hill(world.xz);
+		vec2 slope = vec2(hill(world.xz+vec2(0.4,0.0)),hill(world.xz+vec2(0.0,0.4))) - h;
+		hillside = clamp(1.0 + dot(slope,vec2(1.7,2.4)) + 0.09*h,0.58,1.32);
+		VERTEX.y += h;
+		// Move uphill vertices along the overhead sightline so rings stay registered.
+		VERTEX.z += h * shear / rect.w;
+	}
 }
 void fragment() {
 	vec2 at = world.xz;
@@ -117,7 +135,7 @@ void fragment() {
 		}
 	}
 	float lumps = dot(texture(detail, world.xz / 7.7).rgb, vec3(0.33));
-	ALBEDO = c.rgb * shade * relief * mix(1.0, lumps * 2.9, grain);
+	ALBEDO = c.rgb * shade * relief * hillside * mix(1.0, lumps * 2.9, grain);
 	if (grain > 0.0) {
 		NORMAL_MAP = texture(bumps, world.xz / 7.7).rgb;
 		NORMAL_MAP_DEPTH = grain * 1.6;
@@ -266,10 +284,14 @@ func follow(eye: Camera2D, view: Vector2) -> void:
 	if not ground_eye.is_empty():
 		paint_rect = Rect2(-750, -480, 1500, 960)  # the whole stage, not just what the game's camera sees
 		zoom = 1.35
+	if meadow:
+		ground_mat.set_shader_parameter("shear", 0.0 if close_view else Meadow.SHEAR)
+		meadow.follow(arena.me.pos, close_view)
 	if close_view:
 		paint_rect = Rect2(arena.me.pos - Vector2(1200, 1200), Vector2(2400, 2400))
 		zoom = 0.75
 		_follow_bug(mode)
+		meadow.horizon.set_shader_parameter("center", arena.me.pos * S)
 	_frame(paint, floor_plane, ground_mat, paint_rect, zoom)
 	top_mat.set_shader_parameter("rect", ground_mat.get_shader_parameter("rect"))
 	# The lower plane is seen lower on the screen than the ground, so it is centred further back.
@@ -390,11 +412,17 @@ func _follow_bug(mode: int) -> void:
 		var reach := 0.0
 		for i in range(1, 27):
 			var sample := p - f * (i * 5.0)
-			if map.solid_at(sample, 8.0) != null or _floor_at(sample) > head.y + reach * 0.65 - 0.12:
+			if map.solid_at(sample, 10.0) != null or _floor_at(sample) > head.y + reach * 0.65 - 0.12:
+				break
+			if meadow and meadow.hits_roof(sample, head.y + 1.25 + i * 0.038):
 				break
 			reach = i * 5.0 * S
+		if meadow:
+			reach = meadow.ease_boom(reach, get_process_delta_time())
 		eye += Vector3.UP * (1.25 + reach * 0.38) - forward * reach
-		pitch = 1.25 / (reach + 0.4) + 0.12
+		if meadow:
+			eye.y = minf(eye.y, meadow.ceiling(Vector2(eye.x, eye.z) / S) - 0.2)
+		pitch = (eye.y - head.y) / (reach + 1.5) + 0.12
 	cam.projection = Camera3D.PROJECTION_PERSPECTIVE
 	cam.fov = 72.0
 	cam.look_at_from_position(eye, eye + forward - Vector3.UP * pitch)
@@ -407,7 +435,7 @@ func _sky() -> void:
 	bloom_env.ambient_light_energy = 0.72
 	bloom_env.fog_enabled = true
 	bloom_env.fog_light_color = Color("aedbe1")
-	bloom_env.fog_density = 0.048
+	bloom_env.fog_density = 0.037
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.05, 0.04, 0.06)
@@ -453,6 +481,15 @@ func _build() -> void:
 	skirt = null
 	shapes = []
 	built_radius = map.radius
+	meadow = null
+	ground_mat.set_shader_parameter("meadow", area == "bloom")
+	var plane: PlaneMesh = floor_plane.mesh
+	plane.subdivide_width = 119 if area == "bloom" else 0
+	plane.subdivide_depth = plane.subdivide_width
+	floor_plane.extra_cull_margin = 3.0
+	if area == "bloom":
+		meadow = Meadow.new()
+		meadow.build(self, World.AREAS.bloom)
 	if arena.adventure:
 		return
 	var k: float = map.radius / 345.0
@@ -764,6 +801,10 @@ func _sync_things() -> void:
 		if not things.has(key):
 			things[key] = _make_thing(f)
 		var node: Node3D = things[key]
+		if meadow and kind in ["rock", "tree", "leaves"]:
+			node.position.y = _hill(f.p) - (0.05 if kind == "rock" else 0.0)
+			if kind == "rock":
+				node.position.z = f.p.y * S + _shift(f.p)
 		if kind == "wall":
 			node.visible = map.standing(f)
 		elif kind == "stun" or kind == "node":
@@ -1188,6 +1229,7 @@ func _sync_left_behind() -> void:
 			shell.node.position = Vector3(h.x * S, _floor_at(Vector2(h.x, h.y)) + 0.1, h.y * S)
 			shell.node.rotation.y = -(float(h.a) + PI / 2.0)
 			shells[key] = shell.node
+		shells[key].position.z = h.y * S + _shift(Vector2(h.x, h.y))
 	for key in shells.keys():
 		if not live.has(key):
 			shells[key].queue_free()
@@ -1216,6 +1258,7 @@ func _sync_left_behind() -> void:
 				piece.rotation.y = -TAU * i / 3.0
 			heap.position = Vector3(d.x * S, _floor_at(Vector2(d.x, d.y)) + 0.04, d.y * S)
 			drops[key] = heap
+		drops[key].position.z = d.y * S + _shift(Vector2(d.x, d.y))
 		drops[key].rotation.y = map.time * 0.6  # turning, so that it catches the eye
 	for key in drops.keys():
 		if not live.has(key):
@@ -1306,8 +1349,14 @@ func _sync_husk() -> void:
 
 
 ## How high the ground stands under a point.
+func _hill(p: Vector2) -> float:
+	return meadow.height_at(p) if meadow else 0.0
+
+func _shift(p: Vector2) -> float:
+	return _hill(p) * Meadow.SHEAR if meadow and not close_view else 0.0
+
 func _floor_at(p: Vector2) -> float:
-	return maxf(0.0, float(map.height(p))) * LEVEL
+	return _hill(p) + maxf(0.0, float(map.height(p))) * LEVEL
 
 
 # ---------------------------------------------------------------- the bugs
@@ -1373,7 +1422,7 @@ func _pose(a, b: Dictionary, watcher) -> void:
 	elif a.kind in ENEMIES:
 		size = a.radius / 20.0 * Bugs.MONSTER_SCALE * S  # as big as its flat sprite
 	node.scale = Vector3.ONE * size
-	node.position = Vector3(a.pos.x * S, a.lift * S + _floor_at(a.pos) + 0.28, a.pos.y * S)
+	node.position = Vector3(a.pos.x * S, a.lift * S + _floor_at(a.pos) + 0.28, a.pos.y * S + _shift(a.pos))
 	node.rotation.y = -(a.look.angle() + PI / 2.0)  # models face -Z
 	var concealed: bool = a.team != watcher.team and ((a.cloak_t > 0.0 and a.pos.distance_to(watcher.pos) > 95.0)
 		or (map.glow != null and a.hidden and a.pos.distance_to(watcher.pos) > Brain.HIDDEN_SIGHT))
@@ -1498,7 +1547,7 @@ func _sync_stamps() -> void:
 			var ground: float = -DEEP if beyond else _floor_at(xf.origin)
 			order += 1
 			placed[id][2].append(Transform3D(Basis(Vector3(xf.x.x, 0, xf.x.y) * S, Vector3(0, tall * S, 0), Vector3(xf.y.x, 0, xf.y.y) * S),
-				Vector3(xf.origin.x * S, ground - float(_sprite(key).low) * tall * S + 0.01 + order * 0.0004, xf.origin.y * S)))
+				Vector3(xf.origin.x * S, ground - float(_sprite(key).low) * tall * S + 0.01 + order * 0.0004, xf.origin.y * S + _shift(xf.origin))))
 	for id in placed:
 		if not stamped.has(id):
 			stamped[id] = _batch(placed[id][0], placed[id][1])
