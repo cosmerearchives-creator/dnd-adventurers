@@ -329,7 +329,7 @@ static func _model_at(c: CanvasItem, key: String, p: Vector2, wide: float) -> bo
 	if not bugs.world3d.has(c) or not bugs.has_model(key):
 		return false
 	var k := wide / 100.0
-	bugs.world3d[c].append([key, Transform2D(Vector2(k, 0), Vector2(0, k), p), Color.WHITE])
+	bugs.world3d[c].append([key, Transform2D(Vector2(k, 0), Vector2(0, k), p), Color.WHITE, 0.0])
 	return true
 
 
