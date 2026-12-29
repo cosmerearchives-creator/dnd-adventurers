@@ -107,6 +107,9 @@ func _ready() -> void:
 	if args.has("--monstershots"):
 		_monster_shots.call_deferred()
 		return
+	if args.has("--fpshots"):
+		_fp_shots.call_deferred()
+		return
 	if args.has("--maptest"):
 		_map_test.call_deferred()
 		return
@@ -5292,6 +5295,35 @@ func _big_test() -> void:
 		pair[1].sort()
 		print("BIG %s: usual %.2f ms, one in a hundred %.2f ms, worst %.2f ms" % [pair[0], pair[1][pair[1].size() / 2], pair[1][int(pair[1].size() * 0.99)], pair[1][-1]])
 	print("BIG most bugs on the map at once: %d" % most)
+	get_tree().quit()
+
+
+## godot --path game -- --fpshots   a few stages seen from a bug's height, to judge them for first person.
+## Not playable: the flat overlays (rings, shots, health bars) are left out, as they do not fit that view.
+func _fp_shots() -> void:
+	shots = true
+	Game.persist = false
+	levels = []
+	bases = ["fire", "plasma", "grass"]
+	await _wait(1.0)
+	run_maps = Maps.ids()
+	while run_maps.size() % Data.ROUNDS.size() != 0:
+		run_maps.append(run_maps[0])
+	for id in ["grass", "pools", "breathing", "lightsout", "gates", "loom", "rivers", "antbridges"]:
+		round_index = 2
+		run_maps[round_index] = id
+		kits = [Data.kit("fire"), Data.kit("plasma"), Data.kit("grass")]
+		if arena:
+			arena.queue_free()
+		start_round()
+		arena.finished.disconnect(_on_round_finished)
+		await _wait(3.0)
+		arena.self_modulate = Color(1, 1, 1, 0)
+		arena.cover_layer.visible = false
+		arena.hud.visible = false
+		arena.view3d.ground_eye = [Vector2(-330, 120), -0.35]
+		await _wait(0.6)
+		await _shot("ground_%s" % id)
 	get_tree().quit()
 
 

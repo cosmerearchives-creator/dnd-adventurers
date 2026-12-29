@@ -114,6 +114,7 @@ var dim_mat: StandardMaterial3D
 var stamped := {}         # "key colour" -> [MultiMeshInstance3D] where the flat game would stamp sprites
 var sprites := {}         # key -> {"scene", "low", "mats"}
 var husk: Node3D
+var ground_eye: Array = []  # [spot, heading]: a look from a bug's height, to judge the stages (--groundshots)
 var wells: Node3D         # pits, pools, whirlpools and webs
 
 
@@ -204,6 +205,9 @@ func follow(eye: Camera2D, view: Vector2) -> void:
 
 	var seen := Vector2(view.x / zoom, view.y / (zoom * SQUASH)) + Vector2.ONE * MARGIN * 2.0
 	paint_rect = Rect2(centre - seen / 2.0, seen)
+	if not ground_eye.is_empty():
+		paint_rect = Rect2(-750, -480, 1500, 960)  # the whole stage, not just what the game's camera sees
+		zoom = 1.35
 	_frame(paint, floor_plane, ground_mat, paint_rect, zoom)
 	top_mat.set_shader_parameter("rect", ground_mat.get_shader_parameter("rect"))
 	# The lower plane is seen lower on the screen than the ground, so it is centred further back.
@@ -212,7 +216,11 @@ func follow(eye: Camera2D, view: Vector2) -> void:
 	behind_plane.visible = not arena.adventure
 	if not arena.adventure:
 		behind_rect = Rect2(centre - Vector2(0, drop) - wide / 2.0, wide)
+		if not ground_eye.is_empty():
+			behind_rect = Rect2(-1700, -1300, 3400, 2600)
 		_frame(behind, behind_plane, behind_mat, behind_rect, zoom * 0.6)
+	if not ground_eye.is_empty():
+		_stand(ground_eye[0], ground_eye[1])
 
 	if skirt != null and built_radius > 0.0:
 		var k: float = map.radius / built_radius
@@ -227,6 +235,16 @@ func follow(eye: Camera2D, view: Vector2) -> void:
 	_sync_husk()
 	_sync_bugs()
 	_sync_stamps()
+
+
+## Puts the camera where a bug's eyes would be.
+func _stand(spot: Vector2, heading: float) -> void:
+	cam.projection = Camera3D.PROJECTION_PERSPECTIVE
+	cam.fov = 75.0
+	cam.near = 0.05
+	var from := Vector3(spot.x * S, 0.55, spot.y * S)
+	var way := Vector2.from_angle(heading)
+	cam.look_at_from_position(from, from + Vector3(way.x, -0.12, way.y))
 
 
 func _frame(v: SubViewport, plane: MeshInstance3D, mat: ShaderMaterial, rect: Rect2, zoom: float) -> void:
