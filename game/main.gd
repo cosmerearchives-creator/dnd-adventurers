@@ -1211,6 +1211,10 @@ func _new_run(el: String, slot := "adventure") -> void:
 func start_adventure(slot := "adventure") -> void:
 	var adv := Run.saved(slot)
 	_clear_screen()
+	# The map layouts are shared: a run left running would read the new run's camps as its own.
+	if is_instance_valid(arena):
+		arena.process_mode = Node.PROCESS_MODE_DISABLED
+		arena.queue_free()
 	arena = Arena.new()
 	arena.adventure = true
 	arena.adv = adv
@@ -4227,14 +4231,16 @@ func _run_test() -> void:
 	await _leaf_check()
 	_new_run("earth")
 	await _wait(0.3)
+	_check("starting a run puts the last one away", get_children().filter(func(n): return n is Arena and not n.is_queued_for_deletion()).size() == 1)
 	var adv: Dictionary = arena.adv
 	_check("you are alone with one ability", arena.actors.filter(func(a): return a.team == 0).size() == 1 and Run.owned(adv) == 1 and arena.me.spells[0] == "pebble_flick")
 	_check("a run starts in the large world", arena.area == "bloom" and arena.place == "The Crossroads")
 	_to_meadow(Vector2(-700, 1750))
 	await _wait(0.4)
+	# The nearest one: a neighbouring site's rival can be loaded at the edge of reach.
 	var novice = null
 	for a in arena.actors:
-		if a.team == 1 and a.kind == "wizard":
+		if a.team == 1 and a.kind == "wizard" and (novice == null or a.pos.distance_to(arena.me.pos) < novice.pos.distance_to(arena.me.pos)):
 			novice = a
 	_check("the first rival is another kind with one ability", novice != null and novice.element != "earth" and novice.spells.filter(func(id): return id != "").size() == 1)
 	arena.dot(novice, 1000.0, Color.WHITE)
@@ -4586,6 +4592,14 @@ func _growth_test() -> void:
 
 
 ## The points of interest, each tried the way a player meets it.
+## Swaps the Bloom's camps under a loaded map, which keeps its own index of them.
+func _set_camps(camps: Array) -> void:
+	Arena.World.AREAS.bloom.camps = camps
+	arena.map.chunk_camps.clear()
+	arena.map.index_camps(camps)
+	arena.map.anchors.clear()
+
+
 func _sites_test() -> void:
 	var World = Arena.World
 	# What every layout must hold.
@@ -4613,7 +4627,7 @@ func _sites_test() -> void:
 	var stage := func(kind: String) -> Dictionary:
 		var spot := {"id": "test " + kind, "kind": kind, "at": arena.map.safe_spot(Vector2(-700, 1700))}
 		World.AREAS.bloom.spots = [spot]
-		World.AREAS.bloom.camps = []
+		_set_camps([])
 		alone.call()
 		arena.me.pos = spot.at + Vector2(0, 160)
 		arena.me.placed = false
@@ -4638,7 +4652,7 @@ func _sites_test() -> void:
 	# The mound.
 	alone.call()
 	World.AREAS.bloom.spots = []
-	World.AREAS.bloom.camps = [[-700, 1700, {"mound": 1}, "mound"]]
+	_set_camps([[-700, 1700, {"mound": 1}, "mound"]])
 	w.cleared.clear()
 	arena.me.pos = Vector2(-700, 1950)
 	await _wait(0.5)
@@ -5142,7 +5156,7 @@ func _adv_shots() -> void:
 	arena.me.reborn_t = 9.0
 	await get_tree().create_timer(2.5).timeout
 	await _shot("adv_mound")
-	World.AREAS.bloom.camps = []
+	_set_camps([])
 	for kind in ["well", "husk", "egg", "snail", "stone"]:
 		World.AREAS.bloom.spots = [{"id": "shot " + kind, "kind": kind, "at": at}]
 		if kind == "stone":
