@@ -194,6 +194,6 @@ func follow(focus: Vector2, close: bool) -> void:
 	roof.visible = close
 	# Stepped, so the hanging rock stays put as you walk beneath it.
 	roof.position = Vector3(snappedf(focus.x * S, 10.0), 0.0, snappedf(focus.y * S, 10.0))
-	var me: Vector2 = view.arena.me.pos
+	var me: Vector2 = view.arena.watched().pos
 	lamp.position = Vector3(me.x * S, 1.6, me.y * S)
 	view.cam.environment = air

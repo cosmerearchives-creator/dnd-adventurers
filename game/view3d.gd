@@ -283,6 +283,9 @@ func follow(eye: Camera2D, view: Vector2) -> void:
 	eye.zoom.y = eye.zoom.x * SQUASH
 	var zoom: float = eye.zoom.x
 	var centre := eye.get_screen_center_position()
+	var seen_by = arena.watched()
+	if close_view:
+		centre = seen_by.pos
 	var at := centre * S
 	var look := Vector3(at.x, 0, at.y)
 	var back := Vector3(0, sin(deg_to_rad(PITCH)), cos(deg_to_rad(PITCH)))
@@ -298,18 +301,22 @@ func follow(eye: Camera2D, view: Vector2) -> void:
 		ground_mat.set_shader_parameter("shear", 0.0 if close_view else Meadow.SHEAR)
 		meadow.follow(self, close_view)
 		if meadow.wild:
-			meadow.wild.air(arena.me.pos if close_view else centre, bloom_env)
+			meadow.wild.air(centre, bloom_env)
 		elif close_view:
 			bloom_env.background_color = Color("aedbe1")
 			bloom_env.fog_light_color = Color("aedbe1")
+	elif close_view:
+		var air := _air()
+		bloom_env.background_color = air
+		bloom_env.fog_light_color = air
 	if close_view:
-		paint_rect = Rect2(arena.me.pos - Vector2(1200, 1200), Vector2(2400, 2400))
+		paint_rect = Rect2(centre - Vector2(1200, 1200), Vector2(2400, 2400))
 		zoom = 0.75
 		_follow_bug(mode)
 	if close_view and meadow:
-		meadow.horizon.set_shader_parameter("center", arena.me.pos * S)
+		meadow.horizon.set_shader_parameter("center", centre * S)
 	if under:
-		under.follow(arena.me.pos if close_view else centre, close_view)
+		under.follow(centre, close_view)
 	_frame(paint, floor_plane, ground_mat, paint_rect, zoom)
 	top_mat.set_shader_parameter("rect", ground_mat.get_shader_parameter("rect"))
 	# The lower plane is seen lower on the screen than the ground, so it is centred further back.
@@ -318,7 +325,7 @@ func follow(eye: Camera2D, view: Vector2) -> void:
 	behind_plane.visible = not arena.adventure
 	if not arena.adventure:
 		behind_rect = Rect2(centre - Vector2(0, drop) - wide / 2.0, wide)
-		if not ground_eye.is_empty():
+		if not ground_eye.is_empty() or close_view:  # seen from the floor, the depths stretch all round
 			behind_rect = Rect2(-1700, -1300, 3400, 2600)
 		_frame(behind, behind_plane, behind_mat, behind_rect, zoom * 0.6)
 	if not ground_eye.is_empty():
@@ -327,6 +334,8 @@ func follow(eye: Camera2D, view: Vector2) -> void:
 	if skirt != null and built_radius > 0.0:
 		var k: float = map.radius / built_radius
 		skirt.scale = Vector3(k, 1, k)
+	if surround != null:
+		surround.follow(arena, centre, close_view)
 	_sync_things()
 	_sync_links()
 	_sync_herd()
@@ -414,11 +423,21 @@ func _sync_projectiles() -> void:
 	for i in range(used, missiles.size()):
 		missiles[i].visible = false
 
+const Surround = preload("res://surround3d.gd")
+var surround: RefCounted = null
 var bloom_env := Environment.new()
 var close_view := false
 
+## The sky or the dark round a stage, for the views that can see it.
+func _air() -> Color:
+	if map.theme in ["sky", "meadow", "grove", "garden"]:
+		return Color("aedbe1")
+	var floor_tone: Color = load("res://maps.gd").THEMES.get(map.theme, {}).get("floor", Color(0.3, 0.25, 0.3))
+	return floor_tone.darkened(0.45)
+
+
 func _follow_bug(mode: int) -> void:
-	var bug = arena.me
+	var bug = arena.watched()
 	var p: Vector2 = bug.pos
 	var f: Vector2 = bug.facing.normalized()
 	var head := Vector3(p.x * S, _floor_at(p) + bug.lift * S + 0.56, p.y * S)
@@ -520,7 +539,12 @@ func _build() -> void:
 			var tint: Color = meadow.Wilds.GROUND[i + meadow.region]
 			ground_mat.set_shader_parameter("tint_" + "abcd"[i], Vector3(tint.r, tint.g, tint.b))
 	if arena.adventure:
+		var cave: bool = not World.large(area) and under == null
+		surround = Surround.new()
+		var tone: Color = _earth_colour() if not World.EDGE.has(map.theme) else World.EDGE[map.theme].lightened(0.3)
+		surround.build(scenery, tone, cave, meadow == null and under == null and not cave)
 		return
+	surround = null
 	var k: float = map.radius / 345.0
 	for shape in map.shapes:
 		var piece := PackedVector2Array()
@@ -1471,7 +1495,7 @@ func _pose(a, b: Dictionary, watcher) -> void:
 	node.rotation.y = -(a.look.angle() + PI / 2.0)  # models face -Z
 	var concealed: bool = a.team != watcher.team and ((a.cloak_t > 0.0 and a.pos.distance_to(watcher.pos) > 95.0)
 		or (map.glow != null and a.hidden and a.pos.distance_to(watcher.pos) > Brain.HIDDEN_SIGHT))
-	node.visible = not (a == watcher and arena.camera_mode() == 2) and not concealed and not a.under and not a.buried
+	node.visible = not (a == arena.watched() and arena.camera_mode() == 2) and not concealed and not a.under and not a.buried
 	var walking: bool = a.move != Vector2.ZERO
 	var t: float = a.anim
 	for i in b.legs.size():
@@ -1512,6 +1536,7 @@ func _sprite(key: String) -> Dictionary:
 	var probe: Node3D = scene.instantiate()
 	ModelSkin.dress(probe)
 	var low := 0.0
+	var foot := 0.0  # how far it reaches towards the bottom of the screen: its feet, stood on end
 	var parts: Array = []
 	for mesh in probe.find_children("*", "MeshInstance3D", true, false):
 		var local := Transform3D.IDENTITY
@@ -1520,6 +1545,7 @@ func _sprite(key: String) -> Dictionary:
 			local = up.transform * local
 			up = up.get_parent()
 		low = minf(low, (local * mesh.mesh.get_aabb()).position.y)
+		foot = maxf(foot, (local * mesh.mesh.get_aabb()).end.z)
 		var copy: Mesh = mesh.mesh.duplicate()
 		for i in copy.get_surface_count():
 			var mat := _dyed(key, copy.surface_get_material(i))
@@ -1527,7 +1553,7 @@ func _sprite(key: String) -> Dictionary:
 			copy.surface_set_material(i, mat)
 		parts.append([copy, local])
 	probe.free()
-	sprites[key] = {"low": low, "parts": parts}
+	sprites[key] = {"low": low, "foot": foot, "parts": parts}
 	return sprites[key]
 
 
@@ -1591,6 +1617,12 @@ func _sync_stamps() -> void:
 			var tall := sqrt(absf(xf.determinant()))
 			var ground: float = -DEEP if beyond else _floor_at(xf.origin)
 			order += 1
+			if close_view and key == "prop_practice_dummy/top":
+				# Stood on end and turned to you: flat on its back it reads as a fallen log.
+				var toward: Vector2 = arena.watched().pos - xf.origin
+				var up := Basis(Vector3.UP, atan2(toward.x, toward.y)) * Basis(Vector3.RIGHT, PI / 2.0) * Basis.from_scale(Vector3(xf.x.length(), tall, xf.y.length()) * S)
+				placed[id][2].append(Transform3D(up, Vector3(xf.origin.x * S, ground + float(_sprite(key).foot) * xf.y.length() * S, xf.origin.y * S)))
+				continue
 			placed[id][2].append(Transform3D(Basis(Vector3(xf.x.x, 0, xf.x.y) * S, Vector3(0, tall * S, 0), Vector3(xf.y.x, 0, xf.y.y) * S),
 				Vector3(xf.origin.x * S, ground + float(s[3]) - float(_sprite(key).low) * tall * S + 0.01 + order * 0.0004, xf.origin.y * S + _shift(xf.origin))))
 	for id in placed:

@@ -94,22 +94,23 @@ func _threat(a, origin: Vector2, center: Vector2) -> void:
 
 func _combat(a) -> void:
 	var camera: Camera3D = a.view3d.cam
+	var eyes = a.watched()  # a teammate, while you are out: no sight or warnings of your own then
 	var center := get_viewport_rect().size * 0.5
 	var candidates := []
 	var warning := ""
 	for bug in a.actors:
-		if bug == a.me or not bug.alive or bug.under or bug.buried or bug.kind == "errand":
+		if bug == eyes or not bug.alive or bug.under or bug.buried or bug.kind == "errand":
 			continue
-		var gap: float = bug.pos.distance_to(a.me.pos)
+		var gap: float = bug.pos.distance_to(eyes.pos)
 		if gap > 750 or (bug.team != a.me.team and bug.cloak_t > 0 and gap > 95):
 			continue
 		if bug.team != a.me.team and gap < 480 and (bug.casting >= 0 or bug.mind.has("aim") or bug.windup > 0 or bug.rush_t > 0):
 			_threat(a, bug.pos, center)
 			if bug.kind == "leaf_nipper" and gap < 90:
 				warning = "BITE"
-		if not a.map.blocked(a.me.pos, bug.pos):
+		if not a.map.blocked(eyes.pos, bug.pos):
 			candidates.append(bug)
-	var sight := _sight(a, candidates)
+	var sight := _sight(a, candidates) if a.me.alive else {"target": null, "point": eyes.pos, "path": []}
 	for bug in candidates:
 		var head: Vector3 = a.view3d.combat_point(bug.pos, (bug.lift + bug.radius * 1.7 + 14) * a.view3d.S)
 		if camera.is_position_behind(head):
@@ -139,7 +140,7 @@ func _combat(a) -> void:
 		if camera.is_position_in_frustum(dot):
 			draw_circle(camera.unproject_position(dot), 2, Color(1,1,1,0.65))
 	var point: Vector3 = a.view3d.combat_point(sight.point, 0.36)
-	if not camera.is_position_behind(point):
+	if a.me.alive and not camera.is_position_behind(point):
 		var cross := camera.unproject_position(point)
 		for i in 4:
 			var axis := Vector2.RIGHT.rotated(i * PI / 2)

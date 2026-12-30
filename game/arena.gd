@@ -280,6 +280,7 @@ func _ready() -> void:
 		view3d.paint.add_child(floor_layer)
 		for canvas in [self, lava_layer, platform_layer, floor_layer, cover_layer]:
 			Bugs.world3d[canvas] = []
+	bloom_camera = clampi(int(Game.data.get("camera", 0)), 0, 2)
 	cam = Camera2D.new()
 	add_child(cam)
 	cam.make_current()
@@ -303,7 +304,6 @@ func _ready() -> void:
 		me.hp = me.max_hp * clampf(float(adv.hp), 0.05, 1.0)
 		World.prepare(int(adv.seed), Run.world_key(adv) == "first_meadow")
 		var w := world_state()
-		bloom_camera = clampi(int(adv.get("bloom_camera", 0)), 0, 2)
 		if World.large(w.at) and w.has("heading"):
 			me.facing = Vector2.from_angle(float(w.heading))
 			me.look = me.facing
@@ -2156,7 +2156,7 @@ const PAD_BUTTONS := [JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_B, JOY_BUTTON_LEFT_
 var bloom_camera := 0
 
 func can_switch_camera() -> bool:
-	return adventure and area in ["bloom", "first_meadow", "woodland", "marsh", "underroot"] and view3d != null
+	return view3d != null  # every mode and area; only flat graphics has no close views
 
 func camera_mode() -> int:
 	return bloom_camera if can_switch_camera() else 0
@@ -2164,6 +2164,17 @@ func camera_mode() -> int:
 func cycle_camera() -> void:
 	if can_switch_camera() and not paused:
 		bloom_camera = (bloom_camera + 1) % 3
+		Game.data["camera"] = bloom_camera
+		Game.save()
+
+## Whose eyes the close views use: yours, or while you are out, a teammate still standing.
+func watched():
+	if me != null and me.alive:
+		return me
+	for a in actors:
+		if a.alive and a.team == me.team and a.kind == "wizard":
+			return a
+	return me
 
 func _read_local() -> void:
 	var v := Vector2.ZERO
@@ -2520,6 +2531,13 @@ func _draw_ground(c: CanvasItem, view: Rect2) -> void:
 		Bosses.draw_warning(c, boss_ref, map)
 	if camera_mode() != 0:
 		_draw_effects(c, view)
+		# What the flat view paints over everything lies on the ground in the close ones.
+		if map.shore:
+			map.shore.over(c, map)
+		if map.id == "queenhall":
+			map.colony.orders(c, map.time)
+		if map.webbed():
+			Silk.draw_over(c, map, time)
 		for bug in actors:
 			if not bug.alive or not view.has_point(bug.pos):
 				continue
@@ -2586,7 +2604,7 @@ func _draw() -> void:
 	if camera_mode() != 0:
 		view = view3d.paint_rect
 	if life != null:
-		life.draw(self, view, me.pos if camera_mode() != 0 else cam.position)
+		life.draw(self, view, watched().pos if camera_mode() != 0 else cam.position)
 	if land_finds():
 		if view3d == null:
 			Discovery.draw_standing(self, World.AREAS[area], world_state(), view, time)
@@ -2621,7 +2639,7 @@ func _draw() -> void:
 					break
 			draw_string_outline(ThemeDB.fallback_font, a.pos + Vector2(-55, 49), label, HORIZONTAL_ALIGNMENT_CENTER, 110, 15, 4, Color.BLACK)
 			draw_string(ThemeDB.fallback_font, a.pos + Vector2(-55, 49), label, HORIZONTAL_ALIGNMENT_CENTER, 110, 15, Maps.Glow.MINT)
-	if map.webbed():
+	if map.webbed() and camera_mode() == 0:
 		Silk.draw_over(self, map, time)
 	if me.alive and me.force_t <= 0.0 and Growth.has_trait(me, "gun"):
 		# The right claw is ready to throw someone twice as far.
@@ -2945,7 +2963,6 @@ func _snapshot_camps() -> void:
 	if me == host_me and me.alive:
 		adv.world.spot = [me.pos.x, me.pos.y]
 		adv.world.heading = me.facing.angle()
-		adv.bloom_camera = bloom_camera
 
 
 func _within(points: Array, p: Vector2, reach: Vector2) -> bool:

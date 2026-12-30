@@ -189,7 +189,7 @@ func follow(v, close: bool) -> void:
 		if not beds.has(key):
 			_flora(v, key, close)
 	if wild:
-		wild.follow(v.arena.ground_tiles.keys(), v.arena.me.pos if close else v.arena.cam.position, close)
+		wild.follow(v.arena.ground_tiles.keys(), v.arena.watched().pos if close else v.arena.cam.position, close)
 	if perspective == int(close):
 		return
 	perspective = int(close)

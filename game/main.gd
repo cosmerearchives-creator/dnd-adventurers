@@ -171,6 +171,9 @@ func _ready() -> void:
 	if args.has("--depthstest") or args.has("--depthsshots"):
 		_depths_test.call_deferred(args.has("--depthsshots"))
 		return
+	if args.has("--camtour"):
+		_cam_tour.call_deferred()
+		return
 	if args.has("--latershots"):
 		_later_shots.call_deferred()
 	if args.has("--bossshots"):
@@ -3366,6 +3369,83 @@ func _depths_test(capture:bool) -> void:
 	get_tree().quit()
 
 
+## Every map and area in all three views, one picture each, to look them over. `--camtour`, or
+## `--camtour maps` / `areas` / `dens` / `modes` for part of it.
+func _cam_tour() -> void:
+	shots = true
+	Game.persist = false
+	var only: Array = Array(OS.get_cmdline_user_args()).filter(func(a): return a in ["maps", "areas", "dens", "modes"])
+	var want := func(part: String): return only.is_empty() or part in only
+	await _wait(1.0)
+	var look := func(label: String):
+		for mode in 3:
+			arena.bloom_camera = mode
+			arena.banner_t = 0.0
+			arena.fade = 0.0
+			arena.intro_t = 0.0
+			arena.me.alive = true
+			arena.me.hp = arena.me.max_hp
+			arena.me.reborn_t = 99.0
+			await _wait(0.7)
+			await _shot("cam_%s_%d" % [label, mode])
+		print("CAM ", label, " draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	if want.call("maps"):
+		levels = []
+		bases = ["fire", "plasma", "grass"]
+		run_maps = Maps.ids()
+		while run_maps.size() % Data.ROUNDS.size() != 0:
+			run_maps.append(run_maps[0])
+		var all: Array = Maps.ids()
+		for i in all.size():
+			round_index = 2
+			run_maps[round_index] = all[i]
+			kits = [Data.kit("fire"), Data.kit("plasma"), Data.kit("grass")]
+			if arena:
+				arena.queue_free()
+			start_round()
+			arena.finished.disconnect(_on_round_finished)
+			await _wait(0.6)
+			await look.call("map_" + all[i])
+	if want.call("areas"):
+		for key in Arena.World.LATER:
+			var def: Dictionary = Arena.World.LATER[key]
+			_to_world(key, "beetle", def.tide, Vector2(0, 330))
+			await _wait(1.0)
+			await look.call("area_" + key)
+		for pair in [["ember", Vector2(0, 200)], ["bloom", Vector2(0, 200)]]:
+			if arena != null:
+				arena.queue_free()
+			_new_run("beetle")
+			arena.adv.worlds = [pair[0], "hollows", "yard"]
+			arena.adv.stage = 1
+			arena.adv.world = {}
+			arena.load_area(pair[0], "")
+			arena.load_area(pair[0], "", Arena.World.AREAS[pair[0]].sites[8].at + pair[1])
+			await _wait(1.0)
+			await look.call("area_" + pair[0])
+		for key in ["warren", "under"]:
+			arena.load_area(key, "", Arena.World.AREAS[key].start)
+			await _wait(1.0)
+			await look.call("area_" + key)
+	if want.call("dens"):
+		for key in Arena.World.AREAS:
+			if not Arena.World.AREAS[key].has("boss_kind") or key in ["rotheart", "drownedmoon"]:
+				continue
+			await _in_den(key)
+			await _wait(0.8)
+			await look.call("den_" + key)
+	if want.call("modes"):
+		if arena != null:
+			arena.queue_free()
+		start_practice()
+		await _wait(1.0)
+		if arena.paused:
+			arena.toggle_pause()
+		arena.overlay = ""
+		await look.call("practice")
+	get_tree().quit()
+
+
 func _later_shots() -> void:
 	shots = true
 	Game.persist = false
@@ -5527,7 +5607,8 @@ func _first_meadow_test() -> void:
 	await _legacy_check(check, render)
 	await _woodland_check(check, render)
 	await _fen_check(check, render)
-	arena.bloom_camera = 2  # the screenshots above move it; this is about it being remembered
+	arena.bloom_camera = 1  # the screenshots above move it; this is about it being remembered
+	arena.cycle_camera()
 	arena._snapshot_camps()
 	arena.load_area("warren", "", Vector2(0,-480))
 	arena.travel_to = "n"
@@ -6985,6 +7066,7 @@ func _stream_test() -> void:
 	var path := "user://stream_test_%d.json" % OS.get_process_id()
 	arena.me.facing = Vector2.LEFT
 	arena.bloom_camera = 2
+	Game.data["camera"] = 2  # the view is a setting of the game's, whatever you play
 	Run.save(arena)
 	var stored := Game._store(path, {}) and Game._store(path, Game.data.adventure)
 	check.call(stored, "replace isolated save on disk")
