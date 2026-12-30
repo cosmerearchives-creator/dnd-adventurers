@@ -6523,6 +6523,8 @@ func _adv_shots() -> void:
 func _pad_test() -> void:
 	Game.persist = false
 	Game.data.adventure = {}
+	# With the race off (a saved choice) the draft waits for a pick this test does not make.
+	Game.data.race = true
 	show_title()
 	await _wait(0.3)
 	_report("title")
