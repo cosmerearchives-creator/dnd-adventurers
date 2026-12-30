@@ -15,6 +15,8 @@ const WorldMap = preload("res://worldmap.gd")
 const Town = preload("res://town.gd")
 const Talk = preload("res://talk.gd")
 const Quests = preload("res://quests.gd")
+const Regions = preload("res://regions.gd")
+const Wood = preload("res://woodland.gd")
 const Journal = preload("res://journal.gd")
 const Under = preload("res://underground.gd")
 const Legacy = preload("res://legacy.gd")
@@ -172,6 +174,7 @@ var swallow := true  # buttons still held from a menu do nothing until let go
 var town_left := false    # walked away from whoever you last spoke to
 var talk_ref := {}        # who you are speaking to
 var burrow_used := false  # in a burrow mouth already: step out before it takes you again
+var burst := {}  # the woodland's hazards that have gone off (woodland.gd)
 var puzzle_done := {}     # puzzle id -> stones touched in order
 var puzzle_last := ""     # the stone being stood on
 var life: RefCounted = null  # the First Meadow's harmless wildlife (ecology.gd)
@@ -610,6 +613,7 @@ func _process(delta: float) -> void:
 		Discovery.step(self)
 		Town.step(self, delta)
 		Quests.step(self, delta)
+		Wood.step(self)
 		if area == Under.KEY:
 			Under.step(self)
 		elif land_finds():
@@ -676,7 +680,8 @@ func _check_end(delta: float) -> void:
 				theirs = true
 	if adventure:
 		# The adventure is won when the boss falls.
-		theirs = not (world_state().boss and Run.last_world(adv))
+		# The Great Wilds is never won: its bosses open more of it (the owner's decision).
+		theirs = Legacy.wilds(adv) or not (world_state().boss and Run.last_world(adv))
 		mine = _party().any(func(p): return p.alive)  # an egg left standing does not keep the run going
 	if map.webbed():
 		if Silk.lost(map, 0):
@@ -1291,7 +1296,7 @@ func _die(a) -> void:
 		for p in party():
 			if p.alive and p.relics.has("nectar"):
 				heal(p, p.max_hp * 0.05)
-		if area in ["first_meadow", Under.KEY] and party().any(func(p): return p.relics.has("nose")):
+		if area in ["first_meadow", "woodland", "rotheart", Under.KEY] and party().any(func(p): return p.relics.has("nose")):
 			world_state().amber = int(world_state().get("amber", 0)) + (3 if a.elite else 1)
 		if a.camp_slot >= 0:
 			_remember_member(a, world_state())
@@ -1308,11 +1313,13 @@ func _die(a) -> void:
 				_award_party("Elite victory")
 			Run.save(self)
 		if a.boss():
-			w.boss = true
+			w[World.AREAS[area].get("flag", "boss")] = true
 			Bosses.finish(a, self)
 			if not Run.last_world(adv):
 				banner = "A cocoon is left behind."
 				banner_t = 4.0
+			elif Legacy.wilds(adv):
+				_wild_victory()
 		if a.camp != "" and not actors.any(func(o): return o.alive and o.camp == a.camp) and not w.cleared.has(a.camp):
 			w.cleared.append(a.camp)
 			w.get("camp_hp", {}).erase(a.camp)
@@ -2147,7 +2154,7 @@ const PAD_BUTTONS := [JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_B, JOY_BUTTON_LEFT_
 var bloom_camera := 0
 
 func can_switch_camera() -> bool:
-	return adventure and area in ["bloom", "first_meadow", "underroot"] and view3d != null
+	return adventure and area in ["bloom", "first_meadow", "woodland", "underroot"] and view3d != null
 
 func camera_mode() -> int:
 	return bloom_camera if can_switch_camera() else 0
@@ -2493,7 +2500,7 @@ func _draw_ground(c: CanvasItem, view: Rect2) -> void:
 	map.draw_floor(c, view)
 	if adventure and area != "":
 		var w := world_state()
-		World.draw_things(c, area, w.chests + w.used, w.petals, time, view, int(w.fed))
+		World.draw_things(c, area, w.chests + w.used, goal_count(), time, view, int(w.fed))
 		var silk := _cocoon_at()
 		if silk != Vector2.INF:
 			Cocoon.draw_waiting(c, silk, time)
@@ -2537,6 +2544,7 @@ func _draw_ground(c: CanvasItem, view: Rect2) -> void:
 	if land_finds():
 		Discovery.draw_floor(c, World.AREAS[area], world_state(), view)
 		Town.draw_floor(c, World.AREAS[area], world_state(), view)
+		Wood.draw_floor(c, area, World.AREAS[area], world_state(), view)
 		for mark in Quests.marks(World.AREAS[area], world_state()):
 			if view.grow(100.0).has_point(mark.at):
 				if mark.done:
@@ -2763,7 +2771,7 @@ func load_area(key: String, from_side: String, at: Vector2 = Vector2.INF, hurt: 
 	gust = Vector2.ZERO
 	map = World.make_map(key)
 	map.radius = radius
-	life = Ecology.new() if key == "first_meadow" else null
+	life = Ecology.new() if Regions.wild(key) else null
 	checkpoint_age = 0.0
 	place = ""
 	_lay_ground()
@@ -2816,7 +2824,7 @@ func _spawn_area(key: String) -> void:
 	else:
 		for n in def.camps.size():
 			_spawn_camp(n)
-	if def.has("boss") and not w.boss:
+	if def.has("boss") and not w.get(def.get("flag", "boss"), false):
 		var at := Vector2(def.boss[0], def.boss[1])
 		boss_ref = _make_foe(def.boss_kind)
 		_place_sleeper(boss_ref, at, 560.0)
@@ -2830,7 +2838,7 @@ func _spawn_camp(n: int) -> void:
 	var id := World.camp_id(area, n)
 	if world_state().cleared.has(id):
 		return
-	if area == "first_meadow" and camp.size() > 3 and Quests.dormant(world_state(), str(camp[3])):
+	if Regions.wild(area) and camp.size() > 3 and Quests.dormant(world_state(), str(camp[3])):
 		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("%s %d" % [id, int(adv.get("seed", 0))])
@@ -2840,9 +2848,9 @@ func _spawn_camp(n: int) -> void:
 			members.append(_make_rival(rng, kind == "novice") if kind in ["rival", "novice"] else _make_foe(kind))
 	if area=="depths" and int(adv.stage)==3 and camp[2].has("trapdoor") and members.size()==1:
 		members.append(_make_foe("trapdoor"))
-	var roaming: bool = area == "first_meadow" and (camp.size() < 4 or camp[3] == "") and absi(hash(id)) % 3 == 0
+	var roaming: bool = Regions.wild(area) and (camp.size() < 4 or camp[3] == "") and absi(hash(id)) % 3 == 0
 	for member in members:
-		member.wary = area == "first_meadow"
+		member.wary = Regions.wild(area)
 		member.roams = roaming
 	if camp.size() > 3 and str(camp[3]).begins_with("rare "):
 		for member in members:
@@ -3002,7 +3010,7 @@ func _stir(delta: float) -> void:
 	for point in points:
 		_clear_fog(w, point)
 	var site: Dictionary = World.site_at(area, me.pos)
-	place = site.get("name", World.First.DISTRICTS[World.First.district(me.pos)] if area == "first_meadow" else "")
+	place = site.get("name", Regions.DISTRICTS[Regions.district(area, me.pos)] if Regions.wild(area) else "")
 	if not site.is_empty() and not w.seen.has(site.id):
 		w.seen.append(site.id)
 		if banner != Maps.Tide.WARNING or banner_t <= 0.0:
@@ -3080,9 +3088,14 @@ func _keep_in_area(a) -> void:
 					travel_to = side
 		for link in def.get("links", []):
 			if link.box.has_point(a.pos) and a.alive:
-				if world_state().petals < int(link.get("petals", 0)):
+				if link.has("flag") and not world_state().get(link.flag, false):
 					if banner_t <= 0.0:
-						banner = "Shut tight. It opens with %d %ss (you have %d)." % [link.petals, World.GOAL[Run.world_key(adv)][0], world_state().petals]
+						banner = link.shut
+						banner_t = 2.5
+					continue
+				if goal_count() < int(link.get("petals", 0)):
+					if banner_t <= 0.0:
+						banner = "Shut tight. It opens with %d %s (you have %d)." % [link.petals, World.GOAL[goal_key()][0] + ("" if goal_key() == "woodland" else "s"), goal_count()]
 						banner_t = 2.0
 					continue
 				if _gathered(a):
@@ -3160,11 +3173,12 @@ func _open(chest: Dictionary) -> void:
 
 func _win_petal() -> void:
 	var w := world_state()
-	w.petals += 1
-	if w.petals == World.PETALS_NEEDED:
-		banner = "The third %s! %s is open." % World.GOAL[Run.world_key(adv)]
-	elif w.petals < World.PETALS_NEEDED:
-		banner += "  And %s %s (%d of %d)." % ["an" if World.GOAL[Run.world_key(adv)][0][0] in "aeiou" else "a", World.GOAL[Run.world_key(adv)][0], w.petals, World.PETALS_NEEDED]
+	var count := goal_count() + 1
+	w["heartwood" if goal_key() == "woodland" else "petals"] = count
+	if count == World.PETALS_NEEDED:
+		banner = "The third %s! %s is open." % World.GOAL[goal_key()]
+	elif count < World.PETALS_NEEDED:
+		banner += "  And %s %s (%d of %d)." % ["an" if World.GOAL[goal_key()][0][0] in "aeiou" else "a", World.GOAL[goal_key()][0], count, World.PETALS_NEEDED]
 	banner_t = 3.0
 
 
@@ -3267,6 +3281,30 @@ func _visit_one() -> void:
 				return
 			spot_ref = at
 			_open_overlay(at.kind)
+
+
+## Which world's great sites you are working on: a Great Wilds region has its own.
+func goal_key() -> String:
+	return "woodland" if area in ["woodland", "rotheart"] else Run.world_key(adv)
+
+
+func goal_count() -> int:
+	var w := world_state()
+	return int(w.get("heartwood", 0)) if goal_key() == "woodland" else int(w.petals)
+
+
+## A great boss of the Great Wilds has fallen. The expedition carries on.
+func _wild_victory() -> void:
+	var first_region := area == "den"
+	banner = "The thorns part in the east. A pass to the Ancient Woodland!" if first_region else "Old Thousandfoot is still. The Woodland breathes again!"
+	banner_t = 6.0
+	Game.sfx("win", me.pos)
+	reward(120 if first_region else 220, 3)
+	reward_twist()
+	for p in party():
+		if p.alive:
+			heal(p, p.max_hp)
+	Run.save(self)
 
 
 ## Where the cocoon stands once the boss of any world but the last has fallen.
@@ -3523,7 +3561,7 @@ func area_def() -> Dictionary:
 
 ## Whether there are things to discover here (the Great Wilds).
 func land_finds() -> bool:
-	return adventure and area == "first_meadow" and World.AREAS[area].has("finds")
+	return adventure and Regions.wild(area) and World.AREAS[area].has("finds")
 
 
 func open_world_map() -> void:
@@ -3592,7 +3630,7 @@ func chart(district: int) -> void:
 	var fog: String = w.fog
 	for y in size.y:
 		for x in size.x:
-			if World.First.district((Vector2(x, y) + Vector2(0.5, 0.5)) * World.FOG - half) == district:
+			if Regions.district(area, (Vector2(x, y) + Vector2(0.5, 0.5)) * World.FOG - half) == district:
 				fog[y * size.x + x] = "1"
 	w.fog = fog
 
@@ -4045,7 +4083,7 @@ func _net_pack(peer: int = 0) -> Dictionary:
 			var v = a.get(f)
 			if v != _fresh.get(f):
 				d[f] = v
-		if Wildlife.species.has(a.kind) or a.kind in ["seamstress","trapdoor","fiddler","hermit","islander","lure","tumbler","ironhorn","marshal","regent","needlewing","widowqueen","falsemoon"]:
+		if Wildlife.species.has(a.kind) or a.kind in ["seamstress","trapdoor","fiddler","hermit","islander","lure","tumbler","ironhorn","marshal","regent","needlewing","widowqueen","falsemoon","thousandfoot"]:
 			d["silk_mind"] = a.mind
 		list.append(d)
 		if a.control == "net":
@@ -4116,7 +4154,7 @@ func _net_adventure(peer: int, focus) -> Dictionary:
 	if net_tick % 20 == peer % 20 or not net_sent_world.has(peer) or net_sent_world[peer] != area:
 		net_sent_world[peer] = area
 		var w: Dictionary = world_state()
-		out["w"] = {"used": w.used, "chests": w.chests, "petals": w.petals, "fed": int(w.fed), "boss": w.boss, "fog": w.fog, "seen": w.seen, "found": w.get("found", []), "town": w.get("town", {}), "amber": w.get("amber", 0), "clock": w.get("clock", 0.0), "silk": w.get("silk", []), "lost": w.get("lost", false), "quest": w.get("quest", {}), "tracked": w.get("tracked", ""), "guide": w.get("guide", []), "gates": w.get("gates", []), "levers": w.get("levers", []),
+		out["w"] = {"used": w.used, "chests": w.chests, "petals": w.petals, "heartwood": w.get("heartwood", 0), "wood_boss": w.get("wood_boss", false), "puffs": w.get("puffs", {}), "fed": int(w.fed), "boss": w.boss, "fog": w.fog, "seen": w.seen, "found": w.get("found", []), "town": w.get("town", {}), "amber": w.get("amber", 0), "clock": w.get("clock", 0.0), "silk": w.get("silk", []), "lost": w.get("lost", false), "quest": w.get("quest", {}), "tracked": w.get("tracked", ""), "guide": w.get("guide", []), "gates": w.get("gates", []), "levers": w.get("levers", []),
 			"husks": w.husks.filter(func(h): return h.area == area), "drops": w.drops.filter(func(d): return d.area == area and int(d.get("who", 0)) == peer),
 			"spot": w.spot, "cleared": w.cleared}
 	if net_tick % 4 == peer % 4 and focus != null:

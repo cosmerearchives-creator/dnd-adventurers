@@ -25,8 +25,8 @@ const RELICS := {
 const WORN := 2
 
 ## Tempering at a village merchant: which slots each one can work, and the price of the next level.
-const TEMPER := [[0, 3], [1, 2], [4, 6], [5, 0]]
-const PRICE := [40, 80]  # to level 2, to level 3
+const TEMPER := [[0, 3], [1, 2], [4, 6], [5, 0], [1, 5, 0], [3, 6, 2]]  # the woodland's two go further
+const PRICE := [40, 80, 140]  # to level 2, 3, and (in the woodland) 4
 
 
 static func wilds(adv: Dictionary) -> bool:
@@ -112,6 +112,6 @@ static func wear(arena, id: String) -> void:
 	arena.Run.save(arena)
 
 
-static func temper_price(adv: Dictionary, slot: int) -> int:
+static func temper_price(adv: Dictionary, slot: int, village: int = 0) -> int:
 	var level: int = adv.levels[0][slot]
-	return PRICE[level - 1] if adv.kits[0][slot] != "" and level <= PRICE.size() else 0
+	return PRICE[level - 1] if adv.kits[0][slot] != "" and level <= (3 if village >= 4 else 2) else 0

@@ -68,6 +68,7 @@ const THEMES := {
 	"thorn":{"name":"The Thorn Canopy","floor":Color("36264d"),"lines":Color("45335f")},
 	"fen":{"name":"Midnight Fen","floor":Color("20334c"),"lines":Color("284360")},
 	"reach":{"name":"Saltwater Reach","floor":Color("e6be83"),"lines":Color("dab078")},
+	"woodland": {"name": "Ancient Woodland", "floor": Color("34432a"), "lines": Color("283420")},
 	"depths":{"name":"Silken Depths","floor":Color("302e49"),"lines":Color("403b58")},
 	"venom": {"name":"Venom", "floor":Color("856145"), "lines":Color("533c39")},
 	"tide": {"name": "Tide", "floor": Color("bc9367"), "lines": Color("a27d5b")},

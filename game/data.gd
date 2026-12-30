@@ -283,6 +283,7 @@ const STARTERS := ["beetle", "grass", "earth"]  # the bugs Adventure offers befo
 const ARENA_PICKS := [[0, 3], [1], [2], [4], [6], [5], [], [], []]
 ## Experience for a kill, by foe kind ("wizard" for rival wizards).
 const XP := {
+	"bark_skitter":5, "sap_weevil":8, "spore_mite":5, "timber_borer":22, "thousandfoot":180,
 	"leaf_nipper":4, "thorn_archer":7, "nectar_bee":4, "bark_stag":18,
 	"coal_flea":4, "cinder_mortar":7, "bellows_beetle":4, "kiln_scarab":18,
 	"flint_mite":4, "shale_slinger":7, "clay_mason":4, "boulder_weevil":18,
@@ -328,6 +329,11 @@ static func paced_cd(ab: Dictionary) -> float:
 	return ab.cd * PACE_COOLDOWN.get(ab.slot, 1.0)
 
 const FOES := {
+	"bark_skitter": {"name":"Bark Skitter", "hp":26.0, "speed":158.0, "r":14.0, "resist":0.05},
+	"sap_weevil": {"name":"Sap Weevil", "hp":40.0, "speed":104.0, "r":18.0, "resist":0.15},
+	"spore_mite": {"name":"Spore Mite", "hp":28.0, "speed":115.0, "r":16.0, "resist":0.1},
+	"timber_borer": {"name":"Timber Borer", "hp":104.0, "speed":76.0, "r":29.0, "resist":0.55},
+	"thousandfoot": {"name":"Old Thousandfoot", "hp":640.0, "speed":96.0, "r":42.0, "resist":0.92},
 	"leaf_nipper": {"name":"Leaf Nipper", "hp":20.0, "speed":150.0, "r":13.0, "resist":0.0},
 	"thorn_archer": {"name":"Thorn Archer", "hp":31.0, "speed":103.0, "r":17.0, "resist":0.1},
 	"nectar_bee": {"name":"Nectar Bee", "hp":20.0, "speed":119.0, "r":15.0, "resist":0.05},

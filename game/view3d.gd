@@ -500,12 +500,12 @@ func _build() -> void:
 	shapes = []
 	built_radius = map.radius
 	meadow = null
-	ground_mat.set_shader_parameter("meadow", area in ["bloom", "first_meadow"])
+	ground_mat.set_shader_parameter("meadow", area in ["bloom", "first_meadow", "woodland"])
 	var plane: PlaneMesh = floor_plane.mesh
-	plane.subdivide_width = 119 if area in ["bloom", "first_meadow"] else 0
+	plane.subdivide_width = 119 if area in ["bloom", "first_meadow", "woodland"] else 0
 	plane.subdivide_depth = plane.subdivide_width
 	floor_plane.extra_cull_margin = 3.0
-	if area in ["bloom", "first_meadow"]:
+	if area in ["bloom", "first_meadow", "woodland"]:
 		meadow = Meadow.new()
 		meadow.build(self, World.AREAS[area])
 	ground_mat.set_shader_parameter("districts", 1.0 if meadow and meadow.wild else 0.0)
@@ -514,10 +514,10 @@ func _build() -> void:
 		under = Under3D.new()
 		under.build(self)
 	if sun:
-		sun.light_energy = 0.3 if under else 0.75
+		sun.light_energy = 0.3 if under else (0.5 if area == "woodland" else 0.75)
 	if meadow and meadow.wild:
 		for i in 4:
-			var tint: Color = meadow.Wilds.GROUND[i]
+			var tint: Color = meadow.Wilds.GROUND[i + meadow.region]
 			ground_mat.set_shader_parameter("tint_" + "abcd"[i], Vector3(tint.r, tint.g, tint.b))
 	if arena.adventure:
 		return
@@ -1145,7 +1145,7 @@ func _sync_links() -> void:
 		var box: Rect2 = link.box
 		var mid := box.get_center()
 		var key := "link %s %s" % [link.kind, box]
-		if linked.has(key):
+		if linked.has(key) or link.kind == "pass":
 			continue
 		var made: Node3D
 		if link.kind == "hole":

@@ -1,6 +1,7 @@
 extends RefCounted
 ## The Bloom's visual relief never changes a spell's level or the navigation grid.
 const World = preload("res://world.gd")
+const Regions = preload("res://regions.gd")
 const Wilds = preload("res://wilds3d.gd")
 const Town = preload("res://town.gd")
 var towns: Array = []  # villages: level, trodden ground
@@ -20,13 +21,15 @@ void fragment() {
 }
 """
 ## Grass by district: colour and how tall it grows.
-const GRASS := [[Color(1.0, 1.0, 0.9), 1.0], [Color(1.3, 1.05, 0.6), 1.15], [Color(0.65, 0.85, 0.75), 1.45], [Color(1.05, 0.85, 1.15), 0.9]]
+const GRASS := [[Color(1.0, 1.0, 0.9), 1.0], [Color(1.3, 1.05, 0.6), 1.15], [Color(0.65, 0.85, 0.75), 1.45], [Color(1.05, 0.85, 1.15), 0.9],
+	[Color(0.55, 0.8, 0.45), 1.1], [Color(0.85, 0.65, 0.4), 0.8], [Color(0.75, 0.55, 0.85), 0.7], [Color(0.45, 0.8, 0.65), 1.3]]
 var wild: RefCounted
 const S := 0.02
 const SHEAR := 0.577350269 # cotangent of the overhead camera pitch
 var horizon := ShaderMaterial.new()
 var far_plane: MeshInstance3D
 var half_size: Vector2
+var region := 0  # the region's first district
 var grid_size: Vector2i
 var field: Image
 var logs: Array
@@ -57,6 +60,7 @@ var perspective := -1
 func build(v, land: Dictionary) -> void:
 	# Keep cliffs, shafts, entrance lips and log walls on their authored datum.
 	half_size = land.half
+	region = int(land.get("base", 0))
 	grid_size = Vector2i(half_size / 10) + Vector2i.ONE
 	field = Image.create(grid_size.x, grid_size.y, false, Image.FORMAT_RF)
 	logs = land.logs
@@ -258,9 +262,9 @@ func _flora(v, key: Vector2i, close: bool) -> void:
 		var h := rng.randf_range(0.16,0.61)
 		var color := Color("ffb3d2") if i%13 == 0 else Color.WHITE
 		if wild:
-			var kind: Array = GRASS[World.First.district(p)]
+			var kind: Array = GRASS[World.First.district(p) + region]
 			h *= kind[1]
-			color = Wilds.PETALS_HERE[World.First.district(p)] if i%9 == 0 else kind[0]
+			color = Wilds.PETALS_HERE[World.First.district(p) + region] if i%9 == 0 else kind[0]
 		var h0 := height_at(p)
 		for j in 7:
 			var size := Vector3(h*1.2,h,h) * rng.randf_range(0.6,1.12)
@@ -282,13 +286,14 @@ func _spire(v, p: Vector2, index: int) -> void:
 	v.scenery.add_child(root)
 	root.position = Vector3(p.x*S,0,p.y*S)
 	towers.append([root,p])
-	var h := 8.0 + (index%4)*1.6
+	var woods := region > 0
+	var h := (11.0 if woods else 8.0) + (index%4)*1.6
 	var stalk := CylinderMesh.new()
-	stalk.top_radius = 0.13
-	stalk.bottom_radius = 0.29
+	stalk.top_radius = 0.55 if woods else 0.13  # a woodland spire is a trunk
+	stalk.bottom_radius = 0.95 if woods else 0.29
 	stalk.height = h
 	stalk.radial_segments = 10
-	var green: Material = v._mat(Color("608336"))
+	var green: Material = v._mat(Color("5a3f2a") if woods else Color("608336"))
 	v._add(stalk,green,Vector3.UP*h*0.5,root)
 	var leaf: Mesh = v._blade(0.19,0.45,Color("325d26"),Color("97c94e"))
 	var leaves := []
@@ -304,7 +309,7 @@ func _spire(v, p: Vector2, index: int) -> void:
 	ball.rings = 7
 	var tint: Color = [Color("ffe05a"), Color("ff779e"), Color("ede8ff")][index%3]
 	if half_size == World.First.HALF:
-		tint = World.First.PETALS[World.First.district(p)]
+		tint = Regions.PETALS[World.First.district(p) + region]
 	var petals: Material = v._mat(tint)
 	var ring := []
 	for i in 13:

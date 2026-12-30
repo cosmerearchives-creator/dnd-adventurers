@@ -16,19 +16,29 @@ const S := 0.02
 
 ## Ground tint, sky, and what drifts in the air, by district: Buttercup Vale, the Honeybanks,
 ## Thistlewood, Orchid Heights.
-const GROUND := [Color(1.05, 1.03, 0.9), Color(1.14, 0.98, 0.76), Color(0.74, 0.9, 0.84), Color(1.04, 0.87, 1.1)]
-const SKY := [Color("aedbe1"), Color("f2d9a0"), Color("7fa593"), Color("d5b9e4")]
-const MOTE := [Color(1.0, 0.95, 0.45), Color(1.0, 0.72, 0.25), Color(0.6, 0.85, 0.35), Color(1.0, 0.66, 0.85)]
+const GROUND := [Color(1.05, 1.03, 0.9), Color(1.14, 0.98, 0.76), Color(0.74, 0.9, 0.84), Color(1.04, 0.87, 1.1),
+	Color(0.62, 0.82, 0.55), Color(0.8, 0.72, 0.55), Color(0.72, 0.58, 0.8), Color(0.55, 0.8, 0.72)]
+const SKY := [Color("aedbe1"), Color("f2d9a0"), Color("7fa593"), Color("d5b9e4"),
+	Color("4f6b4e"), Color("6b5a3c"), Color("4a3b5c"), Color("2f5450")]
+const MOTE := [Color(1.0, 0.95, 0.45), Color(1.0, 0.72, 0.25), Color(0.6, 0.85, 0.35), Color(1.0, 0.66, 0.85),
+	Color(0.7, 1.0, 0.5), Color(1.0, 0.75, 0.35), Color(0.95, 0.6, 0.9), Color(0.55, 1.0, 0.85)]
 ## [model, metres tall, chance weight]
 const PLANTS := [
 	[["around_grove", 0.42, 5], ["obj_moonflower", 0.32, 2], ["around_charge", 0.45, 1]],
 	[["around_charge", 0.6, 5], ["obj_lamp", 0.65, 2], ["obj_bloom", 0.42, 2]],
 	[["around_grove", 0.8, 4], ["obj_mushrooms", 0.55, 3], ["log", 0.17, 2]],
 	[["obj_moonflower", 0.6, 3], ["obj_bloom", 0.7, 2], ["around_grove", 0.75, 3]],
+	# The woodland grows taller and closer.
+	[["around_grove", 1.15, 5], ["log", 0.3, 2], ["obj_mushrooms", 0.5, 2]],
+	[["log", 0.45, 3], ["stump", 0.85, 2], ["around_charge", 0.8, 3]],
+	[["obj_mushrooms", 1.1, 5], ["obj_lamp", 0.85, 2], ["around_grove", 0.7, 2]],
+	[["around_grove", 1.45, 4], ["obj_moonflower", 0.95, 2], ["stump", 1.0, 2]],
 ]
-const GIANTS := [["obj_dandelion", 4.2], ["obj_lamp", 3.4], ["obj_mushrooms", 3.2], ["obj_moonflower", 2.6]]
-const PETALS_HERE := [Color("fff06a"), Color("ffb04a"), Color("c9a6ff"), Color("ff9ccb")]
-const RING := ["around_grove", "around_charge", "around_grove", "around_charge"]  # a secret clearing's wall
+const GIANTS := [["obj_dandelion", 4.2], ["obj_lamp", 3.4], ["obj_mushrooms", 3.2], ["obj_moonflower", 2.6],
+	["stump", 6.5], ["log", 2.8], ["obj_mushrooms", 5.5], ["stump", 7.5]]
+const PETALS_HERE := [Color("fff06a"), Color("ffb04a"), Color("c9a6ff"), Color("ff9ccb"),
+	Color("d8ffa0"), Color("ffc060"), Color("ff90e0"), Color("80ffd8")]
+const RING := ["around_grove", "around_charge", "around_grove", "around_charge", "around_grove", "log", "obj_mushrooms", "stump"]  # a secret clearing's wall
 
 var view
 var land: Dictionary
@@ -69,6 +79,10 @@ void fragment() {
 """
 
 
+func _district(p: Vector2) -> int:
+	return World.First.district(p) + int(land.get("base", 0))
+
+
 func build(v, the_land: Dictionary) -> void:
 	view = v
 	land = the_land
@@ -83,6 +97,17 @@ func build(v, the_land: Dictionary) -> void:
 			leaves[key].append(f)
 	_grow_giants()
 	_motes()
+	# The pass between the regions stands between two great stumps.
+	for link in land.links:
+		if link.kind == "pass":
+			for side in [-1.0, 1.0]:
+				for part in kit("stump"):
+					var post := MeshInstance3D.new()
+					post.mesh = part[0]
+					var at: Vector2 = link.box.get_center() + Vector2(0, side * 190.0)
+					post.transform = Transform3D(Basis.from_scale(Vector3.ONE * 2.6), Vector3(at.x * S, view.meadow.height_at(at) if view.meadow else 0.0, at.y * S)) * part[1]
+					post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					root.add_child(post)
 	if land.has("finds"):
 		finds = Discovery3D.new()
 		finds.build(v, self, land)
@@ -105,7 +130,7 @@ func _grow_giants() -> void:
 		if taken.has(cell):
 			continue
 		taken[cell] = true
-		var district: int = World.First.district(f.p)
+		var district: int = _district(f.p)
 		var key := World.Maps.chunk_at(f.p)
 		if not giants.has(key):
 			giants[key] = []
@@ -188,7 +213,7 @@ func _plan(key: Vector2i) -> Array:
 	solid = Ecology.obstacles(land, Rect2(Vector2(key) * World.Maps.CHUNK, World.Maps.CHUNK))
 	for i in per_chunk:
 		var p := (Vector2(key) + Vector2(rng.randf(), rng.randf())) * World.Maps.CHUNK
-		var choices: Array = PLANTS[World.First.district(p)]
+		var choices: Array = PLANTS[_district(p)]
 		var total := 0
 		for c in choices:
 			total += c[2]
@@ -204,7 +229,7 @@ func _plan(key: Vector2i) -> Array:
 				break
 	# A hiding place looks like one: taller growth round each patch of leaves.
 	for patch in leaves.get(key, []):
-		var district: int = World.First.district(patch.p)
+		var district: int = _district(patch.p)
 		var tall: Array = PLANTS[district][0] if district < 3 else PLANTS[district][2]
 		for i in 6:
 			var p: Vector2 = patch.p + Vector2.from_angle(TAU * i / 6.0 + patch.p.x) * patch.r * 0.95
@@ -216,12 +241,12 @@ func _plan(key: Vector2i) -> Array:
 	if absi(hash("clearing %d %d" % [key.x, key.y])) % 5 == 0:
 		var middle := (Vector2(key) + Vector2(0.5, 0.5)) * World.Maps.CHUNK
 		if _free(middle, trails, 220.0):
-			var wall: String = RING[World.First.district(middle)]
+			var wall: String = RING[_district(middle)]
 			for i in 14:
 				var p := middle + Vector2.from_angle(TAU * i / 16.0) * 165.0
 				if _free(p, trails, 40.0):
 					out.append([wall, p, rng.randf_range(1.1, 1.6), rng.randf() * TAU])
-			out.append([PLANTS[World.First.district(middle)][1][0], middle, 0.6, rng.randf() * TAU])
+			out.append([PLANTS[_district(middle)][1][0], middle, 0.6, rng.randf() * TAU])
 	return out
 
 
@@ -302,8 +327,9 @@ static func blend(colours: Array, p: Vector2) -> Color:
 
 
 func air(at: Vector2, sky: Environment) -> void:
-	var colour := blend(SKY, at)
+	var from: int = land.get("base", 0)
+	var colour := blend(SKY.slice(from, from + 4), at)
 	sky.background_color = colour
 	sky.fog_light_color = colour
 	drift.set_shader_parameter("centre", Vector3(at.x * S, 0, at.y * S))
-	drift.set_shader_parameter("colour", blend(MOTE, at))
+	drift.set_shader_parameter("colour", blend(MOTE.slice(from, from + 4), at))

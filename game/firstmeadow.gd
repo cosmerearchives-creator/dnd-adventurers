@@ -18,18 +18,18 @@ static func district(at: Vector2) -> int:
 	return (1 if at.x >= 0 else 0) + (2 if at.y < 0 else 0)
 
 
-static func layout() -> Dictionary:
+static func layout(rows: Array = ROWS) -> Dictionary:
 	var places := []
 	var paths := []
 	var logs := []
-	for y in ROWS.size():
+	for y in rows.size():
 		for x in 8:
 			var i := y * 8 + x
 			var at := Vector2(-6300 + 1800*x, 3850 - 1540*y)
 			# Stagger the ridges and side trails, keeping the first valley straight.
 			if y > 0:
 				at += Vector2(110 * sin(i * 1.71), 135 * cos(i * 2.3)).round()
-			places.append([ROWS[y][x], at, true])
+			places.append([rows[y][x], at, true])
 			if x > 0 and i not in [10, 14, 19, 26, 31, 37, 41]:
 				paths.append([i-1, i])
 				if i in [1,3,13,21,30,35,45]:

@@ -37,6 +37,7 @@ static func tint(a) -> Color:
 		"lure","falsemoon": return Color("88fff3")
 		"fiddler","hermit","islander": return Color("ff7149")
 		"seamstress","trapdoor": return Color("c399fe")
+		"thousandfoot": return Color("b06aa8")
 		"emperor": return Color(0.3, 0.75, 0.9)
 		"cicada": return Color(1.0, 0.9, 0.35)
 		"dummy": return Color(0.75, 0.6, 0.38)
@@ -262,6 +263,9 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 	# In hiding she looks just like the false flowers: no shadow, no health bar.
 	if Wildlife.species.has(a.kind) and not a.under:
 		Wildlife.draw(c,a)
+		return
+	if a.kind == "thousandfoot":
+		preload("res://thousandfoot.gd").draw(c,a)
 		return
 	if a.kind=="lure":
 		preload("res://fen.gd").draw_lure(c,a)

@@ -5,6 +5,7 @@ extends Control
 const Maps = preload("res://maps.gd")
 const World = preload("res://world.gd")
 const First = preload("res://firstmeadow.gd")
+const Regions = preload("res://regions.gd")
 const Discovery = preload("res://discovery.gd")
 const Run = preload("res://run.gd")
 
@@ -30,7 +31,8 @@ func _ready() -> void:
 		for x in size_in.x:
 			var seen: bool = w.fog.length() == size_in.x * size_in.y and w.fog[y * size_in.x + x] == "1"
 			var at: Vector2 = (Vector2(x, y) + Vector2(0.5, 0.5)) * World.FOG - land.half
-			var tint: Color = [Color("7f9a45"), Color("a98f45"), Color("4d7a58"), Color("82689a")][First.district(at)]
+			var tint: Color = [Color("7f9a45"), Color("a98f45"), Color("4d7a58"), Color("82689a"),
+				Color("4a7038"), Color("7a6038"), Color("6d4a78"), Color("2f6a5c")][Regions.district(arena.area, at)]
 			img.set_pixel(x, y, tint if seen else Color(0.09, 0.11, 0.09))
 	fog_pic = ImageTexture.create_from_image(img)
 
@@ -190,12 +192,12 @@ func _draw() -> void:
 			if _known(w, a) and _known(w, b):
 				draw_line(to_map(a), to_map(b), Color(0.93, 0.85, 0.6, 0.7), 3.0)
 	draw_rect(box, Color(0.7, 0.75, 0.5), false, 2.0)
-	_words(Vector2(size.x / 2.0, 42.0), "The First Meadow", 34, Color(1.0, 0.9, 0.55), 600.0)
-	for district in 4:
-		var middle := Vector2(3600.0 if district % 2 else -3600.0, -3900.0 if district >= 2 else 4400.0)
+	_words(Vector2(size.x / 2.0, 42.0), Regions.NAMES[arena.area], 34, Color(1.0, 0.9, 0.55), 600.0)
+	for district in range(Regions.base(arena.area), Regions.base(arena.area) + 4):
+		var middle := Vector2(3600.0 if district % 2 else -3600.0, -3900.0 if district % 4 >= 2 else 4400.0)
 		var all: Array = Discovery.wanted(land.finds, district)
 		var have: int = all.filter(func(id): return Discovery.found(w, id)).size()
-		_words(to_map(middle), "%s  %d/%d" % [First.DISTRICTS[district], have, all.size()], 19, First.PETALS[district].lightened(0.35), 340.0)
+		_words(to_map(middle), "%s  %d/%d" % [Regions.DISTRICTS[district], have, all.size()], 19, Regions.PETALS[district].lightened(0.35), 340.0)
 	for site in land.sites:
 		if w.seen.has(site.id):
 			var p := to_map(site.at)
@@ -214,7 +216,7 @@ func _draw() -> void:
 		if Discovery.found(w, one.id):
 			var p := to_map(one.at)
 			var shape := PackedVector2Array([p + Vector2(0, -13), p + Vector2(9, 6), p + Vector2(-9, 6)])
-			draw_colored_polygon(shape, First.PETALS[one.district])
+			draw_colored_polygon(shape, Regions.PETALS[one.district])
 			draw_polyline(PackedVector2Array([shape[0], shape[1], shape[2], shape[0]]), Color.BLACK, 2.0)
 			_words(p + Vector2(0, 23), one.name, 15, Color(0.95, 0.95, 0.9), 240.0)
 	for village in land.towns:

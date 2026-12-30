@@ -45,6 +45,8 @@ func _fill(list: VBoxContainer) -> void:
 	var w: Dictionary = arena.world_state()
 	var land: Dictionary = arena.area_def()
 	var known: Array = Quests.journal(w)
+	# The other region's stories are listed when you are there, or once they are finished.
+	known = known.filter(func(id): return land.quests.has(id) or Quests.done(w, id))
 	var finished: Array = known.filter(func(id): return Quests.done(w, id))
 	for village in land.towns:  # first chapters are the villages' own troubles
 		var i: int = village.i

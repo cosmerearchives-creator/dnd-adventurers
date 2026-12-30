@@ -9,10 +9,11 @@ extends RefCounted
 
 const Town = preload("res://town.gd")
 const Discovery = preload("res://discovery.gd")
+const Regions = preload("res://regions.gd")
 
 const NEAR := 58.0
 const WALK := 185.0   # how fast someone you are leading goes
-const DISTRICT_QUESTS := ["vale", "honey", "thistle", "heights"]
+const DISTRICT_QUESTS := ["vale", "honey", "thistle", "heights", "roots", "rot"]
 
 ## giver: [village, role], empty for the hidden chain. reward: [experience, royal jelly, amber].
 const LIST := {
@@ -72,6 +73,34 @@ const LIST := {
 			"ask": "I collect glimmer seeds. I have none. It's a very small collection. Could you find three up here?",
 			"wait": "Three! They glint. You can't miss them. I miss them constantly.",
 			"thanks": "THREE. That is infinitely more than before."}]},
+	"roots": {"name": "The Root Lamps", "district": 4, "giver": [4, "elder"], "main": true, "stages": [
+		{"kind": "points", "count": 3, "goal": "Kindle the three root lamps", "reward": [60, 1, 30],
+			"ask": "Three lamps marked the safe ways once. Kindle them, so my gatherers can come home after dark.",
+			"wait": "Three lamps. The dark between them is not empty.",
+			"thanks": "I can see all three from the hearth."},
+		{"kind": "camp", "beast": "The Sawjaw", "pack": {"timber_borer": 1, "bark_skitter": 2}, "goal": "Defeat the Sawjaw", "reward": [100, 2, 60],
+			"ask": "Something is sawing through the roots that hold our roofs. Put an end to it.",
+			"wait": "You will hear it before you see it.",
+			"thanks": "Quiet roots. Sleep at last."}]},
+	"rot": {"name": "The Spreading Rot", "district": 5, "giver": [5, "elder"], "main": true, "stages": [
+		{"kind": "escort", "who": ["Cutter Elm", "clicker", Color(0.8, 0.6, 0.35)], "guard": {"bark_skitter": 2, "sap_weevil": 1}, "goal": "Bring Cutter Elm home", "reward": [60, 1, 30],
+			"ask": "My best cutter went to find where the rot begins. Not back. Fetch Elm.",
+			"wait": "Elm is stubborn and slow. Clear the way first.",
+			"thanks": "Elm's home, and knows where it starts."},
+		{"kind": "camp", "beast": "The Rot Mother", "pack": {"spore_mite": 2, "timber_borer": 1}, "goal": "Burn out the rot at its root", "reward": [100, 2, 60],
+			"ask": "A great mite sits on the rot and feeds it. Kill her.",
+			"wait": "Go prepared. She does not go alone.",
+			"thanks": "Sound wood again. You've earned your place here."}]},
+	"lanterncaps": {"name": "Caps for the Healer", "district": 4, "giver": [4, "healer"], "stages": [
+		{"kind": "points", "count": 3, "goal": "Gather three blue caps", "reward": [45, 1, 25],
+			"ask": "Blue caps, three of them. Not the pink ones. Never the pink ones.",
+			"wait": "Blue. If it swells, it was the wrong one.",
+			"thanks": "Perfect. Nobody exploded."}]},
+	"oldrings": {"name": "Splinter's Rings", "district": 5, "giver": [5, "villager"], "stages": [
+		{"kind": "found", "ids": ["land 10", "land 11"], "goal": "See the Split Colossus and the Woodpecker's Post", "reward": [50, 0, 40],
+			"ask": "They say one tree was so big it took a year to walk round. Go look at what's left.",
+			"wait": "Both of them. I want it confirmed.",
+			"thanks": "A year. Well. An afternoon, maybe. Still."}]},
 	"carvings": {"name": "The Old Carvings", "district": 0, "giver": [], "stages": [
 		{"kind": "points", "count": 1, "near": 1, "goal": "A carving in a puzzle stone points to Wanderer's Stones", "reward": [20, 0, 0], "thanks": "More carving, older. It shows a great cap."},
 		{"kind": "points", "count": 1, "near": 4, "goal": "Search beneath Grandmother Cap", "reward": [30, 1, 0], "thanks": "Scratched in the stem: a throne of petals."},
@@ -94,9 +123,12 @@ static func place(land: Dictionary, run_seed: int) -> void:
 		taken.append(village.goal)
 		taken.append_array(village.get("bundles", []))
 	var out := {}
+	var base: int = land.get("base", 0)
 	for id in LIST:
 		var def: Dictionary = LIST[id]
-		var village: Dictionary = land.towns[def.district]
+		if int(def.district) / 4 != base / 4:
+			continue
+		var village: Dictionary = Town.of(land, def.district)
 		var stages: Array = []
 		for k in def.stages.size():
 			var stage: Dictionary = def.stages[k]
@@ -170,7 +202,7 @@ static func done(w: Dictionary, id: String) -> bool:
 
 
 static func restored(w: Dictionary, district: int) -> bool:
-	return done(w, DISTRICT_QUESTS[district])
+	return district < DISTRICT_QUESTS.size() and done(w, DISTRICT_QUESTS[district])
 
 
 ## Whether this story can be taken up yet. A district's story waits on its village's trouble.
@@ -203,6 +235,8 @@ static func camp_cleared(land: Dictionary, w: Dictionary, area: String, id: Stri
 
 ## Whether what the chapter asked has been done.
 static func met(land: Dictionary, w: Dictionary, area: String, id: String) -> bool:
+	if not land.quests.has(id):
+		return false
 	var q := of(w, id)
 	var stage: Dictionary = LIST[id].stages[chapter(w, id)]
 	match stage.kind:
@@ -218,8 +252,10 @@ static func met(land: Dictionary, w: Dictionary, area: String, id: String) -> bo
 
 ## Where to go next for a quest.
 static func target(land: Dictionary, w: Dictionary, area: String, id: String) -> Vector2:
+	if not land.quests.has(id):
+		return land.start
 	var def: Dictionary = LIST[id]
-	var home: Vector2 = land.towns[def.district].at if def.giver.is_empty() else land.towns[def.giver[0]].at
+	var home: Vector2 = Town.of(land, def.district if def.giver.is_empty() else def.giver[0]).at
 	if done(w, id):
 		return home
 	var q := of(w, id)
@@ -265,6 +301,8 @@ static func goal_line(land: Dictionary, w: Dictionary, area: String, id: String)
 	var def: Dictionary = LIST[id]
 	if done(w, id):
 		return "Done."
+	if not land.quests.has(id):
+		return "Waits in %s." % Regions.NAMES["woodland" if int(def.district) >= 4 else "first_meadow"]
 	var q := of(w, id)
 	var stage: Dictionary = def.stages[chapter(w, id)]
 	if not def.giver.is_empty() and not q.get("on", false):
@@ -327,7 +365,7 @@ static func step(arena, delta: float) -> void:
 		arena.banner_t = 4.0
 	for id in LIST:
 		var q := of(w, id)
-		if not q.get("on", false) or q.get("done", false):
+		if not q.get("on", false) or q.get("done", false) or not land.quests.has(id):
 			continue
 		var s := chapter(w, id)
 		var stage: Dictionary = LIST[id].stages[s]
@@ -353,7 +391,7 @@ static func step(arena, delta: float) -> void:
 		elif stage.kind == "escort" and not q.get("home", false):
 			_lead(arena, land, w, id, q, stage, spot, delta)
 	var tracked: String = w.get("tracked", "")
-	if tracked != "" and LIST.has(tracked) and not done(w, tracked):
+	if tracked != "" and land.quests.has(tracked) and not done(w, tracked):
 		var to := target(land, w, arena.area, tracked)
 		w.guide = [to.x, to.y] if me.pos.distance_to(to) > 170.0 else []
 
@@ -362,14 +400,14 @@ static func step(arena, delta: float) -> void:
 static func _lead(arena, land: Dictionary, w: Dictionary, id: String, q: Dictionary, stage: Dictionary, spot: Dictionary, delta: float) -> void:
 	var at := _at(q, spot.at)
 	var me = arena.me
-	var home: Vector2 = land.towns[LIST[id].district].at
+	var home: Vector2 = Town.of(land, LIST[id].district).at
 	if not camp_cleared(land, w, arena.area, id):
 		return
 	if not q.get("with", false):
 		if me.alive and me.pos.distance_to(at) < NEAR + 20.0:
 			q.with = true
 			arena.say(at, "Don't walk too fast!", Color(1.0, 0.95, 0.75))
-			arena.banner = "%s is with you. Lead the way to %s." % [stage.who[0], land.towns[LIST[id].district].name]
+			arena.banner = "%s is with you. Lead the way to %s." % [stage.who[0], Town.of(land, LIST[id].district).name]
 			arena.banner_t = 3.5
 		return
 	# They retrace your own steps, so no log or ledge can strand them.
@@ -411,7 +449,7 @@ static func bring(w: Dictionary, to: Vector2) -> void:
 ## Things to walk to, and what they turn into: [{at, done, district}].
 static func marks(land: Dictionary, w: Dictionary) -> Array:
 	var out: Array = []
-	for id in LIST:
+	for id in land.quests:
 		var q := of(w, id)
 		for s in LIST[id].stages.size():
 			if LIST[id].stages[s].kind != "points":
@@ -428,7 +466,7 @@ static func marks(land: Dictionary, w: Dictionary) -> Array:
 ## The people out in the world because of a chapter: captives, and those you are leading.
 static func wanderers(land: Dictionary, w: Dictionary) -> Array:
 	var out: Array = []
-	for id in LIST:
+	for id in land.quests:
 		var q := of(w, id)
 		if not q.get("on", false) or q.get("done", false):
 			continue

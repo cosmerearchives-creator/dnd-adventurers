@@ -2,6 +2,7 @@ extends RefCounted
 ## Each row lists the hunter, shooter, helper and heavy in that order.
 ## The Reach uses its Fiddler Crab as the heavy.
 const ROSTERS := {
+	"woodland": ["bark_skitter", "sap_weevil", "spore_mite", "timber_borer"],
 	"meadow": ["leaf_nipper", "thorn_archer", "nectar_bee", "bark_stag"],
 	"lava": ["coal_flea", "cinder_mortar", "bellows_beetle", "kiln_scarab"],
 	"earth": ["flint_mite", "shale_slinger", "clay_mason", "boulder_weevil"],
@@ -16,6 +17,7 @@ const ROSTERS := {
 }
 
 const COLORS := {
+	"woodland": Color("b9d26a"),
 	"meadow": Color("9cde61"),
 	"lava": Color("ff7949"),
 	"earth": Color("dfa56e"),
@@ -32,6 +34,7 @@ const HUNTER := 0
 const SHOOTER := 1
 const HELPER := 2
 const HEAVY := 3
+const WOOD_COATS := [Color("a8713f"), Color("8c9a48"), Color("e6d2b6"), Color("7d4e34")]
 static var species := _index()
 
 
@@ -155,6 +158,7 @@ static func _bite(a, arena, dir: Vector2, theme: String) -> void:
 		var power := 5
 		var push := dir*226
 		match theme:
+			"woodland": power = 8 if o.slow_t > 0 else 5  # it falls on whatever the sap has caught
 			"meadow": power = 7 if o.hp < o.max_hp*0.4 else 5
 			"lava": power = 3
 			"earth": push = dir*425
@@ -181,7 +185,7 @@ static func _fire(a, arena, dir: Vector2, theme: String, helper: bool) -> void:
 	var count := 1
 	if not helper:
 		match theme:
-			"meadow","sky","trap": count = 2
+			"meadow","sky","trap","woodland": count = 2
 			"earth","colony": count = 3
 	for i in count:
 		var offset := i-(count-1)*0.5
@@ -195,6 +199,7 @@ static func _fire(a, arena, dir: Vector2, theme: String, helper: bool) -> void:
 		if helper:
 			continue
 		match theme:
+			"woodland": p.slow = 0.75
 			"lava":
 				p.lo = 4
 				p.hi = 4
@@ -233,7 +238,7 @@ static func _aid(a, arena, theme: String) -> bool:
 	if patient == null:
 		return false
 	match theme:
-		"meadow","fen","colony":
+		"meadow","fen","colony","woodland":
 			if lowest >= 1:
 				return false
 			arena.heal(patient,5 if theme=="meadow" else 4)
@@ -273,6 +278,11 @@ static func _aid(a, arena, theme: String) -> bool:
 static func _heavy(a, arena, mark: Vector2, dir: Vector2, theme: String) -> void:
 	var side := dir.orthogonal()
 	match theme:
+		"woodland":
+			# Roots burst in a ring round where you stand, then where you stood.
+			for i in 5:
+				arena.slam(a,mark+Vector2.from_angle(i*TAU/5)*88,52,0.95,9,320)
+			arena.slam(a,mark,60,1.5,12,420)
 		"meadow":
 			arena.slam(a,mark,91,0.96,13,385)
 			a.guard_t = 0.85
@@ -314,6 +324,8 @@ const IVORY := Color("fff3ce")
 static func draw(c: CanvasItem, a) -> void:
 	var info: Dictionary = species[a.kind]
 	var col: Color = COLORS[info.theme]
+	if info.theme == "woodland":
+		col = WOOD_COATS[info.role]
 	var dark := col.darkened(0.47)
 	var m: Dictionary = a.mind
 	var role: int = info.role
@@ -414,6 +426,8 @@ static func draw(c: CanvasItem, a) -> void:
 static func _models(c: CanvasItem, a, info: Dictionary, col: Color) -> void:
 	var bugs = load("res://bugs.gd")
 	var role: int = info.role
+	if info.theme == "woodland":
+		col = WOOD_COATS[role]
 	var light := 1.8 if a.hurt_t > 0.0 else 1.0
 	var lit := Color(light, light, light)
 	var xf := Transform2D(a.look.angle() + PI / 2.0, Vector2.ONE * a.radius / 36.0, 0.0, a.pos)
@@ -435,6 +449,18 @@ static func _models(c: CanvasItem, a, info: Dictionary, col: Color) -> void:
 		piece.call("kit/wing", Vector2(0, 1.5 * sin(a.anim * 34)), col.lerp(Color.WHITE, 0.55), true)
 	piece.call("kit/" + ["hunter", "shooter", "helper", "heavy"][role], Vector2.ZERO, col, false)
 	match info.theme:
+		"woodland":
+			match role:
+				HUNTER: piece.call("trim/leaf_side", Vector2.ZERO, Color("86a840"), true)
+				SHOOTER:
+					piece.call("trim/gaster", Vector2.ZERO, Color("f0a530"), false)
+					piece.call("trim/feeler", Vector2.ZERO, col, true)
+				HELPER:
+					piece.call("trim/glow", Vector2.ZERO, Color("ff90d0"), false)
+					piece.call("trim/gaster", Vector2.ZERO, Color("b6508a"), false)
+				HEAVY:
+					piece.call("trim/horn", Vector2.ZERO, Color("d9b27c"), false)
+					piece.call("trim/feeler", Vector2.ZERO, Color("d9b27c"), true)
 		"meadow":
 			piece.call("trim/leaf_tail", Vector2.ZERO, Color.WHITE, true)
 			piece.call("trim/leaf_side", Vector2.ZERO, Color.WHITE, true)

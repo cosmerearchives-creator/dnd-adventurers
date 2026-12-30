@@ -58,6 +58,25 @@ const VILLAGES := [
 		"after": "Quiet road, quiet gate. I could learn to like it.",
 		"chat": "The Captain practises speeches to the flowers. Don't say I told you.",
 		"chat_after": "Traders come from all over now. Well. One trader. Often.", "perk": "The travelling trader's prices are lower here."},
+	# The Ancient Woodland's two.
+	{"name": "Mosslight", "kind": "raid", "pack": {"bark_skitter": 3, "sap_weevil": 1},
+		"elder": ["Keeper Lichen", "lacewing", Color(0.7, 1.0, 0.75)], "healer": ["Old Sorrow", "emoth", Color(0.8, 0.9, 1.0)],
+		"merchant": ["Gnarl", "snail", Color(0.8, 0.7, 0.55)], "villager": ["Fig", "tumbler", Color(0.75, 1.0, 0.6)],
+		"ask": "You came through the pass? Then you can walk where we cannot. Skitters hold our gathering ground. Clear it.",
+		"wait": "The ground is still crawling. Mind the pale puffballs on your way.",
+		"thanks": "Lamps out, baskets out. Gnarl will teach you a finer temper than the meadow knows.",
+		"after": "The wood is loud again. Good loud.",
+		"chat": "Don't step on the round pink ones. I did. Once. Twice.",
+		"chat_after": "I can sleep with my lamp off now.", "perk": "Abilities can be tempered further here."},
+	{"name": "Rootstead", "kind": "raid", "pack": {"timber_borer": 1, "spore_mite": 1, "bark_skitter": 2},
+		"elder": ["Foreman Bract", "clicker", Color(0.85, 0.65, 0.4)], "healer": ["Moth Aunt", "emoth", Color(1.0, 0.85, 0.65)],
+		"merchant": ["Husk", "snail", Color(0.7, 0.8, 0.6)], "villager": ["Splinter", "cricket", Color(0.9, 0.7, 0.45)],
+		"ask": "Borers in the timber yard. My cutters won't go near. You look like you bite.",
+		"wait": "Still chewing. I can hear it from here.",
+		"thanks": "Yard's ours. You'll get a craftsman's temper from Husk, best in the wood.",
+		"after": "Work, eat, sleep. Lovely.",
+		"chat": "Look up sometimes. The wood drops things.",
+		"chat_after": "Bract smiled today. It was horrible.", "perk": "Abilities can be tempered further here."},
 ]
 const TRADER := ["Wandering Mallow", "clicker", Color(0.6, 0.9, 1.0)]
 const GUARD_NAMES := ["Guard Thorn", "Guard Husk"]
@@ -73,7 +92,8 @@ static func place(land: Dictionary, run_seed: int) -> void:
 	for one in land.finds.burrows:
 		taken.append_array(one.ends)
 	var villages: Array = []
-	for i in VILLAGES.size():
+	var base: int = land.get("base", 0)
+	for i in range(base, base + (2 if base > 0 else 4)):
 		var at := _spot(land, rng, i, taken, 800.0, 560.0)
 		var village := {"i": i, "name": VILLAGES[i].name, "at": at}
 		taken.append(at)
@@ -102,7 +122,7 @@ static func place(land: Dictionary, run_seed: int) -> void:
 
 static func _box(district: int) -> Rect2:
 	var half: Vector2 = First.HALF
-	return Rect2(Vector2(0 if district % 2 else -half.x, -half.y if district >= 2 else 0.0), half).grow(-480.0)
+	return Rect2(Vector2(0 if district % 2 else -half.x, -half.y if district % 4 >= 2 else 0.0), half).grow(-480.0)
 
 
 ## Beside a trail, so it is come across, and well away from sites, camps and secrets.
@@ -168,7 +188,7 @@ static func state(w: Dictionary, i: int) -> int:
 
 
 static func trader_village(w: Dictionary) -> int:
-	return int(float(w.get("clock", 0.0)) / TRADER_STAY) % VILLAGES.size()
+	return int(float(w.get("clock", 0.0)) / TRADER_STAY) % 4  # the meadow's round
 
 
 ## Everyone standing in a village just now: {village, role, name, model, tint, at}.
@@ -194,6 +214,11 @@ static func people(village: Dictionary, w: Dictionary) -> Array:
 	if trader_village(w) == village.i:
 		add.call("trader", TRADER, TRADER_AT)
 	return out
+
+
+## A village of this region by its number.
+static func of(land: Dictionary, i: int) -> Dictionary:
+	return land.towns[i - int(land.towns[0].i)]
 
 
 ## Whether what the elder asked for has been done.

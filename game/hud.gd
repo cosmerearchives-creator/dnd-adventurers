@@ -292,7 +292,7 @@ func _draw() -> void:
 			draw_circle(c, 10.0, Color(0.1, 0.07, 0.05))
 			draw_circle(c, 8.0, Color(0.85, 0.72, 0.48))
 			draw_line(c + Vector2(0, -8), c + Vector2(0, 8), Color(0.35, 0.24, 0.12), 2.0)
-		if Run.owned(a.adv) < 2 and int(a.adv.get("stage", 1)) == 1:
+		if Run.owned(a.adv) < 2 and int(a.adv.get("stage", 1)) == 1 and not a.area in ["woodland", "rotheart", "underroot"]:
 			_text(Vector2(18, y + 36), _first_goal(a), 17, Color(0.95, 0.9, 0.8), 560, HORIZONTAL_ALIGNMENT_LEFT)
 		if molt_ready():
 			var calm: bool = a.net_mine.get("calm", true) if a.net == "client" else Run.calm(a)
@@ -487,7 +487,7 @@ func _teammate_arrows(a, team: Array, s: Vector2) -> void:
 
 func _minimap(a, at: Vector2) -> void:
 	var w: Dictionary = a.world_state()
-	var key: String = "underroot" if a.area == "underroot" else a.Run.world_key(a.adv)
+	var key: String = "underroot" if a.area == "underroot" else a.goal_key()
 	var half := World.half(key)
 	var size := World.fog_size(key)
 	if w.fog.length() != size.x * size.y:
@@ -514,7 +514,7 @@ func _minimap(a, at: Vector2) -> void:
 			you = site.at
 		if site.lair:
 			World._blob(self, p, 7.0, Color(0.1, 0.05, 0.05))
-			World._blob(self, p, 5.0, Color(1.0, 0.35, 0.2) if w.petals >= World.PETALS_NEEDED else Color(0.6, 0.35, 0.3))
+			World._blob(self, p, 5.0, Color(1.0, 0.35, 0.2) if a.goal_count() >= World.PETALS_NEEDED else Color(0.6, 0.35, 0.3))
 			continue
 		var chest_id: String = site.get("to", site.id)
 		var done: bool = w.chests.has(chest_id) or w.used.has(site.id)
@@ -544,10 +544,11 @@ func _minimap(a, at: Vector2) -> void:
 	var way: Vector2 = a.me.look
 	draw_colored_polygon(PackedVector2Array([me_at + way * 10.0, me_at + way.rotated(2.4) * 8.0, me_at + way.rotated(-2.4) * 8.0]), Color.BLACK)
 	draw_colored_polygon(PackedVector2Array([me_at + way * 7.5, me_at + way.rotated(2.4) * 5.5, me_at + way.rotated(-2.4) * 5.5]), Color(0.45, 0.75, 1.0))
-	_text(at + Vector2(0, MAP_SIZE.y + 20), "%ss %d/%d" % [World.GOAL[a.Run.world_key(a.adv)][0].capitalize(), w.petals, World.PETALS_NEEDED], 17, GOAL_COLOR[a.Run.world_key(a.adv)].lightened(0.3), MAP_SIZE.x)
+	var goal: String = a.goal_key()
+	_text(at + Vector2(0, MAP_SIZE.y + 20), "%s%s %d/%d" % [World.GOAL[goal][0].capitalize(), "" if goal == "woodland" else "s", a.goal_count(), World.PETALS_NEEDED], 17, GOAL_COLOR[goal].lightened(0.3), MAP_SIZE.x)
 
 
-const GOAL_COLOR := {"underroot": Color(0.45, 0.95, 0.8), "first_meadow": Color("ff94bb"), "bloom": Color(1.0, 0.55, 0.75), "ember": Color(1.0, 0.6, 0.25), "hollows": Color(0.45, 0.9, 0.8),
+const GOAL_COLOR := {"woodland": Color("8fe0a0"), "underroot": Color(0.45, 0.95, 0.8), "first_meadow": Color("ff94bb"), "bloom": Color(1.0, 0.55, 0.75), "ember": Color(1.0, 0.6, 0.25), "hollows": Color(0.45, 0.9, 0.8),
 	"windshelf": Color(0.8, 0.95, 1.0), "stampede":Color("ffab59"), "colony":Color("ffd952"), "thorn":Color("da92ff"), "fen":Color("b9fff2"), "reach": Color("7dfbe0"), "depths": Color("e9c3ff"), "yard": Color(1.0, 0.95, 0.4)}
 
 

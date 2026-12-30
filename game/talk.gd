@@ -6,6 +6,7 @@ const UI = preload("res://ui.gd")
 const Town = preload("res://town.gd")
 const Run = preload("res://run.gd")
 const First = preload("res://firstmeadow.gd")
+const Regions = preload("res://regions.gd")
 const Discovery = preload("res://discovery.gd")
 const Quests = preload("res://quests.gd")
 const Legacy = preload("res://legacy.gd")
@@ -41,7 +42,7 @@ func _process(delta: float) -> void:
 
 
 func _village() -> Dictionary:
-	return arena.area_def().towns[arena.talk_ref.village]
+	return Town.of(arena.area_def(), arena.talk_ref.village)
 
 
 func _button(text: String, callback: Callable, enabled := true) -> void:
@@ -118,7 +119,7 @@ func _fill() -> void:
 			_offer("jelly", "A helping of royal jelly")
 			_offer("twist", "A twist for an ability")
 			_offer("rumour", "A rumour: guide me to something unfound")
-			_offer("chart", "A chart of " + First.DISTRICTS[village.i])
+			_offer("chart", "A chart of " + Regions.DISTRICTS[village.i])
 		"forager":
 			_offer("cake", "Honey cake: heals the party")
 		"trader":
@@ -135,7 +136,7 @@ func _fill() -> void:
 			_button("Follow this quest", follow_quest)
 	if arena.talk_ref.role == "merchant":
 		for slot in Legacy.TEMPER[arena.talk_ref.village]:
-			var cost := Legacy.temper_price(arena.adv, slot)
+			var cost := Legacy.temper_price(arena.adv, slot, arena.talk_ref.village)
 			if cost > 0:
 				_button("Temper %s to level %d  (%d amber)" % [Data.ABILITIES[arena.adv.kits[0][slot]].name, int(arena.adv.levels[0][slot]) + 1, cost], temper.bind(slot), int(w.get("amber", 0)) >= cost)
 	_button("Goodbye", close)
@@ -259,7 +260,7 @@ func buy(what: String) -> void:
 ## A part you wear, made stronger: a fifth more damage and healing, and a quicker recharge.
 func temper(slot: int) -> void:
 	var w: Dictionary = arena.world_state()
-	var cost := Legacy.temper_price(arena.adv, slot)
+	var cost := Legacy.temper_price(arena.adv, slot, arena.talk_ref.village)
 	if not _ok() or cost <= 0 or int(w.get("amber", 0)) < cost:
 		return
 	w.amber = int(w.amber) - cost
@@ -312,8 +313,8 @@ func finish_quest() -> void:
 	if Quests.done(w, id) and Quests.LIST[id].get("main", false):
 		var district: int = Quests.LIST[id].district
 		arena.reward_twist()
-		arena.banner = "%s blooms again!" % First.DISTRICTS[district]
-		if range(4).all(func(d): return Quests.restored(w, d)):
+		arena.banner = "%s blooms again!" % Regions.DISTRICTS[district]
+		if district < 4 and range(4).all(func(d): return Quests.restored(w, d)):
 			arena.reward_twist()
 			arena.reward(0, 3)
 			arena.banner = "The whole meadow blooms again!"
