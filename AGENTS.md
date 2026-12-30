@@ -21,7 +21,7 @@ It replaced Stickman Swordsman, Shooter & Sorcerer (history up to v0.3.1). It is
 - `arena.gd` one round: simulation, spells, local controls. `brain.gd` computer control. `actor.gd` wizard/monster state.
 - `art.gd` all drawing, `hud.gd` in-round HUD, `main.gd` menus and run flow, `game.gd` autoload (save, theme, synthesised sounds).
 - No audio assets. Art is drawn in code, except the bug parts and the four Arena monsters: those are sprites in `game/art3d/` rendered from 3D models (`scripts/art3d_render.py`, then `scripts/art3d_pack.py`, which writes `art3d.gd`). `Bugs.bake` puts them in the atlas; without an atlas (headless) the old shapes are drawn.
-- `app/` Android app: the Godot 4.3 engine as a library (`MainActivity` extends `GodotActivity`, the game is `assets/game.pck`, exported by the workflow) plus the GitHub auto-updater (`GitHubUpdates.java`, which refuses APKs over 100 MB). Keep the updater working. The game reaches it as `Engine.get_singleton("KickinAndroid")`.
+- `app/` Android app: the Godot 4.5.1 engine as a library (`MainActivity` extends `GodotActivity`, the game is `assets/game.pck`, exported by the workflow) plus the GitHub auto-updater (`GitHubUpdates.java`, which refuses APKs over 100 MB). Keep the updater working. The game reaches it as `Engine.get_singleton("KickinAndroid")`.
 
 ## Working with several chats
 - Topic chats (maps, adventure, art, ...) each work on their own branch (own worktree if they run at the same time), commit there, and report: branch name, what changed, which tests ran.
@@ -46,11 +46,11 @@ It replaced Stickman Swordsman, Shooter & Sorcerer (history up to v0.3.1). It is
 
 ## Hard constraints
 - Don't change the application ID `com.silverlight.kickinchitin`, the signing setup, or the release asset names (`kickin-chitin.apk`, `update.json`, `KickinChitin-Windows.zip`): installed copies would stop updating. (They were renamed once, at 1.7.1, from `com.silverlight.dndadventurers` and `dnd-adventurers.apk`; that release needed a fresh install.)
-- CI exports with **Godot 4.3**. Don't use newer features. Avoid `:=` where the value comes from an untyped Dictionary.
+- CI exports with **Godot 4.5.1**, and `app/build.gradle` names the same engine library version: change both together. Don't use newer features. Avoid `:=` where the value comes from an untyped Dictionary.
 - Never commit credentials or keystores.
 
 ## Testing
-Godot 4.5.1 is at `D:\The Amnesia Dimension\Local Toolchain\Godot451\` (newer than CI).
+Godot 4.5.1 is at `D:\The Amnesia Dimension\Local Toolchain\Godot451\` (the same version as CI).
 - Parse check: `godot --headless --path game --editor --quit`
 - Computer-played runs: `godot --headless --fixed-fps 30 --path game -- --autotest 4`
 - Screenshots: `godot --path game -- --shots`

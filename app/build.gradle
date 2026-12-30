@@ -48,5 +48,5 @@ dependencies {
     // GodotActivity is a FragmentActivity, and the engine's library does not pass this on.
     implementation 'androidx.fragment:fragment:1.8.5'
     // Must be the same version as the Godot that packs the game in the publish workflow.
-    implementation 'org.godotengine:godot:4.3.0.stable'
+    implementation 'org.godotengine:godot:4.5.1.stable'
 }

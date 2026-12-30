@@ -9,7 +9,7 @@ config/icon="res://icon.png"
 boot_splash/image="res://splash.png"
 boot_splash/fullsize=true
 boot_splash/bg_color=Color(0.07, 0.03, 0.06, 1)
-config/features=PackedStringArray("4.3", "GL Compatibility")
+config/features=PackedStringArray("4.5", "GL Compatibility")
 
 [autoload]
 
