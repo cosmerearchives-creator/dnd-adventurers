@@ -2631,7 +2631,8 @@ func _draw_ground(c: CanvasItem, view: Rect2) -> void:
 			if d.area == area and int(d.get("who", 0)) == me.net_peer and view.has_point(Vector2(d.x, d.y)):
 				PartPicker.draw_drop(c, d, time)
 	for z in zones:
-		if view.grow(z.r).has_point(z.pos):
+		# In 3D a puddle is level water of its own (view3d.gd), not paint that would drape over a slope.
+		if view.grow(z.r).has_point(z.pos) and not (z.kind == "puddle" and c.get_viewport().disable_3d):
 			Art.zone(c, z)
 	if boss_ref != null:
 		Bosses.draw_warning(c, boss_ref, map)

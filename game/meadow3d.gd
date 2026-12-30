@@ -80,8 +80,7 @@ func build(v, land: Dictionary) -> void:
 		_level(Rect2(village.at, Vector2.ZERO).grow(Town.RADIUS))
 	for y in grid_size.y:
 		for x in grid_size.x:
-			var p := (Vector2(x,y) * 20.0 - half_size) * S
-			var h := 1.12 * sin(p.x * 0.23 + sin(p.y * 0.27)) * cos(p.y * 0.32) + 0.48 * sin(p.x * 0.48 + p.y * 0.19)
+			var h := rise(Vector2(x,y) * 20.0 - half_size)
 			field.set_pixel(x,y,Color(h * field.get_pixel(x,y).r, 0, 0))
 	v.ground_mat.set_shader_parameter("hills", ImageTexture.create_from_image(field))
 	_distant_ground(v)
@@ -154,6 +153,13 @@ func _level(box: Rect2) -> void:
 			field.set_pixel(x,y,Color(minf(field.get_pixel(x,y).r, smoothstep(38,225,d.length())),0,0))
 
 
+## The lie of the meadow's hills at a map point, before cliffs and buildings level it. The weather
+## asks this too, to find the hollows that rain collects in.
+static func rise(p: Vector2) -> float:
+	var m := p * S
+	return 1.12 * sin(m.x * 0.23 + sin(m.y * 0.27)) * cos(m.y * 0.32) + 0.48 * sin(m.x * 0.48 + m.y * 0.19)
+
+
 func height_at(p: Vector2) -> float:
 	var uv := ((p + half_size) / 20).clamp(Vector2.ZERO, Vector2(grid_size) - Vector2(1.001,1.001))
 	var x := int(uv.x)
@@ -197,7 +203,8 @@ func follow(v, close: bool) -> void:
 	far_plane.visible = close
 	for bed in beds.values():
 		for child in bed.get_children():
-			child.visible = child.name == ("Hills" if close else "Overhead")
+			# A second node of one name is renamed by the engine, so ask how the name starts.
+			child.visible = ("Hills" in child.name) if close else ("Overhead" in child.name)
 	for entry in towers:
 		var node: Node3D = entry[0]
 		var pos: Vector2 = entry[1]
@@ -274,12 +281,34 @@ func _flora(v, key: Vector2i, close: bool) -> void:
 			batches[1].append([xf,color])
 			xf.origin.z += h0*SHEAR
 			batches[0].append([xf,color])
+	# A carpet of short turf underfoot, for the close views only. It is low enough to hide nothing.
+	var turf := []
+	for i in int(520 * Game.plant_share()):
+		var p := (Vector2(key) + Vector2(rng.randf(),rng.randf())) * World.Maps.CHUNK
+		if trails.get(key, []).any(func(t): return Geometry2D.get_closest_point_to_segment(p,t[0],t[1]).distance_to(p) < 74):
+			continue
+		if ceiling(p) < INF or v.map.solid_at(p,12) != null or v.map.height(p) != 0 or towns.any(func(t): return t.at.distance_to(p) < Town.RADIUS):
+			continue
+		var h := rng.randf_range(0.07,0.15)
+		var tone := Color(0.78,0.9,0.7).lerp(Color(1.08,1.02,0.72), rng.randf())
+		if wild:
+			tone = GRASS[World.First.district(p) + region][0].darkened(rng.randf_range(0.0,0.2))
+		var h0 := height_at(p)
+		for j in 3:
+			var xf: Transform3D = v._at(p*S + Vector2.from_angle(j*2.1)*0.05,-0.01,j*2.4+i,rng.randf_range(0.1,0.8),Vector3(h*1.5,h,h))
+			xf.origin.y += h0
+			turf.append([xf,tone])
+	if not turf.is_empty():
+		v._many(blade,grass,turf,root)
+		root.get_child(root.get_child_count()-1).name = "Hills"
+		root.get_child(root.get_child_count()-1).visible = close
 	if batches[0].is_empty():
 		return
 	for layer in 2:
 		v._many(blade,grass,batches[layer],root)
-		root.get_child(layer).name = "Hills" if layer else "Overhead"
-		root.get_child(layer).visible = layer == int(close)
+		var made: Node = root.get_child(root.get_child_count()-1)
+		made.name = "Hills" if layer else "Overhead"
+		made.visible = layer == int(close)
 
 
 func _spire(v, p: Vector2, index: int) -> void:

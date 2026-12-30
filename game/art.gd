@@ -128,8 +128,12 @@ static func zone(c: CanvasItem, z: Dictionary) -> void:
 	if z.kind == "puddle":
 		var held: float = clampf(minf(z.delay / 5.0, (z.max - z.delay) / 1.5), 0.0, 1.0)
 		c.draw_circle(z.pos, z.r * (0.55 + 0.45 * held), Color(0.3, 0.52, 0.75, 0.38 * held))
-		var ripple := fposmod(z.delay * 0.7 + z.pos.x * 0.01, 1.0)
-		c.draw_arc(z.pos, z.r * (1.0 - ripple) * 0.9, 0, TAU, 24, Color(0.8, 0.92, 1.0, 0.5 * ripple * held), 2.0)
+		# Rain: many small rings, each with its own place and time.
+		for i in 14:
+			var turn := fposmod(-z.delay * 1.3 + i * 0.618, 1.0)
+			var lap := floori(-z.delay * 1.3 + i * 0.618)
+			var spot: Vector2 = z.pos + Vector2.from_angle(i * 2.4 + lap * 1.7) * z.r * 0.8 * sqrt(fposmod(i * 0.377 + lap * 0.529, 1.0))
+			c.draw_arc(spot, 1.0 + turn * 8.0, 0, TAU, 12, Color(0.85, 0.95, 1.0, 0.55 * (1.0 - turn) * held), 1.2)
 		return
 	if z.kind == "raindrop":
 		var close: float = clampf(1.0 - z.delay / z.max, 0.0, 1.0)

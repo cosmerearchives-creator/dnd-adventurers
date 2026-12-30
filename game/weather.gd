@@ -15,6 +15,7 @@ const NIGHT_START := 510.0
 const NEW_DAY := 120.0      # an expedition sets out mid-morning
 const SLOT := 150.0         # how long one kind of weather lasts
 const TURN := 10.0          # seconds it takes to come and go
+const Meadow = preload("res://meadow3d.gd")
 const DRY_OUT := 45.0       # puddles outlast the rain by this
 const KINDS := ["clear", "rain", "wind", "mist"]
 const NAMES := {"clear": "Clear", "rain": "Rain", "wind": "Windy", "mist": "Mist"}
@@ -193,6 +194,27 @@ func _spot(arena, near: float, far: float) -> Vector2:
 	return Vector2.INF
 
 
+## A spot for standing water: of several clear patches, the lowest and most level.
+func _hollow(arena, near: float, far: float) -> Vector2:
+	var best := Vector2.INF
+	var score := INF
+	for attempt in 24:
+		var p := _spot(arena, near, far)
+		if p == Vector2.INF:
+			continue
+		var low := Meadow.rise(p)
+		var high := low
+		for i in 8:
+			var h := Meadow.rise(p + Vector2.from_angle(TAU * i / 8.0) * 80.0)
+			low = minf(low, h)
+			high = maxf(high, h)
+		var here := Meadow.rise(p) + (high - low) * 3.0
+		if here < score:
+			score = here
+			best = p
+	return best
+
+
 func _zone(arena, what: String, at: Vector2, r: float, seconds: float, color: Color) -> void:
 	arena.zones.append({"kind": what, "pos": at, "r": r, "delay": seconds, "max": seconds, "team": 2, "from": null, "color": color, "sky": true})
 
@@ -212,7 +234,7 @@ func _rain(arena, delta: float) -> void:
 	if puddle_t <= 0.0:
 		puddle_t = 1.2
 		if _count(arena, "puddle") < PUDDLES:
-			var at := _spot(arena, 120.0, 520.0)
+			var at := _hollow(arena, 120.0, 520.0)
 			if at != Vector2.INF:
 				_zone(arena, "puddle", at, rng.randf_range(55.0, 90.0), rng.randf_range(25.0, DRY_OUT), Color(0.55, 0.75, 0.95))
 	if of("rain") < 0.9:

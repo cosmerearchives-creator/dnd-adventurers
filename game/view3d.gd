@@ -61,6 +61,7 @@ uniform sampler2D hills : filter_linear, repeat_disable;
 uniform bool meadow = false;
 uniform float shear = 0.0;
 uniform float districts = 0.0;  // the First Meadow colours its ground by district
+uniform sampler2D turf : filter_linear_mipmap_anisotropic, repeat_enable;  // moss and grit on meadow ground
 uniform vec3 tint_a; uniform vec3 tint_b; uniform vec3 tint_c; uniform vec3 tint_d;
 varying float hillside;
 float hill(vec2 p) {
@@ -146,6 +147,14 @@ void fragment() {
 		NORMAL_MAP_DEPTH = grain * 1.6;
 	}
 	ROUGHNESS = 1.0;
+	if (meadow) {
+		// Moss at two sizes (one turned, to hide the repeat), and broad warm and cool patches.
+		float tuft = texture(turf, world.xz / 1.25).r - 0.5;
+		float clump = texture(turf, vec2(world.z, -world.x) / 4.1).r - 0.5;
+		float patch_at = texture(turf, world.xz / 23.0).r - 0.5;
+		ALBEDO *= 1.0 + tuft * 0.9 + clump * 0.55;
+		ALBEDO *= mix(vec3(0.9, 1.0, 1.06), vec3(1.14, 1.03, 0.8), clamp(0.5 + patch_at * 2.6 + clump, 0.0, 1.0));
+	}
 	if (districts > 0.5) {
 		float east = smoothstep(-9.0, 9.0, world.x);
 		float north = smoothstep(9.0, -9.0, world.z);
@@ -154,6 +163,76 @@ void fragment() {
 }
 """
 
+# Standing rainwater: level, so the ground itself draws its shore, with a ring for each drop that lands.
+const WATER_SHADER := """
+shader_type spatial;
+render_mode blend_mix, cull_back, depth_draw_never, specular_schlick_ggx;
+uniform float held = 1.0;   // 0 dry, 1 full
+uniform float rain = 0.0;
+uniform float seed = 0.0;
+varying vec3 world;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+// Rings from one layer of drops: a drop to each square, at a fresh place every time round.
+vec3 drops(vec2 p, float size, float pace) {
+	vec2 cell = floor(p / size);
+	vec3 sum = vec3(0.0);
+	for (int y = -1; y <= 1; y++) {
+		for (int x = -1; x <= 1; x++) {
+			vec2 c = cell + vec2(float(x), float(y));
+			float t = TIME * pace + hash(c);
+			float lap = floor(t);
+			float age = t - lap;
+			vec2 at = (c + 0.2 + 0.6 * vec2(hash(c + lap * 1.37), hash(c.yx + lap * 2.11))) * size;
+			vec2 d = p - at;
+			float far = length(d);
+			float edge = far - age * size * 0.75;
+			float ring = sin(edge * 90.0) * exp(-edge * edge * 900.0) * (1.0 - age) * (1.0 - age);
+			sum += vec3(d / max(far, 0.001) * ring, abs(ring));
+		}
+	}
+	return sum;
+}
+void vertex() {
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	vec2 p = world.xz;
+	float out_from = length(UV - 0.5) * 2.0;
+	float shore = 0.82 + (noise(p * 1.9 + seed) - 0.5) * 0.34 + (noise(p * 6.0 + seed) - 0.5) * 0.1;
+	float edge = shore * (0.55 + 0.45 * held) - out_from;
+	if (edge < 0.0) {
+		discard;
+	}
+	// A slow swell, and the rain on top of it.
+	vec2 slope = vec2(noise(p * 2.3 + TIME * 0.35) - noise(p * 2.3 + vec2(0.35, 0.0) + TIME * 0.35),
+		noise(p * 2.3 - TIME * 0.28) - noise(p * 2.3 + vec2(0.0, 0.35) - TIME * 0.28)) * 0.22;
+	vec3 wet = vec3(0.0);
+	if (rain > 0.0) {
+		wet = drops(p, 0.42, 1.25) + drops(p + vec2(3.17, 1.73), 0.31, 1.7) * 0.7;
+		slope += wet.xy * rain * 0.9;
+	}
+	vec3 up = normalize(vec3(-slope.x, 1.0, -slope.y));
+	NORMAL = normalize((VIEW_MATRIX * vec4(up, 0.0)).xyz);
+	float glance = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	float deep = smoothstep(0.0, 0.45, edge);
+	// Cloud light lying on the surface, broken up by the swell.
+	float cloud = smoothstep(0.45, 0.8, noise((p + slope * 6.0) * 0.85 + vec2(TIME * 0.06, 0.0)));
+	vec3 water = mix(vec3(0.16, 0.25, 0.2), vec3(0.07, 0.19, 0.25), deep);
+	water = mix(water, vec3(0.55, 0.68, 0.76), clamp(glance * 0.75 + cloud * 0.28, 0.0, 0.85));
+	float lip = 1.0 - smoothstep(0.0, 0.07, edge);
+	ALBEDO = water + vec3(0.35, 0.42, 0.45) * (wet.z * rain * 0.9 + lip * 0.35);
+	ROUGHNESS = 0.08;
+	METALLIC = 0.0;
+	ALPHA = clamp(mix(0.55, 0.86, deep) + glance * 0.2 + wet.z * rain * 0.4, 0.0, 0.95) * held * smoothstep(0.0, 0.025, edge);
+}
+"""
+
+var puddles := {}  # zone key: its water
+var water: Shader
 var rng := RandomNumberGenerator.new()
 var lumps := FastNoiseLite.new()
 var arena
@@ -218,6 +297,7 @@ func setup(the_arena) -> void:
 	dim_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	ground_mat.set_shader_parameter("detail", load("res://models/albedo_ground_grove.png"))
 	ground_mat.set_shader_parameter("bumps", load("res://models/normal_ground_grove.png"))
+	ground_mat.set_shader_parameter("turf", load("res://art3d/grain_moss.png"))
 	floor_plane = _plane(ground_mat, 0.0)
 	behind_plane = _plane(behind_mat, -DEEP)
 	wells = Wells.new()
@@ -342,6 +422,7 @@ func follow(eye: Camera2D, view: Vector2) -> void:
 		bloom_env.background_color = air
 		bloom_env.fog_light_color = air
 	_weather()
+	_sync_puddles()
 	if close_view:
 		paint_rect = Rect2(centre - Vector2(1200, 1200), Vector2(2400, 2400))
 		zoom = 0.75 * float(Game.graphics().paint)
@@ -964,6 +1045,36 @@ func _sync_things() -> void:
 			things[key].queue_free()
 			things.erase(key)
 	_sync_stones()
+
+
+## Puddles: a level sheet of water at each, a little above the middle of the hollow it lies in.
+func _sync_puddles() -> void:
+	var live := {}
+	for z in arena.zones:
+		if z.get("kind", "") != "puddle" or not z.has("delay"):
+			continue
+		var key := "%d %d" % [z.pos.x, z.pos.y]
+		live[key] = true
+		if not puddles.has(key):
+			if water == null:
+				water = Shader.new()
+				water.code = WATER_SHADER
+			var mat := ShaderMaterial.new()
+			mat.shader = water
+			mat.set_shader_parameter("seed", fposmod(z.pos.x * 0.013 + z.pos.y * 0.029, 17.0))
+			var sheet := _plane(mat, 0.0)
+			sheet.scale = Vector3(z.r * 2.5 * S, 1.0, z.r * 2.5 * S)
+			puddles[key] = sheet
+		var level: float = _hill(z.pos) + 0.045
+		var node: MeshInstance3D = puddles[key]
+		node.position = Vector3(z.pos.x * S, level, z.pos.y * S + (0.0 if close_view or meadow == null else level * Meadow.SHEAR))
+		var mat: ShaderMaterial = node.material_override
+		mat.set_shader_parameter("held", clampf(minf(z.delay / 5.0, (z.max - z.delay) / 1.5), 0.0, 1.0))
+		mat.set_shader_parameter("rain", clampf(arena.sky.of("rain"), 0.0, 1.0) if arena.sky != null else 0.0)
+	for key in puddles.keys():
+		if not live.has(key):
+			puddles[key].queue_free()
+			puddles.erase(key)
 
 
 func _make_thing(f: Dictionary) -> Node3D:
