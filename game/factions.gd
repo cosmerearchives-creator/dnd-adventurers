@@ -36,6 +36,7 @@ var guards: Array = []
 var champion = null
 var herd_t := 5.0
 var caravan_left := false
+var here := Vector2.ZERO  # which of the party the next event happens round
 var rng := RandomNumberGenerator.new()
 
 
@@ -119,6 +120,26 @@ func _join(a) -> void:
 	a.title = "Allied " + a.title.trim_prefix("Allied ")
 
 
+## The living player nearest a place, or null.
+func _near(arena, at: Vector2):
+	var best = null
+	for p in arena.party():
+		if p.alive and (best == null or p.pos.distance_to(at) < best.pos.distance_to(at)):
+			best = p
+	return best
+
+
+func _close(arena, at: Vector2, reach: float) -> bool:
+	var p = _near(arena, at)
+	return p != null and p.pos.distance_to(at) < reach
+
+
+## Picks whom the next event is for: with friends exploring apart, each gets their share.
+func _turn_to(arena) -> void:
+	var up: Array = arena.party().filter(func(p): return p.alive)
+	here = arena.me.pos if up.is_empty() else up[rng.randi() % up.size()].pos
+
+
 ## A clear patch of floor this far from where you are, or INF.
 func _spot(arena, mid: Vector2, near: float, far: float) -> Vector2:
 	for attempt in 12:
@@ -168,14 +189,15 @@ func _patrols(arena, delta: float) -> void:
 		return
 	patrol_t = rng.randf_range(35.0, 55.0)
 	var w: Dictionary = arena.world_state()
-	var side := holder(w, Regions.district(arena.area, arena.me.pos))
+	_turn_to(arena)
+	var side := holder(w, Regions.district(arena.area, here))
 	if side == "" or arena.actors.any(func(a): return a.alive and a.has_meta("march")):
 		return
-	var at := _spot(arena, arena.me.pos, 600.0, 800.0)
+	var at := _spot(arena, here, 600.0, 800.0)
 	if at == Vector2.INF:
 		patrol_t = 4.0
 		return
-	var band := patrol(arena, side, at, arena.me.pos + (arena.me.pos - at))
+	var band := patrol(arena, side, at, here + (here - at))
 	if band[0].team == 0:
 		_say(arena, "A patrol of the %s falls in beside you." % COLONIES[side].name)
 
@@ -213,7 +235,7 @@ func _skirmishes(arena, delta: float) -> void:
 					break
 		if skirmish.side != "" and _alive(skirmish.groups[skirmish.side]).is_empty():
 			settle(arena, COLONIES[skirmish.side].rival, true)
-		elif arena.me.pos.distance_to(skirmish.at) > 1300.0:
+		elif not _close(arena, skirmish.at, 1300.0):
 			settle(arena, "column" if rng.randf() < 0.5 else "swarm", false)
 		return
 	if forced:
@@ -222,10 +244,11 @@ func _skirmishes(arena, delta: float) -> void:
 	if skirmish_t > 0.0:
 		return
 	skirmish_t = rng.randf_range(150.0, 220.0)
-	if holder(arena.world_state(), Regions.district(arena.area, arena.me.pos)) == "":
+	_turn_to(arena)
+	if holder(arena.world_state(), Regions.district(arena.area, here)) == "":
 		skirmish_t = 20.0
 		return
-	var at := _spot(arena, arena.me.pos, 550.0, 700.0)
+	var at := _spot(arena, here, 550.0, 700.0)
 	if at != Vector2.INF:
 		start_skirmish(arena, at)
 
@@ -269,9 +292,9 @@ func _raids(arena, delta: float) -> void:
 			return
 		start_raid(arena, known[rng.randi() % known.size()], "column" if rng.randf() < 0.5 else "swarm")
 		return
-	var here: bool = s.raid.region == arena.area
-	var village: Dictionary = Town.of(arena.area_def(), int(s.raid.village)) if here else {}
-	var near: bool = here and arena.me.pos.distance_to(village.at) < 1000.0
+	var in_region: bool = s.raid.region == arena.area
+	var village: Dictionary = Town.of(arena.area_def(), int(s.raid.village)) if in_region else {}
+	var near: bool = in_region and _close(arena, village.at, 1000.0)
 	if near:
 		raiders = _alive(raiders)
 		for a in raiders:
@@ -420,16 +443,18 @@ func _herds(arena, delta: float) -> void:
 		return
 	var base: int = Regions.base(arena.area)
 	var district := base + absi(hash("herd %d %d" % [day, int(arena.adv.get("seed", 0))])) % 4
+	var there = arena.party().filter(func(p): return p.alive and Regions.district(arena.area, p.pos) == district)
 	var kind: String = HERDS[arena.area][absi(hash("herdkind %d" % day)) % 2]
-	if Regions.district(arena.area, arena.me.pos) != district:
+	if there.is_empty():
 		if not s.news.any(func(n): return n.begins_with("Day %d:" % day)):
 			news(w, "Day %d: a herd of %ss is crossing %s." % [day, Data.FOES[kind].name, Regions.DISTRICTS[district]])
 		return
-	var at := _spot(arena, arena.me.pos, 550.0, 750.0)
+	here = there[0].pos
+	var at := _spot(arena, here, 550.0, 750.0)
 	if at == Vector2.INF:
 		return
 	s.herd_day = day
-	var to := at + at.direction_to(arena.me.pos).orthogonal() * 2000.0
+	var to := at + at.direction_to(here).orthogonal() * 2000.0
 	for i in 5:
 		var a = _put(arena, kind, at + Vector2.from_angle(TAU * i / 5.0) * 70.0, "herd", 1)
 		a.aggro = 0.0
@@ -443,20 +468,22 @@ func _champions(arena, delta: float) -> void:
 	if champion != null and champion.alive:
 		var m: Dictionary = champion.mind
 		m.quake = float(m.get("quake", 4.0)) - delta
-		if champion.awake and m.quake <= 0.0:
+		var mark = _near(arena, champion.pos)
+		if champion.awake and m.quake <= 0.0 and mark != null:
 			# Its own trick: the ground heaves in a ring of blows round where you stand.
 			m.quake = 6.0
 			for i in 5:
-				var at: Vector2 = arena.me.pos + (Vector2.ZERO if i == 0 else Vector2.from_angle(TAU * i / 4.0) * 130.0)
+				var at: Vector2 = mark.pos + (Vector2.ZERO if i == 0 else Vector2.from_angle(TAU * i / 4.0) * 130.0)
 				arena.zones.append({"kind": "slam", "pos": at, "r": 62.0, "delay": 1.2, "max": 1.2, "team": champion.team, "from": champion,
 					"dmg": 16.0, "kb": 260.0, "color": Color(1.0, 0.6, 0.3)})
 		return
 	if arena.area in s.slain or Weather.day_number(arena.sky.clock(arena)) < 2:
 		return
 	var district: int = Regions.base(arena.area) + 1
-	if Regions.district(arena.area, arena.me.pos) != district:
+	var there = arena.party().filter(func(p): return p.alive and Regions.district(arena.area, p.pos) == district)
+	if there.is_empty():
 		return
-	var at := _spot(arena, arena.me.pos, 600.0, 750.0)
+	var at := _spot(arena, there[0].pos, 600.0, 750.0)
 	if at == Vector2.INF:
 		return
 	var def: Array = CHAMPIONS[arena.area]

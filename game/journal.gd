@@ -93,6 +93,8 @@ func _fill(list: VBoxContainer) -> void:
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			b.set_meta("relic", id)
 			b.pressed.connect(func():
+				if arena.net == "client":
+					arena.online.send_act("wear:" + id)
 				Legacy.wear(arena, id)
 				for other in list.get_children():
 					if other.has_meta("relic"):

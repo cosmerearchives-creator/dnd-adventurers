@@ -177,6 +177,9 @@ func _ready() -> void:
 	if args.has("--factiontest") or args.has("--factionshots"):
 		_faction_test.call_deferred(args.has("--factionshots"))
 		return
+	if args.has("--wildsnettest"):
+		_wilds_net_test.call_deferred(args.has("client"))
+		return
 	if args.has("--camtour"):
 		_cam_tour.call_deferred()
 		return
@@ -3843,6 +3846,184 @@ func _faction_test(render: bool) -> void:
 	await _wait(0.3)
 	check.call(arena.factions == null, "Standard Adventure has none of it")
 	print("FACTION done, %d failed" % failed.size())
+	get_tree().quit(0 if failed.is_empty() else 1)
+
+
+## Great Wilds co-op between two real copies of the game: `--wildsnettest`. The friend's copy does
+## what it is told through one file and says what it sees through another.
+func _wilds_net_test(as_client: bool) -> void:
+	shots = true
+	Game.persist = false
+	var F = preload("res://factions.gd")
+	var Town = preload("res://town.gd")
+	var seen_file := "user://wild_seen.txt"
+	var told_file := "user://wild_told.txt"
+	if as_client:
+		Game.data.abilities = []
+		online.join("127.0.0.1")
+		var done := 0
+		var waited := 0.0
+		while waited < 90.0:
+			await _wait(0.2)
+			waited += 0.2
+			var told = JSON.parse_string(FileAccess.get_file_as_string(told_file)) if FileAccess.file_exists(told_file) else null
+			if told is Dictionary and int(told.n) > done:
+				done = int(told.n)
+				if told.do == "quit":
+					break
+				if told.do == "shot":
+					var name := "coop_%d" % int(told.arg)
+					if int(told.arg) < 3:
+						arena.bloom_camera = int(told.arg)
+					await _wait(0.6)
+					await _shot(name)
+				else:
+					online.send_reply(int(told.arg))
+					if arena != null:
+						arena.net_prompt_close()
+			var out := {"done": done, "arena": arena != null and arena.net == "client" and arena.net_area != ""}
+			if arena != null and arena.net == "client":
+				var info: Dictionary = arena.net_prompt_info if arena.net_prompt_layer != null else {}
+				out.merge({"prompt": info.get("kind", ""), "list": info.get("list", []), "abilities": Game.data.get("abilities", [])})
+				if arena.sky != null and arena.net_area != "":
+					var w: Dictionary = arena.world_state()
+					out.merge({"sky": arena.sky.label(arena), "clock": arena.sky.clock(arena), "rep": w.get("factions", {}).get("rep", {}).get("column", 0),
+						"ground": arena.factions.label(arena), "alive": arena.me.alive, "jelly": int(arena.adv.jelly), "at": [arena.me.pos.x, arena.me.pos.y]})
+			var file := FileAccess.open(seen_file, FileAccess.WRITE)
+			file.store_string(JSON.stringify(out))
+			file.close()
+		online.leave()
+		get_tree().quit()
+		return
+
+	for f in [seen_file, told_file]:
+		if FileAccess.file_exists(f):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
+	var failed := []
+	var check := func(ok: bool, what: String):
+		print("WILDSNET ", what, ": ", "ok" if ok else "FAIL")
+		if not ok:
+			failed.append(what)
+	var seen := func() -> Dictionary:
+		var said = JSON.parse_string(FileAccess.get_file_as_string(seen_file)) if FileAccess.file_exists(seen_file) else null
+		return said if said is Dictionary else {}
+	var until := func(test: Callable, seconds: float) -> bool:
+		var waited := 0.0
+		while waited < seconds:
+			if test.call():
+				return true
+			await _wait(0.1)
+			waited += 0.1
+		return false
+	var order := [0]
+	var tell := func(what: String, arg: int):
+		order[0] += 1
+		var file := FileAccess.open(told_file, FileAccess.WRITE)
+		file.store_string(JSON.stringify({"n": order[0], "do": what, "arg": arg}))
+		file.close()
+
+	Game.data.abilities = []
+	online.host()
+	var render := OS.get_cmdline_user_args().has("--render")
+	var friend_args: Array = ["--path", ProjectSettings.globalize_path("res://"), "--resolution", "1280x720", "--", "--wildsnettest", "client"]
+	if not render:
+		friend_args.push_front("--headless")
+	OS.create_process(OS.get_executable_path(), friend_args)
+	check.call(await until.call(func(): return online.players.size() == 2, 25.0), "a friend joins")
+	Game.data.great_wilds = Run.fresh("beetle", 7, true)
+	start_adventure("great_wilds")
+	await _wait(0.5)
+	arena.factions.forced = true
+	arena.sky.forced = "rain"
+	var w: Dictionary = arena.world_state()
+	check.call(await until.call(func(): return seen.call().get("prompt", "") == "starter", 15.0), "the friend is asked for a bug")
+	tell.call("reply", 0)
+	check.call(await until.call(func(): return arena.friends.size() == 1 and seen.call().get("arena", false), 15.0), "and joins the expedition")
+	var friend = arena.friends.values()[0]
+	var id: int = friend.net_peer
+
+	arena.adv["clock"] = 530.0
+	F.change(w, "column", 40)
+	check.call(await until.call(func(): return "Night" in seen.call().get("sky", "") and "Rain" in seen.call().get("sky", ""), 8.0), "friend has the same sky (%s)" % seen.call().get("sky", ""))
+	check.call(absf(float(seen.call().get("clock", 0.0)) - arena.sky.clock(arena)) < 3.0, "and the same clock")
+	check.call(await until.call(func(): return int(seen.call().get("rep", 0)) == 40, 5.0), "and the same standing with the colonies")
+
+	var village: Dictionary = arena.area_def().towns[0]
+	var who := {}
+	for one in Town.people(village, w):
+		who[one.role] = one.at
+	var put := func(a, at: Vector2):
+		a.pos = at
+		a.last_pos = at
+		a.placed = false
+		a.knock = Vector2.ZERO
+	put.call(arena.me, village.at + Vector2(0, 250))
+	w.amber = 200
+	var jelly := int(friend.run.jelly)
+	put.call(friend, who.merchant)
+	check.call(await until.call(func(): return seen.call().get("prompt", "") == "talk", 8.0), "a villager speaks to the friend")
+	check.call(arena.overlay == "" and not arena.paused, "without stopping the host")
+	var list: Array = seen.call().get("list", [])
+	check.call(not list.is_empty() and "royal jelly" in str(list[0][0]) and list[0][1], "with goods on offer")
+	tell.call("reply", 0)
+	check.call(await until.call(func(): return int(friend.run.jelly) == jelly + 1, 6.0) and int(w.amber) < 200, "the friend buys")
+	check.call(await until.call(func(): return seen.call().get("done", 0) == order[0] and seen.call().get("prompt", "") == "talk", 5.0), "and the conversation goes on")
+	tell.call("reply", -1)
+	check.call(await until.call(func(): return not arena.prompts.has(id) and seen.call().get("prompt", "") == "", 6.0), "until goodbye")
+
+	put.call(friend, village.at + Vector2(0, 300))
+	put.call(arena.me, village.at + Vector2(-250, 300))
+	friend.run.shells = 0
+	friend.reborn_t = 0.0
+	arena.dot(friend, 99999.0, Color.WHITE)
+	check.call(not friend.alive and arena.end_t < 0.0, "a fallen friend does not end the expedition")
+	check.call(await until.call(func(): return seen.call().get("alive", true) == false, 5.0), "and knows they are down")
+	await _wait(3.5)
+	check.call(not friend.alive, "nobody gets up alone")
+	put.call(arena.me, friend.pos + Vector2(40, 0))
+	check.call(await until.call(func(): return friend.alive, 8.0), "a teammate helps them up")
+	check.call(is_equal_approx(friend.hp, friend.max_hp * 0.4), "at part health")
+	check.call(await until.call(func(): return seen.call().get("alive", false), 5.0), "and their screen agrees")
+	arena.me.reborn_t = 0.0
+	arena.adv.shells = 0
+	arena.dot(arena.me, 99999.0, Color.WHITE)
+	put.call(friend, arena.me.pos + Vector2(30, 0))
+	check.call(not arena.me.alive and await until.call(func(): return arena.me.alive, 8.0), "the friend can do the same for the host")
+
+	if render:
+		put.call(friend, who.merchant)
+		put.call(arena.me, village.at + Vector2(0, 250))
+		await until.call(func(): return seen.call().get("prompt", "") == "talk", 8.0)
+		tell.call("shot", 3)
+		await until.call(func(): return seen.call().get("done", 0) == order[0], 10.0)
+		tell.call("reply", -1)
+		await until.call(func(): return not arena.prompts.has(id), 6.0)
+		put.call(friend, village.at + Vector2(0, 330))
+		put.call(arena.me, village.at + Vector2(-90, 190))
+		arena.me.reborn_t = 0.0
+		arena.adv.shells = 0
+		arena.dot(arena.me, 99999.0, Color.WHITE)
+		friend.facing = friend.pos.direction_to(arena.me.pos)
+		for mode in 3:
+			await _wait(0.5)
+			tell.call("shot", mode)
+			await until.call(func(): return seen.call().get("done", 0) == order[0], 10.0)
+		put.call(friend, arena.me.pos + Vector2(30, 0))
+		await until.call(func(): return arena.me.alive, 8.0)
+
+	var found := ""
+	for ab in Data.ABILITIES:
+		if Data.ABILITIES[ab].slot == Data.MELEE and Data.ABILITIES[ab].el == "grass":
+			found = ab
+	friend.run.kits[0][Data.MELEE] = found
+	friend.spells = friend.run.kits[0].duplicate()
+	check.call(await until.call(func(): return found in seen.call().get("abilities", []), 8.0), "what the friend finds is written down on their device")
+	check.call(not found in Game.data.get("abilities", []), "not on the host's")
+	check.call(int(Game.data.great_wilds.friends.size()) == 1, "and the friend is in the expedition's save")
+	tell.call("quit", 0)
+	check.call(await until.call(func(): return arena.friends.is_empty(), 15.0), "the friend leaves")
+	online.leave()
+	print("WILDSNET done, %d failed" % failed.size())
 	get_tree().quit(0 if failed.is_empty() else 1)
 
 

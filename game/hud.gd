@@ -278,6 +278,8 @@ func _draw() -> void:
 		y += 24.0
 	if a.adventure and many:
 		_teammate_arrows(a, team, s)
+		if a.factions != null and team.any(func(w): return not w.al):
+			_text(Vector2(s.x / 2.0 - 300, 56), "Stand in a fallen teammate's ring to help them up", 18, Color(0.65, 1.0, 0.75), 600)
 
 	_text(Vector2(18, s.y - 14), "%d fps" % Engine.get_frames_per_second(), 16, Color(1, 1, 1, 0.5), 120, HORIZONTAL_ALIGNMENT_LEFT)
 

@@ -62,10 +62,8 @@ static func unlock(arena, el: String) -> void:
 	Game.save()
 
 
-static func step(arena) -> void:
-	var adv: Dictionary = arena.adv
-	if not wilds(adv):
-		return
+## Writes down, on this device, the bugs the world has unlocked and the abilities this player has had.
+static func remember(arena, kit: Array) -> void:
 	var w: Dictionary = arena.world_state()
 	for id in STORY_BUGS:
 		if Quests.done(w, id):
@@ -75,11 +73,20 @@ static func step(arena) -> void:
 			unlock(arena, HOARD_BUGS[id])
 	var known := abilities()
 	for slot in Data.SLOTS:
-		var id: String = adv.kits[0][slot]
+		var id: String = kit[slot]
 		if slot != Data.PRIMARY and id != "" and not known.has(id):
 			known.append(id)
 			Game.data["abilities"] = known
 			Game.save()
+
+
+static func step(arena) -> void:
+	var adv: Dictionary = arena.adv
+	if not wilds(adv):
+		return
+	var w: Dictionary = arena.world_state()
+	if arena.me == arena.host_me:  # a friend's finds are written down on their own device
+		remember(arena, adv.kits[0])
 	var mine: Array = adv.get("relics", [])
 	for id in RELICS:
 		if not mine.has(id) and _deed(w, RELICS[id].from):

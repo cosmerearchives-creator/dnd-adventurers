@@ -287,13 +287,9 @@ func _ready() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 5
 	add_child(layer)
+	hud_layer = layer
 	if adventure and Legacy.wilds(adv):
-		sky = Weather.new()
-		factions = Factions.new()
-		var fx_sky := SkyFx.new()
-		fx_sky.arena = self
-		layer.add_child(fx_sky)  # under the HUD, so it stays readable
-		fx_sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_make_sky()
 	hud = Hud.new()
 	hud.arena = self
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -315,6 +311,17 @@ func _ready() -> void:
 			me.facing = Vector2.from_angle(float(w.heading))
 			me.look = me.facing
 		load_area(w.at, "", Vector2(w.spot[0], w.spot[1]) if World.large(w.at) and not w.spot.is_empty() else Vector2.INF)
+
+
+## The Great Wilds' sky and factions: on the host they run, on a friend's screen they only show.
+func _make_sky() -> void:
+	sky = Weather.new()
+	factions = Factions.new()
+	var fx_sky := SkyFx.new()
+	fx_sky.arena = self
+	hud_layer.add_child(fx_sky)
+	hud_layer.move_child(fx_sky, 0)  # under the HUD, so it stays readable
+	fx_sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
 func _spawn_team() -> void:
@@ -624,6 +631,9 @@ func _process(delta: float) -> void:
 		Discovery.step(self)
 		Town.step(self, delta)
 		Quests.step(self, delta)
+		if factions != null and not friends.is_empty():
+			Coop.friends_talk(self)
+			Coop.revive(self, delta)
 		Wood.step(self)
 		Marsh.step(self)
 		if area == Under.KEY:
@@ -2184,8 +2194,10 @@ const PAD_BUTTONS := [JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_B, JOY_BUTTON_LEFT_
 var bloom_camera := 0
 const Weather = preload("res://weather.gd")
 const Factions = preload("res://factions.gd")
+const Coop = preload("res://coop.gd")
 var factions: RefCounted = null  # and its factions and world events
 const SkyFx = preload("res://skyfx.gd")
+var hud_layer: CanvasLayer = null
 var sky: RefCounted = null  # the Great Wilds' clock and weather; null everywhere else
 
 func can_switch_camera() -> bool:
@@ -2562,6 +2574,8 @@ func _draw_ground(c: CanvasItem, view: Rect2) -> void:
 			Art.zone(c, z)
 	if boss_ref != null:
 		Bosses.draw_warning(c, boss_ref, map)
+	if factions != null and (net == "client" or not friends.is_empty()):
+		Coop.draw_fallen(c, actors, time)
 	if camera_mode() != 0:
 		_draw_effects(c, view)
 		# What the flat view paints over everything lies on the ground in the close ones.
@@ -4048,7 +4062,7 @@ const NET_LIVE := ["hp", "max_hp", "alive", "cds", "act_slot", "act_t", "aura_r"
 	"cloak_t", "counter_hold", "counter_used", "counter_wind", "counter_window", "crippled", "dodge_t", "field_r", "field_t",
 	"guard_t", "haste_t", "hurt_t", "lift", "marked_t", "move", "reborn_t", "ring", "ring_t", "root_t", "shield_hp", "shield_t",
 	"slow_t", "stun_t", "under", "venom", "venom_t", "windup", "wrap_t", "hidden", "level", "attack_t", "rush_t", "web_guard",
-	"curve_in", "swarm_t", "burn_dps", "casting", "cast_left"]
+	"curve_in", "swarm_t", "burn_dps", "casting", "cast_left", "revive_t"]
 const NET_SHOT := ["team", "life", "wild", "pos", "vel", "r", "color", "blast", "wave", "ant"]
 const NET_FLOOR := ["wait", "flash"]
 static var _fresh = null
@@ -4220,8 +4234,10 @@ func _net_adventure(peer: int, focus) -> Dictionary:
 		net_sent_world[peer] = area
 		var w: Dictionary = world_state()
 		out["w"] = {"used": w.used, "chests": w.chests, "petals": w.petals, "heartwood": w.get("heartwood", 0), "wood_boss": w.get("wood_boss", false), "moondrops": w.get("moondrops", 0), "fen_boss": w.get("fen_boss", false), "puffs": w.get("puffs", {}), "fed": int(w.fed), "boss": w.boss, "fog": w.fog, "seen": w.seen, "found": w.get("found", []), "town": w.get("town", {}), "amber": w.get("amber", 0), "clock": w.get("clock", 0.0), "silk": w.get("silk", []), "lost": w.get("lost", false), "quest": w.get("quest", {}), "tracked": w.get("tracked", ""), "guide": w.get("guide", []), "gates": w.get("gates", []), "levers": w.get("levers", []),
-			"husks": w.husks.filter(func(h): return h.area == area), "drops": w.drops.filter(func(d): return d.area == area and int(d.get("who", 0)) == peer),
+			"husks": w.husks.filter(func(h): return h.area == area), "factions": w.get("factions", {}), "drops": w.drops.filter(func(d): return d.area == area and int(d.get("who", 0)) == peer),
 			"spot": w.spot, "cleared": w.cleared}
+	if sky != null:
+		out["sky"] = [sky.clock(self), sky.kind, sky.strength]
 	if net_tick % 4 == peer % 4 and focus != null:
 		if net_tick % 100 == peer % 100:
 			net_ft.erase(peer)  # now and then everything again, in case a packet was lost
@@ -4422,6 +4438,17 @@ func _net_adv_apply(ad: Dictionary) -> void:
 					here[id][k] = ad.ft[id][k]
 	net_party = ad.get("party", [])
 	net_mine = ad.mine
+	if Legacy.wilds(adv):
+		if sky == null:
+			_make_sky()
+		if ad.has("sky"):
+			adv["clock"] = ad.sky[0]
+			sky.kind = ad.sky[1]
+			sky.strength = ad.sky[2]
+			sky.surface = Regions.wild(area)
+			sky.land = area
+	adv.relics = net_mine.get("relics", [])
+	adv.worn = net_mine.get("worn", [])
 	adv.xp = net_mine.xp
 	adv.shells = net_mine.shells
 	adv.jelly = net_mine.jelly
@@ -4438,6 +4465,8 @@ func _net_adv_apply(ad: Dictionary) -> void:
 			w[k] = ad.w[k]
 		w.at = area
 		w.spot = ad.w.spot
+		if Legacy.wilds(adv) and me != null:
+			Legacy.remember(self, net_mine.kit)  # what a friend finds is theirs to keep
 
 
 ## Everyone on your side, for the HUD: name, health, whether down, colour, where they are. A friend's screen gets this
@@ -4629,6 +4658,7 @@ func _net_adv(_delta: float) -> void:
 			net_seen.erase(id)
 	for id in prompts.keys():
 		if not online.players.any(func(p): return p.id == id):
+			Coop.forget(prompts[id])
 			prompts.erase(id)
 
 
@@ -4696,12 +4726,15 @@ func _net_replied(peer: int, choice: int) -> void:
 	var a = friends.get(peer)
 	prompts.erase(peer)
 	if a == null:
+		Coop.forget(pr)
 		return
 	_as(a, _apply_reply.bind(pr, choice))
 
 
 func _apply_reply(pr: Dictionary, choice: int) -> void:
 	match pr.kind:
+		"talk":
+			Coop.reply(self, pr, choice)
 		"parts":
 			if choice >= 0 and choice < pr.drop.opts.size() and world_state().drops.has(pr.drop):
 				Run.take(self, pr.drop, choice)
@@ -4738,6 +4771,9 @@ func _apply_reply(pr: Dictionary, choice: int) -> void:
 ## A friend asked for something: to molt.
 func _net_acted(peer: int, what: String) -> void:
 	var a = friends.get(peer)
+	if a != null and what.begins_with("wear:") and end_t < 0.0:
+		_as(a, func(): Legacy.wear(self, what.trim_prefix("wear:")))
+		return
 	if a == null or prompts.has(peer) or what != "molt" or end_t >= 0.0:
 		return
 	_as(a, _try_molt_as)
@@ -4903,7 +4939,7 @@ func _net_mine(a) -> Dictionary:
 func _mine_now() -> Dictionary:
 	return {"xp": int(adv.xp), "need": Run.need(adv), "shells": int(adv.shells), "jelly": int(adv.jelly), "points": int(adv.points),
 		"instar": Run.instar(adv), "molt": Run.can_molt(adv), "calm": Run.calm(self), "kit": adv.kits[0].duplicate(), "lv": adv.levels[0].duplicate(),
-		"twists": adv.twists.duplicate(), "base": me.base, "level": int(adv.level)}
+		"twists": adv.twists.duplicate(), "base": me.base, "level": int(adv.level), "relics": adv.get("relics", []).duplicate(), "worn": adv.get("worn", []).duplicate()}
 
 
 ## The host asks this friend to choose: a bug, a part to take, what a molt grows. The answer goes back as an index.
@@ -4959,9 +4995,17 @@ func net_prompt(info: Dictionary) -> void:
 			column.add_child(bars)
 			column.move_child(bars, 2)
 	var box := VBoxContainer.new()
-	box.custom_minimum_size.x = 460
+	box.custom_minimum_size.x = 760 if info.has("list") else 460
 	box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(box)
+	var choices: Array = info.get("list", [])  # plain buttons: a conversation
+	for i in choices.size():
+		var b := UI.button(choices[i][0], func():
+			if Time.get_ticks_msec() - born > 600:
+				_net_choose(i), 54)
+		b.add_theme_font_size_override("font_size", 25)
+		b.disabled = not choices[i][1]
+		box.add_child(b)
 	if int(info.get("jelly", 0)) > 0:
 		box.add_child(UI.button("Reroll for 1 Royal Jelly (%d left)" % int(info.jelly), func():
 			if Time.get_ticks_msec() - born > 600:

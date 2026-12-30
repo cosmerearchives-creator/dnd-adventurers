@@ -116,6 +116,7 @@ var trail_t := 0.0
 var trail := ""
 var trail_pow := 1.0
 var hurt_t := 0.0
+var revive_t := 0.0  # Great Wilds co-op: how far a teammate has got with helping this one up
 var reborn_t := 0.0  # just out of a spare shell: nothing hurts for a moment
 var lava_t := 0.0
 
