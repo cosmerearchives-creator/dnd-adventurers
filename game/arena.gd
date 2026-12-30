@@ -7,6 +7,8 @@ signal finished(result: String)  # "won", "lost" or "quit"
 const Ground = preload("res://ground.gd")
 const View3D = preload("res://view3d.gd")
 const Settings = preload("res://settings.gd")
+const Loading = preload("res://loading.gd")
+var loading := false  # behind the loading screen: the world waits
 const Wildlife = preload("res://wildlife.gd")
 const Data = preload("res://data.gd")
 const Actor = preload("res://actor.gd")
@@ -529,6 +531,18 @@ func boss_actor():
 
 # ---------------------------------------------------------------- simulation
 
+## Does `job`, which takes you to area `to`, behind the loading screen. Online and computer play go straight
+## there: a host that stopped would stop its friends.
+func travel(to: String, job: Callable) -> void:
+	if net != "" or autoplay or not Loading.wanted():
+		job.call()
+		return
+	loading = true
+	Loading.cover(get_tree(), World.AREAS[to].name, func():
+		loading = false
+		job.call(), me.spells, adv.bases[0])
+
+
 ## The air of the place you are in: wind by day, crickets by night, rain, or water dripping underground.
 func _sounds_of_place() -> void:
 	if not adventure or area == "" or me == null:
@@ -547,6 +561,8 @@ func _sounds_of_place() -> void:
 ## Runs once per drawn frame, so motion stays smooth on 90 and 120 Hz screens.
 ## A fixed 60 Hz step would show the same picture on some frames and jump on others.
 func _process(delta: float) -> void:
+	if loading:
+		return
 	delta = minf(delta, 1.0 / 30.0)  # a long hitch must not teleport anyone
 	if me != null:
 		Game.ear = me.pos
@@ -632,13 +648,18 @@ func _process(delta: float) -> void:
 					if site.get("to","") == area:
 						dest = ["first_meadow", site.at + Vector2(0, 190)]
 						break
-			load_area(dest[0], "", dest[1])
+			travel(dest[0], load_area.bind(dest[0], "", dest[1]))
+			if loading:
+				return
 		elif not link_to.is_empty():
 			var link: Dictionary = link_to
 			link_to = {}
-			load_area(link.to, "", link.at, link.get("hurt", 0.0))
-			banner = link.get("msg", banner)
-			banner_t = 3.0
+			travel(link.to, func():
+				load_area(link.to, "", link.at, link.get("hurt", 0.0))
+				banner = link.get("msg", banner)
+				banner_t = 3.0)
+			if loading:
+				return
 		if net == "host":
 			_net_adv(delta)
 		_open_chest()
@@ -2363,6 +2384,8 @@ func radial_open() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if loading:
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		touch_mode = false
 		pad_mode = false
@@ -3457,11 +3480,12 @@ func _next_world() -> void:
 		if prompts[id].kind in ["snail", "stone", "stone2", "cocoon","twist"]:
 			prompts.erase(id)
 			online.send_prompt(id, {"kind": "close"})
-	load_area(Run.world_key(adv), "")
-	me.hp = me.max_hp
-	me.reborn_t = 1.5
-	banner_t = 4.0
-	Run.save(self)
+	travel(Run.world_key(adv), func():
+		load_area(Run.world_key(adv), "")
+		me.hp = me.max_hp
+		me.reborn_t = 1.5
+		banner_t = 4.0
+		Run.save(self))
 
 
 ## What is in an old husk was settled when the run began.

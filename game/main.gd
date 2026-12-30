@@ -6,6 +6,7 @@ const Maps = preload("res://maps.gd")
 const Silk = preload("res://silk.gd")
 const Data = preload("res://data.gd")
 const UI = preload("res://ui.gd")
+const Loading = preload("res://loading.gd")
 const Bugs = preload("res://bugs.gd")
 const Arena = preload("res://arena.gd")
 const Practice = preload("res://practice.gd")
@@ -1190,7 +1191,7 @@ func show_adventure_menu() -> void:
 			names.append(Data.ABILITIES[id].name)
 	v.add_child(UI.label("%s, instar %d: %s" % [Data.BUGS[adv.bases[0]], Run.instar(adv), ", ".join(names)], 26, Color(0.9, 0.82, 0.8), true))
 	var box := _narrow_box(v)
-	box.add_child(UI.button("Continue", start_adventure, 100))
+	box.add_child(UI.button("Continue", begin_adventure, 100))
 	box.add_child(UI.button("New Run", _choose_bug, 72))
 	box.add_child(UI.button("Back", show_title, 72))
 	back_action = show_title
@@ -1204,7 +1205,7 @@ func show_wilds() -> void:
 	var box := _narrow_box(v)
 	var saved := Run.saved("great_wilds")
 	if not saved.is_empty():
-		box.add_child(UI.button("Continue as " + Data.BUGS[saved.bases[0]], start_adventure.bind("great_wilds"), 80))
+		box.add_child(UI.button("Continue as " + Data.BUGS[saved.bases[0]], begin_adventure.bind("great_wilds"), 80))
 	box.add_child(UI.button("New Expedition", _choose_bug.bind("great_wilds"), 72))
 	box.add_child(UI.button("Back", show_title, 64))
 	v.add_child(UI.label("Bugs unlocked: %d of %d.  Abilities you can bring: %d." % [Run.unlocked().size(), Data.BUGS.size(), Legacy.bringable().size()], 22, Color("ffd98a"), true))
@@ -1283,7 +1284,18 @@ func _new_run(el: String, slot := "adventure", brought := "") -> void:
 	if brought != "":
 		Game.data[slot].kits[0][Data.ABILITIES[brought].slot] = brought
 	Game.save()
-	start_adventure(slot)
+	begin_adventure(slot)
+
+
+## What the buttons call: the same, behind a loading screen.
+func begin_adventure(slot := "adventure") -> void:
+	if not Loading.wanted():
+		start_adventure(slot)
+		return
+	var adv := Run.saved(slot)
+	_clear_screen()  # nothing left to press twice
+	var name := "The Great Wilds" if slot == "great_wilds" else "Adventure"
+	Loading.cover(get_tree(), name, start_adventure.bind(slot), adv.kits[0], adv.bases[0])
 
 
 func start_adventure(slot := "adventure") -> void:
@@ -4511,6 +4523,49 @@ func _polish_test() -> void:
 			arena.bloom_camera = mode
 			await _wait(0.4)
 			await _shot("polish_warn%d" % mode)
+
+	# The loading screen: up first, the work behind it, then gone.
+	if is_instance_valid(arena):
+		arena.queue_free()
+		arena = null
+	Loading.forced = true
+	Game.data.great_wilds = Run.fresh("beetle", 7, true)
+	begin_adventure("great_wilds")
+	check.call(Loading.up and not is_instance_valid(arena), "the loading screen goes up before the world is built")
+	if render:
+		# A second one that does not lift, to be looked at.
+		var still := Loading.new()
+		still.title = "The Great Wilds"
+		still.spells = Data.kit("beetle")
+		still.layer = 70
+		get_tree().root.add_child(still)
+		await _shot("polish_loading")
+		still.queue_free()
+		await get_tree().process_frame
+		Loading.up = true
+	for i in 600:
+		if not Loading.up:
+			break
+		await get_tree().process_frame
+	check.call(not Loading.up and is_instance_valid(arena) and arena.area == "first_meadow", "and lifts on the world")
+	arena.autoplay = false
+	arena.intro_t = 0.0
+	var went := [false]
+	arena.travel("woodland", func():
+		went[0] = true
+		arena.load_area("woodland", ""))
+	var clock: float = arena.time
+	check.call(arena.loading and not went[0], "moving area waits for the screen")
+	await get_tree().process_frame
+	check.call(arena.time == clock, "and the world holds still")
+	for i in 600:
+		if not Loading.up:
+			break
+		await get_tree().process_frame
+	check.call(went[0] and not arena.loading and arena.area == "woodland", "then you are there")
+	await _wait(0.3)
+	check.call(arena.time > clock, "and it goes on")
+	Loading.forced = false
 
 	Game.data = was
 	print("POLISH done, %d failed" % failed.size())
