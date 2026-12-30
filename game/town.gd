@@ -77,9 +77,37 @@ const VILLAGES := [
 		"after": "Work, eat, sleep. Lovely.",
 		"chat": "Look up sometimes. The wood drops things.",
 		"chat_after": "Bract smiled today. It was horrible.", "perk": "Abilities can be tempered further here."},
+	# The Midnight Fen's two.
+	{"name": "Lilyreach", "kind": "raid", "pack": {"wick_skipper": 3, "lantern_fly": 1},
+		"elder": ["Raftmother Vell", "emoth", Color(0.7, 0.95, 1.0)], "healer": ["Silt", "lacewing", Color(0.65, 1.0, 0.85)],
+		"merchant": ["Bobbin", "snail", Color(0.75, 0.85, 1.0)], "villager": ["Minnow", "tumbler", Color(0.6, 0.9, 1.0)],
+		"ask": "Dry feet! A visitor. Skippers have taken our drying raft, and we are out of places to be. Clear it?",
+		"wait": "Still hopping about on it. Keep out of the deep mire on the way.",
+		"thanks": "Our raft! Bobbin can temper your gifts as fine as anyone in the wood.",
+		"after": "Water quiet, lamps lit. Stay a while.",
+		"chat": "The little green lights are friends. The big ones are not.",
+		"chat_after": "I slept on the raft. All night. Outside!", "perk": "Abilities can be tempered further here."},
+	{"name": "Wickmere", "kind": "raid", "pack": {"bog_lantern": 1, "dew_mender": 1, "wick_skipper": 2},
+		"elder": ["Lampwright Orro", "clicker", Color(1.0, 0.95, 0.6)], "healer": ["Granny Damp", "emoth", Color(0.85, 0.9, 1.0)],
+		"merchant": ["Fennel", "snail", Color(0.9, 1.0, 0.7)], "villager": ["Dabble", "cricket", Color(0.7, 0.85, 1.0)],
+		"ask": "I make lamps. I cannot make them with a bog lantern sitting in my oil store. You see the problem.",
+		"wait": "Still sitting there. Glowing at me.",
+		"thanks": "My oil, my store, my peace. Fennel will look after your tempering.",
+		"after": "Every lamp in the fen is one of mine. Nearly.",
+		"chat": "I saw a light as big as a house. Nobody believes me.",
+		"chat_after": "They believe me a bit now.", "perk": "Abilities can be tempered further here."},
 ]
 const TRADER := ["Wandering Mallow", "clicker", Color(0.6, 0.9, 1.0)]
 const GUARD_NAMES := ["Guard Thorn", "Guard Husk"]
+
+
+## A village is numbered by its district; the second and third regions have two apiece.
+static func slot(i: int) -> int:
+	return i if i < 8 else i - 2
+
+
+static func def_of(i: int) -> Dictionary:
+	return VILLAGES[slot(i)]
 
 
 static func place(land: Dictionary, run_seed: int) -> void:
@@ -95,7 +123,7 @@ static func place(land: Dictionary, run_seed: int) -> void:
 	var base: int = land.get("base", 0)
 	for i in range(base, base + (2 if base > 0 else 4)):
 		var at := _spot(land, rng, i, taken, 800.0, 560.0)
-		var village := {"i": i, "name": VILLAGES[i].name, "at": at}
+		var village := {"i": i, "name": def_of(i).name, "at": at}
 		taken.append(at)
 		_clear(land, at, RADIUS)
 		for hut in HUTS:
@@ -103,7 +131,7 @@ static func place(land: Dictionary, run_seed: int) -> void:
 		villages.append(village)
 	# Troubles go in last, when every village is down.
 	for village in villages:
-		var def: Dictionary = VILLAGES[village.i]
+		var def: Dictionary = def_of(village.i)
 		if def.kind == "raid":
 			var p := _near(land, rng, village, taken, 850.0, 1100.0)
 			village.camp = land.camps.size()
@@ -193,7 +221,7 @@ static func trader_village(w: Dictionary) -> int:
 
 ## Everyone standing in a village just now: {village, role, name, model, tint, at}.
 static func people(village: Dictionary, w: Dictionary) -> Array:
-	var def: Dictionary = VILLAGES[village.i]
+	var def: Dictionary = def_of(village.i)
 	var out: Array = []
 	var add := func(role: String, who: Array, offset: Vector2) -> void:
 		out.append({"village": village.i, "role": role, "name": who[0], "model": who[1], "tint": who[2], "at": village.at + offset})
@@ -223,7 +251,7 @@ static func of(land: Dictionary, i: int) -> Dictionary:
 
 ## Whether what the elder asked for has been done.
 static func ready(village: Dictionary, w: Dictionary, area: String) -> bool:
-	match VILLAGES[village.i].kind:
+	match def_of(village.i).kind:
 		"raid":
 			return w.cleared.has("%s#%d" % [area, village.camp])
 		"lost":
@@ -265,7 +293,7 @@ static func step(arena, delta: float) -> void:
 				a.going_home = true
 		if far < RADIUS + 60.0:
 			arena.note_visit("town %d" % village.i, village.name)
-		var kind: String = VILLAGES[village.i].kind
+		var kind: String = def_of(village.i).kind
 		if state(w, village.i) == 1:
 			if kind == "lost" and not w.get("lost", false) and me.alive and me.pos.distance_to(village.goal) < TALK:
 				w.lost = true
@@ -307,7 +335,7 @@ static func draw_floor(c: CanvasItem, land: Dictionary, w: Dictionary, view: Rec
 			c.draw_circle(village.at, 135.0, Color(0.62, 0.48, 0.26, 0.28))
 			c.draw_circle(village.at + BED, 40.0, Color(0.28, 0.55, 0.22))
 			c.draw_circle(village.at + BED + Vector2(-12, -8), 17.0, Color(0.93, 0.93, 0.8))
-		var def: Dictionary = VILLAGES[village.i]
+		var def: Dictionary = def_of(village.i)
 		if def.kind == "silk" and state(w, village.i) == 1:
 			for k in village.bundles.size():
 				if not float(k) in w.get("silk", []) and not k in w.get("silk", []):
@@ -330,7 +358,7 @@ static func draw_people(c: CanvasItem, land: Dictionary, w: Dictionary, view: Re
 					c.draw_circle(p, HUT_R * 0.6, Color(0.45, 0.63, 0.26))
 					c.draw_circle(p + Vector2(0, HUT_R), 10.0, Color(0.14, 0.09, 0.05))
 		var list: Array = people(village, w) if box.grow(400.0).has_point(village.at) else []
-		if VILLAGES[village.i].kind == "lost" and state(w, village.i) == 1 and not w.get("lost", false):
+		if def_of(village.i).kind == "lost" and state(w, village.i) == 1 and not w.get("lost", false):
 			list.append({"model": "snail", "tint": Color(1.0, 0.8, 0.9), "at": village.goal, "name": "Posy"})
 		for one in list:
 			if not box.has_point(one.at):

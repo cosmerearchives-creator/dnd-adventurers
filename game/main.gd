@@ -1974,7 +1974,7 @@ func _adventure_test() -> void:
 	# Every site and chest of the large world, one after the other, whatever the scenery this run.
 	var land := "bloom"
 	for word in only:
-		if word in Run.WORLDS or word in ["first_meadow", "woodland"]:
+		if word in Run.WORLDS or word in ["first_meadow", "woodland", "marsh"]:
 			land = word
 	var tour := 0.0
 	var first := 7  # a number picks other layouts, to try many side by side
@@ -1982,7 +1982,7 @@ func _adventure_test() -> void:
 		if word.is_valid_int():
 			first = int(word)
 	for run_seed in ([first, first + 1, first + 2] if part.call("walks") else []):
-		World.prepare(run_seed, land in ["first_meadow", "woodland"])
+		World.prepare(run_seed, land in ["first_meadow", "woodland", "marsh"])
 		var map = World.make_map(land)
 		var at: Vector2 = World.AREAS[land].start
 		tour = 0.0
@@ -5526,6 +5526,7 @@ func _first_meadow_test() -> void:
 	await _under_check(check, render)
 	await _legacy_check(check, render)
 	await _woodland_check(check, render)
+	await _fen_check(check, render)
 	arena.bloom_camera = 2  # the screenshots above move it; this is about it being remembered
 	arena._snapshot_camps()
 	arena.load_area("warren", "", Vector2(0,-480))
@@ -5820,6 +5821,237 @@ func _woodland_check(check: Callable, render: bool) -> void:
 		await _shot("wood_first")
 		arena.load_area("first_meadow", "", Wood.PASS_OUT - Vector2(260, 0))
 	arena.adv.clear()  # the same dictionary the arena and your bug hold
+	arena.adv.merge(keep_adv)
+	arena.adv.world.at = "first_meadow"
+	arena.adv.world.boss = false
+
+
+## The Midnight Fen: its layout, the pass from the woodland, its people and finds, hazards, boss and way back.
+func _fen_check(check: Callable, render: bool) -> void:
+	var Marsh = preload("res://fenland.gd")
+	var World = preload("res://world.gd")
+	var Town = preload("res://town.gd")
+	var Quests = preload("res://quests.gd")
+	var wood: Dictionary = World.AREAS.woodland
+	var fen: Dictionary = World.AREAS.marsh
+	var species: Array = preload("res://wildlife.gd").ROSTERS.fen
+	print("FEN ", fen.sites.size(), " sites, ", fen.camps.size(), " camps, ", fen.f.size(), " features, ", fen.hazards.size(), " hazards")
+	check.call(fen.sites.size() == 48 and fen.camps.size() >= 90 and fen.towns.size() == 2 and fen.quests.size() == 4, "fen layout")
+	check.call(fen.finds.landmarks.size() == 8 and fen.finds.seeds.size() == 24 and fen.finds.rares.size() == 4, "fen finds")
+	var ids := func(land: Dictionary) -> Array:
+		var out: Array = land.sites.map(func(s): return s.id)
+		for kind in ["landmarks", "clearings", "puzzles", "burrows", "seeds", "rares"]:
+			out.append_array(land.finds[kind].map(func(o): return "find " + o.id))
+		return out
+	for other in [World.AREAS.first_meadow, wood]:
+		var theirs: Array = ids.call(other)
+		var shared: Array = ids.call(fen).filter(func(id): return id in theirs)
+		check.call(shared.is_empty(), "no id is shared with %s %s" % [other.name, shared])
+	var cast := {}
+	for camp in fen.camps:
+		for kind in camp[2]:
+			cast[kind] = true
+	check.call(species.all(func(k): return cast.has(k)) and cast.has("lure") and not cast.has("imp"), "fen creatures %s" % [cast.keys()])
+	check.call(fen.sites.filter(func(s): return s.major).size() == 4 and fen.chests.filter(func(c): return c.major).size() == 4, "four great sites")
+	var keep_adv: Dictionary = arena.adv.duplicate(true)
+	var w: Dictionary = arena.world_state()
+	arena.set_process(false)
+	var still := func(p: Vector2):
+		arena.me.alive = true
+		arena.me.hp = arena.me.max_hp
+		arena.me.pos = p
+		arena.me.placed = false
+		arena.cam.position = p
+		arena.map.follow(p)
+		arena.stir_t = 0.0
+		arena._stir(0.3)
+	var hush := func():
+		arena.actors = arena.actors.filter(func(a): return a.team == 0)
+		arena.shots.clear()
+		arena.zones.clear()
+	var shot := func(label: String, mode: int):
+		arena.bloom_camera = mode
+		arena.banner_t = 0
+		arena.fade = 0.0
+		arena.queue_redraw()
+		await _shot(label)
+	arena.load_area("woodland", "", Marsh.PASS_OUT - Vector2(260, 0))
+	arena.paused = false
+	arena.overlay = ""
+	w.wood_boss = false
+	arena.me.pos = Marsh.PASS_OUT
+	arena._keep_in_area(arena.me)
+	check.call(arena.link_to.is_empty(), "the way to the fen is shut")
+	w.wood_boss = true
+	arena.me.pos = Marsh.PASS_OUT
+	arena._keep_in_area(arena.me)
+	check.call(arena.link_to.get("to", "") == "marsh", "and opens")
+	arena._process(0.033)
+	check.call(arena.area == "marsh" and arena.me.pos.distance_to(Marsh.PASS_IN) < 320.0 and arena.land_finds() and arena.map.fen != null, "into the fen")
+	arena.me.pos = Vector2(Marsh.PASS_IN.x + 700, 0)
+	arena._keep_in_area(arena.me)
+	check.call(arena.link_to.is_empty(), "arriving does not send you back")
+	for k in 2:
+		still.call(fen.towns[k].at + Vector2(0, 260))
+		hush.call()
+		if render:
+			await shot.call("fen_village_%d" % k, k)
+	w.town = w.get("town", {})
+	w.town["8"] = 2
+	check.call(Quests.open(w, "reeds") and not Quests.open(w, "tide"), "fen stories wait for their village")
+	Quests.accept(w, "reeds")
+	for p in fen.quests.reeds[0].points:
+		still.call(p)
+		Quests.step(arena, 0.1)
+	check.call(Quests.met(fen, w, "marsh", "reeds") and not Quests.finish(fen, w, "marsh", "reeds").is_empty(), "the beacons are lit and paid for")
+	check.call(int(Town.def_of(9).pack.bog_lantern) == 1 and Town.def_of(4).name == "Mosslight", "villages by district")
+	# Mire and wisps.
+	hush.call()
+	var mire: Dictionary = fen.hazards.filter(func(h): return h.t == "mire")[0]
+	still.call(mire.p)
+	hush.call()
+	Marsh.step(arena)
+	check.call(arena.me.wade < 1.0, "mire slows")
+	if render:
+		await shot.call("fen_mire", 0)
+	still.call(mire.p + Vector2(mire.r + 60.0, 0))
+	hush.call()
+	Marsh.step(arena)
+	check.call(arena.me.wade == 1.0, "and lets go")
+	var wisp: Dictionary = fen.hazards.filter(func(h): return h.t == "wisp")[0]
+	var clock: float = float(w.get("clock", 0.0))
+	still.call(Marsh.wisp_at(wisp, clock))
+	hush.call()
+	arena.burst = {}
+	arena.me.dodge_t = 0.0
+	arena.me.reborn_t = 0.0
+	var whole: float = arena.me.hp
+	Marsh.step(arena)
+	check.call(arena.me.hp < whole, "a wisp burns")
+	# The four great sites keep their rules.
+	for key in ["lanterns", "cathedral", "mirrorpool", "festival"]:
+		var site: Dictionary = fen.sites.filter(func(s): return s.id.begins_with(key + " "))[0]
+		still.call(site.at + Vector2(0, 120))
+		for i in 4:
+			arena._process(0.033)
+		hush.call()
+		if render:
+			await shot.call("fen_" + key, {"lanterns": 0, "cathedral": 1, "mirrorpool": 0, "festival": 2}[key])
+	# The creatures fight.
+	var spot: Vector2 = fen.sites[18].at + Vector2(0, 900)
+	still.call(spot)
+	hush.call()
+	var pack: Array = arena._ambush({"wick_skipper": 1, "lantern_fly": 1, "dew_mender": 1, "bog_lantern": 1}, spot + Vector2(0, -190), 90.0)
+	check.call(pack.size() == 4, "a fen pack")
+	for foe in pack:
+		foe.awake = true
+		foe.hp = foe.max_hp * 0.8
+	arena.me.facing = Vector2.UP
+	arena.fade = 0.0
+	arena.intro_t = 0.0
+	arena.set_process(true)
+	for mode in 3:
+		if render:
+			arena.bloom_camera = mode
+			await _wait(0.5)
+			arena.me.hp = arena.me.max_hp
+			await shot.call("fen_fight_%d" % mode, mode)
+	var before: float = arena.me.hp
+	for i in 60:
+		await get_tree().process_frame
+		if not render:
+			arena._process(0.05)
+	arena.set_process(false)
+	check.call(arena.shots.size() + arena.zones.size() > 0 or arena.me.hp < before, "they attack")
+	hush.call()
+	if render:
+		for region in ["woodland", "marsh"]:
+			var land: Dictionary = World.AREAS[region]
+			arena.load_area(region, "", land.sites[18].at + Vector2(0, 900))
+			arena.set_process(true)
+			for mode in 3:
+				arena.bloom_camera = mode
+				await _wait(3.0)
+				var total := 0.0
+				for i in 60:
+					await get_tree().process_frame
+					total += get_process_delta_time()
+				print("PERF ", region, " view ", mode, "  ", snappedf(60.0 / total, 1.0), " fps  draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+			arena.set_process(false)
+		arena.load_area("marsh", "", spot)
+	# Three moon drops, the stair, the False Moon.
+	arena.bloom_camera = 0
+	var gate: Dictionary = fen.sites.filter(func(s): return s.id.begins_with("m_gate"))[0]
+	still.call(gate.at)
+	arena._keep_in_area(arena.me)
+	check.call(arena.link_to.is_empty(), "the sunken stair is shut")
+	for chest in fen.chests.filter(func(c): return c.major).slice(0, 3):
+		still.call(chest.at)
+		hush.call()
+		w.cleared.append_array(World.guards("marsh", chest))
+		arena._open(chest)
+		arena.adv["prizes"] = []
+		if arena.paused:
+			arena.toggle_pause()
+	check.call(arena.goal_count() == 3 and int(w.moondrops) == 3, "three moon drops")
+	arena.me.pos = gate.at
+	arena._keep_in_area(arena.me)
+	check.call(arena.link_to.get("to", "") == "drownedmoon", "the stair opens")
+	hush.call()
+	arena._process(0.033)
+	check.call(arena.area == "drownedmoon" and arena.boss_ref != null and arena.boss_ref.kind == "falsemoon", "the False Moon waits")
+	var boss = arena.boss_ref
+	arena.me.pos = boss.pos + Vector2(0, 260)
+	arena.me.placed = false
+	arena.set_process(true)
+	for i in 300:
+		arena.me.alive = true
+		arena.me.hp = arena.me.max_hp
+		if i == 150:
+			boss.hp = boss.max_hp * 0.5
+		if render and i % 9 == 0:
+			await get_tree().process_frame
+		arena._process(0.033)
+		if arena.paused:
+			arena.overlay = ""
+			arena.toggle_pause()
+	if render:
+		await shot.call("fen_boss", 0)
+	boss.reborn_t = 0.0
+	boss.mind.moons.clear()
+	arena.hit(boss, boss.max_hp * 5.0, Vector2.ZERO, arena.me)
+	arena.set_process(false)
+	arena._process(0.033)
+	check.call(not boss.alive and w.get("fen_boss", false) and arena.result == "" and arena.end_t < 0.0, "beating it does not end the expedition")
+	arena.adv["prizes"] = []
+	if arena.paused:
+		arena.toggle_pause()
+	arena.travel_to = "s"
+	arena._process(0.033)
+	check.call(arena.area == "marsh" and arena.me.pos.distance_to(gate.at) < 260.0, "back out")
+	var down: Dictionary = fen.links.filter(func(l): return l.to == "underroot")[0]
+	hush.call()
+	still.call(down.box.get_center())
+	arena._keep_in_area(arena.me)
+	arena._process(0.033)
+	check.call(arena.area == "underroot", "down from the fen")
+	var up: Dictionary = World.AREAS.underroot.links.filter(func(l): return l.to == "marsh")[0]
+	hush.call()
+	arena.me.pos = up.box.get_center()
+	arena.me.placed = false
+	arena._keep_in_area(arena.me)
+	arena._process(0.033)
+	check.call(arena.area == "marsh", "and up again")
+	Run.save(arena)
+	var saved = JSON.parse_string(JSON.stringify(arena.adv.world))
+	check.call(saved.at == "marsh" and saved.fen_boss and int(saved.moondrops) == 3 and saved.fogs.has("first_meadow"), "it all saves")
+	if render:
+		await shot.call("fen_first", 2)
+		await shot.call("fen_overhead", 0)
+	arena.bloom_camera = 0
+	arena.load_area("first_meadow", "", Vector2(-6000, 4000))
+	check.call(arena.area == "first_meadow" and arena.map.fen == null, "home again")
+	arena.adv.clear()
 	arena.adv.merge(keep_adv)
 	arena.adv.world.at = "first_meadow"
 	arena.adv.world.boss = false
@@ -7837,10 +8069,10 @@ func _world_map() -> void:
 	var World = Arena.World
 	var land := "bloom"
 	for word in OS.get_cmdline_user_args():
-		if word in Run.WORLDS or word in ["first_meadow", "woodland"]:
+		if word in Run.WORLDS or word in ["first_meadow", "woodland", "marsh"]:
 			land = word
-	World.prepare(7, land in ["first_meadow", "woodland"])
-	var scale := 0.125 if land in ["first_meadow", "woodland"] else 0.25
+	World.prepare(7, land in ["first_meadow", "woodland", "marsh"])
+	var scale := 0.125 if land in ["first_meadow", "woodland", "marsh"] else 0.25
 	var port := SubViewport.new()
 	port.size = Vector2i(((World.half(land) * 2.0 + Vector2(240, 240)) * scale).round())
 	port.render_target_update_mode = SubViewport.UPDATE_ONCE

@@ -234,7 +234,7 @@ const BLOOM_SMALL := ["well", "husk", "snail", "stone"]
 
 ## What a world's major sites give, and what that opens.
 const First = preload("res://firstmeadow.gd")
-const GOAL := {"first_meadow":["petal","The Orchid Bower in the north-east"], "woodland":["heartwood","The Rotting Stair in the north-east"], "thorn":["sting barb","The Hanging Hive in the north-east"], "colony":["amber bead","The Royal Vault in the south-east"], "stampede":["horn shard","The Thunder Bowl in the north-west"], "fen":["moon drop","Moonfall Lake in the north-east"], "reach":["sea pearl","The Sleeping Cay in the south-east"], "bloom": ["petal", "The Orchid Bower in the north-east"], "ember": ["ember", "The Scorpion's Den in the north-west"],
+const GOAL := {"first_meadow":["petal","The Orchid Bower in the north-east"], "woodland":["heartwood","The Rotting Stair in the north-east"], "marsh":["moon drop","The Sunken Stair in the north-east"], "thorn":["sting barb","The Hanging Hive in the north-east"], "colony":["amber bead","The Royal Vault in the south-east"], "stampede":["horn shard","The Thunder Bowl in the north-west"], "fen":["moon drop","Moonfall Lake in the north-east"], "reach":["sea pearl","The Sleeping Cay in the south-east"], "bloom": ["petal", "The Orchid Bower in the north-east"], "ember": ["ember", "The Scorpion's Den in the north-west"],
 	"hollows": ["geode", "The Antlion's Pit in the south-east"], "windshelf": ["feather", "The Emperor's Eyrie in the south-west"],
 	"depths": ["silk spool", "The Hanging Court in the north-west"],
 	"yard": ["spark", "The Resonance Chamber in the north-east"]}
@@ -261,6 +261,7 @@ static var AREAS := {
 	"stampede": _later("stampede",1),
 	"rotheart": {"name":"The Rotting Heart","theme":"woodland","exits":"s","out":["woodland",Vector2.ZERO],"boss":[0,-160],"boss_kind":"thousandfoot","flag":"wood_boss","camps":[],"f":[
 		{"t":"rock","p":Vector2(-520,-260),"r":70.0},{"t":"rock","p":Vector2(520,-260),"r":70.0},{"t":"rock","p":Vector2(-520,280),"r":70.0},{"t":"rock","p":Vector2(520,280),"r":70.0}]},
+	"drownedmoon": {"name":"The Drowned Moon","theme":"fen","exits":"s","out":["marsh",Vector2.ZERO],"boss":[0,-118],"boss_kind":"falsemoon","flag":"fen_boss","camps":[],"f":Sites.shelters()},
 	"stampededen": {"name":"The Thunder Bowl","theme":"stampede","exits":"s","out":["stampede",Vector2(-2950,-1750)],"boss":[0,-118],"boss_kind":"ironhorn","cocoon":Vector2(0,-110),"camps":[],"f":[]},
 	"colony": _later("colony",1),
 	"colonyden": {"name":"The Royal Vault","theme":"colony","exits":"s","out":["colony",Vector2(2950,1750)],"boss":[0,-118],"boss_kind":"regent","cocoon":Vector2(0,-110),"camps":[],"f":[]},
@@ -334,9 +335,22 @@ static func prepare(run_seed: int, wilds := false) -> void:
 		load("res://town.gd").place(AREAS.woodland, run_seed + 1)
 		load("res://quests.gd").place(AREAS.woodland, run_seed + 1)
 		Wood.connect_lands(AREAS.first_meadow, AREAS.woodland, AREAS.underroot, run_seed)
-		for site in AREAS.woodland.sites:
-			if site.get("to", "") == "rotheart":
-				AREAS.rotheart.out = ["woodland", site.at + Vector2(0, 190)]
+		var Marsh = load("res://fenland.gd")
+		if not SITES.has("rootdoor"):
+			SITES.merge(Sites.all())
+		if not SITES.has("m_landing"):
+			SITES.merge(Marsh.sites(SITES))
+		var reeds: Dictionary = Marsh.layout()
+		AREAS.marsh = _large("The Midnight Fen", "fen", reeds.places, reeds.paths, First.HALF, run_seed + 2, reeds.logs)
+		AREAS.marsh.base = 8
+		load("res://discovery.gd").place(AREAS.marsh, run_seed + 2)
+		load("res://town.gd").place(AREAS.marsh, run_seed + 2)
+		load("res://quests.gd").place(AREAS.marsh, run_seed + 2)
+		Marsh.connect_lands(AREAS.woodland, AREAS.marsh, AREAS.underroot, run_seed)
+		for pair in [[AREAS.woodland, "rotheart"], [AREAS.marsh, "drownedmoon"]]:
+			for site in pair[0].sites:
+				if site.get("to", "") == pair[1]:
+					AREAS[pair[1]].out = ["woodland" if pair[1] == "rotheart" else "marsh", site.at + Vector2(0, 190)]
 		return
 	AREAS.bloom = _bloom(run_seed)
 	AREAS.ember = _ember(run_seed)
@@ -494,7 +508,7 @@ static func _large(title: String, theme: String, places: Array, paths: Array, ha
 	var fixed_count: int = world.f.size()
 	_scatter(world, run_seed)
 	# Leave the seeded camp order (including existing saves) undisturbed.
-	if theme in ["meadow", "woodland"]:
+	if theme in ["meadow", "woodland"] or not logs.is_empty() and half_size == First.HALF:
 		for i in range(world.f.size() - 1, fixed_count - 1, -1):
 			var f: Dictionary = world.f[i]
 			for mid in logs:
@@ -920,6 +934,8 @@ static func draw_tile(c: CanvasItem, key: String, tile: Rect2) -> void:
 		var petal: Color = [Color(0.95, 0.6, 0.75), Color(0.98, 0.9, 0.55), Color(0.85, 0.8, 1.0)][rng.randi() % 3]
 		if key == "woodland":
 			petal = [Color(0.55, 0.95, 0.7), Color(0.95, 0.65, 0.9), Color(0.75, 0.85, 0.45)][rng.randi() % 3]  # glowcaps and moss
+		elif key == "marsh":
+			petal = [Color(0.4, 1.0, 0.88), Color(1.0, 0.94, 0.58), Color(0.52, 0.73, 1.0)][rng.randi() % 3]
 		elif key == "first_meadow":
 			petal = First.PETALS[First.district(mid)]
 		elif area.theme == "lava":

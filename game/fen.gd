@@ -217,17 +217,22 @@ static func hunt(a,arena,dt:float,target) -> void:
 
 
 static func reeds(c,p:Vector2) -> void:
+	var stems:=PackedVector2Array()
 	for i in 7:
 		var d:=Vector2.from_angle(-2.8+i*0.41)*(22+sin(i*7)*10)
-		c.draw_line(p,p+d,Color("398080"),4,true)
-		c.draw_circle(p+d,2.5,JADE)
+		stems.append_array([p,p+d])
+	c.draw_multiline(stems,Color("398080"),4)  # one call for the clump
+	var world = load("res://world.gd")
+	for i in 7:
+		world._blob(c,stems[i*2+1],2.5,JADE)
 
 
 static func dot_light(c,p:Vector2,col:Color,r:float) -> void:
-	c.draw_circle(p,r*3.7,Color(col,0.08))
-	c.draw_circle(p,r*1.9,Color(col,0.19))
-	c.draw_circle(p,r,col)
-	c.draw_circle(p,r*0.55,Color.WHITE)
+	var world = load("res://world.gd")  # its discs batch into one draw, as there are hundreds of these
+	world._blob(c,p,r*3.7,Color(col,0.08))
+	world._blob(c,p,r*1.9,Color(col,0.19))
+	world._blob(c,p,r,col)
+	world._blob(c,p,r*0.55,Color.WHITE)
 
 
 static func cap(c,p:Vector2,col:Color,t:float) -> void:
@@ -320,8 +325,11 @@ func draw(c:CanvasItem,view:Rect2,t:float) -> void:
 		for i in 21:
 			var a:=i*2.4
 			var q:=p+Vector2.from_angle(a)*Vector2(420,249)*(1+sin(i*7)*0.15)
-			lily(c,q,0.76+0.32*cos(a),i%4==0)
-			reeds(c,p+Vector2.from_angle(a)*Vector2(514,309))
+			if view.grow(60).has_point(q):
+				lily(c,q,0.76+0.32*cos(a),i%4==0)
+			var bank:=p+Vector2.from_angle(a)*Vector2(514,309)
+			if view.grow(40).has_point(bank):
+				reeds(c,bank)
 		match key:
 			"lanterns":
 				for i in 19:

@@ -17,6 +17,7 @@ const Talk = preload("res://talk.gd")
 const Quests = preload("res://quests.gd")
 const Regions = preload("res://regions.gd")
 const Wood = preload("res://woodland.gd")
+const Marsh = preload("res://fenland.gd")
 const Journal = preload("res://journal.gd")
 const Under = preload("res://underground.gd")
 const Legacy = preload("res://legacy.gd")
@@ -614,6 +615,7 @@ func _process(delta: float) -> void:
 		Town.step(self, delta)
 		Quests.step(self, delta)
 		Wood.step(self)
+		Marsh.step(self)
 		if area == Under.KEY:
 			Under.step(self)
 		elif land_finds():
@@ -1296,7 +1298,7 @@ func _die(a) -> void:
 		for p in party():
 			if p.alive and p.relics.has("nectar"):
 				heal(p, p.max_hp * 0.05)
-		if area in ["first_meadow", "woodland", "rotheart", Under.KEY] and party().any(func(p): return p.relics.has("nose")):
+		if area in ["first_meadow", "woodland", "rotheart", "marsh", "drownedmoon", Under.KEY] and party().any(func(p): return p.relics.has("nose")):
 			world_state().amber = int(world_state().get("amber", 0)) + (3 if a.elite else 1)
 		if a.camp_slot >= 0:
 			_remember_member(a, world_state())
@@ -2154,7 +2156,7 @@ const PAD_BUTTONS := [JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_B, JOY_BUTTON_LEFT_
 var bloom_camera := 0
 
 func can_switch_camera() -> bool:
-	return adventure and area in ["bloom", "first_meadow", "woodland", "underroot"] and view3d != null
+	return adventure and area in ["bloom", "first_meadow", "woodland", "marsh", "underroot"] and view3d != null
 
 func camera_mode() -> int:
 	return bloom_camera if can_switch_camera() else 0
@@ -2545,6 +2547,7 @@ func _draw_ground(c: CanvasItem, view: Rect2) -> void:
 		Discovery.draw_floor(c, World.AREAS[area], world_state(), view)
 		Town.draw_floor(c, World.AREAS[area], world_state(), view)
 		Wood.draw_floor(c, area, World.AREAS[area], world_state(), view)
+		Marsh.draw_floor(c, area, World.AREAS[area], world_state(), view)
 		for mark in Quests.marks(World.AREAS[area], world_state()):
 			if view.grow(100.0).has_point(mark.at):
 				if mark.done:
@@ -3174,7 +3177,7 @@ func _open(chest: Dictionary) -> void:
 func _win_petal() -> void:
 	var w := world_state()
 	var count := goal_count() + 1
-	w["heartwood" if goal_key() == "woodland" else "petals"] = count
+	w[Regions.LANDS[goal_key()].count if goal_key() in ["woodland", "marsh"] else "petals"] = count
 	if count == World.PETALS_NEEDED:
 		banner = "The third %s! %s is open." % World.GOAL[goal_key()]
 	elif count < World.PETALS_NEEDED:
@@ -3285,12 +3288,14 @@ func _visit_one() -> void:
 
 ## Which world's great sites you are working on: a Great Wilds region has its own.
 func goal_key() -> String:
-	return "woodland" if area in ["woodland", "rotheart"] else Run.world_key(adv)
+	var land := Regions.of(area)
+	return land if land != "" and land != "first_meadow" else Run.world_key(adv)
 
 
 func goal_count() -> int:
 	var w := world_state()
-	return int(w.get("heartwood", 0)) if goal_key() == "woodland" else int(w.petals)
+	var land := goal_key()
+	return int(w.get(Regions.LANDS[land].count, 0)) if land in ["woodland", "marsh"] else int(w.petals)
 
 
 ## A great boss of the Great Wilds has fallen. The expedition carries on.
@@ -4154,7 +4159,7 @@ func _net_adventure(peer: int, focus) -> Dictionary:
 	if net_tick % 20 == peer % 20 or not net_sent_world.has(peer) or net_sent_world[peer] != area:
 		net_sent_world[peer] = area
 		var w: Dictionary = world_state()
-		out["w"] = {"used": w.used, "chests": w.chests, "petals": w.petals, "heartwood": w.get("heartwood", 0), "wood_boss": w.get("wood_boss", false), "puffs": w.get("puffs", {}), "fed": int(w.fed), "boss": w.boss, "fog": w.fog, "seen": w.seen, "found": w.get("found", []), "town": w.get("town", {}), "amber": w.get("amber", 0), "clock": w.get("clock", 0.0), "silk": w.get("silk", []), "lost": w.get("lost", false), "quest": w.get("quest", {}), "tracked": w.get("tracked", ""), "guide": w.get("guide", []), "gates": w.get("gates", []), "levers": w.get("levers", []),
+		out["w"] = {"used": w.used, "chests": w.chests, "petals": w.petals, "heartwood": w.get("heartwood", 0), "wood_boss": w.get("wood_boss", false), "moondrops": w.get("moondrops", 0), "fen_boss": w.get("fen_boss", false), "puffs": w.get("puffs", {}), "fed": int(w.fed), "boss": w.boss, "fog": w.fog, "seen": w.seen, "found": w.get("found", []), "town": w.get("town", {}), "amber": w.get("amber", 0), "clock": w.get("clock", 0.0), "silk": w.get("silk", []), "lost": w.get("lost", false), "quest": w.get("quest", {}), "tracked": w.get("tracked", ""), "guide": w.get("guide", []), "gates": w.get("gates", []), "levers": w.get("levers", []),
 			"husks": w.husks.filter(func(h): return h.area == area), "drops": w.drops.filter(func(d): return d.area == area and int(d.get("who", 0)) == peer),
 			"spot": w.spot, "cleared": w.cleared}
 	if net_tick % 4 == peer % 4 and focus != null:

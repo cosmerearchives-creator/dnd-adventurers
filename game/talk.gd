@@ -66,7 +66,7 @@ func _fill() -> void:
 	var w: Dictionary = arena.world_state()
 	var one: Dictionary = arena.talk_ref
 	var village := _village()
-	var def: Dictionary = Town.VILLAGES[village.i]
+	var def: Dictionary = Town.def_of(village.i)
 	var solved: bool = Town.state(w, village.i) >= 2
 	var title: String = one.name
 	var line := ""
@@ -135,7 +135,7 @@ func _fill() -> void:
 		else:
 			_button("Follow this quest", follow_quest)
 	if arena.talk_ref.role == "merchant":
-		for slot in Legacy.TEMPER[arena.talk_ref.village]:
+		for slot in Legacy.TEMPER[Town.slot(arena.talk_ref.village)]:
 			var cost := Legacy.temper_price(arena.adv, slot, arena.talk_ref.village)
 			if cost > 0:
 				_button("Temper %s to level %d  (%d amber)" % [Data.ABILITIES[arena.adv.kits[0][slot]].name, int(arena.adv.levels[0][slot]) + 1, cost], temper.bind(slot), int(w.get("amber", 0)) >= cost)
@@ -194,7 +194,7 @@ func finish() -> void:
 	w.town = town
 	w.amber = int(w.get("amber", 0)) + 30
 	arena.reward(45, 1)
-	var def: Dictionary = Town.VILLAGES[village.i]
+	var def: Dictionary = Town.def_of(village.i)
 	_after("%s\n(%s  +30 amber, +45 experience, +1 royal jelly.)" % [def.thanks, def.perk])
 
 
@@ -220,7 +220,7 @@ func rest() -> void:
 			a.cds.fill(0.0)
 	# Time passes while you sleep: the trader moves on, the healers are ready.
 	w.clock = (floorf(float(w.get("clock", 0.0)) / Town.TRADER_STAY) + 1.0) * Town.TRADER_STAY
-	_after("You wake rested. The wandering trader has moved on to %s." % Town.VILLAGES[Town.trader_village(w)].name)
+	_after("You wake rested. The wandering trader has moved on to %s." % Town.def_of(Town.trader_village(w)).name)
 
 
 func buy(what: String) -> void:

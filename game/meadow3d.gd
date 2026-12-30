@@ -22,7 +22,8 @@ void fragment() {
 """
 ## Grass by district: colour and how tall it grows.
 const GRASS := [[Color(1.0, 1.0, 0.9), 1.0], [Color(1.3, 1.05, 0.6), 1.15], [Color(0.65, 0.85, 0.75), 1.45], [Color(1.05, 0.85, 1.15), 0.9],
-	[Color(0.55, 0.8, 0.45), 1.1], [Color(0.85, 0.65, 0.4), 0.8], [Color(0.75, 0.55, 0.85), 0.7], [Color(0.45, 0.8, 0.65), 1.3]]
+	[Color(0.55, 0.8, 0.45), 1.1], [Color(0.85, 0.65, 0.4), 0.8], [Color(0.75, 0.55, 0.85), 0.7], [Color(0.45, 0.8, 0.65), 1.3],
+	[Color(0.4, 0.75, 0.7), 1.5], [Color(0.55, 0.8, 0.6), 1.35], [Color(0.35, 0.6, 0.62), 1.2], [Color(0.45, 0.55, 0.85), 1.25]]
 var wild: RefCounted
 const S := 0.02
 const SHEAR := 0.577350269 # cotangent of the overhead camera pitch
@@ -286,14 +287,15 @@ func _spire(v, p: Vector2, index: int) -> void:
 	v.scenery.add_child(root)
 	root.position = Vector3(p.x*S,0,p.y*S)
 	towers.append([root,p])
-	var woods := region > 0
-	var h := (11.0 if woods else 8.0) + (index%4)*1.6
+	var woods := region == 4
+	var reeds := region == 8
+	var h := (11.0 if woods or reeds else 8.0) + (index%4)*1.6
 	var stalk := CylinderMesh.new()
 	stalk.top_radius = 0.55 if woods else 0.13  # a woodland spire is a trunk
 	stalk.bottom_radius = 0.95 if woods else 0.29
 	stalk.height = h
 	stalk.radial_segments = 10
-	var green: Material = v._mat(Color("5a3f2a") if woods else Color("608336"))
+	var green: Material = v._mat(Color("5a3f2a") if woods else Color("2c6a66") if reeds else Color("608336"))
 	v._add(stalk,green,Vector3.UP*h*0.5,root)
 	var leaf: Mesh = v._blade(0.19,0.45,Color("325d26"),Color("97c94e"))
 	var leaves := []

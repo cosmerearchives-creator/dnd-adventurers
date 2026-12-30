@@ -32,7 +32,8 @@ func _ready() -> void:
 			var seen: bool = w.fog.length() == size_in.x * size_in.y and w.fog[y * size_in.x + x] == "1"
 			var at: Vector2 = (Vector2(x, y) + Vector2(0.5, 0.5)) * World.FOG - land.half
 			var tint: Color = [Color("7f9a45"), Color("a98f45"), Color("4d7a58"), Color("82689a"),
-				Color("4a7038"), Color("7a6038"), Color("6d4a78"), Color("2f6a5c")][Regions.district(arena.area, at)]
+				Color("4a7038"), Color("7a6038"), Color("6d4a78"), Color("2f6a5c"),
+				Color("2c6470"), Color("4a6a50"), Color("2a4868"), Color("4a3f78")][Regions.district(arena.area, at)]
 			img.set_pixel(x, y, tint if seen else Color(0.09, 0.11, 0.09))
 	fog_pic = ImageTexture.create_from_image(img)
 
@@ -192,7 +193,7 @@ func _draw() -> void:
 			if _known(w, a) and _known(w, b):
 				draw_line(to_map(a), to_map(b), Color(0.93, 0.85, 0.6, 0.7), 3.0)
 	draw_rect(box, Color(0.7, 0.75, 0.5), false, 2.0)
-	_words(Vector2(size.x / 2.0, 42.0), Regions.NAMES[arena.area], 34, Color(1.0, 0.9, 0.55), 600.0)
+	_words(Vector2(size.x / 2.0, 42.0), Regions.LANDS[arena.area].name, 34, Color(1.0, 0.9, 0.55), 600.0)
 	for district in range(Regions.base(arena.area), Regions.base(arena.area) + 4):
 		var middle := Vector2(3600.0 if district % 2 else -3600.0, -3900.0 if district % 4 >= 2 else 4400.0)
 		var all: Array = Discovery.wanted(land.finds, district)

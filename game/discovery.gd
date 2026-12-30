@@ -27,14 +27,25 @@ const LANDMARKS := [
 	["The Spore Chimney", 6, [["obj_mushrooms", 0.0, 0.0, 8.0, 2.0, 0.0]]],
 	["The First Sapling", 7, [["obj_bloom", 0.0, 0.0, 3.0, 0.0, 0.0], ["stump", 0.0, -1.6, 4.5, 0.0, 0.0]]],
 	["The Heartwood Ring", 7, [["stump", 0.0, -1.5, 3.0, 0.0, 0.0], ["stump", -1.6, 0.5, 3.0, 2.0, 0.0], ["stump", 1.6, 0.5, 3.0, 4.0, 0.0]]],
+	# The Midnight Fen.
+	["The Raft Wreck", 8, [["log", 0.0, 0.0, 1.8, 0.3, 0.9], ["log", 0.7, 0.5, 1.4, 1.9, 0.8], ["obj_lamp", -0.9, 0.2, 2.6, 0.0, 0.2]]],
+	["The Tall Reeds", 8, [["obj_moonflower", 0.0, 0.0, 7.0, 0.0, 0.05], ["obj_moonflower", 0.9, 0.5, 4.5, 1.6, -0.1]]],
+	["The Great Glimmer", 9, [["obj_lamp", 0.0, 0.0, 8.0, 0.0, 0.0], ["rock_round", 1.4, 0.4, 1.4, 0.0, 0.0]]],
+	["The Hanging Lantern", 9, [["stump", 0.0, 0.0, 3.0, 0.0, 0.0], ["obj_lamp", 0.4, 0.3, 5.0, 2.0, 0.6]]],
+	["The Sunken Colossus", 10, [["log", 0.0, 0.0, 3.4, 1.0, 0.35], ["stump", -1.8, 0.4, 2.6, 0.0, 0.2]]],
+	["The Sleeping Cap", 10, [["obj_mushrooms", 0.0, 0.0, 6.5, 1.0, 0.1]]],
+	["The Moon Gate Stones", 11, [["rock_slab", -1.5, 0.0, 4.4, 0.2, 0.2], ["rock_slab", 1.5, 0.0, 4.4, 3.3, 0.2]]],
+	["The Silver Bloom", 11, [["obj_bloom", 0.0, 0.0, 5.0, 0.0, 0.0], ["obj_moonflower", 1.3, 0.6, 2.4, 1.0, 0.2]]],
 ]
 const CLEARINGS := ["Dewdrop Nook", "The Quiet Ring", "Honeyed Hush", "Sunsmear Hollow",
 	"Fern's Pocket", "The Under-Thistle", "Violet Rest", "Cloudsip Dell",
-	"Under-Bark", "The Damp Cradle", "Splinter Nook", "Owl's Shadow", "Glowgill Hollow", "The Quiet Rot", "Acorn Vault", "Mossfall"]
+	"Under-Bark", "The Damp Cradle", "Splinter Nook", "Owl's Shadow", "Glowgill Hollow", "The Quiet Rot", "Acorn Vault", "Mossfall",
+	"Lilypad Secret", "The Still Cup", "Reed Cradle", "Frog's Rest", "Moonwater Nook", "The Dim Raft", "Silver Sedge", "The Last Ripple"]
 const RARES := [["imp", "Gilded Tick"], ["spitter", "Pearl Bile Bug"], ["brute", "Ancient Stag"], ["spitter", "Orchid Spitter"],
-	["bark_skitter", "Silver Skitter"], ["sap_weevil", "Amber-Eyed Weevil"], ["timber_borer", "Ancient Borer"], ["spore_mite", "Moonspore Mite"]]
+	["bark_skitter", "Silver Skitter"], ["sap_weevil", "Amber-Eyed Weevil"], ["timber_borer", "Ancient Borer"], ["spore_mite", "Moonspore Mite"],
+	["wick_skipper", "Silver Skipper"], ["lantern_fly", "Elder Lantern Fly"], ["bog_lantern", "Ancient Bog Lantern"], ["dew_mender", "Pearl Mender"]]
 const SEEDS := 6             # to a district
-const BURROWS := [[0, 2], [1, 3], [4, 6], [5, 7]]  # the districts each hidden tunnel joins
+const BURROWS := [[0, 2], [1, 3], [4, 6], [5, 7], [8, 10], [9, 11]]  # the districts each hidden tunnel joins
 const NEAR := 46.0           # how close counts as touching
 const SIGHT := 420.0         # how close a landmark has to be to be discovered
 

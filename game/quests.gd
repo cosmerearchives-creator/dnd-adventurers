@@ -13,7 +13,7 @@ const Regions = preload("res://regions.gd")
 
 const NEAR := 58.0
 const WALK := 185.0   # how fast someone you are leading goes
-const DISTRICT_QUESTS := ["vale", "honey", "thistle", "heights", "roots", "rot"]
+const DISTRICT_QUESTS := ["vale", "honey", "thistle", "heights", "roots", "rot", "", "", "reeds", "tide"]
 
 ## giver: [village, role], empty for the hidden chain. reward: [experience, royal jelly, amber].
 const LIST := {
@@ -73,6 +73,34 @@ const LIST := {
 			"ask": "I collect glimmer seeds. I have none. It's a very small collection. Could you find three up here?",
 			"wait": "Three! They glint. You can't miss them. I miss them constantly.",
 			"thanks": "THREE. That is infinitely more than before."}]},
+	"reeds": {"name": "The Guiding Lights", "district": 8, "giver": [8, "elder"], "main": true, "stages": [
+		{"kind": "points", "count": 3, "goal": "Rekindle the three reed beacons", "reward": [80, 1, 35],
+			"ask": "Three beacons kept our rafts off the mire. Light them again, and mind the wisps: they are not beacons.",
+			"wait": "Three beacons. If a light moves, it is not one of mine.",
+			"thanks": "Three steady lights. The rafts can go out."},
+		{"kind": "camp", "beast": "The Lantern Thief", "pack": {"bog_lantern": 1, "lantern_fly": 2}, "goal": "Defeat the Lantern Thief", "reward": [130, 2, 70],
+			"ask": "Something has been putting our lights out, one by one. Put it out instead.",
+			"wait": "It comes to anything bright. You are fairly bright.",
+			"thanks": "No more dark gaps. Thank you."}]},
+	"tide": {"name": "The Rising Water", "district": 9, "giver": [9, "elder"], "main": true, "stages": [
+		{"kind": "escort", "who": ["Poler Sedge", "cricket", Color(0.6, 0.85, 0.9)], "guard": {"wick_skipper": 2, "dew_mender": 1}, "goal": "Bring Poler Sedge home", "reward": [80, 1, 35],
+			"ask": "Sedge poled out to sound the deep water and never poled back. Find them.",
+			"wait": "Sedge will not leave until the way is clear.",
+			"thanks": "Sedge is dry. Well. Dryer."},
+		{"kind": "camp", "beast": "The Mire Tyrant", "pack": {"bog_lantern": 2, "wick_skipper": 1}, "goal": "Drive the Mire Tyrant from the sluice", "reward": [130, 2, 70],
+			"ask": "The sluice is blocked by something fat and pleased with itself. Unblock it.",
+			"wait": "The water is still rising.",
+			"thanks": "Listen. That is water leaving."}]},
+	"mooncaps": {"name": "Silt's Poultice", "district": 8, "giver": [8, "healer"], "stages": [
+		{"kind": "points", "count": 3, "goal": "Gather three moon mosses", "reward": [50, 1, 25],
+			"ask": "Moon moss draws the burn out of a wisp sting. I have none. Three clumps?",
+			"wait": "It grows where the water is quiet.",
+			"thanks": "Cool and slimy. Perfect."}]},
+	"oldlights": {"name": "What Dabble Saw", "district": 9, "giver": [9, "villager"], "stages": [
+		{"kind": "found", "ids": ["land 18", "land 19"], "goal": "See the two lights Dabble describes", "reward": [60, 0, 40],
+			"ask": "There are lights out there as big as houses. Nobody believes me. Go and see!",
+			"wait": "Both of them. Then tell everyone.",
+			"thanks": "I KNEW it. Tell the elder. Tell them slowly."}]},
 	"roots": {"name": "The Root Lamps", "district": 4, "giver": [4, "elder"], "main": true, "stages": [
 		{"kind": "points", "count": 3, "goal": "Kindle the three root lamps", "reward": [60, 1, 30],
 			"ask": "Three lamps marked the safe ways once. Kindle them, so my gatherers can come home after dark.",
@@ -302,13 +330,13 @@ static func goal_line(land: Dictionary, w: Dictionary, area: String, id: String)
 	if done(w, id):
 		return "Done."
 	if not land.quests.has(id):
-		return "Waits in %s." % Regions.NAMES["woodland" if int(def.district) >= 4 else "first_meadow"]
+		return "Waits in %s." % Regions.LANDS[Regions.home(int(def.district))].name
 	var q := of(w, id)
 	var stage: Dictionary = def.stages[chapter(w, id)]
 	if not def.giver.is_empty() and not q.get("on", false):
-		return "Speak to the %s of %s." % [def.giver[1], Town.VILLAGES[def.giver[0]].name]
+		return "Speak to the %s of %s." % [def.giver[1], Town.def_of(def.giver[0]).name]
 	if not def.giver.is_empty() and met(land, w, area, id):
-		return "Return to %s." % Town.VILLAGES[def.giver[0]].name
+		return "Return to %s." % Town.def_of(def.giver[0]).name
 	var text: String = stage.goal
 	if stage.kind == "points" and int(stage.count) > 1:
 		text += " (%d/%d)" % [q.get("n", []).size(), stage.count]

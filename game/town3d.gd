@@ -87,7 +87,7 @@ func _village(village: Dictionary) -> Dictionary:
 	root.add_child(base)
 	base.add_child(after)
 	base.add_child(names)
-	var leaf: Color = [Color(0.36, 0.58, 0.2), Color(0.8, 0.55, 0.16), Color(0.22, 0.45, 0.36), Color(0.72, 0.36, 0.55), Color(0.16, 0.4, 0.24), Color(0.48, 0.3, 0.16)][village.i]
+	var leaf: Color = [Color(0.36, 0.58, 0.2), Color(0.8, 0.55, 0.16), Color(0.22, 0.45, 0.36), Color(0.72, 0.36, 0.55), Color(0.16, 0.4, 0.24), Color(0.48, 0.3, 0.16), Color(0.14, 0.34, 0.46), Color(0.3, 0.26, 0.52)][Town.slot(village.i)]
 	var reed := Color(0.66, 0.55, 0.3)
 	for i in Town.HUTS.size():
 		var hut: Vector2 = Town.HUTS[i]

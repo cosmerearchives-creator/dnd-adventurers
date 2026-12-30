@@ -25,7 +25,7 @@ const RELICS := {
 const WORN := 2
 
 ## Tempering at a village merchant: which slots each one can work, and the price of the next level.
-const TEMPER := [[0, 3], [1, 2], [4, 6], [5, 0], [1, 5, 0], [3, 6, 2]]  # the woodland's two go further
+const TEMPER := [[0, 3], [1, 2], [4, 6], [5, 0], [1, 5, 0], [3, 6, 2], [0, 4, 3], [2, 5, 6]]  # past the meadow they go further
 const PRICE := [40, 80, 140]  # to level 2, 3, and (in the woodland) 4
 
 

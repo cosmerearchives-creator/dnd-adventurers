@@ -500,12 +500,12 @@ func _build() -> void:
 	shapes = []
 	built_radius = map.radius
 	meadow = null
-	ground_mat.set_shader_parameter("meadow", area in ["bloom", "first_meadow", "woodland"])
+	ground_mat.set_shader_parameter("meadow", area in ["bloom", "first_meadow", "woodland", "marsh"])
 	var plane: PlaneMesh = floor_plane.mesh
-	plane.subdivide_width = 119 if area in ["bloom", "first_meadow", "woodland"] else 0
+	plane.subdivide_width = 119 if area in ["bloom", "first_meadow", "woodland", "marsh"] else 0
 	plane.subdivide_depth = plane.subdivide_width
 	floor_plane.extra_cull_margin = 3.0
-	if area in ["bloom", "first_meadow", "woodland"]:
+	if area in ["bloom", "first_meadow", "woodland", "marsh"]:
 		meadow = Meadow.new()
 		meadow.build(self, World.AREAS[area])
 	ground_mat.set_shader_parameter("districts", 1.0 if meadow and meadow.wild else 0.0)
@@ -514,7 +514,7 @@ func _build() -> void:
 		under = Under3D.new()
 		under.build(self)
 	if sun:
-		sun.light_energy = 0.3 if under else (0.5 if area == "woodland" else 0.75)
+		sun.light_energy = 0.3 if under else (0.5 if area == "woodland" else (0.4 if area == "marsh" else 0.75))
 	if meadow and meadow.wild:
 		for i in 4:
 			var tint: Color = meadow.Wilds.GROUND[i + meadow.region]

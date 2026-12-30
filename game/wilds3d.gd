@@ -17,11 +17,15 @@ const S := 0.02
 ## Ground tint, sky, and what drifts in the air, by district: Buttercup Vale, the Honeybanks,
 ## Thistlewood, Orchid Heights.
 const GROUND := [Color(1.05, 1.03, 0.9), Color(1.14, 0.98, 0.76), Color(0.74, 0.9, 0.84), Color(1.04, 0.87, 1.1),
-	Color(0.62, 0.82, 0.55), Color(0.8, 0.72, 0.55), Color(0.72, 0.58, 0.8), Color(0.55, 0.8, 0.72)]
+	Color(0.62, 0.82, 0.55), Color(0.8, 0.72, 0.55), Color(0.72, 0.58, 0.8), Color(0.55, 0.8, 0.72),
+	# The fen is blue-green and dim.
+	Color(0.42, 0.62, 0.72), Color(0.5, 0.66, 0.62), Color(0.36, 0.52, 0.6), Color(0.46, 0.5, 0.8)]
 const SKY := [Color("aedbe1"), Color("f2d9a0"), Color("7fa593"), Color("d5b9e4"),
-	Color("4f6b4e"), Color("6b5a3c"), Color("4a3b5c"), Color("2f5450")]
+	Color("4f6b4e"), Color("6b5a3c"), Color("4a3b5c"), Color("2f5450"),
+	Color("1d3a52"), Color("26495a"), Color("172c44"), Color("22254e")]
 const MOTE := [Color(1.0, 0.95, 0.45), Color(1.0, 0.72, 0.25), Color(0.6, 0.85, 0.35), Color(1.0, 0.66, 0.85),
-	Color(0.7, 1.0, 0.5), Color(1.0, 0.75, 0.35), Color(0.95, 0.6, 0.9), Color(0.55, 1.0, 0.85)]
+	Color(0.7, 1.0, 0.5), Color(1.0, 0.75, 0.35), Color(0.95, 0.6, 0.9), Color(0.55, 1.0, 0.85),
+	Color(0.45, 1.0, 0.9), Color(1.0, 0.95, 0.55), Color(0.55, 0.75, 1.0), Color(1.0, 0.55, 0.7)]
 ## [model, metres tall, chance weight]
 const PLANTS := [
 	[["around_grove", 0.42, 5], ["obj_moonflower", 0.32, 2], ["around_charge", 0.45, 1]],
@@ -33,12 +37,19 @@ const PLANTS := [
 	[["log", 0.45, 3], ["stump", 0.85, 2], ["around_charge", 0.8, 3]],
 	[["obj_mushrooms", 1.1, 5], ["obj_lamp", 0.85, 2], ["around_grove", 0.7, 2]],
 	[["around_grove", 1.45, 4], ["obj_moonflower", 0.95, 2], ["stump", 1.0, 2]],
+	[["around_grove", 0.9, 5], ["obj_moonflower", 0.5, 2], ["log", 0.15, 1]],
+	[["around_grove", 1.0, 5], ["obj_lamp", 0.7, 3], ["obj_moonflower", 0.6, 1]],
+	[["obj_mushrooms", 0.7, 3], ["around_grove", 1.1, 4], ["stump", 0.5, 2]],
+	[["obj_moonflower", 0.85, 4], ["around_grove", 0.9, 3], ["obj_bloom", 0.5, 1]],
 ]
 const GIANTS := [["obj_dandelion", 4.2], ["obj_lamp", 3.4], ["obj_mushrooms", 3.2], ["obj_moonflower", 2.6],
-	["stump", 6.5], ["log", 2.8], ["obj_mushrooms", 5.5], ["stump", 7.5]]
+	["stump", 6.5], ["log", 2.8], ["obj_mushrooms", 5.5], ["stump", 7.5],
+	["obj_moonflower", 4.0], ["obj_lamp", 4.6], ["stump", 4.5], ["obj_moonflower", 5.0]]
 const PETALS_HERE := [Color("fff06a"), Color("ffb04a"), Color("c9a6ff"), Color("ff9ccb"),
-	Color("d8ffa0"), Color("ffc060"), Color("ff90e0"), Color("80ffd8")]
-const RING := ["around_grove", "around_charge", "around_grove", "around_charge", "around_grove", "log", "obj_mushrooms", "stump"]  # a secret clearing's wall
+	Color("d8ffa0"), Color("ffc060"), Color("ff90e0"), Color("80ffd8"),
+	Color("80ffe8"), Color("fff6a0"), Color("9cc4ff"), Color("ff90ac")]
+const RING := ["around_grove", "around_charge", "around_grove", "around_charge", "around_grove", "log", "obj_mushrooms", "stump",
+	"around_grove", "obj_moonflower", "around_grove", "obj_mushrooms"]  # a secret clearing's wall
 
 var view
 var land: Dictionary
