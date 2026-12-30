@@ -2134,6 +2134,11 @@ func _adventure_test() -> void:
 			arena.me.placed = false
 			arena.me.hp = arena.me.max_hp
 			await _wait(0.2)
+			# Now and then a chest holds a rare prize, whose screen pauses the game once all is calm.
+			arena.adv.prizes = []
+			if arena.paused:
+				arena.toggle_pause()
+				await _wait(0.2)
 			if i == 0:
 				if arena.world_state().chests.has(chest.id):
 					print("WORLD the chest at %s opened with its guards alive: FAIL" % chest.id)
@@ -2233,6 +2238,7 @@ func _adventure_test() -> void:
 		for id in World.guards("ember", chest):
 			arena.world_state().cleared.append(id)
 		arena._open(chest)
+	arena.adv.prizes = []  # as above
 	await _wait(0.1)
 	if arena.paused:
 		arena.toggle_pause()
@@ -2240,6 +2246,9 @@ func _adventure_test() -> void:
 	arena.me.placed = false
 	await _wait(0.3)
 	print("WORLD three embers open the Scorpion's Den (%s): %s" % [arena.area, "ok" if arena.area == "scorpion" and arena.boss_ref != null and arena.boss_ref.kind == "warden" else "FAIL"])
+	if arena.boss_ref != null:
+		arena.boss_ref.awake = false  # awake, you must really walk out, which this does not
+		arena.boss_ref.attack_t = 99.0
 	arena.me.pos = Vector2(0, 595)
 	await _wait(0.2)
 	print("WORLD which you can walk out of: %s" % ["ok" if arena.area == "ember" else "FAIL"])
