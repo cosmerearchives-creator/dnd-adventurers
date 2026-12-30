@@ -636,6 +636,7 @@ func _process(delta: float) -> void:
 			Coop.revive(self, delta)
 		Wood.step(self)
 		Marsh.step(self)
+		Endgame.step(self)
 		if area == Under.KEY:
 			Under.step(self)
 		elif land_finds():
@@ -1340,7 +1341,10 @@ func _die(a) -> void:
 			if randf()<0.25:
 				_award_party("Elite victory")
 			Run.save(self)
-		if a.boss():
+		if a.boss() and a.has_meta("echo"):
+			Bosses.finish(a, self)
+			Endgame.echo_fell(self, a)
+		elif a.boss():
 			w[World.AREAS[area].get("flag", "boss")] = true
 			Bosses.finish(a, self)
 			if not Run.last_world(adv):
@@ -2195,6 +2199,8 @@ var bloom_camera := 0
 const Weather = preload("res://weather.gd")
 const Factions = preload("res://factions.gd")
 const Coop = preload("res://coop.gd")
+const Endgame = preload("res://endgame.gd")
+var echo_armed := false  # stood clear of an echo's circle since arriving
 var factions: RefCounted = null  # and its factions and world events
 const SkyFx = preload("res://skyfx.gd")
 var hud_layer: CanvasLayer = null
@@ -2492,6 +2498,7 @@ func _client_menu(v: VBoxContainer) -> void:
 	v.add_child(UI.button("Resume", toggle_pause))
 	if land_finds():
 		v.add_child(UI.button("World Map", open_world_map))
+	if Legacy.wilds(adv):
 		v.add_child(UI.button("Quest Journal", open_journal))
 	var snd := UI.button("Sound: %s" % ("on" if Game.data.sound else "off"), func():
 		Game.data.sound = not Game.data.sound
@@ -2576,6 +2583,8 @@ func _draw_ground(c: CanvasItem, view: Rect2) -> void:
 		Bosses.draw_warning(c, boss_ref, map)
 	if factions != null and (net == "client" or not friends.is_empty()):
 		Coop.draw_fallen(c, actors, time)
+	if adventure and area != "":
+		Endgame.draw(c, self, time)
 	if camera_mode() != 0:
 		_draw_effects(c, view)
 		# What the flat view paints over everything lies on the ground in the close ones.
@@ -2840,6 +2849,7 @@ func load_area(key: String, from_side: String, at: Vector2 = Vector2.INF, hurt: 
 	fx.clear()
 	nums.clear()
 	boss_ref = null
+	echo_armed = false
 	gust = Vector2.ZERO
 	map = World.make_map(key)
 	map.radius = radius
@@ -2881,6 +2891,9 @@ func load_area(key: String, from_side: String, at: Vector2 = Vector2.INF, hurt: 
 	fade = 1.0
 	banner = World.AREAS[key].name
 	banner_t = 2.2
+	if Endgame.stone(self):
+		banner = "An echo lingers here. Stand in the circle to face it again."
+		banner_t = 4.0
 	lava_layer.queue_redraw()
 	cover_layer.queue_redraw()
 	Run.save(self)
@@ -3170,6 +3183,11 @@ func _keep_in_area(a) -> void:
 						banner = link.shut
 						banner_t = 2.5
 					continue
+				if (link.has("flags") and not link.flags.all(func(f): return world_state().get(f, false))) or (link.has("chests") and not link.chests.all(func(id): return id in world_state().chests)):
+					if banner_t <= 0.0:
+						banner = link.shut
+						banner_t = 2.5
+					continue
 				if goal_count() < int(link.get("petals", 0)):
 					if banner_t <= 0.0:
 						banner = "Shut tight. It opens with %d %s (you have %d)." % [link.petals, World.GOAL[goal_key()][0] + ("" if goal_key() == "woodland" else "s"), goal_count()]
@@ -3222,6 +3240,9 @@ func _open(chest: Dictionary) -> void:
 			banner_t = 1.5
 		return
 	w.chests.append(chest.id)
+	if area == "cellar" and Legacy.wilds(adv):
+		Endgame.grant(self, Endgame.CELLAR_PRIZE)
+		return
 	if chest.major and chest.get("guarded",false) and randf()<0.10:
 		_award_party("Rare chest")
 	Game.sfx("win", me.pos)
@@ -3375,10 +3396,15 @@ func goal_count() -> int:
 ## A great boss of the Great Wilds has fallen. The expedition carries on.
 func _wild_victory() -> void:
 	var first_region := area == "den"
-	banner = "The thorns part in the east. A pass to the Ancient Woodland!" if first_region else "Old Thousandfoot is still. The Woodland breathes again!"
+	banner = {"den": "The thorns part in the east. A pass to the Ancient Woodland!", "rotheart": "Old Thousandfoot is still. The Woodland breathes again!",
+		"drownedmoon": "The false moon gutters out. The fen is dark and quiet.", "hollowcrown": "The Hollow Matriarch is dead. The bloom will hold!"}.get(area, "A great foe has fallen.")
+	if area in ["den", "rotheart", "drownedmoon"] and Endgame.open(world_state()):
+		banner = "All three regions are free. The withered stair in the Midnight Fen is open!"
 	banner_t = 6.0
 	Game.sfx("win", me.pos)
-	reward(120 if first_region else 220, 3)
+	reward(120 if first_region else (500 if area == "hollowcrown" else 220), 3)
+	if area == "hollowcrown":
+		Endgame.grant(self, Endgame.CROWN_PRIZE)
 	reward_twist()
 	for p in party():
 		if p.alive:
@@ -3663,7 +3689,7 @@ func open_talk(village: Dictionary, one: Dictionary) -> void:
 
 
 func open_journal() -> void:
-	if not land_finds() or end_t >= 0.0 or (paused and overlay not in ["", "map"]):
+	if not (adventure and Legacy.wilds(adv)) or end_t >= 0.0 or (paused and overlay not in ["", "map"]):
 		return
 	overlay = "journal"
 	if paused:
@@ -4233,7 +4259,7 @@ func _net_adventure(peer: int, focus) -> Dictionary:
 	if net_tick % 20 == peer % 20 or not net_sent_world.has(peer) or net_sent_world[peer] != area:
 		net_sent_world[peer] = area
 		var w: Dictionary = world_state()
-		out["w"] = {"used": w.used, "chests": w.chests, "petals": w.petals, "heartwood": w.get("heartwood", 0), "wood_boss": w.get("wood_boss", false), "moondrops": w.get("moondrops", 0), "fen_boss": w.get("fen_boss", false), "puffs": w.get("puffs", {}), "fed": int(w.fed), "boss": w.boss, "fog": w.fog, "seen": w.seen, "found": w.get("found", []), "town": w.get("town", {}), "amber": w.get("amber", 0), "clock": w.get("clock", 0.0), "silk": w.get("silk", []), "lost": w.get("lost", false), "quest": w.get("quest", {}), "tracked": w.get("tracked", ""), "guide": w.get("guide", []), "gates": w.get("gates", []), "levers": w.get("levers", []),
+		out["w"] = {"used": w.used, "chests": w.chests, "petals": w.petals, "heartwood": w.get("heartwood", 0), "wood_boss": w.get("wood_boss", false), "moondrops": w.get("moondrops", 0), "fen_boss": w.get("fen_boss", false), "crown_boss": w.get("crown_boss", false), "echoes": w.get("echoes", {}), "puffs": w.get("puffs", {}), "fed": int(w.fed), "boss": w.boss, "fog": w.fog, "seen": w.seen, "found": w.get("found", []), "town": w.get("town", {}), "amber": w.get("amber", 0), "clock": w.get("clock", 0.0), "silk": w.get("silk", []), "lost": w.get("lost", false), "quest": w.get("quest", {}), "tracked": w.get("tracked", ""), "guide": w.get("guide", []), "gates": w.get("gates", []), "levers": w.get("levers", []),
 			"husks": w.husks.filter(func(h): return h.area == area), "factions": w.get("factions", {}), "drops": w.drops.filter(func(d): return d.area == area and int(d.get("who", 0)) == peer),
 			"spot": w.spot, "cleared": w.cleared}
 	if sky != null:
@@ -4449,6 +4475,9 @@ func _net_adv_apply(ad: Dictionary) -> void:
 			sky.land = area
 	adv.relics = net_mine.get("relics", [])
 	adv.worn = net_mine.get("worn", [])
+	adv.rare = net_mine.get("rare", [])
+	for id in adv.rare:
+		Endgame.keep(id)
 	adv.xp = net_mine.xp
 	adv.shells = net_mine.shells
 	adv.jelly = net_mine.jelly
@@ -4771,6 +4800,9 @@ func _apply_reply(pr: Dictionary, choice: int) -> void:
 ## A friend asked for something: to molt.
 func _net_acted(peer: int, what: String) -> void:
 	var a = friends.get(peer)
+	if a != null and what.begins_with("equip:") and end_t < 0.0:
+		_as(a, func(): Endgame.equip(self, what.trim_prefix("equip:")))
+		return
 	if a != null and what.begins_with("wear:") and end_t < 0.0:
 		_as(a, func(): Legacy.wear(self, what.trim_prefix("wear:")))
 		return
@@ -4939,7 +4971,7 @@ func _net_mine(a) -> Dictionary:
 func _mine_now() -> Dictionary:
 	return {"xp": int(adv.xp), "need": Run.need(adv), "shells": int(adv.shells), "jelly": int(adv.jelly), "points": int(adv.points),
 		"instar": Run.instar(adv), "molt": Run.can_molt(adv), "calm": Run.calm(self), "kit": adv.kits[0].duplicate(), "lv": adv.levels[0].duplicate(),
-		"twists": adv.twists.duplicate(), "base": me.base, "level": int(adv.level), "relics": adv.get("relics", []).duplicate(), "worn": adv.get("worn", []).duplicate()}
+		"twists": adv.twists.duplicate(), "base": me.base, "level": int(adv.level), "relics": adv.get("relics", []).duplicate(), "worn": adv.get("worn", []).duplicate(), "rare": adv.get("rare", []).duplicate()}
 
 
 ## The host asks this friend to choose: a bug, a part to take, what a molt grows. The answer goes back as an index.

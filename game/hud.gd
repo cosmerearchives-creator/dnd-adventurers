@@ -301,7 +301,7 @@ func _draw() -> void:
 			draw_circle(c, 10.0, Color(0.1, 0.07, 0.05))
 			draw_circle(c, 8.0, Color(0.85, 0.72, 0.48))
 			draw_line(c + Vector2(0, -8), c + Vector2(0, 8), Color(0.35, 0.24, 0.12), 2.0)
-		if Run.owned(a.adv) < 2 and int(a.adv.get("stage", 1)) == 1 and not a.area in ["woodland", "rotheart", "marsh", "drownedmoon", "underroot"]:
+		if Run.owned(a.adv) < 2 and int(a.adv.get("stage", 1)) == 1 and not a.area in ["woodland", "rotheart", "marsh", "drownedmoon", "underroot", "crown", "cellar", "hollowcrown"] and not a.world_state().boss:
 			_text(Vector2(18, y + 36), _first_goal(a), 17, Color(0.95, 0.9, 0.8), 560, HORIZONTAL_ALIGNMENT_LEFT)
 		if molt_ready():
 			var calm: bool = a.net_mine.get("calm", true) if a.net == "client" else Run.calm(a)
@@ -554,7 +554,11 @@ func _minimap(a, at: Vector2) -> void:
 	draw_colored_polygon(PackedVector2Array([me_at + way * 10.0, me_at + way.rotated(2.4) * 8.0, me_at + way.rotated(-2.4) * 8.0]), Color.BLACK)
 	draw_colored_polygon(PackedVector2Array([me_at + way * 7.5, me_at + way.rotated(2.4) * 5.5, me_at + way.rotated(-2.4) * 5.5]), Color(0.45, 0.75, 1.0))
 	var goal: String = a.goal_key()
-	_text(at + Vector2(0, MAP_SIZE.y + 20), "%s%s %d/%d" % [World.GOAL[goal][0].capitalize(), "" if goal == "woodland" else "s", a.goal_count(), World.PETALS_NEEDED], 17, GOAL_COLOR[goal].lightened(0.3), MAP_SIZE.x)
+	if a.area == "crown":
+		var hearts: int = a.Endgame.HEARTS.filter(func(id): return id in a.world_state().chests).size()
+		_text(at + Vector2(0, MAP_SIZE.y + 20), "Sap hearts %d/3" % hearts, 17, Color(0.85, 0.7, 1.0), MAP_SIZE.x)
+	else:
+		_text(at + Vector2(0, MAP_SIZE.y + 20), "%s%s %d/%d" % [World.GOAL[goal][0].capitalize(), "" if goal == "woodland" else "s", a.goal_count(), World.PETALS_NEEDED], 17, GOAL_COLOR[goal].lightened(0.3), MAP_SIZE.x)
 
 
 const GOAL_COLOR := {"woodland": Color("8fe0a0"), "marsh": Color("68ffe0"), "underroot": Color(0.45, 0.95, 0.8), "first_meadow": Color("ff94bb"), "bloom": Color(1.0, 0.55, 0.75), "ember": Color(1.0, 0.6, 0.25), "hollows": Color(0.45, 0.9, 0.8),

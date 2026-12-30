@@ -3,7 +3,7 @@ extends RefCounted
 
 const Orchid = preload("res://orchid.gd")
 const SCRIPTS := {"thousandfoot":preload("res://thousandfoot.gd"), "widowqueen":preload("res://frontier.gd"), "regent":preload("res://frontier.gd"), "ironhorn":preload("res://frontier.gd"), "falsemoon":preload("res://falsemoon.gd"), "islander":preload("res://islander.gd"), "seamstress": preload("res://seamstress.gd"), "orchid": Orchid, "warden": preload("res://scorpion.gd"), "antlion": preload("res://antlion.gd"),
-	"emperor": preload("res://emperor.gd"), "cicada": preload("res://cicada.gd")}
+	"matriarch": preload("res://matriarch.gd"), "emperor": preload("res://emperor.gd"), "cicada": preload("res://cicada.gd")}
 
 
 ## The boss's script, or null for other bugs and for the Arena's simpler scorpion.

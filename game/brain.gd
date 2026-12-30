@@ -84,6 +84,8 @@ static func nearest_foe(a, arena):
 			if a.team == 0 and a.has_meta("faction") and (not o.awake or a.pos.distance_to(o.pos) > 420.0):
 				continue
 			var d: float = a.pos.distance_squared_to(o.pos)
+			if o.kind == "sappod":
+				d *= 0.3  # the pods come first: they feed her
 			if not arena.map.on_floor(o.pos):
 				d *= 1.4
 			if d < bd:
@@ -803,7 +805,7 @@ static func _clicker(a, arena, delta: float, t, dir: Vector2, dist: float) -> vo
 
 static func _monster(a, arena, delta: float) -> void:
 	a.move = Vector2.ZERO
-	if a.kind == "dummy" or a.kind == "egg" or a.kind == "falseflower":
+	if a.kind == "dummy" or a.kind == "egg" or a.kind == "falseflower" or a.kind == "sappod":
 		return
 	if a.kind in ["tumbler", "marshal", "needlewing"]:
 		preload("res://frontier.gd").hunt(a,arena,delta,nearest_foe(a,arena))

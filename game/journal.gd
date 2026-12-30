@@ -7,6 +7,8 @@ const Town = preload("res://town.gd")
 const Run = preload("res://run.gd")
 const Legacy = preload("res://legacy.gd")
 const Factions = preload("res://factions.gd")
+const Endgame = preload("res://endgame.gd")
+const Data = preload("res://data.gd")
 
 var arena
 
@@ -42,14 +44,40 @@ func _ready() -> void:
 	UI.focus_first.call_deferred(self)
 
 
+## The long objective, and the rare abilities won along it.
+func _road(list: VBoxContainer, w: Dictionary) -> void:
+	list.add_child(UI.label("The Withering", 24, Color(0.85, 0.7, 1.0)))
+	for step in Endgame.road(w):
+		list.add_child(UI.label("  %s  %s" % ["[done]" if step[1] else "[ ]", step[0]], 20, Color(0.65, 0.75, 0.6) if step[1] else Color(0.92, 0.9, 0.85)))
+	var rares: Array = Endgame.rares(arena.adv)
+	if rares.is_empty():
+		return
+	list.add_child(UI.label("Rare abilities (press to put on, when nothing is hunting you)", 24, Color(0.85, 0.7, 1.0)))
+	for id in rares:
+		var ab: Dictionary = Data.ABILITIES[id]
+		var on: bool = arena.adv.kits[0][ab.slot] == id
+		var b := UI.button("%s%s  (%s)" % ["[on] " if on else "", ab.name, Data.SLOT_NAMES[ab.slot]], func(): pass, 56)
+		b.add_theme_font_size_override("font_size", 22)
+		b.pressed.connect(func():
+			if arena.net == "client":
+				arena.online.send_act("equip:" + id)
+				b.text = "[asked] " + ab.name
+			elif Endgame.equip(arena, id):
+				b.text = "[on] %s  (%s)" % [ab.name, Data.SLOT_NAMES[ab.slot]]
+			else:
+				b.text = "Not now (a fight, or that place is twisted): " + ab.name)
+		list.add_child(b)
+
+
 func _fill(list: VBoxContainer) -> void:
 	var w: Dictionary = arena.world_state()
 	var land: Dictionary = arena.area_def()
 	var known: Array = Quests.journal(w)
 	# The other region's stories are listed when you are there, or once they are finished.
-	known = known.filter(func(id): return land.quests.has(id) or Quests.done(w, id))
+	known = known.filter(func(id): return land.get("quests", {}).has(id) or Quests.done(w, id))
+	_road(list, w)
 	var finished: Array = known.filter(func(id): return Quests.done(w, id))
-	for village in land.towns:  # first chapters are the villages' own troubles
+	for village in land.get("towns", []):  # first chapters are the villages' own troubles
 		var i: int = village.i
 		if Town.state(w, i) == 1:
 			_entry(list, "town %d" % i, "%s's trouble" % village.name, "Help the elder. (Guide: the arrow leads to it.)", village.goal)

@@ -41,6 +41,17 @@ const ELEMENT_ORDER := ["fire", "plasma", "grass", "air", "earth", "ant", "crab"
 # lo/hi: damage range (a roll between them). burn: [damage per second, seconds].
 # Distances are in game units; the arena is 345 from the middle to the lava.
 const ABILITIES := {
+	# ---- Rare: in no element's kit, won at the end of the Great Wilds (endgame.gd)
+	"mantid_dance": {"slot": 2, "el": "grass", "name": "Orchid Dance", "kind": "melee", "cd": 1.4, "lo": 15.0, "hi": 17.0, "kb": 320.0, "range": 125.0, "execute": 1.5, "rare": true,
+		"desc": "Rare. A wide, long cut that bites far harder into the badly hurt."},
+	"thousand_march": {"slot": 3, "el": "earth", "name": "Thousand March", "kind": "dash", "cd": 7.0, "dist": 360.0, "steady": true, "ram": {"lo": 18.0, "hi": 18.0, "kb": 560.0}, "rare": true,
+		"desc": "Rare. A very long charge that nothing stops."},
+	"moonfall": {"slot": 5, "el": "firefly", "name": "Moonfall", "kind": "nova", "cd": 42.0, "lo": 34.0, "hi": 44.0, "kb": 720.0, "range": 330.0, "rare": true,
+		"desc": "Rare. The false moon's light, brought down all round you."},
+	"rot_lance": {"slot": 1, "el": "wasp", "name": "Warden's Lance", "kind": "shot", "cd": 5.0, "lo": 12.0, "hi": 12.0, "kb": 260.0, "speed": 520.0, "range": 600.0, "r": 13.0, "venom": 3, "pierce": true, "rare": true,
+		"desc": "Rare. A long barb that passes through everything, leaving venom behind."},
+	"crown_ward": {"slot": 6, "el": "beetle", "name": "Crown Ward", "kind": "shield", "cd": 14.0, "time": 3.5, "absorb": 40.0, "thorns": 14.0, "rare": true,
+		"desc": "Rare. The Matriarch's own shell: a deep shield that cuts whoever strikes it."},
 	# ---- Fire
 	"ember_dart": {"slot": 0, "el": "fire", "name": "Ember Dart", "kind": "shot", "cd": 0.9, "lo": 4.0, "hi": 4.0, "kb": 160.0, "speed": 560.0, "range": 480.0, "r": 9.0, "burn": [2.7, 3.0],
 		"desc": "A fast dart that sets the target alight."},
@@ -295,7 +306,7 @@ const XP := {
 	"spur_beetle":4, "flint_bomber":7, "horn_caller":4, "ram_stag":18,
 	"jaw_ant":4, "resin_ant":7, "honey_ant":4, "gate_soldier":18,
 	"thorn_mite":4, "barb_wasp":7, "balm_wasp":4, "crown_hornet":18,
-	"widowqueen":120, "needlewing":12, "regent":120, "marshal":12, "ironhorn":120, "tumbler":12, "lure":13,"falsemoon":120, "fiddler":14,"hermit":9,"islander":120, "trapdoor":12, "seamstress":120, "imp": 4, "spitter": 7, "brute": 18, "warden": 120, "wizard": 25, "mound": 24, "orchid": 120, "falseflower": 0, "emoth": 9, "cricket": 10, "lacewing": 8, "clicker": 10, "antlion": 120, "emperor": 120, "cicada": 120}
+	"widowqueen":120, "needlewing":12, "regent":120, "marshal":12, "ironhorn":120, "tumbler":12, "lure":13,"falsemoon":120, "fiddler":14,"hermit":9,"islander":120, "trapdoor":12, "seamstress":120, "matriarch": 300, "sappod": 0, "imp": 4, "spitter": 7, "brute": 18, "warden": 120, "wizard": 25, "mound": 24, "orchid": 120, "falseflower": 0, "emoth": 9, "cricket": 10, "lacewing": 8, "clicker": 10, "antlion": 120, "emperor": 120, "cicada": 120}
 const TEAM_NAMES := ["You", "Wren", "Bram"]
 const TEAM_COLORS := [Color(0.3, 0.6, 1.0), Color(0.35, 0.85, 0.45), Color(1.0, 0.75, 0.25)]
 ## The ultimate starts this many seconds from ready, so it is not available on the first frame.
@@ -405,6 +416,8 @@ const FOES := {
 	"seamstress": {"name":"Grand Seamstress","hp":390.0,"speed":112.0,"r":46.0,"resist":0.92},
 	"emperor": {"name": "Emperor Dragonfly", "hp": 420.0, "speed": 120.0, "r": 38.0, "resist": 0.85},
 	"cicada": {"name": "Thunder Cicada", "hp": 290.0, "speed": 80.0, "r": 40.0, "resist": 0.9},
+	"matriarch": {"name": "The Hollow Matriarch", "hp": 620.0, "speed": 92.0, "r": 62.0, "resist": 0.92},
+	"sappod": {"name": "Sap Pod", "hp": 55.0, "speed": 0.0, "r": 30.0, "resist": 1.0},
 	"falseflower": {"name": "False Flower", "hp": 1.0, "speed": 0.0, "r": 36.0, "resist": 1.0},
 }
 

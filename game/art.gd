@@ -362,6 +362,10 @@ static func actor(c: CanvasItem, a, is_me: bool, in_lava: bool) -> void:
 			Bugs.draw_monster(c, a.kind, p, a.look.angle(), r, body, sin(a.anim * 24.0), a.windup > 0.0 or a.mind.get("swoop", 0.0) > 0.0, false, a.hurt_t > 0.0)
 		"antlion", "emperor", "cicada", "seamstress":
 			Bosses.of(a).draw(c, a)
+		"matriarch":
+			load("res://matriarch.gd").draw(c, a)
+		"sappod":
+			load("res://matriarch.gd").draw_pod(c, a)
 		"imp", "spitter", "brute", "warden", "cricket", "clicker":
 			var walk: float = sin(a.anim * 15.0) if a.move != Vector2.ZERO else 0.0
 			Bugs.draw_monster(c, a.kind, p, a.look.angle(), r, body,

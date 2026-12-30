@@ -351,6 +351,7 @@ static func prepare(run_seed: int, wilds := false) -> void:
 			for site in pair[0].sites:
 				if site.get("to", "") == pair[1]:
 					AREAS[pair[1]].out = ["woodland" if pair[1] == "rotheart" else "marsh", site.at + Vector2(0, 190)]
+		load("res://endgame.gd").prepare(load("res://world.gd"), run_seed)
 		return
 	AREAS.bloom = _bloom(run_seed)
 	AREAS.ember = _ember(run_seed)

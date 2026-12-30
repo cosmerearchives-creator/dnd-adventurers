@@ -180,6 +180,9 @@ func _ready() -> void:
 	if args.has("--wildsnettest"):
 		_wilds_net_test.call_deferred(args.has("client"))
 		return
+	if args.has("--endgametest") or args.has("--endgameshots"):
+		_endgame_test.call_deferred(args.has("--endgameshots"))
+		return
 	if args.has("--camtour"):
 		_cam_tour.call_deferred()
 		return
@@ -4024,6 +4027,274 @@ func _wilds_net_test(as_client: bool) -> void:
 	check.call(await until.call(func(): return arena.friends.is_empty(), 15.0), "the friend leaves")
 	online.leave()
 	print("WILDSNET done, %d failed" % failed.size())
+	get_tree().quit(0 if failed.is_empty() else 1)
+
+
+## The Great Wilds' endgame: `--endgametest`, or `--endgameshots` for pictures.
+func _endgame_test(render: bool) -> void:
+	shots = true
+	Game.persist = false
+	await _wait(0.5)
+	var E = preload("res://endgame.gd")
+	var failed := []
+	var check := func(ok: bool, what: String):
+		print("ENDGAME ", what, ": ", "ok" if ok else "FAIL")
+		if not ok:
+			failed.append(what)
+	Game.data.rare = []
+	Game.data.abilities = []
+	Game.data.great_wilds = Run.fresh("beetle", 7, true)
+	start_adventure("great_wilds")
+	await _wait(0.3)
+	arena.set_process(false)
+	var run := func(seconds: float, god: bool = true):
+		for i in int(seconds * 20.0):
+			if god:
+				arena.me.hp = arena.me.max_hp
+			arena.paused = false
+			arena.intro_t = 0.0
+			arena._process(0.05)
+	var go := func(at: Vector2):
+		arena.me.pos = at
+		arena.me.last_pos = at
+		arena.me.knock = Vector2.ZERO
+		arena.map.follow(at)
+		run.call(0.15)
+	var link := func(to: String):
+		for l in arena.area_def().links:
+			if l.to == to:
+				return l
+		return null
+	var kill := func(a):
+		a.reborn_t = 0.0
+		a.under = false
+		for i in 40:
+			if a.alive:
+				arena.dot(a, 99999.0, Color.WHITE)
+	arena.factions.forced = true
+	arena.sky.forced = "clear"
+	var w: Dictionary = arena.world_state()
+
+	arena.load_area("marsh", "")
+	var up = link.call("crown")
+	check.call(up != null, "a stair up stands in the fen")
+	check.call(arena.map.solid_at(up.box.get_center(), 30.0) == null and arena.map.on_floor(up.box.get_center()), "on clear ground")
+	w.boss = true
+	w.wood_boss = true
+	go.call(up.box.get_center())
+	check.call(arena.area == "marsh", "shut while a region still suffers")
+	w.fen_boss = true
+	go.call(up.box.get_center())
+	check.call(arena.area == "crown", "open after three bosses")
+
+	var def: Dictionary = arena.area_def()
+	check.call(def.chests.size() == 3 and def.camps.size() >= 9, "three sap hearts, guarded")
+	arena.open_journal()
+	check.call(arena.overlay == "journal", "the journal opens up here")
+	arena.toggle_pause()
+	var door = link.call("hollowcrown")
+	go.call(door.box.get_center())
+	check.call(arena.area == "crown", "the door is sealed")
+	var petals := int(w.petals)
+	for chest in arena.World.chests("crown"):
+		go.call(chest.at)
+		check.call(not chest.id in w.chests, "%s is guarded" % chest.id)
+		for id in arena.World.guards("crown", chest):
+			w.cleared.append(id)
+		go.call(chest.at + Vector2(60, 0))
+		go.call(chest.at)
+	check.call(E.HEARTS.all(func(id): return id in w.chests) and int(w.petals) == petals, "hearts won, and no petals from them")
+	go.call(link.call("cellar").box.get_center())
+	check.call(arena.area == "cellar", "a hidden crack leads to the cellar")
+	check.call(arena.actors.any(func(a): return a.title == "The Rot Warden" and a.elite), "where the Rot Warden waits")
+	var hoard: Dictionary = arena.World.chests("cellar")[0]
+	for id in arena.World.guards("cellar", hoard):
+		w.cleared.append(id)
+	go.call(hoard.at)
+	check.call("rot_lance" in E.rares(arena.adv) and "rot_lance" in Game.data.rare and "rot_lance" in Game.data.abilities, "its hoard gives a rare ability, kept for good")
+	go.call(link.call("crown").box.get_center())
+	check.call(arena.area == "crown", "and the stairs lead back")
+
+	go.call(door.box.get_center())
+	check.call(arena.area == "hollowcrown" and arena.boss_ref != null and arena.boss_ref.kind == "matriarch", "the Matriarch waits beyond the door")
+	var boss = arena.boss_ref
+	go.call(Vector2(0, 200))
+	boss.awake = true
+	run.call(3.0)
+	check.call(arena.zones.any(func(z): return z.get("from") == boss and z.delay > 0.0) or boss.mind.turn > 0, "she warns before she strikes")
+	boss.hp = boss.max_hp * 0.6
+	run.call(0.3)
+	var pods: Array = boss.mind.pods.filter(func(p): return p.alive)
+	check.call(boss.mind.stage == 2 and pods.size() == 3, "she turns to her sap pods")
+	var from: float = boss.hp
+	boss.reborn_t = 0.0
+	arena.dot(boss, 10.0, Color.WHITE)
+	var shielded: float = from - boss.hp
+	from = boss.hp
+	run.call(2.2)
+	check.call(boss.hp > from, "and drinks")
+	for pod in pods:
+		kill.call(pod)
+	boss.mind.state = "walk"
+	from = boss.hp
+	arena.dot(boss, 10.0, Color.WHITE)
+	check.call(from - boss.hp > shielded * 2.0, "without them she is soft again")
+	boss.hp = boss.max_hp * 0.28
+	run.call(0.3)
+	arena.zones.clear()
+	boss.mind.state = "walk"
+	boss.mind.t = 0.0
+	boss.mind.turn = 0
+	run.call(0.1)
+	var ring: Array = arena.zones.filter(func(z): return z.get("from") == boss)
+	check.call(boss.mind.stage == 3 and ring.size() > 20, "then the crown comes down")
+	var inner: Array = ring.filter(func(z): return absf(z.pos.distance_to(boss.pos) - 210.0) < 5.0)
+	check.call(inner.size() > 0 and inner.size() < 13, "with a way through")
+	var jelly := int(arena.adv.jelly)
+	kill.call(boss)
+	check.call(w.get("crown_boss", false) and "crown_ward" in Game.data.rare and int(arena.adv.jelly) > jelly, "her fall is remembered and rewarded")
+	check.call(arena.end_t < 0.0, "and the expedition goes on")
+
+	arena.load_area("den", "")
+	check.call(arena.boss_ref == null and arena.banner.begins_with("An echo"), "a beaten den holds an echo")
+	go.call(E.STONE)
+	check.call(arena.boss_ref == null, "it waits for you to step in")
+	for den in E.DENS:
+		var clear: bool = arena.World.AREAS[den].f.all(func(f): return not f.has("p") or f.p.distance_to(E.STONE) > float(f.get("r", 40.0)) + 40.0)
+		check.call(clear, "%s: the circle is on clear ground" % den)
+	go.call(E.STONE + Vector2(0, 220))
+	go.call(E.STONE)
+	var echo = arena.boss_ref
+	check.call(echo != null and echo.kind == "orchid" and echo.title.begins_with("Echo of") and echo.power > 1.0, "the echo rises")
+	var hp: float = echo.max_hp
+	jelly = int(arena.adv.jelly)
+	go.call(E.STONE + Vector2(0, 220))
+	kill.call(echo)
+	check.call(E.echoes(w, "orchid") == 1 and "mantid_dance" in Game.data.rare and int(arena.adv.jelly) >= jelly + 2, "beating it gives a rare ability")
+	run.call(0.3)
+	go.call(E.STONE)
+	check.call(arena.boss_ref != null and arena.boss_ref.alive and arena.boss_ref.max_hp > hp, "and it comes back stronger")
+	kill.call(arena.boss_ref)
+	check.call(E.echoes(w, "orchid") == 2, "as often as you like")
+
+	arena.adv.twists[Data.MELEE] = ""
+	check.call(E.equip(arena, "mantid_dance") and arena.me.spells[Data.MELEE] == "mantid_dance", "a rare ability can be put on")
+	arena.adv.twists[Data.SHIELD] = "x"
+	check.call(not E.equip(arena, "crown_ward"), "not over a twisted place")
+	arena.adv.twists[Data.SHIELD] = ""
+	check.call(not E.equip(arena, "fireball"), "and only rare ones")
+	arena.open_journal()
+	await _wait(0.3)
+	check.call(arena.overlay == "journal", "the journal opens in a den")
+	arena.toggle_pause()
+
+	Run.save(arena)
+	Game.data.great_wilds = JSON.parse_string(JSON.stringify(Game.data.great_wilds))
+	start_adventure("great_wilds")
+	await _wait(0.3)
+	arena.set_process(false)
+	w = arena.world_state()
+	check.call(w.get("crown_boss", false) and E.echoes(w, "orchid") == 2 and arena.me.spells[Data.MELEE] == "mantid_dance", "it all saves")
+
+	# The computer fights her, with a full kit, as a rough measure.
+	var bot := func(seed_value: int):
+		Game.data.great_wilds = Run.fresh("beetle", seed_value, true)
+		Game.data.great_wilds.kits[0] = Data.kit("beetle").duplicate()
+		autotest = true  # the computer takes your bug from the start
+		start_adventure("great_wilds")
+		autotest = false
+		await _wait(0.2)
+		arena.set_process(false)
+		arena.factions.forced = true
+		for part in arena.adv.body:
+			arena.adv.body[part] = 3
+		Run.apply(arena)
+		arena.me.hp = arena.me.max_hp
+		arena.load_area("hollowcrown", "")
+		var foe = arena.boss_ref
+		go.call(Vector2(0, 220))
+		foe.awake = true
+		var shells := int(arena.adv.shells)
+		var time := 0.0
+		while time < 240.0 and foe.alive and arena.me.alive:
+			arena.paused = false
+			arena.intro_t = 0.0
+			arena._process(0.05)
+			time += 0.05
+		print("ENDGAME bot %d: %.0f s, her health %d%%, mine %d%%, stage %d, shells used %d" % [seed_value, time, int(100.0 * maxf(foe.hp, 0.0) / foe.max_hp),
+			int(100.0 * maxf(arena.me.hp, 0.0) / arena.me.max_hp), foe.mind.stage, shells - int(arena.adv.shells)])
+	for s in [1, 2, 3]:
+		await bot.call(s)
+
+	if render:
+		Game.data.great_wilds = Run.fresh("beetle", 7, true)
+		start_adventure("great_wilds")
+		await _wait(0.3)
+		arena.autoplay = true
+		arena.factions.forced = true
+		w = arena.world_state()
+		for scene in ["stair", "crown", "fight", "echo"]:
+			for mode in 3:
+				arena.set_process(false)
+				arena.bloom_camera = mode
+				var at := Vector2.ZERO
+				if scene == "stair":
+					arena.load_area("marsh", "")
+					at = link.call("crown").box.get_center() + Vector2(0, 260)
+				elif scene == "crown":
+					arena.load_area("crown", "")
+					at = arena.World.chests("crown")[1].at + Vector2(0, 330)
+				elif scene == "fight":
+					w.crown_boss = false
+					arena.load_area("hollowcrown", "")
+					at = Vector2(0, 230)
+				else:
+					w.boss = true
+					arena.load_area("den", "")
+					at = E.STONE + Vector2(0, 230)
+				arena.me.pos = at
+				arena.me.last_pos = at
+				arena.me.facing = Vector2.UP
+				arena.me.look = Vector2.UP
+				arena.map.follow(at)
+				if scene == "fight":
+					arena.boss_ref.awake = true
+					arena.boss_ref.hp = arena.boss_ref.max_hp * 0.6
+					arena.boss_ref.mind.turn = 0
+					arena.boss_ref.mind.stage = 2
+					arena.boss_ref.mind.state = "walk"
+					arena.boss_ref.mind.t = 0.0
+					arena.zones.clear()
+					for i in 8:
+						arena.me.hp = arena.me.max_hp
+						arena.me.pos = at
+						arena.paused = false
+						arena.intro_t = 0.0
+						arena._process(0.05)
+				arena.banner_t = 0.0
+				arena.fade = 0.0
+				arena.intro_t = 0.0
+				arena.cam.position = at
+				arena.paused = false
+				arena.autoplay = true
+				arena.set_process(true)
+				await _wait(0.35)
+				arena.set_process(false)
+				await _wait(0.15)
+				await _shot("end_%s_%d" % [scene, mode])
+		arena.bloom_camera = 0
+		arena.set_process(true)
+		arena.adv.rare = ["rot_lance", "mantid_dance"]
+		arena.open_journal()
+		await _wait(0.6)
+		await _shot("end_journal")
+
+	Game.data.great_wilds = {}
+	_new_run("beetle")
+	await _wait(0.3)
+	arena.load_area("den", "")
+	check.call(not E.stone(arena) and not arena.World.AREAS.has("nothing"), "Standard Adventure has no echoes")
+	print("ENDGAME done, %d failed" % failed.size())
 	get_tree().quit(0 if failed.is_empty() else 1)
 
 
