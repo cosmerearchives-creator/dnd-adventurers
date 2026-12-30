@@ -3531,6 +3531,9 @@ func _weather_test(render: bool) -> void:
 	sky.step(arena, 0.1)
 	check.call(sky.kind == Sky.weather_of(int(1234.1 / Sky.SLOT), "first_meadow", 7), "and the weather with it")
 
+	arena.autoplay = true  # or a window losing focus pauses the game under the test
+	if arena.paused:
+		arena.toggle_pause()
 	arena.set_process(true)
 	sky.forced = "rain"
 	arena.adv["clock"] = 600.0
