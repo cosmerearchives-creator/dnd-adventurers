@@ -309,6 +309,7 @@ func follow(eye: Camera2D, view: Vector2) -> void:
 		var air := _air()
 		bloom_env.background_color = air
 		bloom_env.fog_light_color = air
+	_weather()
 	if close_view:
 		paint_rect = Rect2(centre - Vector2(1200, 1200), Vector2(2400, 2400))
 		zoom = 0.75
@@ -429,6 +430,39 @@ var bloom_env := Environment.new()
 var close_view := false
 
 ## The sky or the dark round a stage, for the views that can see it.
+## The Great Wilds' sun goes round, and its air takes the hour and the weather.
+func _weather() -> void:
+	var sky = arena.sky
+	if sky == null or sun == null:
+		return
+	bloom_env.fog_density = 0.037
+	bloom_env.ambient_light_energy = 0.72
+	bloom_env.ambient_light_color = Color("d8e6ee")
+	sun.light_color = Color(1.0, 0.94, 0.82)
+	sun.rotation_degrees = Vector3(-52, -38, 0)
+	if not sky.surface:
+		return
+	var now: float = sky.clock(arena)
+	var dark: float = sky.darkness(now)
+	var rosy: float = sky.rosy(now)
+	var overcast: float = maxf(sky.of("rain"), sky.of("mist"))
+	# East at dawn, high at noon, west at dusk; by night it stands in for the moon.
+	var across := clampf(sky.hour(now) / sky.NIGHT_START, 0.0, 1.0)
+	sun.rotation_degrees = Vector3(-30.0 - 38.0 * sin(PI * across), -100.0 + 130.0 * across, 0) if dark < 1.0 else Vector3(-55, 40, 0)
+	sun.light_color = sun.light_color.lerp(Color(1.0, 0.6, 0.32), rosy).lerp(Color(0.55, 0.66, 1.0), dark)
+	var base: float = 0.5 if area == "woodland" else (0.4 if area == "marsh" else 0.75)
+	sun.light_energy = base * (1.0 - 0.4 * dark) * (1.0 - 0.45 * overcast)
+	bloom_env.ambient_light_color = bloom_env.ambient_light_color.lerp(Color(0.5, 0.6, 0.95), dark)
+	bloom_env.ambient_light_energy = 0.72 * (1.0 - 0.1 * dark)
+	if close_view:
+		var air: Color = bloom_env.background_color
+		air = air.lerp(Color(0.95, 0.6, 0.45), rosy * 0.6).lerp(Color(0.05, 0.08, 0.18), dark * 0.75)
+		air = air.lerp(Color(0.62, 0.68, 0.74).darkened(dark * 0.7), overcast * 0.75)
+		bloom_env.background_color = air
+		bloom_env.fog_light_color = air
+		bloom_env.fog_density = 0.037 + 0.075 * sky.of("mist") + 0.015 * sky.of("rain")
+
+
 func _air() -> Color:
 	if map.theme in ["sky", "meadow", "grove", "garden"]:
 		return Color("aedbe1")

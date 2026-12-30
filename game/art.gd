@@ -125,6 +125,23 @@ static func platform(c: CanvasItem, r: float, full: float, t: float, floor_color
 
 
 static func zone(c: CanvasItem, z: Dictionary) -> void:
+	if z.kind == "puddle":
+		var held: float = clampf(minf(z.delay / 5.0, (z.max - z.delay) / 1.5), 0.0, 1.0)
+		c.draw_circle(z.pos, z.r * (0.55 + 0.45 * held), Color(0.3, 0.52, 0.75, 0.38 * held))
+		var ripple := fposmod(z.delay * 0.7 + z.pos.x * 0.01, 1.0)
+		c.draw_arc(z.pos, z.r * (1.0 - ripple) * 0.9, 0, TAU, 24, Color(0.8, 0.92, 1.0, 0.5 * ripple * held), 2.0)
+		return
+	if z.kind == "raindrop":
+		var close: float = clampf(1.0 - z.delay / z.max, 0.0, 1.0)
+		c.draw_circle(z.pos, z.r * close, Color(0.45, 0.7, 1.0, 0.35))
+		c.draw_arc(z.pos, z.r, 0, TAU, 40, Color(0.9, 0.97, 1.0, 0.9), 4.0)
+		return
+	if z.kind == "dew":
+		var shine := 0.7 + 0.3 * sin(z.delay * 4.0 + z.pos.x)
+		c.draw_circle(z.pos, z.r, Color(0.65, 0.88, 1.0, 0.45))
+		c.draw_circle(z.pos, z.r * 0.55, Color(0.9, 0.98, 1.0, 0.85 * shine))
+		c.draw_circle(z.pos + Vector2(-5, -5), 3.0, Color.WHITE)
+		return
 	if z.kind == "briar":
 		c.draw_circle(z.pos, z.r, Color(0.2, 0.5, 0.18, 0.4))
 		for i in 18:

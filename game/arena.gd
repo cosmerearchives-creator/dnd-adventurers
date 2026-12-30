@@ -287,6 +287,12 @@ func _ready() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 5
 	add_child(layer)
+	if adventure and Legacy.wilds(adv):
+		sky = Weather.new()
+		var fx_sky := SkyFx.new()
+		fx_sky.arena = self
+		layer.add_child(fx_sky)  # under the HUD, so it stays readable
+		fx_sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud = Hud.new()
 	hud.arena = self
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -560,6 +566,8 @@ func _process(delta: float) -> void:
 		_next_world()
 		return
 	time += delta
+	if sky != null and end_t < 0.0:
+		sky.step(self, delta)
 	if actors.any(func(e): return e.kind == "errand" and not e.alive):
 		actors = actors.filter(func(e): return e.kind != "errand" or e.alive)
 	if time > SHRINK_AFTER and end_t < 0.0 and not practice and not adventure:
@@ -1294,6 +1302,10 @@ func _die(a) -> void:
 	a.casting = -1
 	a.hp = 0.0
 	a.burn_t = 0.0
+	if a.has_meta("sky_rare"):
+		banner = "%s is brought down." % a.title
+		banner_t = 4.0
+		reward(60, 1)
 	if adventure and a.team == 1:
 		for p in party():
 			if p.alive and p.relics.has("nectar"):
@@ -2110,6 +2122,18 @@ func _update_zones(delta: float) -> void:
 						impair(o, "slow", 0.3, z.from, "tide")
 		elif z.kind == "twister":
 			_spin(z, delta)
+		elif z.kind == "puddle":
+			for o in actors:
+				if o.alive and not o.flies() and o.kind != "errand" and absf(o.level - map.height(z.pos)) <= 0.6 and z.pos.distance_to(o.pos) <= z.r:
+					impair(o, "slow", 0.2, null, "puddle")
+		elif z.kind == "raindrop":
+			if z.delay <= 0.0:
+				sky.splash(self, z)
+		elif z.kind == "dew":
+			for o in party():
+				if o.alive and o.hp < o.max_hp and z.delay > 0.0 and z.pos.distance_to(o.pos) <= z.r + o.radius:
+					heal(o, o.max_hp * 0.08)
+					z.delay = 0.0
 		elif z.kind == "stone":
 			if z.delay <= 0.0:
 				Maps.Works.land(self, z)
@@ -2154,6 +2178,9 @@ const PAD_BUTTONS := [JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_B, JOY_BUTTON_LEFT_
 
 
 var bloom_camera := 0
+const Weather = preload("res://weather.gd")
+const SkyFx = preload("res://skyfx.gd")
+var sky: RefCounted = null  # the Great Wilds' clock and weather; null everywhere else
 
 func can_switch_camera() -> bool:
 	return view3d != null  # every mode and area; only flat graphics has no close views

@@ -28,9 +28,10 @@ static func think(a, arena, delta: float) -> void:
 		a.think_t -= delta
 		if a.think_t <= 0.0:
 			a.think_t = 0.2
+			var far: float = a.aggro if arena.sky == null else a.aggro * arena.sky.sight(arena, a)
 			for o in arena.actors:
 				# A leaf does not wake anyone until they are nearly touching it.
-				var sight: float = minf(a.aggro, HIDDEN_SIGHT) if o.cloak_t > 0.0 else a.aggro
+				var sight: float = minf(far, HIDDEN_SIGHT) if o.cloak_t > 0.0 else far
 				if o.alive and o.team == 0 and o.pos.distance_to(a.pos) < sight:
 					arena.wake(a)
 					break
@@ -329,7 +330,7 @@ static func _wizard(a, arena, delta: float) -> void:
 			side = -side
 		mv = mv.lerp(side, a.skill)
 	for z in arena.zones:
-		if z.team != a.team and a.pos.distance_to(z.pos) < z.r + 20.0:
+		if z.team != a.team and z.kind != "dew" and a.pos.distance_to(z.pos) < z.r + 20.0:
 			mv += (a.pos - z.pos).normalized() * (1.0 + a.skill)
 	mv += Silk.steer(a, arena)
 	var off: bool = not arena.map.on_floor(a.pos)

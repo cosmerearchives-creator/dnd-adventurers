@@ -171,6 +171,9 @@ func _ready() -> void:
 	if args.has("--depthstest") or args.has("--depthsshots"):
 		_depths_test.call_deferred(args.has("--depthsshots"))
 		return
+	if args.has("--weathertest") or args.has("--weathershots"):
+		_weather_test.call_deferred(args.has("--weathershots"))
+		return
 	if args.has("--camtour"):
 		_cam_tour.call_deferred()
 		return
@@ -3371,6 +3374,208 @@ func _depths_test(capture:bool) -> void:
 
 ## Every map and area in all three views, one picture each, to look them over. `--camtour`, or
 ## `--camtour maps` / `areas` / `dens` / `modes` for part of it.
+## The Great Wilds' clock and weather: `--weathertest`, or `--weathershots` for pictures of it.
+func _weather_test(render: bool) -> void:
+	shots = true
+	Game.persist = false
+	await _wait(0.5)
+	var Sky = preload("res://weather.gd")
+	var failed := []
+	var check := func(ok: bool, what: String):
+		print("WEATHER ", what, ": ", "ok" if ok else "FAIL")
+		if not ok:
+			failed.append(what)
+	check.call(Sky.phase(10) == "dawn" and Sky.phase(200) == "day" and Sky.phase(460) == "dusk" and Sky.phase(600) == "night", "the four parts of a day")
+	check.call(Sky.darkness(200) == 0.0 and Sky.darkness(600) == 1.0 and Sky.day_number(Sky.DAY + 1.0) == 2, "light and days")
+	var seen := {}
+	var misty := {}
+	for region in Sky.ODDS:
+		for slot in 200:
+			var w: String = Sky.weather_of(slot, region, 5)
+			seen[w] = true
+			if w == "mist":
+				misty[region] = int(misty.get(region, 0)) + 1
+	check.call(seen.size() == 4 and Sky.weather_of(0, "marsh", 5) == "clear", "all four kinds, a clear start")
+	check.call(Sky.weather_of(7, "woodland", 5) == Sky.weather_of(7, "woodland", 5) and misty.marsh > misty.first_meadow * 3, "steady, and the fen is the misty one")
+
+	Game.data.great_wilds = Run.fresh("beetle", 7, true)
+	start_adventure("great_wilds")
+	await _wait(0.3)
+	arena.set_process(false)
+	var sky = arena.sky
+	check.call(sky != null and sky.clock(arena) < Sky.NEW_DAY + 2.0, "an expedition starts mid-morning")
+	var land: Dictionary = Arena.World.AREAS.first_meadow
+	var open: Vector2 = land.start
+	for site in land.sites:
+		if not site.has("to"):
+			open = site.at + Vector2(0, site.reach.y + 260.0)
+			if arena.map.on_floor(open) and arena.map.solid_at(open, 120.0) == null:
+				break
+	var still := func():
+		arena.actors = arena.actors.filter(func(a): return a.team == 0)
+		arena.zones.clear()
+		arena.shots.clear()
+		arena.me.alive = true
+		arena.me.hp = arena.me.max_hp
+		arena.me.pos = open
+		arena.me.knock = Vector2.ZERO
+		arena.me.slow_t = 0.0
+	var run := func(seconds: float):
+		for i in int(seconds * 10.0):
+			arena.sky.step(arena, 0.1)
+			arena._update_zones(0.1)
+	var at := func(when: float, weather: String):
+		still.call()
+		var up: RefCounted = arena.sky  # a reload brings a new one
+		up.forced = weather
+		arena.adv["clock"] = when
+		up.drop_t = 0.5
+		up.night_t = 0.5
+		up.rare_t = 0.5
+		up.puddle_t = 0.0
+		up.rng.seed = 3
+		up.step(arena, 0.1)
+
+	at.call(200.0, "rain")
+	arena.me.burn_t = 4.0
+	run.call(0.5)
+	check.call(arena.me.burn_t < 3.6, "rain damps flames")
+	check.call(arena.zones.any(func(z): return z.kind == "puddle"), "rain leaves puddles")
+	var pool: Dictionary = arena.zones.filter(func(z): return z.kind == "puddle")[0]
+	arena.me.pos = pool.pos
+	arena.me.slow_t = 0.0
+	arena._update_zones(0.05)
+	check.call(arena.me.slow_t > 0.0, "a puddle slows you")
+	at.call(200.0, "rain")
+	var fell := false
+	var hurt := false
+	for i in 80:
+		run.call(0.1)
+		for z in arena.zones:
+			if z.kind == "raindrop" and z.delay > 0.0:
+				fell = true
+				arena.me.pos = z.pos
+		hurt = hurt or arena.me.hp < arena.me.max_hp
+	check.call(fell and hurt, "a great drop warns, then hurts whoever stays under it")
+
+	at.call(200.0, "wind")
+	var way: Vector2 = Sky.wind_way(200.0, 7)
+	arena.shots.append({"vel": way.orthogonal() * 400.0})
+	run.call(1.0)
+	check.call(arena.shots[0].vel.dot(way) > 40.0, "wind bends a shot")
+	arena.shots.clear()
+
+	var dozing = arena._make_foe("wick_skipper")
+	at.call(200.0, "clear")
+	var noon: float = sky.sight(arena, dozing)
+	at.call(200.0, "mist")
+	var fog: float = sky.sight(arena, dozing)
+	at.call(600.0, "clear")
+	var late: float = sky.sight(arena, dozing)
+	dozing.set_meta("nocturnal", true)
+	check.call(noon == 1.0 and fog < 0.65 and late < 0.75 and sky.sight(arena, dozing) > 1.2, "mist and night blind the day's creatures, not the night's")
+
+	at.call(600.0, "clear")
+	run.call(12.0)
+	var hunters: Array = arena.actors.filter(func(a): return a.alive and a.has_meta("nocturnal"))
+	check.call(hunters.size() == 2 and hunters.all(func(a): return a.roams and a.pos.distance_to(open) > 350.0), "night brings its own hunters, out of reach")
+	arena.adv["clock"] = 30.0
+	for i in 12:
+		sky.step(arena, 0.1)
+		for h in hunters:
+			arena._update_actor(h, 0.1)
+	check.call(hunters.all(func(a): return not a.alive), "they dig in at dawn")
+	at.call(30.0, "clear")
+	run.call(1.0)
+	check.call(arena.zones.any(func(z): return z.kind == "dew"), "dew at dawn")
+	var drop: Dictionary = arena.zones.filter(func(z): return z.kind == "dew")[0]
+	arena.me.hp = arena.me.max_hp * 0.5
+	arena.me.pos = drop.pos
+	arena._update_zones(0.05)
+	check.call(arena.me.hp > arena.me.max_hp * 0.55 and drop.delay <= 0.0, "dew mends, once")
+	at.call(200.0, "clear")
+	run.call(1.0)
+	check.call(not arena.zones.any(func(z): return z.kind == "dew"), "the sun dries it")
+
+	at.call(600.0, "mist")
+	run.call(1.0)
+	var rare: Array = arena.actors.filter(func(a): return a.has_meta("sky_rare"))
+	check.call(rare.size() == 1 and rare[0].title == "The Moonwing" and rare[0].elite, "the Moonwing on a misty night")
+	sky.rare_t = 0.0
+	run.call(1.0)
+	check.call(arena.actors.filter(func(a): return a.has_meta("sky_rare")).size() == 1, "only once a day")
+	var jelly := int(arena.adv.jelly)
+	if not rare.is_empty():
+		arena._die(rare[0])
+	check.call(int(arena.adv.jelly) == jelly + 1, "bringing it down pays")
+	arena.adv["sky_met"] = {}  # it had its visit during the first shower
+	at.call(200.0, "rain")
+	run.call(12.0)
+	check.call(arena.actors.any(func(a): return a.title == "The Stormcaller"), "the Stormcaller in heavy rain")
+
+	at.call(200.0, "rain")
+	arena.load_area("warren", "", Vector2(0, -480))
+	arena.zones.clear()
+	var before: float = sky.clock(arena)
+	run.call(3.0)
+	check.call(sky.clock(arena) > before + 2.9 and not sky.surface and arena.zones.is_empty() and sky.sight(arena, dozing) == 1.0, "under ground, time passes and no more")
+	arena.load_area("first_meadow", "", open)
+	sky.forced = ""
+	arena.adv["clock"] = 1234.0
+	Run.save(arena)
+	Game.data.great_wilds = JSON.parse_string(JSON.stringify(Game.data.great_wilds))
+	start_adventure("great_wilds")
+	arena.set_process(false)
+	sky = arena.sky
+	check.call(absf(sky.clock(arena) - 1234.0) < 2.0, "the clock is saved")
+	sky.step(arena, 0.1)
+	check.call(sky.kind == Sky.weather_of(int(1234.1 / Sky.SLOT), "first_meadow", 7), "and the weather with it")
+
+	arena.set_process(true)
+	sky.forced = "rain"
+	arena.adv["clock"] = 600.0
+	await _wait(2.0)
+	check.call(arena.adv.clock > 600.3, "it runs in play")
+	arena.set_process(false)
+
+	if render:
+		var looks := [["noon", 260.0, "clear"], ["dawn", 40.0, "clear"], ["dusk", 465.0, "clear"], ["night", 600.0, "clear"],
+			["rain", 260.0, "rain"], ["wind", 260.0, "wind"], ["mist", 260.0, "mist"]]
+		for one in looks:
+			for mode in 3:
+				arena.set_process(false)
+				arena.bloom_camera = mode
+				at.call(one[1], one[2])
+				run.call(2.0)
+				arena.actors = arena.actors.filter(func(a): return a.team == 0)
+				arena.me.pos = open
+				arena.me.hp = arena.me.max_hp
+				arena.me.facing = Vector2.UP
+				if one[2] == "rain":
+					arena.sky._zone(arena, "raindrop", open + Vector2(0, -150), 55.0, 0.7, Color(0.6, 0.82, 1.0))
+					arena.sky._zone(arena, "puddle", open + Vector2(70, -90), 80.0, 20.0, Color(0.55, 0.75, 0.95))
+				if one[0] == "dawn":
+					arena.sky._zone(arena, "dew", open + Vector2(0, -110), 17.0, 30.0, Color(0.75, 0.95, 1.0))
+				arena.banner_t = 0.0
+				arena.fade = 0.0
+				arena.intro_t = 0.0
+				arena.cam.position = open
+				arena.set_process(true)
+				await _wait(0.35)
+				arena.set_process(false)
+				await _wait(0.2)
+				await _shot("sky_%s_%d" % [one[0], mode])
+
+	arena.sky.forced = ""
+	# No other run has a sky.
+	Game.data.great_wilds = {}
+	_new_run("beetle")
+	await _wait(0.3)
+	check.call(arena.sky == null, "Standard Adventure has no weather")
+	print("WEATHER done, %d failed" % failed.size())
+	get_tree().quit(0 if failed.is_empty() else 1)
+
+
 func _cam_tour() -> void:
 	shots = true
 	Game.persist = false
