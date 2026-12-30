@@ -542,7 +542,10 @@ func _build() -> void:
 		var cave: bool = not World.large(area) and under == null
 		surround = Surround.new()
 		var tone: Color = _earth_colour() if not World.EDGE.has(map.theme) else World.EDGE[map.theme].lightened(0.3)
-		surround.build(scenery, tone, cave, meadow == null and under == null and not cave)
+		var open: bool = meadow == null and under == null and not cave
+		surround.build(scenery, tone, cave, open)
+		if open:
+			surround.plant(self, World.AREAS[area])
 		return
 	surround = null
 	var k: float = map.radius / 345.0
