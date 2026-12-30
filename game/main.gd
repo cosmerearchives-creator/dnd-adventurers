@@ -174,6 +174,9 @@ func _ready() -> void:
 	if args.has("--weathertest") or args.has("--weathershots"):
 		_weather_test.call_deferred(args.has("--weathershots"))
 		return
+	if args.has("--factiontest") or args.has("--factionshots"):
+		_faction_test.call_deferred(args.has("--factionshots"))
+		return
 	if args.has("--camtour"):
 		_cam_tour.call_deferred()
 		return
@@ -3576,6 +3579,270 @@ func _weather_test(render: bool) -> void:
 	await _wait(0.3)
 	check.call(arena.sky == null, "Standard Adventure has no weather")
 	print("WEATHER done, %d failed" % failed.size())
+	get_tree().quit(0 if failed.is_empty() else 1)
+
+
+## The Great Wilds' factions and world events: `--factiontest`, or `--factionshots` for pictures.
+func _faction_test(render: bool) -> void:
+	shots = true
+	Game.persist = false
+	await _wait(0.5)
+	var F = preload("res://factions.gd")
+	var Town = preload("res://town.gd")
+	var Brain = preload("res://brain.gd")
+	var failed := []
+	var check := func(ok: bool, what: String):
+		print("FACTION ", what, ": ", "ok" if ok else "FAIL")
+		if not ok:
+			failed.append(what)
+	Game.data.great_wilds = Run.fresh("beetle", 7, true)
+	start_adventure("great_wilds")
+	await _wait(0.3)
+	arena.set_process(false)
+	var fac = arena.factions
+	fac.forced = true
+	fac.rng.seed = 9
+	var w: Dictionary = arena.world_state()
+	check.call(F.holder(w, 2) == "column" and F.holder(w, 3) == "swarm" and F.holder(w, 0) == "" and F.rep(w, "swarm") == 0, "two colonies hold ground")
+	var land: Dictionary = Arena.World.AREAS.first_meadow
+	var open: Vector2 = land.start
+	for site in land.sites:
+		var p: Vector2 = site.at + Vector2(0, site.reach.y + 320.0)
+		if arena.map.on_floor(p) and arena.map.solid_at(p, 220.0) == null and land.towns.all(func(t): return t.at.distance_to(p) > 1500.0):
+			open = p
+			break
+	var clear := func():
+		arena.actors = arena.actors.filter(func(a): return a == arena.me)
+		arena.zones.clear()
+		arena.shots.clear()
+		arena.fac_reset()
+		arena.me.alive = true
+		arena.me.hp = arena.me.max_hp
+		arena.me.pos = open
+		arena.me.knock = Vector2.ZERO
+		arena.map.follow(open)
+		arena.stir_t = 999.0
+		arena.paused = false
+		arena.intro_t = 0.0
+		w.spot = [open.x, open.y]
+	var run := func(seconds: float):
+		for i in int(seconds * 20.0):
+			arena.me.hp = arena.me.max_hp
+			arena.stir_t = 999.0
+			arena._process(0.05)
+
+	clear.call()
+	var band: Array = fac.patrol(arena, "column", open + Vector2(200, 0), open + Vector2(900, 0))
+	run.call(3.0)
+	check.call(band.size() >= 3 and band.all(func(a): return a.team == 1 and not a.awake), "a patrol that does not know you leaves you be")
+	arena.dot(band[0], 9999.0, Color.WHITE)
+	check.call(F.rep(w, "column") == -6 and F.rep(w, "swarm") == 4, "felling one is noticed by both sides")
+	clear.call()
+	F.change(w, "column", -20)
+	band = fac.patrol(arena, "column", open + Vector2(230, 0), open + Vector2(900, 0))
+	run.call(1.5)
+	check.call(band.any(func(a): return a.awake), "crossed, they attack on sight")
+	clear.call()
+	F.change(w, "column", 100)
+	F.change(w, "swarm", -100)
+	band = fac.patrol(arena, "column", open + Vector2(100, 0), open + Vector2(900, 0))
+	var sleeper = fac._put(arena, "thorn_mite", open + Vector2(460, 0), "swarm", 1)
+	sleeper.aggro = 0.0
+	sleeper.roams = false
+	check.call(band.all(func(a): return a.team == 0) and arena.party_view().size() == 1, "friends march with you, and are not your party")
+	check.call(Brain.nearest_foe(band[0], arena) == null, "they leave the sleeping be")
+	sleeper.awake = true
+	check.call(Brain.nearest_foe(band[0], arena) == sleeper, "and fight what is fighting")
+	var from: float = sleeper.hp
+	run.call(6.0)
+	check.call(not sleeper.alive or sleeper.hp < from, "their blows land")
+
+	clear.call()
+	w.factions.rep = {"hearth": 0, "column": 0, "swarm": 0}
+	fac.start_skirmish(arena, open + Vector2(0, -420))
+	run.call(1.0)
+	var sides: Dictionary = fac.skirmish.groups
+	check.call(sides.column.all(func(a): return a.alive and not a.awake) and sides.swarm.all(func(a): return a.alive and not a.awake), "a stand-off waits for you")
+	arena.dot(sides.swarm[0], 1.0, Color.WHITE)
+	run.call(0.3)
+	check.call(fac.skirmish.side == "swarm" and sides.column.all(func(a): return a.team == 0), "strike one and the other joins you")
+	var district: int = fac.skirmish.district
+	for a in sides.swarm:
+		if a.alive:
+			arena.dot(a, 9999.0, Color.WHITE)
+	run.call(0.3)
+	check.call(fac.skirmish.is_empty() and F.holder(w, district) == "column" and F.rep(w, "column") > 8, "the winner takes the ground")
+
+	var village: Dictionary = land.towns[0]
+	clear.call()
+	fac.start_raid(arena, village, "swarm")
+	check.call("under attack" in fac.label(arena), "a raid is called out")
+	arena.me.pos = village.at + Vector2(0, 220)
+	arena.map.follow(arena.me.pos)
+	run.call(0.5)
+	var first: Array = fac.raiders.duplicate()
+	check.call(first.size() >= 3 and fac.guards.size() == 2, "raiders come, and the guards stand")
+	run.call(4.0)
+	check.call(first.any(func(a): return a.awake or not a.alive), "the village's peace does not stop them")
+	for i in 6:
+		for a in fac.raiders:
+			if a.alive:
+				arena.dot(a, 9999.0, Color.WHITE)
+		run.call(0.3)
+	check.call(w.factions.raid.is_empty() and F.rep(w, "hearth") >= 20 and not F.damaged(w, village.i), "driving off both waves saves the village")
+
+	clear.call()
+	fac.start_raid(arena, village, "column")
+	arena.me.pos = village.at + Vector2(0, 220)
+	arena.map.follow(arena.me.pos)
+	run.call(0.5)
+	var met: int = fac.raiders.size()
+	arena.me.pos = open
+	arena.map.follow(open)
+	for i in 8:
+		arena.stir_t = 0.0
+		arena._process(0.05)
+	arena.me.pos = village.at + Vector2(0, 220)
+	arena.map.follow(arena.me.pos)
+	run.call(0.6)
+	check.call(met >= 3 and not w.factions.raid.is_empty() and fac.raiders.size() >= 3 and fac.raiders.all(func(a): return a in arena.actors), "walk off and back, and the raid is still on")
+	w.factions.raid = {}
+	clear.call()
+	var price: int = Town.price(village.i, w, "jelly")
+	fac.start_raid(arena, village, "swarm")
+	arena.adv["clock"] = float(w.factions.raid.ends) + 1.0
+	run.call(0.2)
+	check.call(F.damaged(w, village.i) and F.holder(w, village.i) == "swarm" and Town.price(village.i, w, "jelly") > price, "left alone, it falls and stays fallen")
+	w.amber = 10
+	check.call(not F.repair(w, village.i), "rebuilding costs amber")
+	w.amber = 60
+	check.call(F.repair(w, village.i) and not F.damaged(w, village.i) and int(w.amber) == 20, "and can be paid for")
+	clear.call()
+	fac.start_raid(arena, village, "column")
+	arena.load_area("warren", "", Vector2(0, -480))
+	arena.adv["clock"] = float(w.factions.raid.ends) + 1.0
+	fac.step(arena, 0.1)
+	check.call(w.factions.raid.is_empty() and F.damaged(w, village.i), "it is settled even while you are under ground")
+	arena.load_area("first_meadow", "", open)
+	w = arena.world_state()
+
+	var a0: Vector2 = F.caravan_at(land.towns, 0.0)
+	var a1: Vector2 = F.caravan_at(land.towns, 10.0)
+	check.call(absf(a0.distance_to(a1) - 450.0) < 30.0, "the caravan walks its round")
+	clear.call()
+	arena.me.pos = F.caravan_at(land.towns, arena.sky.clock(arena))
+	fac._caravan(arena)
+	check.call(arena.overlay == "talk" and arena.talk_ref.role == "trader", "and trades when you meet it")
+	arena.toggle_pause()
+
+	clear.call()
+	arena.adv["clock"] = 200.0
+	fac.herd_t = 0.0
+	w.factions.herd_day = 0
+	var day_district: int = absi(hash("herd 1 7")) % 4
+	var spot: Vector2 = open
+	for site in land.sites:
+		if preload("res://regions.gd").district("first_meadow", site.at + Vector2(0, site.reach.y + 250.0)) == day_district:
+			spot = site.at + Vector2(0, site.reach.y + 250.0)
+			break
+	arena.me.pos = spot
+	arena.map.follow(spot)
+	for i in 6:
+		fac.herd_t = 0.0
+		fac._herds(arena, 0.1)
+	var herd: Array = arena.actors.filter(func(a): return a.get_meta("faction", "") == "herd")
+	check.call(herd.size() == 5 and herd.all(func(a): return a.aggro == 0.0), "one herd a day, and harmless")
+
+	clear.call()
+	arena.adv["clock"] = 900.0
+	var lair: Vector2 = Vector2.INF
+	for site in land.sites:
+		var p: Vector2 = site.at + Vector2(0, site.reach.y + 250.0)
+		if preload("res://regions.gd").district("first_meadow", p) == 1 and arena.map.on_floor(p):
+			lair = p
+			break
+	arena.me.pos = lair
+	arena.map.follow(lair)
+	for i in 4:
+		fac._champions(arena, 0.1)
+	check.call(fac.champion != null and fac.champion.title == "The Rustback" and fac.champion.elite, "a world boss from the second day")
+	fac.champion.awake = true
+	fac.champion.mind.quake = 0.0
+	fac._champions(arena, 0.1)
+	check.call(arena.zones.filter(func(z): return z.kind == "slam").size() == 5, "it shakes the ground, with warning")
+	var jelly := int(arena.adv.jelly)
+	arena.dot(fac.champion, 99999.0, Color.WHITE)
+	check.call("first_meadow" in w.factions.slain and int(arena.adv.jelly) == jelly + 2, "slain once and for all")
+	fac._champions(arena, 0.1)
+	check.call(fac.champion == null, "it does not return")
+
+	fac.forced = false
+	var before: Dictionary = w.factions.holds.duplicate()
+	for i in 12:
+		w.factions.next_tick = 0.0
+		fac._borders(arena)
+	check.call(w.factions.holds != before and w.factions.news.size() <= 6, "far-off borders move")
+	fac.forced = true
+
+	Run.save(arena)
+	var held: Dictionary = w.factions.holds.duplicate()
+	Game.data.great_wilds = JSON.parse_string(JSON.stringify(Game.data.great_wilds))
+	start_adventure("great_wilds")
+	arena.set_process(false)
+	w = arena.world_state()
+	check.call(w.factions.holds == held and F.damaged(w, village.i) and "first_meadow" in w.factions.slain, "it all saves")
+
+	if render:
+		fac = arena.factions
+		fac.forced = true
+		arena.autoplay = true
+		for scene in ["patrol", "raid"]:
+			for mode in 3:
+				arena.set_process(false)
+				arena.actors = arena.actors.filter(func(a): return a == arena.me or a.team == 0 and not a.has_meta("faction"))
+				arena.fac_reset()
+				w.factions.raid = {}
+				arena.bloom_camera = mode
+				var at: Vector2 = open if scene == "patrol" else land.towns[0].at + Vector2(0, 260)
+				arena.me.pos = at
+				arena.me.facing = Vector2.UP
+				arena.map.follow(at)
+				if scene == "patrol":
+					F.change(w, "column", -100)
+					fac.patrol(arena, "column", at + Vector2(-60, -230), at)
+					fac.patrol(arena, "swarm", at + Vector2(130, -200), at)
+				else:
+					fac.start_raid(arena, land.towns[0], "swarm")
+					run.call(1.2)
+					arena.me.pos = at
+				arena.banner_t = 0.0
+				arena.fade = 0.0
+				arena.intro_t = 0.0
+				arena.cam.position = at
+				arena.paused = false
+				arena.set_process(true)
+				await _wait(0.4)
+				arena.set_process(false)
+				await _wait(0.2)
+				await _shot("fac_%s_%d" % [scene, mode])
+		arena.bloom_camera = 0
+		for screen in ["journal", "map"]:
+			arena.paused = false
+			arena.overlay = ""
+			arena.set_process(true)
+			if screen == "journal":
+				arena.open_journal()
+			else:
+				arena.open_world_map()
+			await _wait(0.6)
+			await _shot("fac_%s_0" % screen)
+			arena.toggle_pause()
+
+	Game.data.great_wilds = {}
+	_new_run("beetle")
+	await _wait(0.3)
+	check.call(arena.factions == null, "Standard Adventure has none of it")
+	print("FACTION done, %d failed" % failed.size())
 	get_tree().quit(0 if failed.is_empty() else 1)
 
 

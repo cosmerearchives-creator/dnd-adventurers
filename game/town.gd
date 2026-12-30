@@ -262,7 +262,13 @@ static func ready(village: Dictionary, w: Dictionary, area: String) -> bool:
 static func price(village: int, w: Dictionary, what: String) -> int:
 	var cost: int = {"jelly": 20, "twist": 60, "rumour": 10, "chart": 25, "cake": 15, "bundle": 30, "pair": 32}[what]
 	var cheap := state(w, village) >= 2 and ((village == 0 and what not in ["bundle", "pair"]) or (village == 3 and what in ["bundle", "pair"]))
-	return int(cost * 0.8) if cheap else cost
+	var share := 0.8 if cheap else 1.0
+	if w.has("factions"):
+		if int(w.factions.rep.get("hearth", 0)) >= 40:
+			share *= 0.9
+		if w.factions.damaged.any(func(v): return int(v) == village):
+			share *= 1.5
+	return int(cost * share)
 
 
 static func heal_wait(village: int, w: Dictionary) -> float:
@@ -286,7 +292,7 @@ static func step(arena, delta: float) -> void:
 			continue
 		# The guards keep the peace.
 		for a in arena.actors:
-			if a.team == 1 and a.alive and not a.boss() and a.pos.distance_to(village.at) < SANCTUARY:
+			if a.team == 1 and a.alive and not a.boss() and not a.has_meta("raider") and a.pos.distance_to(village.at) < SANCTUARY:
 				a.awake = false
 				a.alert = false
 				a.roams = false

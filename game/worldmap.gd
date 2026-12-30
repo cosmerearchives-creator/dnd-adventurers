@@ -8,6 +8,7 @@ const First = preload("res://firstmeadow.gd")
 const Regions = preload("res://regions.gd")
 const Discovery = preload("res://discovery.gd")
 const Run = preload("res://run.gd")
+const Factions = preload("res://factions.gd")
 
 const REACH := 420.0   # how near the cursor must be to pick something
 const MARKS := 8
@@ -225,6 +226,22 @@ func _draw() -> void:
 			var p := to_map(village.at)
 			draw_colored_polygon(PackedVector2Array([p + Vector2(-8, 7), p + Vector2(-8, -2), p + Vector2(0, -10), p + Vector2(8, -2), p + Vector2(8, 7)]), Color(1.0, 0.82, 0.45))
 			_words(p + Vector2(0, 24), village.name, 15, Color(1.0, 0.88, 0.6), 240.0)
+	for district in range(Regions.base(arena.area), Regions.base(arena.area) + 4):
+		var held: String = Factions.holder(w, district)
+		if held != "":
+			var middle := Vector2(3600.0 if district % 2 else -3600.0, -3900.0 if district % 4 >= 2 else 4400.0)
+			_words(to_map(middle) + Vector2(0, 20), Factions.COLONIES[held].name, 15, Factions.COLONIES[held].color, 340.0)
+	var raid: Dictionary = Factions.state(w).raid
+	if not raid.is_empty() and raid.region == arena.area:
+		for village in land.towns:
+			if village.i == int(raid.village):
+				draw_arc(to_map(village.at), 19.0, 0, TAU, 24, Color(1.0, 0.3, 0.25), 4.0)
+				_words(to_map(village.at) + Vector2(0, -24), "Under attack!", 16, Color(1.0, 0.5, 0.4), 240.0)
+	if arena.area_def().towns.size() > 1:
+		var cart: Vector2 = Factions.caravan_at(arena.area_def().towns, arena.sky.clock(arena))
+		if _known(w, cart):
+			draw_circle(to_map(cart), 6.0, Color.BLACK)
+			draw_circle(to_map(cart), 4.5, Factions.CARAVAN[2])
 	var marks: Array = w.get("marks", [])
 	for i in marks.size():
 		var p := to_map(Vector2(marks[i][0], marks[i][1]))

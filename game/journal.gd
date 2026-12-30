@@ -6,6 +6,7 @@ const Quests = preload("res://quests.gd")
 const Town = preload("res://town.gd")
 const Run = preload("res://run.gd")
 const Legacy = preload("res://legacy.gd")
+const Factions = preload("res://factions.gd")
 
 var arena
 
@@ -69,6 +70,20 @@ func _fill(list: VBoxContainer) -> void:
 		list.add_child(UI.label("Finished", 24, Color(0.7, 0.7, 0.65)))
 		for id in finished:
 			list.add_child(UI.label("  " + Quests.LIST[id].name, 20, Color(0.6, 0.65, 0.55)))
+	var f: Dictionary = Factions.state(w)
+	list.add_child(UI.label("Factions", 24, Color(0.75, 0.9, 0.6)))
+	for who in ["hearth", "column", "swarm"]:
+		var value: int = Factions.rep(w, who)
+		var held: int = f.holds.values().filter(func(v): return v == who).size()
+		var title: String = Factions.HEARTH if who == "hearth" else Factions.COLONIES[who].name
+		var line := "  %s: %s (%d)" % [title, Factions.standing(value), value]
+		if who != "hearth":
+			line += "  ·  holds %d district%s" % [held, "" if held == 1 else "s"]
+		list.add_child(UI.label(line, 20, Color(0.9, 0.9, 0.82)))
+	if not f.news.is_empty():
+		list.add_child(UI.label("Word on the wind", 24, Color(0.75, 0.9, 0.6)))
+		for line in f.news:
+			list.add_child(UI.label("  " + line, 18, Color(0.75, 0.78, 0.7)))
 	var relics: Array = arena.adv.get("relics", [])
 	if not relics.is_empty():
 		list.add_child(UI.label("Relics (wear two)", 24, Color(0.75, 0.9, 0.6)))

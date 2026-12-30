@@ -80,6 +80,9 @@ static func nearest_foe(a, arena):
 	var bd := INF
 	for o in arena.actors:
 		if o.alive and o.team != a.team and o.kind != "errand" and not ((o.hidden or o.cloak_t > 0.0) and a.pos.distance_to(o.pos) > HIDDEN_SIGHT):
+			# Allies fight what is fighting; they do not go waking the country.
+			if a.team == 0 and a.has_meta("faction") and (not o.awake or a.pos.distance_to(o.pos) > 420.0):
+				continue
 			var d: float = a.pos.distance_squared_to(o.pos)
 			if not arena.map.on_floor(o.pos):
 				d *= 1.4
@@ -824,6 +827,14 @@ static func _monster(a, arena, delta: float) -> void:
 			arena.breed(a)
 		return
 	var t = nearest_foe(a, arena)
+	if t == null and a.team == 0 and a.has_meta("faction"):
+		var lead: Vector2 = a.get_meta("march", a.home) if arena.me.pos.distance_to(a.pos) > 700.0 else arena.me.pos
+		if a.has_meta("post"):
+			lead = a.get_meta("post")
+		if a.pos.distance_to(lead) > 150.0:
+			a.move = arena.map.steer(a, a.pos.direction_to(lead), {"pos": lead}) * 0.8
+			a.facing = a.pos.direction_to(lead)
+		return
 	if t == null:
 		# Everyone is hiding: prowl about until something turns up.
 		a.move = _search(a) if arena.adventure else Vector2.from_angle(a.anim * 0.7 + a.strafe * 2.0) * 0.5 - a.pos / 600.0

@@ -289,6 +289,7 @@ func _ready() -> void:
 	add_child(layer)
 	if adventure and Legacy.wilds(adv):
 		sky = Weather.new()
+		factions = Factions.new()
 		var fx_sky := SkyFx.new()
 		fx_sky.arena = self
 		layer.add_child(fx_sky)  # under the HUD, so it stays readable
@@ -568,6 +569,7 @@ func _process(delta: float) -> void:
 	time += delta
 	if sky != null and end_t < 0.0:
 		sky.step(self, delta)
+		factions.step(self, delta)
 	if actors.any(func(e): return e.kind == "errand" and not e.alive):
 		actors = actors.filter(func(e): return e.kind != "errand" or e.alive)
 	if time > SHRINK_AFTER and end_t < 0.0 and not practice and not adventure:
@@ -1302,6 +1304,8 @@ func _die(a) -> void:
 	a.casting = -1
 	a.hp = 0.0
 	a.burn_t = 0.0
+	if factions != null:
+		factions.fell(self, a)
 	if a.has_meta("sky_rare"):
 		banner = "%s is brought down." % a.title
 		banner_t = 4.0
@@ -2179,6 +2183,8 @@ const PAD_BUTTONS := [JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_B, JOY_BUTTON_LEFT_
 
 var bloom_camera := 0
 const Weather = preload("res://weather.gd")
+const Factions = preload("res://factions.gd")
+var factions: RefCounted = null  # and its factions and world events
 const SkyFx = preload("res://skyfx.gd")
 var sky: RefCounted = null  # the Great Wilds' clock and weather; null everywhere else
 
@@ -2636,6 +2642,8 @@ func _draw() -> void:
 		if view3d == null:
 			Discovery.draw_standing(self, World.AREAS[area], world_state(), view, time)
 		Town.draw_people(self, World.AREAS[area], world_state(), view, time, me.pos, view3d == null)
+		if factions != null:
+			factions.draw_caravan(self, view)
 		var walkers: Array = Quests.wanderers(World.AREAS[area], world_state())
 		for one in walkers:
 			if view.grow(120.0).has_point(one.at):
@@ -2808,7 +2816,9 @@ func load_area(key: String, from_side: String, at: Vector2 = Vector2.INF, hurt: 
 	w.at = key
 	if not w.seen.has(key):
 		w.seen.append(key)
-	actors = actors.filter(func(a): return a.team == 0 and a.kind != "egg" and a.kind != "errand")
+	actors = actors.filter(func(a): return a.team == 0 and a.kind != "egg" and a.kind != "errand" and not a.has_meta("faction"))
+	if factions != null:
+		factions.leave()
 	egg = null
 	spot_left = false
 	shots.clear()
@@ -2964,6 +2974,12 @@ var checkpoint_chunk := Vector2i.ZERO
 
 # Sparse JSON deltas. Camps regenerate from the seed, including elite stats
 # and rival kits. Index a member before skipping its defeated siblings.
+## Forgets the faction bugs on the map (tests).
+func fac_reset() -> void:
+	if factions != null:
+		factions.leave()
+
+
 func _remember_member(a, w: Dictionary) -> void:
 	if a.camp_slot < 0 or not World.large(area) or w.cleared.has(a.camp):
 		return
@@ -3044,7 +3060,7 @@ func _stir(delta: float) -> void:
 		retiring[id] = true
 	actors = actors.filter(func(a):
 		if a.team == 0:
-			return true
+			return not a.has_meta("faction") or (a.alive and _within(points, a.pos, CAMP_FAR))
 		if not a.alive:
 			return false
 		return not retiring.has(a.camp) if a.camp != "" else _within(points, a.pos, CAMP_FAR))
@@ -3690,7 +3706,7 @@ func move_party(to: Vector2) -> void:
 	map.follow(to)
 	var i := 0
 	for a in actors:
-		if a.team != 0 or a.kind == "errand" or not a.alive:
+		if a.team != 0 or a.kind == "errand" or a.has_meta("faction") or not a.alive:
 			continue
 		var beside := Vector2.ZERO if a == me else Vector2((i % 2) * 120.0 - 60.0, 50.0)
 		a.pos = map.safe_spot(to + beside)
@@ -4431,7 +4447,7 @@ func party_view() -> Array:
 		return net_party
 	var out: Array = []
 	for w in actors:
-		if w.team != 0 or w.kind == "errand":
+		if w.team != 0 or w.kind == "errand" or w.has_meta("faction"):
 			continue
 		var d := {"n": w.title, "hp": w.hp, "mx": w.max_hp, "al": w.alive, "c": w.color, "p": w.pos, "you": w == me, "lv": 0, "sh": -1}
 		if adventure and not w.run.is_empty():

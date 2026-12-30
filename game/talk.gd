@@ -10,6 +10,7 @@ const Regions = preload("res://regions.gd")
 const Discovery = preload("res://discovery.gd")
 const Quests = preload("res://quests.gd")
 const Legacy = preload("res://legacy.gd")
+const Factions = preload("res://factions.gd")
 const Data = preload("res://data.gd")
 
 const WAIT := 0.4  # a hammered attack button must not buy anything
@@ -39,6 +40,14 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	t += delta
+
+
+func repair() -> void:
+	if t < WAIT or not Factions.repair(arena.world_state(), arena.talk_ref.village):
+		return
+	said = "Hammers already. You are a good sort."
+	Run.save(arena)
+	_fill()
 
 
 func _village() -> Dictionary:
@@ -91,6 +100,11 @@ func _fill() -> void:
 			line = "Soft, and out of the wind."
 		"home":
 			line = "Good to be home. I won't wander again. Probably."
+	var sacked: bool = Factions.damaged(w, village.i)
+	if sacked and one.role == "elder":
+		line = "They broke through while we had no help. %d amber would set us right." % Factions.REPAIR
+	elif sacked and one.role == "healer":
+		line = "My stores are trampled. I can do nothing until the village is put right."
 	var quest := _quest_here()
 	if quest != "" and not Quests.done(w, quest):
 		var stage: Dictionary = Quests.LIST[quest].stages[Quests.chapter(w, quest)]
@@ -105,6 +119,8 @@ func _fill() -> void:
 	body.add_child(UI.label("Amber: %d    Royal jelly: %d" % [int(w.get("amber", 0)), int(arena.adv.jelly)], 20, Color(1.0, 0.85, 0.45), true))
 	match one.role:
 		"elder":
+			if sacked:
+				_button("Rebuild   (%d amber)" % Factions.REPAIR, repair, int(w.get("amber", 0)) >= Factions.REPAIR)
 			if not solved:
 				if Town.ready(village, w, arena.area):
 					_button("It is done", finish)
@@ -114,7 +130,8 @@ func _fill() -> void:
 					_button("Guide me there", guide)
 		"healer":
 			var wait := Town.heal_wait(village.i, w)
-			_button("Mend us" if wait <= 0.0 else "Ready again in %d s" % ceili(wait), heal, wait <= 0.0)
+			if not sacked:
+				_button("Mend us" if wait <= 0.0 else "Ready again in %d s" % ceili(wait), heal, wait <= 0.0)
 		"merchant":
 			_offer("jelly", "A helping of royal jelly")
 			_offer("twist", "A twist for an ability")

@@ -253,6 +253,10 @@ func _draw() -> void:
 	var def: Dictionary = {"name": "Try every ability"} if a.practice else ({"name": "Instar %d  ·  %s" % [Run.instar(a.adv), a.place if a.place != "" else a.map.title]} if a.adventure else ({"name": "You %d, Rival %d" % [a.duel_score[0], a.duel_score[1]]} if a.duel else Data.ROUNDS[a.round_index]))
 	var heading := "Practice Range" if a.practice else (("Great Wilds" if a.adv.get("worlds", []).has("first_meadow") else "Adventure") if a.adventure else ("Duel round %d" % (a.duel_round + 1) if a.duel else "Round %d/%d" % [a.round_index + 1, Data.ROUNDS.size()]))
 	_text(Vector2(18, 36), heading, 28, Color.WHITE, 260, HORIZONTAL_ALIGNMENT_LEFT)
+	if a.factions != null:
+		var news: String = a.factions.label(a)
+		if news != "":
+			_text(Vector2(s.x / 2.0 - 250, 30), news, 19, Color(1.0, 0.55, 0.45) if "attack" in news else Color(0.95, 0.85, 0.6), 500)
 	if a.sky != null:
 		_text(Vector2(210, 34), a.sky.label(a), 17, Color(0.75, 0.88, 1.0), 320, HORIZONTAL_ALIGNMENT_LEFT)
 	_text(Vector2(18, 64), def.name if a.map.title == "" or a.adventure else "%s  ·  %s" % [def.name, a.map.title], 21, Color(1.0, 0.85, 0.5), 420, HORIZONTAL_ALIGNMENT_LEFT)
