@@ -101,10 +101,19 @@ func _choose(slot: int) -> void:
 		return
 	t = 0.0
 	var row := _heading("Change %s into" % Data.ABILITIES[arena.adv.kits[0][slot]].name, "Upgraded, as it is now." if int(arena.adv.levels[0][slot]) > 1 else "It works once.")
-	for id in Run.swaps(arena.adv, slot):
+	var choices: Array = Run.swaps(arena.adv, slot)
+	var many: bool = choices.size() > 4  # with bugs unlocked there can be ten
+	var grid := GridContainer.new()
+	grid.columns = 4
+	if many:
+		row.add_child(grid)
+	for id in choices:
 		var ab: Dictionary = Data.ABILITIES[id]
-		var card := UI.card(ab.name, "%s part\n%s" % [Data.BUGS[ab.el], ab.desc], Data.element_color(ab.el), 380, _swap.bind(slot, id))
-		card.custom_minimum_size.x = 270 if Run.unlocked().size() > 4 else 355
+		var card := UI.card(ab.name, "%s part\n%s" % [Data.BUGS[ab.el], ab.desc], Data.element_color(ab.el), 160 if many else 380, _swap.bind(slot, id))
+		card.custom_minimum_size.x = 272 if many else 355
+		if many:
+			grid.add_child(card)
+			continue
 		var spells: Array = arena.adv.kits[0].duplicate()
 		spells[slot] = id
 		var demo := Control.new()

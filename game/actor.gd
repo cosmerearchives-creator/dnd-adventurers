@@ -67,6 +67,7 @@ var swarm_t := 0.0
 var swarm_acc := 0.0
 var swarm_ab := {}
 var swarm_pow := 1.0
+var relics: Array = []  # worn relics (legacy.gd), the Great Wilds only
 var grown := {}        # molts by body part, Adventure's player only (growth.gd)
 var force_t := 0.0     # until the right claw can shove double again
 var force_open := 0.0

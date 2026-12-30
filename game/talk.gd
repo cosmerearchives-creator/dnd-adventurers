@@ -8,6 +8,8 @@ const Run = preload("res://run.gd")
 const First = preload("res://firstmeadow.gd")
 const Discovery = preload("res://discovery.gd")
 const Quests = preload("res://quests.gd")
+const Legacy = preload("res://legacy.gd")
+const Data = preload("res://data.gd")
 
 const WAIT := 0.4  # a hammered attack button must not buy anything
 
@@ -131,6 +133,11 @@ func _fill() -> void:
 			_button("It is done", finish_quest)
 		else:
 			_button("Follow this quest", follow_quest)
+	if arena.talk_ref.role == "merchant":
+		for slot in Legacy.TEMPER[arena.talk_ref.village]:
+			var cost := Legacy.temper_price(arena.adv, slot)
+			if cost > 0:
+				_button("Temper %s to level %d  (%d amber)" % [Data.ABILITIES[arena.adv.kits[0][slot]].name, int(arena.adv.levels[0][slot]) + 1, cost], temper.bind(slot), int(w.get("amber", 0)) >= cost)
 	_button("Goodbye", close)
 	UI.focus_first.call_deferred(self)
 
@@ -247,6 +254,19 @@ func buy(what: String) -> void:
 			words = "I heard something lies that way. Follow your arrow."
 	w.amber = int(w.get("amber", 0)) - cost
 	_after(words)
+
+
+## A part you wear, made stronger: a fifth more damage and healing, and a quicker recharge.
+func temper(slot: int) -> void:
+	var w: Dictionary = arena.world_state()
+	var cost := Legacy.temper_price(arena.adv, slot)
+	if not _ok() or cost <= 0 or int(w.get("amber", 0)) < cost:
+		return
+	w.amber = int(w.amber) - cost
+	arena.adv.levels[0][slot] = int(arena.adv.levels[0][slot]) + 1
+	Run.apply(arena)
+	Run.save(arena)
+	_after("There. Feel the edge on that.")
 
 
 ## The quest this person has for you just now, or "".

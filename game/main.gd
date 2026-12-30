@@ -10,6 +10,7 @@ const Bugs = preload("res://bugs.gd")
 const Arena = preload("res://arena.gd")
 const Practice = preload("res://practice.gd")
 const Run = preload("res://run.gd")
+const Legacy = preload("res://legacy.gd")
 const Updater = preload("res://updater.gd")
 
 var ui_layer: CanvasLayer
@@ -1173,6 +1174,7 @@ func show_wilds() -> void:
 		box.add_child(UI.button("Continue as " + Data.BUGS[saved.bases[0]], start_adventure.bind("great_wilds"), 80))
 	box.add_child(UI.button("New Expedition", _choose_bug.bind("great_wilds"), 72))
 	box.add_child(UI.button("Back", show_title, 64))
+	v.add_child(UI.label("Bugs unlocked: %d of %d.  Abilities you can bring: %d." % [Run.unlocked().size(), Data.BUGS.size(), Legacy.bringable().size()], 22, Color("ffd98a"), true))
 	v.add_child(UI.label("Your Adventure run has its own save.", 20, Color("d0c4ae"), true))
 	back_action = show_title
 
@@ -1183,16 +1185,32 @@ func _choose_bug(slot := "adventure") -> void:
 	v.add_child(UI.label("Choose your bug", 48, Color(1.0, 0.62, 0.25), true))
 	v.add_child(UI.label("You start with one ability. Everything else you win on the way." +
 		(" This replaces the run you have going." if not Run.saved(slot).is_empty() else ""), 24, Color(0.9, 0.82, 0.8), true))
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_child(row)
+	var many: bool = Run.unlocked().size() > 4
+	var row: Container
+	if many:
+		var scroll := ScrollContainer.new()
+		scroll.custom_minimum_size.y = 440
+		scroll.follow_focus = true
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		v.add_child(scroll)
+		row = GridContainer.new()
+		row.columns = 4
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		scroll.add_child(row)
+	else:
+		row = HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.add_child(row)
 	for el in Run.unlocked():
 		var kit := ["", "", "", "", "", "", ""]
 		kit[Data.PRIMARY] = Data.ELEMENTS[el].kit[Data.PRIMARY]
 		var ab: Dictionary = Data.ABILITIES[kit[Data.PRIMARY]]
-		var card := UI.card(Data.BUGS[el], "%s: %s" % [ab.name, ab.desc], Data.element_color(el), 450, _new_run.bind(el, slot))
-		card.custom_minimum_size.x = 350
+		var pick: Callable = _choose_ability.bind(el, slot) if slot == "great_wilds" and not Legacy.bringable().is_empty() else _new_run.bind(el, slot)
+		var card := UI.card(Data.BUGS[el], "%s: %s" % [ab.name, ab.desc], Data.element_color(el), 210 if many else 450, pick)
+		card.custom_minimum_size.x = 272 if many else 350
 		row.add_child(card)
+		if many:
+			continue
 		var column: VBoxContainer = card.get_meta("content").get_child(0)
 		var pic := _preview(Bugs.build(kit, el))
 		column.add_child(pic)
@@ -1203,8 +1221,34 @@ func _choose_bug(slot := "adventure") -> void:
 	box.add_child(UI.button("Back", back_action, 64))
 
 
-func _new_run(el: String, slot := "adventure") -> void:
+## A new expedition may start with one ability you have had before.
+func _choose_ability(el: String, slot: String) -> void:
+	var v := _new_screen()
+	v.add_child(UI.label("Bring one ability", 48, Color(1.0, 0.62, 0.25), true))
+	v.add_child(UI.label("Your %s keeps its primary. Take one you have had before, or travel light." % Data.BUGS[el], 24, Color(0.9, 0.82, 0.8), true))
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size.y = 400
+	scroll.follow_focus = true
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	list.add_child(UI.button("Travel light", _new_run.bind(el, slot), 64))
+	for id in Legacy.bringable():
+		var ab: Dictionary = Data.ABILITIES[id]
+		var b := UI.button("%s  (%s, %s)\n%s" % [ab.name, Data.SLOT_NAMES[ab.slot], Data.BUGS[ab.el] if ab.el != "" else "Any bug", ab.desc], _new_run.bind(el, slot, id), 76)
+		b.add_theme_font_size_override("font_size", 20)
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		list.add_child(b)
+	back_action = _choose_bug.bind(slot)
+	_narrow_box(v).add_child(UI.button("Back", back_action, 64))
+
+
+func _new_run(el: String, slot := "adventure", brought := "") -> void:
 	Game.data[slot] = Run.fresh(el, rng.randi(), slot == "great_wilds")
+	if brought != "":
+		Game.data[slot].kits[0][Data.ABILITIES[brought].slot] = brought
 	Game.save()
 	start_adventure(slot)
 
@@ -4732,7 +4776,7 @@ func _sites_test() -> void:
 	page._choose(Data.PRIMARY)
 	page.t = 9.0
 	var offers := Run.swaps(adv, Data.PRIMARY)
-	_check("the stone offers the other kinds' part", arena.overlay == "stone" and offers.size() == 2 and not "dung_pellet" in offers)
+	_check("the stone offers the other kinds' part", arena.overlay == "stone" and offers.size() == Run.unlocked().size() - 1 and not "dung_pellet" in offers)
 	page._swap(Data.PRIMARY, offers[0])
 	await _wait(0.2)
 	_check("the part changes and stays upgraded", arena.me.spells[Data.PRIMARY] == offers[0] and int(arena.me.levels[Data.PRIMARY]) == 2 and w.used.has(spot.id) and not arena.paused)
@@ -5480,6 +5524,7 @@ func _first_meadow_test() -> void:
 	await _town_check(land, check, render)
 	await _quest_check(check, render)
 	await _under_check(check, render)
+	await _legacy_check(check, render)
 	arena.bloom_camera = 2  # the screenshots above move it; this is about it being remembered
 	arena._snapshot_camps()
 	arena.load_area("warren", "", Vector2(0,-480))
@@ -5667,6 +5712,108 @@ func _discovery_check(land: Dictionary, check: Callable, render: bool) -> void:
 
 
 ## Villages: where they stand, talking, services, their troubles and what is saved.
+## What carries over and what does not: unlocks, bringing an ability, relics, tempering, growth.
+func _legacy_check(check: Callable, render: bool) -> void:
+	var held: Dictionary = {"unlocked": Game.data.get("unlocked", []).duplicate(), "abilities": Game.data.get("abilities", []).duplicate()}
+	Game.data["unlocked"] = []
+	Game.data["abilities"] = []
+	var keep_adv: Dictionary = arena.adv.duplicate(true)
+	var w: Dictionary = arena.world_state()
+	for key in ["quest", "chests", "found"]:
+		w[key] = {} if key == "quest" else []
+	for key in ["relics", "worn"]:
+		arena.adv.erase(key)
+	for slot in range(1, Data.SLOTS):
+		arena.adv.kits[0][slot] = ""
+	arena.me.alive = true
+	Legacy.step(arena)
+	check.call(Run.unlocked().size() == 3 and Legacy.bringable().is_empty(), "nothing is unlocked to begin with")
+	w.quest = {"vale": {"done": true}, "honey": {"done": true}, "thistle": {"done": true}, "heights": {"done": true}}
+	w.chests = Legacy.HOARD_BUGS.keys()
+	w.found = ["rare 0", "rare 1", "rare 2", "rare 3"]
+	Legacy.step(arena)
+	check.call(Run.unlocked().size() == Data.BUGS.size(), "eight deeds unlock the other eight bugs (%d)" % Run.unlocked().size())
+	check.call(arena.pool.size() == Data.BUGS.size(), "and they turn up at once")
+	check.call(arena.adv.relics.size() == 8 and arena.adv.worn.size() == 2, "eight relics, two worn")
+	Legacy.step(arena)
+	check.call(arena.adv.relics.size() == 8 and Game.data.unlocked.size() == 8, "each only once")
+	# Relics do what they say.
+	arena.adv.worn = []
+	Run.apply(arena)
+	var hp: float = arena.me.max_hp
+	var pace: float = arena.me.speed
+	var cool: float = arena.recharge(arena.me, Data.PRIMARY)
+	Legacy.wear(arena, "plate")
+	Legacy.wear(arena, "tarsus")
+	check.call(absf(arena.me.max_hp - hp * 1.2) < 0.5 and absf(arena.me.speed - pace * 1.12) < 0.5, "plate and tarsus")
+	Legacy.wear(arena, "gland")
+	check.call(arena.adv.worn == ["tarsus", "gland"] and absf(arena.recharge(arena.me, Data.PRIMARY) - cool * 0.88) < 0.01 and absf(arena.me.max_hp - hp) < 0.5, "a third pushes the first off")
+	# An ability you have had is remembered, and can start the next expedition.
+	var move: String = Data.kit("spider")[Data.MOVEMENT]
+	arena.adv.kits[0][Data.MOVEMENT] = move
+	Legacy.step(arena)
+	check.call(Legacy.bringable() == [move], "an equipped ability is remembered, the primary is not")
+	# Tempering.
+	check.call(Legacy.temper_price(arena.adv, Data.MOVEMENT) == 40 and Legacy.temper_price(arena.adv, Data.ULTIMATE) == 0, "only what you wear can be tempered")
+	arena.adv.levels[0][Data.MOVEMENT] = 3
+	check.call(Legacy.temper_price(arena.adv, Data.MOVEMENT) == 0, "three levels and no more")
+	arena.adv.levels[0][Data.MOVEMENT] = 1
+	Run.apply(arena)
+	# The world grows as you do, but Adventure does not change.
+	var level: int = arena.adv.level
+	arena.adv.level = level + 5
+	check.call(Run.foe_health(arena.adv) > 1.2 and Run.foe_damage(arena.adv) <= 1.4, "foes grow with your instar")
+	var plain: Dictionary = Run.fresh("beetle", 5)
+	plain.level = 6
+	check.call(Run.foe_health(plain) == 1.0 and Run.foe_damage(plain) == 1.0, "standard Adventure is as it was")
+	arena.adv.level = level
+	arena.adv.relics = ["plate", "tarsus", "nectar"]
+	if render:
+		arena.open_journal()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var rows: Array = arena.pause_layer.get_child(0).find_children("*", "ScrollContainer", true, false)
+		rows[0].scroll_vertical = 5000
+		await get_tree().process_frame
+		await _shot("relics")
+		arena.toggle_pause()
+	# A new expedition, bringing it.
+	var was = arena
+	var saved_slot: Dictionary = Game.data.great_wilds.duplicate(true)
+	var chosen: Dictionary = Run.fresh("air", 77, true)
+	check.call(chosen.kits[0][Data.MOVEMENT] == "", "a new expedition starts bare")
+	if render:
+		was.process_mode = Node.PROCESS_MODE_DISABLED
+		was.visible = false
+		show_wilds()
+		await get_tree().process_frame
+		await _shot("wilds_menu")
+		_choose_bug("great_wilds")
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await _shot("choose_bug")
+		_choose_ability("air", "great_wilds")
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await _shot("choose_ability")
+		_clear_screen()
+		was.process_mode = Node.PROCESS_MODE_INHERIT
+		was.visible = true
+	_new_run("air", "great_wilds", move)
+	check.call(arena.adv.kits[0][Data.MOVEMENT] == move and arena.me.spells[Data.MOVEMENT] == move and arena.me.base == "air", "the brought ability is on the new bug")
+	check.call(arena.adv.get("relics", []).is_empty() and arena.world_state().get("quest", {}).is_empty(), "relics and stories start over")
+	check.call(Run.unlocked().size() == Data.BUGS.size(), "unlocks do not")
+	arena.set_process(false)
+	Game.data.great_wilds = saved_slot
+	arena.queue_free()
+	arena = null
+	start_adventure("great_wilds")
+	arena.set_process(false)
+	Game.data["unlocked"] = held.unlocked
+	Game.data["abilities"] = held.abilities
+	arena.adv.merge(keep_adv, true)
+
+
 ## The Rootways: its shape, the ways down and back, gates, puzzles, hoards and saving.
 func _under_check(check: Callable, render: bool) -> void:
 	var Under = preload("res://underground.gd")

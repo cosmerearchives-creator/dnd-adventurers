@@ -91,10 +91,14 @@ static func last_world(adv: Dictionary) -> bool:
 
 
 static func foe_health(adv: Dictionary) -> float:
+	if adv.get("worlds", []).has("first_meadow"):
+		return minf(1.0 + 0.07 * (instar(adv) - 1), 1.8)  # one long world, so it grows as you do
 	return FOE_HEALTH[int(adv.get("stage", 1)) - 1]
 
 
 static func foe_damage(adv: Dictionary) -> float:
+	if adv.get("worlds", []).has("first_meadow"):
+		return minf(1.0 + 0.04 * (instar(adv) - 1), 1.4)
 	return FOE_DAMAGE[int(adv.get("stage", 1)) - 1]
 
 
@@ -122,6 +126,11 @@ static func apply(arena) -> void:
 		if int(adv.body[part]) > 0:
 			me.grown[part] = int(adv.body[part])
 	me.speed *= 1.0 + Growth.of(me, "leg")
+	me.relics = adv.get("worn", [])
+	if me.relics.has("plate"):
+		me.max_hp *= 1.2
+	if me.relics.has("tarsus"):
+		me.speed *= 1.12
 	me.hp = me.max_hp * share
 	me.growth = growth(adv)
 

@@ -17,6 +17,7 @@ const Talk = preload("res://talk.gd")
 const Quests = preload("res://quests.gd")
 const Journal = preload("res://journal.gd")
 const Under = preload("res://underground.gd")
+const Legacy = preload("res://legacy.gd")
 const Brain = preload("res://brain.gd")
 const Art = preload("res://art.gd")
 const Bugs = preload("res://bugs.gd")
@@ -613,6 +614,11 @@ func _process(delta: float) -> void:
 			Under.step(self)
 		elif land_finds():
 			Under.look(self)
+		for p in _party():
+			_as(p, func():
+				Legacy.step(self)
+				if me.alive and me.relics.has("moss") and Run.calm(self):
+					me.hp = minf(me.max_hp, me.hp + me.max_hp * 0.02 * delta))
 		_guard_egg(delta)
 		_scent(delta)
 	_update_shots(delta)
@@ -827,6 +833,8 @@ func _crash(a, delta: float) -> void:
 func impair(o, kind: String, seconds: float, from, source: String = "") -> void:
 	var longer: float = Growth.of(from, "melee") if from != null else 0.0
 	seconds *= 1.0 + longer
+	if o.relics.has("hair"):
+		seconds *= 0.5
 	if kind == "root" and o.boss():
 		if longer <= 0.0:
 			return
@@ -1117,6 +1125,8 @@ func hit(a, dmg: float, kb: Vector2, _from) -> void:
 		dmg *= Run.foe_damage(adv)
 	if a.boss():
 		dmg *= Bosses.struck(a, self)
+	if _from != null and _from.relics.has("fang"):
+		dmg *= 1.12
 	if a.marked_t > 0.0 and _from != null and _from.team != a.team:
 		dmg *= 1.25
 	if a.crippled:
@@ -1278,6 +1288,11 @@ func _die(a) -> void:
 	a.hp = 0.0
 	a.burn_t = 0.0
 	if adventure and a.team == 1:
+		for p in party():
+			if p.alive and p.relics.has("nectar"):
+				heal(p, p.max_hp * 0.05)
+		if area in ["first_meadow", Under.KEY] and party().any(func(p): return p.relics.has("nose")):
+			world_state().amber = int(world_state().get("amber", 0)) + (3 if a.elite else 1)
 		if a.camp_slot >= 0:
 			_remember_member(a, world_state())
 		if not a.bred:
@@ -1319,6 +1334,8 @@ func cooldown(id: String, level: int = 1) -> float:
 ## How long a slot takes to come back for this bug, with whatever growth has done to it.
 func recharge(a, slot: int) -> float:
 	var whole: float = cooldown(a.spells[slot], a.levels[slot])
+	if a.relics.has("gland"):
+		whole *= 0.88
 	return whole * (1.0 - Growth.of(a, "head")) if slot == Data.ULTIMATE else whole
 
 
@@ -4809,8 +4826,12 @@ func net_prompt(info: Dictionary) -> void:
 	v.add_child(UI.label(info.title, 44, Color(1.0, 0.62, 0.25), true))
 	if info.sub != "":
 		v.add_child(UI.label(info.sub, 24, Color(0.9, 0.82, 0.8), true))
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var many: bool = info.cards.size() > 5
+	var row: Container = GridContainer.new() if many else HBoxContainer.new()
+	if many:
+		row.columns = 4
+	else:
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(row)
 	var born := Time.get_ticks_msec()
 	for i in info.cards.size():
@@ -4819,8 +4840,10 @@ func net_prompt(info: Dictionary) -> void:
 			if Time.get_ticks_msec() - born > 600:
 				_net_choose(i))
 		card.custom_minimum_size.x = int(info.get("width", 355))
+		if many:
+			card.custom_minimum_size = Vector2(272, 150)
 		row.add_child(card)
-		if c.has("spells"):
+		if c.has("spells") and not many:
 			var column: VBoxContainer = card.get_meta("content").get_child(0)
 			var pic := Control.new()
 			pic.set_script(preload("res://abilitydemo.gd"))

@@ -5,6 +5,7 @@ const UI = preload("res://ui.gd")
 const Quests = preload("res://quests.gd")
 const Town = preload("res://town.gd")
 const Run = preload("res://run.gd")
+const Legacy = preload("res://legacy.gd")
 
 var arena
 
@@ -66,6 +67,21 @@ func _fill(list: VBoxContainer) -> void:
 		list.add_child(UI.label("Finished", 24, Color(0.7, 0.7, 0.65)))
 		for id in finished:
 			list.add_child(UI.label("  " + Quests.LIST[id].name, 20, Color(0.6, 0.65, 0.55)))
+	var relics: Array = arena.adv.get("relics", [])
+	if not relics.is_empty():
+		list.add_child(UI.label("Relics (wear two)", 24, Color(0.75, 0.9, 0.6)))
+		for id in relics:
+			var b := UI.button("", func(): pass, 56)
+			b.add_theme_font_size_override("font_size", 22)
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.set_meta("relic", id)
+			b.pressed.connect(func():
+				Legacy.wear(arena, id)
+				for other in list.get_children():
+					if other.has_meta("relic"):
+						_name_relic(other))
+			_name_relic(b)
+			list.add_child(b)
 	if list.get_child_count() == 0:
 		list.add_child(UI.label("Nothing yet. Visit a village and talk to its people.", 24, Color(0.9, 0.9, 0.85), true))
 
@@ -77,6 +93,12 @@ func _entry(list: VBoxContainer, id: String, title: String, line: String, to: Ve
 	b.add_theme_font_size_override("font_size", 22)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	list.add_child(b)
+
+
+func _name_relic(b: Button) -> void:
+	var id: String = b.get_meta("relic")
+	var relic: Dictionary = Legacy.RELICS[id]
+	b.text = "%s%s: %s" % ["[worn] " if arena.adv.get("worn", []).has(id) else "", relic.name, relic.desc]
 
 
 ## Follows a quest (or stops), and points the arrow at it.
