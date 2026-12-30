@@ -183,6 +183,14 @@ static func people(village: Dictionary, w: Dictionary) -> Array:
 	add.call("guard", [GUARD_NAMES[1], "clicker", Color(0.75, 0.75, 0.85)], PLACES.guard2)
 	if state(w, village.i) >= 2 and def.kind == "lost":
 		add.call("forager", ["Posy", "snail", Color(1.0, 0.8, 0.9)], PLACES.returned)
+	# Those brought home stay.
+	var quests = load("res://quests.gd")
+	for id in quests.LIST:
+		var tale: Dictionary = quests.LIST[id]
+		for k in tale.stages.size():
+			var stage: Dictionary = tale.stages[k]
+			if stage.kind == "escort" and tale.district == village.i and (quests.done(w, id) or quests.chapter(w, id) > k):
+				add.call("home", stage.who, Vector2(-120.0 + 75.0 * k + (40.0 if tale.get("main", false) else 0.0), 90.0))
 	if trader_village(w) == village.i:
 		add.call("trader", TRADER, TRADER_AT)
 	return out

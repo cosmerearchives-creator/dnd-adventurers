@@ -8,6 +8,8 @@ const ModelSkin = preload("res://modelskin.gd")
 const Ecology = preload("res://ecology.gd")
 const Discovery3D = preload("res://discovery3d.gd")
 const Town3D = preload("res://town3d.gd")
+const Quests3D = preload("res://quests3d.gd")
+var quests: RefCounted
 var towns: RefCounted
 var finds: RefCounted
 const S := 0.02
@@ -87,6 +89,9 @@ func build(v, the_land: Dictionary) -> void:
 	if land.has("towns"):
 		towns = Town3D.new()
 		towns.build(v, kit, land)
+	if land.has("quests"):
+		quests = Quests3D.new()
+		quests.build(v, kit, land)
 
 
 ## One giant to a stretch of country, standing on a boulder that has no spire.
@@ -226,6 +231,8 @@ func follow(resident: Array, at: Vector2, is_close: bool) -> void:
 		finds.follow(at, is_close, view.arena.time)
 	if towns:
 		towns.follow(at, is_close)
+	if quests:
+		quests.follow(at, is_close)
 	var reach := Vector2(1100, 1000) if is_close else Vector2(750, 550)
 	var keys: Array = World.Maps.chunks_in(Rect2(at - reach, reach * 2))
 	if resident != far:

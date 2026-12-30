@@ -304,6 +304,9 @@ func _draw() -> void:
 		_minimap(a, Vector2(s.x - MAP_SIZE.x - 14, pr.end.y + 10))
 		if a.land_finds():
 			_guide(a, s)
+			var tracked: String = a.world_state().get("tracked", "")
+			if tracked != "" and a.Quests.LIST.has(tracked) and not a.Quests.done(a.world_state(), tracked):
+				_text(Vector2(18, y + 60), a.Quests.goal_line(a.area_def(), a.world_state(), a.area, tracked), 17, Color(0.8, 1.0, 0.8), 620, HORIZONTAL_ALIGNMENT_LEFT)
 			var mr := map_rect()
 			_text(Vector2(mr.position.x, mr.end.y + 40), "Amber %d" % int(a.world_state().get("amber", 0)), 17, Color(1.0, 0.82, 0.4), mr.size.x)
 		if a.banner_t > 0.0:

@@ -78,6 +78,12 @@ func populate(arena, key: Vector2i) -> Array:
 	var out: Array = []
 	if box.size.x < 100 or box.size.y < 100:
 		return out
+	var lively := 1.0  # a district whose story is finished has its creatures back
+	if arena.has_method("world_state") and land.has("quests"):
+		var w: Dictionary = arena.world_state()
+		var here: int = World.First.district(box.get_center())
+		if w.get("quest", {}).get(["vale", "honey", "thistle", "heights"][here], {}).get("done", false):
+			lively = 1.6
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("life %d %d %d" % [int(arena.adv.get("seed", 0)), key.x, key.y])
 	var district: int = World.First.district(box.get_center())
@@ -85,7 +91,7 @@ func populate(arena, key: Vector2i) -> Array:
 		return box.position + Vector2(rng.randf(), rng.randf()) * box.size
 	var solid := obstacles(land, box)
 	var add := func(kind: String, p: Vector2, count: int, spread: float) -> void:
-		for i in maxi(1, int(round(count * crowd))):
+		for i in maxi(1, int(round(count * crowd * lively))):
 			var home: Vector2 = p + Vector2(rng.randf_range(-spread, spread), rng.randf_range(-spread, spread))
 			var roll := rng.randf()
 			if kind in FLYERS or clear_of(solid, home):

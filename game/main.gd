@@ -5478,6 +5478,7 @@ func _first_meadow_test() -> void:
 	await _meadow_life_check(land, check, render)
 	await _discovery_check(land, check, render)
 	await _town_check(land, check, render)
+	await _quest_check(check, render)
 	arena.load_area("warren", "", Vector2(0,-480))
 	arena.travel_to = "n"
 	arena._process(0.033)
@@ -5663,6 +5664,163 @@ func _discovery_check(land: Dictionary, check: Callable, render: bool) -> void:
 
 
 ## Villages: where they stand, talking, services, their troubles and what is saved.
+## Every story and request, start to finish, then the journal and a save.
+func _quest_check(check: Callable, render: bool) -> void:
+	var Quests = preload("res://quests.gd")
+	var Town = preload("res://town.gd")
+	var World = preload("res://world.gd")
+	var clashes := 0
+	for n in 40:
+		World.prepare(n * 977 + 3, true)
+		var one: Dictionary = World.AREAS.first_meadow
+		for id in one.quests:
+			for spot in one.quests[id]:
+				for p in spot.get("points", []) + ([spot.at] if spot.has("at") else []):
+					for f in one.f:
+						if (f.t == "rock" and p.distance_to(f.p) < f.r + 20.0) or (f.t in ["pit", "high"] and f.box.has_point(p)):
+							clashes += 1
+	World.prepare(int(arena.adv.seed), true)
+	var land: Dictionary = arena.area_def()
+	check.call(clashes == 0, "in 40 layouts no quest spot is inside something (%d)" % clashes)
+	var w: Dictionary = arena.world_state()
+	for key in ["quest", "tracked", "town", "amber", "silk", "lost"]:
+		w.erase(key)
+	w.found = []
+	w.cleared = []
+	arena.adv.jelly = 0
+	var go := func(p: Vector2):
+		for a in arena.actors:
+			if a.team != 0:
+				a.alive = false
+		if arena.paused:
+			arena.toggle_pause()
+		arena.me.pos = p
+		arena.me.placed = false
+		arena.cam.position = p
+		arena.map.follow(p)
+		arena._stir(0.3)
+		arena.me.pos = p
+		arena.me.placed = false
+		Quests.step(arena, 0.1)
+	var page := func(): return arena.pause_layer.get_child(0)
+	var talk := func(village: int, role: String):
+		go.call(land.towns[village].at + Vector2(0, 260))
+		arena.town_left = false
+		for one in Town.people(land.towns[village], w):
+			if one.role == role:
+				go.call(one.at + Vector2(0, 30))
+		Town.step(arena, 0.1)
+		await get_tree().process_frame
+		if arena.overlay != "talk":
+			return false
+		page.call().t = 1.0
+		return arena.talk_ref.role == role
+	check.call(not Quests.open(w, "vale"), "a district's story waits for its village's trouble")
+	check.call(Quests.dormant(w, "quest vale 1"), "and its camps are not there yet")
+	w.town = {"0": 2, "1": 2, "2": 2, "3": 2}
+	for id in Quests.LIST:
+		var def: Dictionary = Quests.LIST[id]
+		if def.giver.is_empty():
+			continue
+		for s in def.stages.size():
+			var stage: Dictionary = def.stages[s]
+			var spot: Dictionary = land.quests[id][s]
+			if not await talk.call(def.giver[0], def.giver[1]):
+				check.call(false, "%s: nobody to ask" % id)
+				break
+			page.call().take_quest()
+			check.call(Quests.of(w, id).get("on", false) and Quests.chapter(w, id) == s and w.tracked == id, "%s %d taken on and followed" % [id, s])
+			page.call().t = 1.0
+			page.call().finish_quest()
+			check.call(Quests.chapter(w, id) == s and not Quests.done(w, id), "%s %d cannot be turned in early" % [id, s])
+			match stage.kind:
+				"points":
+					for p in spot.points:
+						go.call(p)
+				"found":
+					for one in stage.ids:
+						w.found.append(one)
+				"camp", "escort":
+					if spot.has("camp"):
+						go.call(spot.at + Vector2(0, 500))
+						arena.map.follow(spot.at)
+						var camp: String = "first_meadow#%d" % spot.camp
+						check.call(not Quests.dormant(w, "quest %s %d" % [id, s]), "%s: its foes are out" % id)
+						w.cleared.append(camp)
+					if stage.kind == "escort":
+						go.call(spot.at)
+						check.call(Quests.of(w, id).get("with", false), "%s: they follow" % id)
+						var home: Vector2 = land.towns[def.district].at
+						var walker: Vector2 = spot.at
+						for n in 900:
+							var at: Array = Quests.of(w, id).at if Quests.of(w, id).has("at") else [walker.x, walker.y]
+							walker = Vector2(at[0], at[1])
+							if Quests.of(w, id).get("home", false):
+								break
+							arena.me.pos = walker + walker.direction_to(home) * 150.0
+							Quests.step(arena, 0.1)
+						check.call(Quests.of(w, id).get("home", false), "%s: brought home" % id)
+			check.call(await talk.call(def.giver[0], def.giver[1]), "%s: back to the %s" % [id, def.giver[1]])
+			var amber := int(w.get("amber", 0))
+			page.call().finish_quest()
+			check.call((Quests.done(w, id) or Quests.chapter(w, id) == s + 1) and int(w.amber) == amber + int(stage.reward[2]), "%s %d pays" % [id, s])
+			page.call().t = 1.0
+			page.call().finish_quest()
+			check.call(int(w.amber) == amber + int(stage.reward[2]), "%s %d pays once" % [id, s])
+	check.call(range(4).all(func(d): return Quests.restored(w, d)), "all four districts bloom again")
+	# The hidden chain.
+	w.erase("quest")
+	w.found = []
+	go.call(land.towns[0].at + Vector2(0, 500))
+	check.call(Quests.of(w, "carvings").is_empty(), "no carvings before a puzzle is solved")
+	w.found = ["puzzle 0"]
+	go.call(land.towns[0].at + Vector2(0, 500))
+	for s in 3:
+		check.call(Quests.of(w, "carvings").get("on", false) and Quests.chapter(w, "carvings") == s, "carving %d" % s)
+		go.call(land.quests.carvings[s].points[0])
+	check.call(Quests.done(w, "carvings"), "the hidden chain ends in its reward")
+	# The journal.
+	w.quest = {}
+	w.tracked = ""
+	w.found = ["town 0"]
+	w.town = {"0": 2}
+	go.call(land.towns[0].at + Vector2(0, 600))
+	arena.open_journal()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check.call(arena.overlay == "journal" and get_viewport().gui_get_focus_owner() != null, "the journal opens with something to press")
+	check.call(Quests.journal(w).has("vale") and Quests.journal(w).has("nectar") and not Quests.journal(w).has("honey"), "it lists what this village offers")
+	if render:
+		await _shot("journal")
+	page.call().follow_quest("nectar", Quests.target(land, w, arena.area, "nectar"))
+	check.call(not arena.paused and w.tracked == "nectar" and w.guide.size() == 2, "pressing a quest follows it")
+	var saved = JSON.parse_string(JSON.stringify(w))
+	Quests.accept(saved, "nectar")
+	saved.quest.nectar.n = [0.0]
+	check.call(Quests.goal_line(land, saved, arena.area, "nectar").ends_with("(1/3)") and Quests.target(land, saved, arena.area, "nectar") == land.quests.nectar[0].points[1], "progress survives saving")
+	if render:
+		w.quest = {"vale": {"s": 0, "on": true}}
+		go.call(land.quests.vale[0].points[0] + Vector2(0, 120))
+		for mode in 3:
+			arena.bloom_camera = mode
+			for frame in 20:
+				await get_tree().process_frame
+			await _shot("quest_spring_%d" % mode)
+		arena.bloom_camera = 1
+		w.quest = {"vale": {"s": 1, "on": true, "with": true, "at": [land.towns[0].at.x, land.towns[0].at.y + 150.0]}, "nectar": {"s": 0, "done": true}}
+		w.quest.honey = {"s": 1, "done": true}
+		go.call(land.towns[0].at + Vector2(0, 300))
+		for frame in 30:
+			await get_tree().process_frame
+		await _shot("quest_escort")
+		w.quest = {"vale": {"s": 1, "done": true}}
+		for frame in 30:
+			await get_tree().process_frame
+		await _shot("quest_bloom")
+		arena.bloom_camera = 0
+	w.erase("quest")
+
+
 func _town_check(_old: Dictionary, check: Callable, render: bool) -> void:
 	var Town = preload("res://town.gd")
 	var World = preload("res://world.gd")

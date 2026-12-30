@@ -14,6 +14,8 @@ const Discovery = preload("res://discovery.gd")
 const WorldMap = preload("res://worldmap.gd")
 const Town = preload("res://town.gd")
 const Talk = preload("res://talk.gd")
+const Quests = preload("res://quests.gd")
+const Journal = preload("res://journal.gd")
 const Brain = preload("res://brain.gd")
 const Art = preload("res://art.gd")
 const Bugs = preload("res://bugs.gd")
@@ -605,6 +607,7 @@ func _process(delta: float) -> void:
 		_visit()
 		Discovery.step(self)
 		Town.step(self, delta)
+		Quests.step(self, delta)
 		_guard_egg(delta)
 		_scent(delta)
 	_update_shots(delta)
@@ -2261,6 +2264,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			try_molt()
 		elif event.physical_keycode == KEY_M:
 			open_world_map()
+		elif event.physical_keycode == KEY_J:
+			open_journal()
 	elif event is InputEventJoypadButton and event.pressed:
 		touch_mode = false
 		pad_mode = true
@@ -2400,6 +2405,7 @@ func _client_menu(v: VBoxContainer) -> void:
 	v.add_child(UI.button("Resume", toggle_pause))
 	if land_finds():
 		v.add_child(UI.button("World Map", open_world_map))
+		v.add_child(UI.button("Quest Journal", open_journal))
 	var snd := UI.button("Sound: %s" % ("on" if Game.data.sound else "off"), func():
 		Game.data.sound = not Game.data.sound
 		Game.save()
@@ -2418,7 +2424,7 @@ func open_menu() -> void:
 	pause_layer.layer = 10
 	add_child(pause_layer)
 	if overlay != "":
-		var page: Control = Talk.new() if overlay == "talk" else WorldMap.new() if overlay == "map" else Cocoon.new() if overlay in ["cocoon","twist"] else Molt.new() if overlay == "molt" else (PartPicker.new() if overlay == "parts" else Visit.new())
+		var page: Control = Journal.new() if overlay == "journal" else Talk.new() if overlay == "talk" else WorldMap.new() if overlay == "map" else Cocoon.new() if overlay in ["cocoon","twist"] else Molt.new() if overlay == "molt" else (PartPicker.new() if overlay == "parts" else Visit.new())
 		page.arena = self
 		pause_layer.add_child(page)
 		page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -2507,6 +2513,15 @@ func _draw_ground(c: CanvasItem, view: Rect2) -> void:
 	if land_finds():
 		Discovery.draw_floor(c, World.AREAS[area], world_state(), view)
 		Town.draw_floor(c, World.AREAS[area], world_state(), view)
+		for mark in Quests.marks(World.AREAS[area], world_state()):
+			if view.grow(100.0).has_point(mark.at):
+				if mark.done:
+					for i in 6:
+						c.draw_circle(mark.at + Vector2.from_angle(TAU * i / 6.0) * 17.0, 11.0, Color(1.0, 0.8, 0.45))
+					c.draw_circle(mark.at, 10.0, Color(1.0, 0.95, 0.6))
+				else:
+					c.draw_circle(mark.at, 30.0, Color(0.25, 0.18, 0.1, 0.8))
+					c.draw_arc(mark.at, 38.0 + sin(time * 3.0) * 4.0, 0.0, TAU, 24, Color(0.7, 1.0, 0.75, 0.8), 3.0)
 
 
 func _draw() -> void:
@@ -2541,6 +2556,14 @@ func _draw() -> void:
 		if view3d == null:
 			Discovery.draw_standing(self, World.AREAS[area], world_state(), view, time)
 		Town.draw_people(self, World.AREAS[area], world_state(), view, time, me.pos, view3d == null)
+		var walkers: Array = Quests.wanderers(World.AREAS[area], world_state())
+		for one in walkers:
+			if view.grow(120.0).has_point(one.at):
+				if Town.Critters.has():
+					Town._person(self, Bugs, one, one.at.angle_to_point(me.pos))
+				draw_set_transform(Vector2.ZERO)
+				if view3d == null:
+					draw_string(ThemeDB.fallback_font, one.at - Vector2(100, 34), one.name, HORIZONTAL_ALIGNMENT_CENTER, 200, 15, Color(0.85, 1.0, 0.85))
 	var order := actors.filter(func(a): return a.alive and view.has_point(a.pos))
 	order.sort_custom(func(a, b): return a.pos.y < b.pos.y)
 	for a in order:
@@ -2775,6 +2798,8 @@ func _spawn_camp(n: int) -> void:
 	var id := World.camp_id(area, n)
 	if world_state().cleared.has(id):
 		return
+	if area == "first_meadow" and camp.size() > 3 and Quests.dormant(world_state(), str(camp[3])):
+		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("%s %d" % [id, int(adv.get("seed", 0))])
 	var members: Array = []
@@ -2794,6 +2819,15 @@ func _spawn_camp(n: int) -> void:
 			member.hp *= 2.2
 			member.max_hp *= 2.2
 			member.speed *= 1.1
+	if camp.size() > 3 and str(camp[3]).begins_with("quest "):
+		var stage: Dictionary = Quests.LIST[str(camp[3]).get_slice(" ", 1)].stages[int(str(camp[3]).get_slice(" ", 2))]
+		if stage.has("beast"):
+			var chief = members[0]
+			chief.elite = true
+			chief.title = stage.beast
+			chief.hp *= 2.6
+			chief.max_hp *= 2.6
+			chief.speed *= 1.1
 	if n in def.get("elites",[]):
 		for leader in members:
 			if Wildlife.species.has(leader.kind):
@@ -3469,6 +3503,16 @@ func open_talk(village: Dictionary, one: Dictionary) -> void:
 	toggle_pause()
 
 
+func open_journal() -> void:
+	if not land_finds() or end_t >= 0.0 or (paused and overlay not in ["", "map"]):
+		return
+	overlay = "journal"
+	if paused:
+		open_menu()
+	else:
+		toggle_pause()
+
+
 ## Marks a village as visited, which makes it somewhere you can travel back to.
 func note_visit(id: String, title: String) -> void:
 	var w := world_state()
@@ -3531,6 +3575,7 @@ func move_party(to: Vector2) -> void:
 	cam.position = _camera_spot()
 	fade = 1.0
 	burrow_used = true
+	Quests.bring(world_state(), to)
 	stir_t = 0.0
 	_stir(0.3)
 	Run.save(self)
@@ -4029,7 +4074,7 @@ func _net_adventure(peer: int, focus) -> Dictionary:
 	if net_tick % 20 == peer % 20 or not net_sent_world.has(peer) or net_sent_world[peer] != area:
 		net_sent_world[peer] = area
 		var w: Dictionary = world_state()
-		out["w"] = {"used": w.used, "chests": w.chests, "petals": w.petals, "fed": int(w.fed), "boss": w.boss, "fog": w.fog, "seen": w.seen, "found": w.get("found", []), "town": w.get("town", {}), "amber": w.get("amber", 0), "clock": w.get("clock", 0.0), "silk": w.get("silk", []), "lost": w.get("lost", false),
+		out["w"] = {"used": w.used, "chests": w.chests, "petals": w.petals, "fed": int(w.fed), "boss": w.boss, "fog": w.fog, "seen": w.seen, "found": w.get("found", []), "town": w.get("town", {}), "amber": w.get("amber", 0), "clock": w.get("clock", 0.0), "silk": w.get("silk", []), "lost": w.get("lost", false), "quest": w.get("quest", {}), "tracked": w.get("tracked", ""), "guide": w.get("guide", []),
 			"husks": w.husks.filter(func(h): return h.area == area), "drops": w.drops.filter(func(d): return d.area == area and int(d.get("who", 0)) == peer),
 			"spot": w.spot, "cleared": w.cleared}
 	if net_tick % 4 == peer % 4 and focus != null:

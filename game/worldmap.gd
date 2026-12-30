@@ -10,7 +10,7 @@ const Run = preload("res://run.gd")
 
 const REACH := 420.0   # how near the cursor must be to pick something
 const MARKS := 8
-const BUTTONS := ["Marker", "Guide me", "Travel", "Close"]
+const BUTTONS := ["Marker", "Guide me", "Travel", "Journal", "Close"]
 
 var arena
 var cursor := Vector2.ZERO
@@ -56,9 +56,9 @@ func _process(delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	var act := ""
 	if event is InputEventKey and event.pressed and not event.echo:
-		act = {KEY_ENTER: "Marker", KEY_SPACE: "Marker", KEY_G: "Guide me", KEY_T: "Travel", KEY_M: "Close"}.get(event.physical_keycode, "")
+		act = {KEY_ENTER: "Marker", KEY_SPACE: "Marker", KEY_G: "Guide me", KEY_T: "Travel", KEY_J: "Journal", KEY_M: "Close"}.get(event.physical_keycode, "")
 	elif event is InputEventJoypadButton and event.pressed:
-		act = {JOY_BUTTON_A: "Marker", JOY_BUTTON_Y: "Guide me", JOY_BUTTON_X: "Travel", JOY_BUTTON_BACK: "Close"}.get(event.button_index, "")
+		act = {JOY_BUTTON_A: "Marker", JOY_BUTTON_Y: "Guide me", JOY_BUTTON_X: "Travel", JOY_BUTTON_RIGHT_SHOULDER: "Journal", JOY_BUTTON_BACK: "Close"}.get(event.button_index, "")
 	if act != "":
 		get_viewport().set_input_as_handled()
 		do(act)
@@ -99,7 +99,10 @@ func do(act: String) -> void:
 			w.marks = marks
 			note = "Marker placed."
 			Run.save(arena)
+		"Journal":
+			arena.open_journal()
 		"Guide me":
+			w.tracked = ""  # your own choice replaces the quest you were following
 			var goal = _picked()
 			if goal == null:
 				goal = {"name": "the spot", "at": cursor}
@@ -158,8 +161,8 @@ func to_world(p: Vector2) -> Vector2:
 
 
 func button_rect(i: int) -> Rect2:
-	var wide := 210.0
-	return Rect2(Vector2(size.x / 2.0 + (i - 2) * (wide + 14.0) + 7.0, size.y - 68.0), Vector2(wide, 56.0))
+	var wide := 180.0
+	return Rect2(Vector2(size.x / 2.0 + (i - 2.5) * (wide + 14.0) + 7.0, size.y - 68.0), Vector2(wide, 56.0))
 
 
 func _known(w: Dictionary, p: Vector2) -> bool:
@@ -238,7 +241,7 @@ func _draw() -> void:
 	draw_arc(c, 11.0, 0, TAU, 20, Color.WHITE, 2.0)
 	for d in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
 		draw_line(c + d * 7.0, c + d * 18.0, Color.WHITE, 2.0)
-	var hint := "Pad: A marker, Y guide, X travel, B close.  Keys: Enter, G, T, M.  Mouse: right click marks."
+	var hint := "Pad: A marker, Y guide, X travel, RB journal, B close.  Keys: Enter, G, T, J, M."
 	_words(Vector2(size.x / 2.0, size.y - 84.0), note if note != "" else hint, 19, Color(1.0, 0.92, 0.7) if note != "" else Color(0.75, 0.78, 0.7), size.x - 40.0)
 	for i in BUTTONS.size():
 		var r := button_rect(i)
