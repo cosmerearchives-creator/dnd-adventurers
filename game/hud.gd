@@ -305,7 +305,7 @@ func _draw() -> void:
 		if a.land_finds():
 			_guide(a, s)
 			var tracked: String = a.world_state().get("tracked", "")
-			if tracked != "" and a.Quests.LIST.has(tracked) and not a.Quests.done(a.world_state(), tracked):
+			if tracked != "" and a.land_finds() and a.Quests.LIST.has(tracked) and not a.Quests.done(a.world_state(), tracked):
 				_text(Vector2(18, y + 60), a.Quests.goal_line(a.area_def(), a.world_state(), a.area, tracked), 17, Color(0.8, 1.0, 0.8), 620, HORIZONTAL_ALIGNMENT_LEFT)
 			var mr := map_rect()
 			_text(Vector2(mr.position.x, mr.end.y + 40), "Amber %d" % int(a.world_state().get("amber", 0)), 17, Color(1.0, 0.82, 0.4), mr.size.x)
@@ -443,7 +443,7 @@ func map_rect() -> Rect2:
 func _guide(a, s: Vector2) -> void:
 	var w: Dictionary = a.world_state()
 	var goal: Array = w.get("guide", [])
-	if goal.is_empty():
+	if goal.is_empty() or a.area == "underroot":  # it points at places up above
 		return
 	var to: Vector2 = Vector2(goal[0], goal[1]) - a.me.pos
 	if to.length() < 150.0:
@@ -487,7 +487,7 @@ func _teammate_arrows(a, team: Array, s: Vector2) -> void:
 
 func _minimap(a, at: Vector2) -> void:
 	var w: Dictionary = a.world_state()
-	var key: String = a.Run.world_key(a.adv)
+	var key: String = "underroot" if a.area == "underroot" else a.Run.world_key(a.adv)
 	var half := World.half(key)
 	var size := World.fog_size(key)
 	if w.fog.length() != size.x * size.y:
@@ -544,10 +544,10 @@ func _minimap(a, at: Vector2) -> void:
 	var way: Vector2 = a.me.look
 	draw_colored_polygon(PackedVector2Array([me_at + way * 10.0, me_at + way.rotated(2.4) * 8.0, me_at + way.rotated(-2.4) * 8.0]), Color.BLACK)
 	draw_colored_polygon(PackedVector2Array([me_at + way * 7.5, me_at + way.rotated(2.4) * 5.5, me_at + way.rotated(-2.4) * 5.5]), Color(0.45, 0.75, 1.0))
-	_text(at + Vector2(0, MAP_SIZE.y + 20), "%ss %d/%d" % [World.GOAL[key][0].capitalize(), w.petals, World.PETALS_NEEDED], 17, GOAL_COLOR[key].lightened(0.3), MAP_SIZE.x)
+	_text(at + Vector2(0, MAP_SIZE.y + 20), "%ss %d/%d" % [World.GOAL[a.Run.world_key(a.adv)][0].capitalize(), w.petals, World.PETALS_NEEDED], 17, GOAL_COLOR[a.Run.world_key(a.adv)].lightened(0.3), MAP_SIZE.x)
 
 
-const GOAL_COLOR := {"first_meadow": Color("ff94bb"), "bloom": Color(1.0, 0.55, 0.75), "ember": Color(1.0, 0.6, 0.25), "hollows": Color(0.45, 0.9, 0.8),
+const GOAL_COLOR := {"underroot": Color(0.45, 0.95, 0.8), "first_meadow": Color("ff94bb"), "bloom": Color(1.0, 0.55, 0.75), "ember": Color(1.0, 0.6, 0.25), "hollows": Color(0.45, 0.9, 0.8),
 	"windshelf": Color(0.8, 0.95, 1.0), "stampede":Color("ffab59"), "colony":Color("ffd952"), "thorn":Color("da92ff"), "fen":Color("b9fff2"), "reach": Color("7dfbe0"), "depths": Color("e9c3ff"), "yard": Color(1.0, 0.95, 0.4)}
 
 

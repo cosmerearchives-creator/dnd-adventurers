@@ -5479,6 +5479,9 @@ func _first_meadow_test() -> void:
 	await _discovery_check(land, check, render)
 	await _town_check(land, check, render)
 	await _quest_check(check, render)
+	await _under_check(check, render)
+	arena.bloom_camera = 2  # the screenshots above move it; this is about it being remembered
+	arena._snapshot_camps()
 	arena.load_area("warren", "", Vector2(0,-480))
 	arena.travel_to = "n"
 	arena._process(0.033)
@@ -5664,6 +5667,175 @@ func _discovery_check(land: Dictionary, check: Callable, render: bool) -> void:
 
 
 ## Villages: where they stand, talking, services, their troubles and what is saved.
+## The Rootways: its shape, the ways down and back, gates, puzzles, hoards and saving.
+func _under_check(check: Callable, render: bool) -> void:
+	var Under = preload("res://underground.gd")
+	var World = preload("res://world.gd")
+	var bad := 0
+	for n in 40:
+		World.prepare(n * 977 + 3, true)
+		var one: Dictionary = World.AREAS.first_meadow
+		for i in 4:
+			var p: Vector2 = one.ways_down[i]
+			if preload("res://firstmeadow.gd").district(p) != i:
+				bad += 1
+			for feature in one.f:
+				if (feature.t == "rock" and p.distance_to(feature.p) < feature.r + 60.0) or (feature.t in ["pit", "high"] and feature.box.grow(80).has_point(p)):
+					bad += 1
+			for c in one.camps:
+				if Vector2(c[0], c[1]).distance_to(p) < 230.0 and not str(c[3]).begins_with("raid"):
+					bad += 1
+	World.prepare(int(arena.adv.seed), true)
+	check.call(bad == 0, "in 40 layouts every district has a clear way down (%d)" % bad)
+	# Every chamber can be walked to, except what a gate keeps.
+	var reach := func(open: Array) -> Array:
+		var shut: Array = Under.GATES.keys().filter(func(id): return not open.has(id)).map(func(id): return Under.gate_line(id))
+		var seen := {}
+		var todo: Array = [Vector2i((Under.CHAMBERS.shaft0.at / 40.0).round())]
+		seen[todo[0]] = true
+		while not todo.is_empty():
+			var c: Vector2i = todo.pop_back()
+			for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				var next: Vector2i = c + d
+				var p := Vector2(next) * 40.0
+				if seen.has(next) or Under.field(p) > -30.0:
+					continue
+				if shut.any(func(l): return Geometry2D.get_closest_point_to_segment(p, l[0], l[1]).distance_to(p) < 45.0):
+					continue
+				seen[next] = true
+				todo.append(next)
+		return Under.CHAMBERS.keys().filter(func(id): return seen.has(Vector2i((Under.CHAMBERS[id].at / 40.0).round())))
+	var open_rooms: Array = reach.call([])
+	check.call(open_rooms.size() == Under.CHAMBERS.size() - 2 and not open_rooms.has("vault1") and not open_rooms.has("vault2"), "all but the two shut vaults can be reached (%d)" % open_rooms.size())
+	check.call(reach.call(["vault1", "vault2", "shortcut"]).size() == Under.CHAMBERS.size(), "with the gates open, all of it")
+	var w: Dictionary = arena.world_state()
+	for key in ["gates", "levers", "fogs"]:
+		w.erase(key)
+	w.found = []
+	w.cleared = []
+	w.chests = []
+	w.amber = 0
+	var clear_foes := func():
+		for a in arena.actors:
+			if a.team != 0:
+				a.alive = false
+	var go := func(p: Vector2):
+		clear_foes.call()
+		arena.adv.prizes = []
+		if arena.paused:
+			arena.toggle_pause()
+		arena.me.alive = true
+		arena.me.hp = arena.me.max_hp
+		arena.me.pos = p
+		arena.me.placed = false
+		arena.cam.position = p
+		arena.map.follow(p)
+		arena._stir(0.3)
+		arena.me.pos = p
+		arena.me.placed = false
+	var ticks := func(n: int):
+		for i in n:
+			await get_tree().process_frame
+	var meadow_land: Dictionary = arena.area_def()
+	arena.set_process(true)  # this one is played, not stepped by hand
+	go.call(meadow_land.ways_down[0] + Vector2(0, 200))
+	await ticks.call(3)
+	check.call(w.found.has("deep 0"), "coming near notices the way down")
+	var meadow_fog: String = w.fog
+	check.call(meadow_fog.count("1") > 0, "the meadow map is uncovered")
+	go.call(meadow_land.ways_down[0])
+	await ticks.call(4)
+	check.call(arena.area == "underroot", "stepping in goes down")
+	if arena.area != "underroot":
+		arena.set_process(false)
+		return
+	check.call(arena.me.pos.distance_to(Under.CHAMBERS.shaft0.at) < 200.0, "into the district's own shaft")
+	await ticks.call(4)
+	check.call(arena.area == "underroot", "and does not bounce straight back")
+	check.call(w.fog.length() == World.fog_size("underroot").x * World.fog_size("underroot").y and w.fogs.first_meadow == meadow_fog, "its map is kept apart")
+	check.call(arena.can_switch_camera() == (arena.view3d != null), "all three views below")
+	go.call(Under.CHAMBERS.roots.at + Vector2(0, -900))
+	await ticks.call(3)
+	check.call(Under.field(arena.me.pos) <= 0.0, "nothing gets through the rock")
+	var gate: Array = Under.gate_line("vault1")
+	var mid: Vector2 = gate[0].lerp(gate[1], 0.5)
+	go.call(mid)
+	await ticks.call(3)
+	check.call(arena.me.pos.distance_to(mid) > 20.0, "a shut gate holds")
+	check.call(arena.map.blocked(mid - Vector2(0, 0) + (Under.CHAMBERS.silk.at - mid).normalized() * 90.0, mid + (Under.CHAMBERS.vault1.at - mid).normalized() * 90.0) or not arena.map.features.any(func(x): return x.has("gate")), "and stops shots")
+	# The glowcaps, wrong then right.
+	var caps: Array = Under.CAPS.duplicate()
+	caps.sort_custom(func(a, b): return a.pips < b.pips)
+	go.call(caps[2].at)
+	await ticks.call(3)
+	check.call(not Under.opened(w, "vault1"), "a wrong cap opens nothing")
+	for cap in caps:
+		go.call(cap.at)
+		await ticks.call(3)
+	check.call(Under.opened(w, "vault1"), "the glowcaps open their vault")
+	for i in Under.LEVERS.size():
+		go.call(Under.LEVERS[i].at)
+		await ticks.call(3)
+	check.call(Under.opened(w, "shortcut") and Under.opened(w, "vault2"), "the levers open the shortcut and the second vault")
+	go.call(mid)
+	await ticks.call(3)
+	check.call(arena.me.pos.distance_to(mid) < 40.0, "the way is clear once open")
+	# Hoards: unguarded ones open, guarded ones wait for their master.
+	var amber := int(w.get("amber", 0))
+	go.call(Vector2.ZERO)
+	await ticks.call(3)
+	check.call(w.chests.has("deep island") and int(w.amber) == amber + 40, "the island hoard pays in amber")
+	var land: Dictionary = arena.area_def()
+	for hoard in Under.HOARDS:
+		go.call(hoard.lair + Vector2(0, 300))
+		arena.map.follow(hoard.lair)
+		var n: int = land.camps.find(land.camps.filter(func(c): return c[3] == hoard.id)[0])
+		arena._spawn_camp(n)
+		var chief: Array = arena.actors.filter(func(a): return a.alive and a.title == hoard.name)
+		check.call(not chief.is_empty(), "%s waits in its lair" % hoard.name)
+		go.call(hoard.at)
+		await ticks.call(2)
+		check.call(not w.chests.has(hoard.id), "%s: the hoard is guarded" % hoard.name)
+		w.cleared.append("underroot#%d" % n)
+		go.call(hoard.at)
+		await ticks.call(3)
+		check.call(w.chests.has(hoard.id), "%s: beaten, the hoard opens" % hoard.name)
+		if arena.paused:
+			arena.toggle_pause()
+	go.call(Vector2(230, 250))
+	await ticks.call(3)
+	check.call(arena.me.slow_t > 0.0, "wading the lake is slow")
+	var saved = JSON.parse_string(JSON.stringify(w))
+	check.call(Under.opened(saved, "vault1") and saved.at == "underroot" and saved.fogs.has("first_meadow"), "it all survives saving")
+	if render:
+		var spots := {"mushrooms": Vector2(0, 260), "lake": Vector2(0, 400), "silk": Vector2(120, 250), "ants": Vector2(0, 250), "shaft0": Vector2(0, 80)}
+		for id in spots:
+			go.call(Under.CHAMBERS[id].at + spots[id])
+			arena.me.facing = Vector2.UP
+			arena.me.look = Vector2.UP
+			for mode in 3:
+				arena.bloom_camera = mode
+				arena.banner_t = 0.0
+				for frame in 30:
+					clear_foes.call()
+					arena.me.hp = arena.me.max_hp
+					await get_tree().process_frame
+				print("FIRST under %s %d fps %d tris %d" % [id, mode, Engine.get_frames_per_second(), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
+				await _shot("under_%s_%d" % [id, mode])
+		arena.bloom_camera = 0
+	# Up by a different shaft: a shortcut across the meadow.
+	go.call(Under.CHAMBERS.shaft3.at + Vector2(0, -135))
+	await ticks.call(4)
+	check.call(arena.area == "first_meadow", "climbing out")
+	if arena.area == "first_meadow":
+		check.call(arena.me.pos.distance_to(meadow_land.ways_down[3]) < 320.0, "comes up in the far district")
+		await ticks.call(3)
+		check.call(arena.area == "first_meadow" and w.fog.count("1") >= meadow_fog.count("1"), "with the meadow map as it was")
+	w.erase("gates")
+	w.erase("levers")
+	arena.set_process(false)
+
+
 ## Every story and request, start to finish, then the journal and a save.
 func _quest_check(check: Callable, render: bool) -> void:
 	var Quests = preload("res://quests.gd")

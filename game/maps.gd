@@ -1181,6 +1181,8 @@ func burning(p: Vector2, soon: bool = false, fixed_only: bool = false) -> bool:
 
 ## Is a wall standing right now? Permanent walls always are.
 func standing(f: Dictionary) -> bool:
+	if f.get("open", false):
+		return false  # a gate that has been opened
 	if f.has("wood"):
 		return f.wood > 0
 	if not f.has("period"):

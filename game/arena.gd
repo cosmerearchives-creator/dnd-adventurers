@@ -16,6 +16,7 @@ const Town = preload("res://town.gd")
 const Talk = preload("res://talk.gd")
 const Quests = preload("res://quests.gd")
 const Journal = preload("res://journal.gd")
+const Under = preload("res://underground.gd")
 const Brain = preload("res://brain.gd")
 const Art = preload("res://art.gd")
 const Bugs = preload("res://bugs.gd")
@@ -608,6 +609,10 @@ func _process(delta: float) -> void:
 		Discovery.step(self)
 		Town.step(self, delta)
 		Quests.step(self, delta)
+		if area == Under.KEY:
+			Under.step(self)
+		elif land_finds():
+			Under.look(self)
 		_guard_egg(delta)
 		_scent(delta)
 	_update_shots(delta)
@@ -2125,7 +2130,7 @@ const PAD_BUTTONS := [JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_B, JOY_BUTTON_LEFT_
 var bloom_camera := 0
 
 func can_switch_camera() -> bool:
-	return adventure and area in ["bloom", "first_meadow"] and view3d != null
+	return adventure and area in ["bloom", "first_meadow", "underroot"] and view3d != null
 
 func camera_mode() -> int:
 	return bloom_camera if can_switch_camera() else 0
@@ -2510,6 +2515,8 @@ func _draw_ground(c: CanvasItem, view: Rect2) -> void:
 					_draw_cone(c, bug.pos, bug.facing, ab.range, ab.get("half", MELEE_HALF), Color(danger, 0.4))
 				elif ab.kind == "shot":
 					c.draw_line(bug.pos, bug.pos + bug.facing * ab.range, danger, 3)
+	if adventure and area == Under.KEY:
+		Under.draw_floor(c, self, view)
 	if land_finds():
 		Discovery.draw_floor(c, World.AREAS[area], world_state(), view)
 		Town.draw_floor(c, World.AREAS[area], world_state(), view)
@@ -2714,6 +2721,14 @@ func world_state() -> Dictionary:
 func load_area(key: String, from_side: String, at: Vector2 = Vector2.INF, hurt: float = 0.0) -> void:
 	var w := world_state()
 	_snapshot_camps()
+	if World.large(key):
+		var mapped: String = w.get("fog_of", Run.world_key(adv))
+		if mapped != key:
+			var fogs: Dictionary = w.get("fogs", {})
+			fogs[mapped] = w.fog
+			w.fog = fogs.get(key, "")
+			w.fogs = fogs
+			w.fog_of = key
 	area = key
 	travel_to = ""
 	link_to = {}
@@ -2828,6 +2843,13 @@ func _spawn_camp(n: int) -> void:
 			chief.hp *= 2.6
 			chief.max_hp *= 2.6
 			chief.speed *= 1.1
+	if def.get("chiefs", {}).has(n):
+		var chief = members[0]
+		chief.elite = true
+		chief.title = def.chiefs[n][0]
+		chief.hp *= def.chiefs[n][1]
+		chief.max_hp *= def.chiefs[n][1]
+		chief.speed *= 1.1
 	if n in def.get("elites",[]):
 		for leader in members:
 			if Wildlife.species.has(leader.kind):
@@ -3104,6 +3126,9 @@ func _open(chest: Dictionary) -> void:
 			for p in _party():
 				_as(p, func(): adv.shells = int(adv.shells) + 1)
 			banner = "A spare shell!"
+		"amber":
+			banner = "A hoard of amber!"
+			w.amber = int(w.get("amber", 0)) + 40
 		"xp":
 			banner = "A cache of experience!"
 			_add_xp(30)
@@ -4074,7 +4099,7 @@ func _net_adventure(peer: int, focus) -> Dictionary:
 	if net_tick % 20 == peer % 20 or not net_sent_world.has(peer) or net_sent_world[peer] != area:
 		net_sent_world[peer] = area
 		var w: Dictionary = world_state()
-		out["w"] = {"used": w.used, "chests": w.chests, "petals": w.petals, "fed": int(w.fed), "boss": w.boss, "fog": w.fog, "seen": w.seen, "found": w.get("found", []), "town": w.get("town", {}), "amber": w.get("amber", 0), "clock": w.get("clock", 0.0), "silk": w.get("silk", []), "lost": w.get("lost", false), "quest": w.get("quest", {}), "tracked": w.get("tracked", ""), "guide": w.get("guide", []),
+		out["w"] = {"used": w.used, "chests": w.chests, "petals": w.petals, "fed": int(w.fed), "boss": w.boss, "fog": w.fog, "seen": w.seen, "found": w.get("found", []), "town": w.get("town", {}), "amber": w.get("amber", 0), "clock": w.get("clock", 0.0), "silk": w.get("silk", []), "lost": w.get("lost", false), "quest": w.get("quest", {}), "tracked": w.get("tracked", ""), "guide": w.get("guide", []), "gates": w.get("gates", []), "levers": w.get("levers", []),
 			"husks": w.husks.filter(func(h): return h.area == area), "drops": w.drops.filter(func(d): return d.area == area and int(d.get("who", 0)) == peer),
 			"spot": w.spot, "cleared": w.cleared}
 	if net_tick % 4 == peer % 4 and focus != null:

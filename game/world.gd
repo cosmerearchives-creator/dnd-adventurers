@@ -319,6 +319,9 @@ static func prepare(run_seed: int, wilds := false) -> void:
 		load("res://discovery.gd").place(AREAS.first_meadow, run_seed)
 		load("res://town.gd").place(AREAS.first_meadow, run_seed)
 		load("res://quests.gd").place(AREAS.first_meadow, run_seed)
+		var Under = load("res://underground.gd")
+		AREAS.underroot = Under.build(run_seed)
+		Under.entrances(AREAS.first_meadow, AREAS.underroot, run_seed)
 		return
 	AREAS.bloom = _bloom(run_seed)
 	AREAS.ember = _ember(run_seed)
@@ -847,6 +850,9 @@ static func draw_ground(c: CanvasItem, key: String) -> void:
 
 ## The ground of a large world: its floor, the sites' own soil and the paths. A few big shapes, painted once.
 static func draw_land(c: CanvasItem, key: String) -> void:
+	if key == "underroot":
+		load("res://underground.gd").draw_land(c, _blob)
+		return
 	var area: Dictionary = AREAS[key]
 	var size := half(key)
 	var look: Dictionary = Maps.THEMES[area.theme]
@@ -880,6 +886,9 @@ static func draw_land(c: CanvasItem, key: String) -> void:
 ## Grass, flowers and the woods along the edge, for one tile of a large world. Each tile is its
 ## own canvas layer, so Godot skips the ones off screen.
 static func draw_tile(c: CanvasItem, key: String, tile: Rect2) -> void:
+	if key == "underroot":
+		load("res://underground.gd").draw_tile(c, tile, _blob)
+		return
 	var area: Dictionary = AREAS[key]
 	var size := half(key)
 	var look: Dictionary = Maps.THEMES[area.theme]

@@ -18,6 +18,9 @@ const Charge = preload("res://charge.gd")
 const Cinders = preload("res://cinders.gd")
 const Meadow = preload("res://meadow3d.gd")
 var meadow: RefCounted
+const Under3D = preload("res://under3d.gd")
+var under: RefCounted
+var sun: DirectionalLight3D
 const Ground = preload("res://ground.gd")
 const Wells = preload("res://wells3d.gd")
 const Scenery = preload("res://scenery3d.gd")
@@ -303,7 +306,10 @@ func follow(eye: Camera2D, view: Vector2) -> void:
 		paint_rect = Rect2(arena.me.pos - Vector2(1200, 1200), Vector2(2400, 2400))
 		zoom = 0.75
 		_follow_bug(mode)
+	if close_view and meadow:
 		meadow.horizon.set_shader_parameter("center", arena.me.pos * S)
+	if under:
+		under.follow(arena.me.pos if close_view else centre, close_view)
 	_frame(paint, floor_plane, ground_mat, paint_rect, zoom)
 	top_mat.set_shader_parameter("rect", ground_mat.get_shader_parameter("rect"))
 	# The lower plane is seen lower on the screen than the ground, so it is centred further back.
@@ -457,7 +463,7 @@ func _sky() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
-	var sun := DirectionalLight3D.new()
+	sun = DirectionalLight3D.new()
 	sun.light_color = Color(1.0, 0.94, 0.82)
 	sun.light_energy = 0.75
 	sun.rotation_degrees = Vector3(-52, -38, 0)
@@ -503,6 +509,12 @@ func _build() -> void:
 		meadow = Meadow.new()
 		meadow.build(self, World.AREAS[area])
 	ground_mat.set_shader_parameter("districts", 1.0 if meadow and meadow.wild else 0.0)
+	under = null
+	if area == "underroot":
+		under = Under3D.new()
+		under.build(self)
+	if sun:
+		sun.light_energy = 0.3 if under else 0.75
 	if meadow and meadow.wild:
 		for i in 4:
 			var tint: Color = meadow.Wilds.GROUND[i]
@@ -927,6 +939,10 @@ func _make_thing(f: Dictionary) -> Node3D:
 			node.rotation.y = seed_by * 0.7
 			return node
 		"wall":
+			if f.has("cave"):  # the Rootways' rock is built all at once (under3d.gd)
+				var none := Node3D.new()
+				scenery.add_child(none)
+				return none
 			var holder := Node3D.new()
 			scenery.add_child(holder)
 			var a: Vector2 = f.a
