@@ -183,6 +183,15 @@ func _ready() -> void:
 	if args.has("--endgametest") or args.has("--endgameshots"):
 		_endgame_test.call_deferred(args.has("--endgameshots"))
 		return
+	if args.has("--frametest"):
+		_frame_test.call_deferred()
+		return
+	if args.has("--soak"):
+		_soak_test.call_deferred()
+		return
+	if args.has("--polishtest"):
+		_polish_test.call_deferred()
+		return
 	if args.has("--camtour"):
 		_cam_tour.call_deferred()
 		return
@@ -367,7 +376,7 @@ func show_title(on_sound: bool = false, on_difficulty: bool = false, on_race: bo
 	var learn := HBoxContainer.new()
 	learn.add_theme_constant_override("separation", 6)
 	box.add_child(learn)
-	for entry in [["Practice Range", start_practice], ["How to Play", show_help]]:
+	for entry in [["Practice Range", start_practice], ["How to Play", show_help], ["Settings", show_settings]]:
 		var b := UI.button(entry[0], entry[1], 44)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_size_override("font_size", 24)
@@ -699,6 +708,15 @@ func _update_changed() -> void:
 		updater.state = "found"
 	elif s == "failed":
 		update_button.visible = false
+
+
+func show_settings() -> void:
+	_new_screen()
+	var page := preload("res://settings.gd").new()
+	page.done = show_title
+	screen.add_child(page)
+	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	back_action = show_title
 
 
 func show_help() -> void:
@@ -4295,6 +4313,207 @@ func _endgame_test(render: bool) -> void:
 	arena.load_area("den", "")
 	check.call(not E.stone(arena) and not arena.World.AREAS.has("nothing"), "Standard Adventure has no echoes")
 	print("ENDGAME done, %d failed" % failed.size())
+	get_tree().quit(0 if failed.is_empty() else 1)
+
+
+## `--frametest`: what a frame and a loading screen cost in the Great Wilds. `--soak`: a long walk through every area.
+func _frame_test() -> void:
+	shots = true
+	Game.persist = false
+	Game.data.three = true
+	Game.data.great_wilds = Run.fresh("beetle", 7, true)
+	var from := Time.get_ticks_msec()
+	start_adventure("great_wilds")
+	await _wait(0.5)
+	print("PERF first load %d ms" % (Time.get_ticks_msec() - from - 500))
+	arena.autoplay = false
+	arena.factions.forced = true
+	arena.sky.forced = "clear"
+	var vp := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	var measure := func(label: String):
+		for i in 20:
+			await get_tree().process_frame
+		var start := Time.get_ticks_usec()
+		var calls := 0.0
+		var tris := 0.0
+		var script := 0.0
+		var gpu := 0.0
+		for i in 60:
+			arena.me.hp = arena.me.max_hp
+			arena.paused = false
+			await get_tree().process_frame
+			calls += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+			tris += Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+			script += Performance.get_monitor(Performance.TIME_PROCESS)
+			gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+		print("PERF %s: %.1f ms a frame (script %.1f, gpu %.1f), %.0f calls, %.0fk tris, %.0f MB video" % [label, (Time.get_ticks_usec() - start) / 60000.0,
+			script / 60.0 * 1000.0, gpu / 60.0, calls / 60.0, tris / 60000.0, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
+	for place in ["first_meadow", "woodland", "marsh", "crown"]:
+		from = Time.get_ticks_msec()
+		arena.load_area(place, "")
+		await get_tree().process_frame
+		await get_tree().process_frame
+		print("PERF %s loads in %d ms" % [place, Time.get_ticks_msec() - from])
+		for mode in 3:
+			arena.bloom_camera = mode
+			await measure.call("%s view %d" % [place, mode])
+	arena.load_area("first_meadow", "")
+	for level in Game.QUALITY.size():
+		Game.data.quality = level
+		for mode in 3:
+			arena.bloom_camera = mode
+			await measure.call("quality %s view %d" % [Game.QUALITY[level].name, mode])
+			await _shot("quality_%d_%d" % [level, mode])
+	get_tree().quit()
+
+
+func _soak_test() -> void:
+	shots = true
+	Game.persist = false
+	Game.data.great_wilds = Run.fresh("beetle", 7, true)
+	start_adventure("great_wilds")
+	await _wait(0.3)
+	arena.set_process(false)
+	arena.factions.forced = true
+	var areas := ["first_meadow", "woodland", "marsh", "crown", "cellar", "den", "rotheart", "drownedmoon", "hollowcrown", "warren", "under"]
+	var count := func() -> Array:
+		return [int(Performance.get_monitor(Performance.OBJECT_COUNT)), int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
+			int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)), int(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0)]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for lap in 6:
+		for area in areas:
+			if not Arena.World.AREAS.has(area):
+				continue
+			arena.load_area(area, "")
+			var half: Vector2 = Arena.World.half(area)
+			for hop in 12:
+				var at := Vector2(rng.randf_range(-0.9, 0.9) * half.x, rng.randf_range(-0.9, 0.9) * half.y)
+				arena.me.pos = at
+				arena.me.last_pos = at
+				arena.map.follow(at)
+				for i in 8:
+					arena.me.hp = arena.me.max_hp
+					arena.paused = false
+					arena.intro_t = 0.0
+					arena._process(0.05)
+				await get_tree().process_frame
+		arena.load_area("first_meadow", "")
+		await _wait(0.3)
+		var c: Array = count.call()
+		print("SOAK lap %d: %d objects, %d nodes, %d orphans, %d MB, %d actors" % [lap, c[0], c[1], c[2], c[3], arena.actors.size()])
+	get_tree().quit()
+
+
+## `--polishtest`: settings, the pause menu's way into them, the backup save and the sounds of a place.
+func _polish_test() -> void:
+	Game.persist = false
+	await _wait(0.3)
+	var failed := []
+	var check := func(ok: bool, what: String):
+		print("POLISH ", what, ": ", "ok" if ok else "FAIL")
+		if not ok:
+			failed.append(what)
+	var render := OS.get_cmdline_user_args().has("--render")
+	var was: Dictionary = Game.data.duplicate(true)
+	for key in ["quality", "plants", "shake", "flashes", "warnings", "fov", "headroom", "touch", "ambience"]:
+		Game.data.erase(key)
+	check.call(Game.choice("quality") == 2 and Game.graphics().msaa and Game.choice("fov") == 1, "a computer starts at High")
+	Game.data.quality = 9.0
+	check.call(Game.choice("quality") == 2, "a nonsense value is held in range")
+	Game.data.erase("quality")
+
+	show_title()
+	show_settings()
+	await _wait(0.2)
+	var page: Node = screen.get_child(screen.get_child_count() - 1)
+	var held := get_viewport().gui_get_focus_owner()
+	check.call(held != null and page.is_ancestor_of(held), "settings can be worked by controller")
+	var rev := Game.look_rev
+	held.pressed.emit()
+	await _wait(0.2)
+	check.call(Game.choice("quality") == 0 and Game.look_rev > rev, "a press moves to the next choice")
+	check.call(get_viewport().gui_get_focus_owner() != null and get_viewport().gui_get_focus_owner().text.begins_with("Graphics"), "and keeps its place")
+	if render:
+		await _shot("polish_settings")
+	Game.data.erase("quality")
+
+	# A damaged save falls back on the one before it.
+	var path := "user://polish_test.json"
+	Game.persist = true
+	Game._store(path, {"wins": 3})
+	Game._store(path, {"wins": 4})
+	Game.persist = false
+	check.call(Game.read_save(path + ".bak") == {"wins": 3.0} and Game.read_save(path) == {"wins": 4.0}, "the save before is kept")
+	FileAccess.open(path, FileAccess.WRITE).store_string("{\"wins\": 4")
+	check.call(Game.read_save(path) == null and Game.read_save(path + ".bak").wins == 3.0, "a cut-off save is noticed")
+	Game._store(path, {"wins": 5})
+	check.call(Game.read_save(path + ".bak").wins == 3.0, "and never replaces the good backup")
+	for tail in ["", ".bak"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path + tail))
+
+	for k in ["wind", "cricket", "rain", "drip"]:
+		var bed: AudioStreamWAV = Game._bed(k)
+		var loud := 0
+		for i in range(0, bed.data.size(), 2):
+			loud = maxi(loud, absi(bed.data.decode_s16(i)))
+		check.call(bed.loop_mode == AudioStreamWAV.LOOP_FORWARD and loud > 500 and loud < 30000, "%s is a quiet loop" % k)
+
+	Game.data.great_wilds = Run.fresh("beetle", 7, true)
+	start_adventure("great_wilds")
+	await _wait(0.4)
+	arena.factions.forced = true
+	arena.intro_t = 0.0
+	arena.sky.forced = "rain"
+	await _wait(0.3)
+	check.call(Game.mix.wind > 0.0, "the meadow has wind")
+	arena.toggle_pause()
+	await _wait(0.2)
+	var gear: Button = null
+	for b in arena.pause_layer.find_children("*", "Button", true, false):
+		if b.text == "Settings":
+			gear = b
+	check.call(gear != null, "the pause menu leads to settings")
+	if render:
+		await _shot("polish_pause")
+	gear.pressed.emit()
+	await _wait(0.3)
+	check.call(arena.overlay == "settings" and arena.paused, "which open over the game")
+	Game.choose("plants", 2)
+	Game.choose("quality", 0)
+	await _wait(0.3)
+	for b in arena.pause_layer.find_children("*", "Button", true, false):
+		if b.text == "Back":
+			b.pressed.emit()
+	await _wait(0.3)
+	check.call(arena.overlay == "" and arena.paused, "and Back returns to the menu")
+	arena.toggle_pause()
+	for mode in 3:
+		arena.bloom_camera = mode
+		await _wait(0.3)
+	check.call(arena.paused == false, "playing on at Low with few plants")
+
+	if render:
+		var v = arena.view3d
+		check.call(not v.sun.shadow_enabled and get_viewport().msaa_3d == Viewport.MSAA_DISABLED, "Low drops shadows and smoothing")
+		for level in 3:
+			Game.choose("quality", level)
+			Game.choose("plants", 2 if level == 0 else 0)
+			Game.choose("touch", 1 if level == 0 else 0)
+			arena.sky.forced = "clear"
+			arena.bloom_camera = 1
+			await _wait(1.2)
+			await _shot("polish_q%d" % level)
+		Game.choose("warnings", 1)
+		arena.zones.append({"kind": "slam", "pos": arena.me.pos + arena.me.facing * 150.0, "r": 80.0, "delay": 30.0, "max": 40.0, "team": 1, "from": arena.me, "color": Color(1.0, 0.25, 0.2), "dmg": 0.0, "kb": 0.0})
+		for mode in 3:
+			arena.bloom_camera = mode
+			await _wait(0.4)
+			await _shot("polish_warn%d" % mode)
+
+	Game.data = was
+	print("POLISH done, %d failed" % failed.size())
 	get_tree().quit(0 if failed.is_empty() else 1)
 
 

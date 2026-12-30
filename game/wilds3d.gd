@@ -222,7 +222,7 @@ func _plan(key: Vector2i) -> Array:
 	rng.seed = hash("wilds %d %d" % [key.x, key.y])
 	var trails: Array = view.meadow.trails.get(key, [])
 	solid = Ecology.obstacles(land, Rect2(Vector2(key) * World.Maps.CHUNK, World.Maps.CHUNK))
-	for i in per_chunk:
+	for i in int(per_chunk * Game.plant_share()):
 		var p := (Vector2(key) + Vector2(rng.randf(), rng.randf())) * World.Maps.CHUNK
 		var choices: Array = PLANTS[_district(p)]
 		var total := 0

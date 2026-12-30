@@ -165,7 +165,8 @@ func _combat(a) -> void:
 		draw_rect(Rect2(center + Vector2(-52, 100), Vector2(104, 6)), Color.BLACK)
 		draw_rect(Rect2(center + Vector2(-50, 101), Vector2(progress * 100, 4)), Color.GOLD)
 	if a.me.hurt_t > 0:
-		draw_rect(get_viewport_rect(), Color(1,0.12,0.04,0.65), false, 14)
+		var calm: bool = Game.choice("flashes") == 1
+		draw_rect(get_viewport_rect(), Color(1, 0.12, 0.04, 0.25 if calm else 0.65), false, 6 if calm else 14)
 	if warning != "":
 		_text(center + Vector2(-120, 78), warning, 24, Color("ff7953"), 240)
 
@@ -175,10 +176,11 @@ func pause_rect() -> Rect2:
 	return Rect2(get_viewport_rect().size.x - side - 14, 14, side, side)
 
 
-const MAIN_RADIUS := 78.0
-const SMALL_RADIUS := 52.0
-const PETAL_RADIUS := 38.0
-const PETAL_DIST := 118.0
+var MAIN_RADIUS := 78.0
+var SMALL_RADIUS := 52.0
+var PETAL_RADIUS := 38.0
+var PETAL_DIST := 118.0
+var grow := 1.0  # the touch controls, larger if asked
 const KEYS := ["LMB", "E", "RMB", "Space", "Q", "F", "Shift"]
 const PAD_KEYS := ["A", "X", "B", "LB", "D-Up", "Y", "RB"]
 const BAR_RADIUS := 24.0
@@ -187,23 +189,32 @@ const BAR_STEP := 56.0
 
 ## The big attack button on a touch screen.
 func main_center() -> Vector2:
-	return get_viewport_rect().size - Vector2(190, 190)
+	return get_viewport_rect().size - Vector2(190, 190) * grow
 
 
 ## Movement and shield buttons on a touch screen.
 func small_center(slot: int) -> Vector2:
 	var s := get_viewport_rect().size
 	if slot == Data.MOVEMENT:
-		return s - Vector2(335, 70)
-	return s - Vector2(60, 330)
+		return s - Vector2(335, 70) * grow
+	return s - Vector2(60, 330) * grow
 
 
-const BEND_RADIUS := 34.0
+var BEND_RADIUS := 34.0
+
+
+func _size_touch() -> void:
+	grow = 1.2 if Game.choice("touch") == 1 else 1.0
+	MAIN_RADIUS = 78.0 * grow
+	SMALL_RADIUS = 52.0 * grow
+	PETAL_RADIUS = 38.0 * grow
+	PETAL_DIST = 118.0 * grow
+	BEND_RADIUS = 34.0 * grow
 
 
 ## The two bend buttons on a touch screen: left turns what you attack with counterclockwise, right clockwise.
 func bend_center(side: int) -> Vector2:
-	return get_viewport_rect().size - Vector2(430.0 - side * 44.0, 175.0)
+	return get_viewport_rect().size - Vector2(430.0 - side * 44.0, 175.0) * grow
 
 
 ## Where a swipe petal sits around the big button.
@@ -246,6 +257,7 @@ func _text(p: Vector2, text: String, size_px: int, color: Color, width: float, a
 
 
 func _draw() -> void:
+	_size_touch()
 	var a = arena
 	if a == null:
 		return

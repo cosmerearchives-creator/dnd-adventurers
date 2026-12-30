@@ -6,6 +6,7 @@ signal finished(result: String)  # "won", "lost" or "quit"
 
 const Ground = preload("res://ground.gd")
 const View3D = preload("res://view3d.gd")
+const Settings = preload("res://settings.gd")
 const Wildlife = preload("res://wildlife.gd")
 const Data = preload("res://data.gd")
 const Actor = preload("res://actor.gd")
@@ -528,6 +529,21 @@ func boss_actor():
 
 # ---------------------------------------------------------------- simulation
 
+## The air of the place you are in: wind by day, crickets by night, rain, or water dripping underground.
+func _sounds_of_place() -> void:
+	if not adventure or area == "" or me == null:
+		return
+	if sky != null and sky.surface:
+		var now: float = sky.clock(self)
+		var dark: float = sky.darkness(now)
+		var rain: float = sky.of("rain")
+		Game.ambience({"wind": 0.5 - 0.2 * dark, "cricket": dark * (1.0 - rain), "rain": rain})
+	elif area in ["underroot", "under", "warren", "cellar", "rotheart", "hollows"]:
+		Game.ambience({"drip": 1.0, "wind": 0.15})
+	else:
+		Game.ambience({"wind": 0.6})
+
+
 ## Runs once per drawn frame, so motion stays smooth on 90 and 120 Hz screens.
 ## A fixed 60 Hz step would show the same picture on some frames and jump on others.
 func _process(delta: float) -> void:
@@ -535,6 +551,7 @@ func _process(delta: float) -> void:
 	if me != null:
 		Game.ear = me.pos
 	_turn_looks(delta)
+	_sounds_of_place()
 	lava_age += delta
 	platform_age += delta
 	if lava_age > 0.12 and not adventure:
@@ -669,7 +686,7 @@ func _process(delta: float) -> void:
 	if not adventure:
 		var view := get_viewport_rect().size
 		cam.zoom = Vector2.ONE * (1.0 if map.shapes.is_empty() else minf(1.0, minf(view.x / 1180.0, view.y / 700.0)))
-	cam.offset = Vector2(randf_range(-shake, shake), randf_range(-shake, shake))
+	cam.offset = Vector2(randf_range(-shake, shake), randf_range(-shake, shake)) * (1.0 if Game.choice("shake") == 0 else 0.0)
 	if practice:
 		_practice_upkeep(delta)
 	else:
@@ -2517,6 +2534,14 @@ func open_menu() -> void:
 	pause_layer = CanvasLayer.new()
 	pause_layer.layer = 10
 	add_child(pause_layer)
+	if overlay == "settings":
+		var chosen := Settings.new()
+		chosen.done = func():
+			overlay = ""
+			open_menu()
+		pause_layer.add_child(chosen)
+		chosen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		return
 	if overlay != "":
 		var page: Control = Journal.new() if overlay == "journal" else Talk.new() if overlay == "talk" else WorldMap.new() if overlay == "map" else Cocoon.new() if overlay in ["cocoon","twist"] else Molt.new() if overlay == "molt" else (PartPicker.new() if overlay == "parts" else Visit.new())
 		page.arena = self
@@ -2538,13 +2563,19 @@ func open_menu() -> void:
 	UI.focus_first.call_deferred(root, keep)
 	if net == "client":
 		_client_menu(v)
-		return
-	if practice:
+	elif practice:
 		Practice.fill(self, v)
-		return
-	if adventure:
+	elif adventure:
 		_adventure_menu(v)
-		return
+	else:
+		_arena_menu(v)
+	var gear := UI.button("Settings", _open_overlay.bind("settings"), 54)
+	gear.add_theme_font_size_override("font_size", 22)
+	root.add_child(gear)
+	gear.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 14)
+
+
+func _arena_menu(v: VBoxContainer) -> void:
 	v.custom_minimum_size.x = 420
 	v.add_child(UI.label("Paused", 56, Color.WHITE, true))
 	v.add_child(UI.button("Resume", toggle_pause))

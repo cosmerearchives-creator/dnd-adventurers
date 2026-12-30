@@ -206,7 +206,6 @@ func setup(the_arena) -> void:
 	flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	flash_mat.albedo_color = Color(1, 1, 1, 0.55)
-	get_viewport().msaa_3d = Viewport.MSAA_2X
 	_sky()
 	paint = _painter()
 	behind = _painter()
@@ -269,11 +268,44 @@ func _process(_delta: float) -> void:
 		arena.floor_layer.queue_redraw()
 
 
+var looks := -1  # Game.look_rev as last applied
+var plants := -1.0
+var reach_t := 0
+
+
+## Puts the graphics settings into effect, and keeps far loose scenery out of the close views.
+func _quality(mode: int) -> void:
+	var g: Dictionary = Game.graphics()
+	if looks != Game.look_rev:
+		looks = Game.look_rev
+		get_viewport().msaa_3d = Viewport.MSAA_2X if g.msaa else Viewport.MSAA_DISABLED
+		get_viewport().mesh_lod_threshold = g.lod
+		if plants != Game.plant_share():
+			if plants >= 0.0:
+				_build()  # sown again
+			plants = Game.plant_share()
+		reach_t = 0
+		flash_mat.albedo_color.a = 0.55 if Game.choice("flashes") == 0 else 0.15
+		_sync_depth()
+	if sun:
+		sun.shadow_enabled = g.shadows
+	reach_t -= 1
+	if reach_t > 0 or scenery == null:
+		return
+	reach_t = 30
+	var reach: float = g.reach if mode != 0 else 0.0
+	for node in scenery.find_children("*", "MeshInstance3D", true, false):
+		var size: Vector3 = node.get_aabb().size * node.global_transform.basis.get_scale()
+		# Spires, walls and the far ground are what you steer by: they stay.
+		node.visibility_range_end = 0.0 if size.length() > 5.0 else reach
+
+
 ## Matches the 3D camera and the paintings to the 2D camera, and moves everything that moves.
 func follow(eye: Camera2D, view: Vector2) -> void:
 	if arena.map != map or arena.area != area:
 		_build()
 	var mode: int = arena.camera_mode()
+	_quality(mode)
 	if close_view != (mode != 0):
 		close_view = mode != 0
 		arena.self_modulate.a = 0.0 if close_view else 1.0
@@ -312,7 +344,7 @@ func follow(eye: Camera2D, view: Vector2) -> void:
 	_weather()
 	if close_view:
 		paint_rect = Rect2(centre - Vector2(1200, 1200), Vector2(2400, 2400))
-		zoom = 0.75
+		zoom = 0.75 * float(Game.graphics().paint)
 		_follow_bug(mode)
 	if close_view and meadow:
 		meadow.horizon.set_shader_parameter("center", centre * S)
@@ -474,7 +506,7 @@ func _follow_bug(mode: int) -> void:
 	var bug = arena.watched()
 	var p: Vector2 = bug.pos
 	var f: Vector2 = bug.facing.normalized()
-	var head := Vector3(p.x * S, _floor_at(p) + bug.lift * S + 0.56, p.y * S)
+	var head := Vector3(p.x * S, _floor_at(p) + bug.lift * S * (0.2 if mode == 2 and Game.choice("headroom") == 1 else 1.0) + 0.56, p.y * S)
 	var forward := Vector3(f.x, 0, f.y)
 	var eye := head
 	var pitch := 0.18
@@ -495,7 +527,7 @@ func _follow_bug(mode: int) -> void:
 			eye.y = minf(eye.y, meadow.ceiling(Vector2(eye.x, eye.z) / S) - 0.2)
 		pitch = (eye.y - head.y) / (reach + 1.5) + 0.12
 	cam.projection = Camera3D.PROJECTION_PERSPECTIVE
-	cam.fov = 72.0
+	cam.fov = Game.FOV[Game.choice("fov")]
 	cam.look_at_from_position(eye, eye + forward - Vector3.UP * pitch)
 
 func _sky() -> void:
@@ -1273,7 +1305,7 @@ func _rise(box: Rect2) -> Node3D:
 func _sync_depth() -> void:
 	var how: Array = [] if arena.adventure or map.id == "titan" else Ground.SUNK.get(map.theme, [])
 	for mat in [ground_mat, top_mat]:
-		mat.set_shader_parameter("sunk", 0.0 if how.is_empty() else how[0])
+		mat.set_shader_parameter("sunk", 0.0 if how.is_empty() or not Game.graphics().relief else how[0])
 		if how.is_empty():
 			continue
 		mat.set_shader_parameter("dark", how[1])

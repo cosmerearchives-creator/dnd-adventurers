@@ -205,6 +205,10 @@ static func zone(c: CanvasItem, z: Dictionary) -> void:
 		c.draw_circle(z.pos, z.r, Color(z.color, 0.16))
 		c.draw_circle(z.pos, z.r * k, Color(z.color, 0.28))
 		c.draw_arc(z.pos, z.r, 0, TAU, 56, Color(z.color, 0.9), 3.0, true)
+		if Game.choice("warnings") == 1:
+			c.draw_arc(z.pos, z.r, 0, TAU, 56, Color(0.02, 0.0, 0.0, 0.95), 9.0, true)
+			c.draw_arc(z.pos, z.r, 0, TAU, 56, Color.WHITE, 3.5, true)
+			c.draw_arc(z.pos, z.r * k, 0, TAU, 48, Color.WHITE, 2.0, true)
 
 
 ## A small ant, drawn facing along `dir`: body, head and a wiggle of legs.

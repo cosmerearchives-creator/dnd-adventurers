@@ -5,6 +5,7 @@ const SAVE_PATH := "user://kickin_save.json"
 
 const Bugs = preload("res://bugs.gd")
 
+
 var data := {"best_round": 0, "wins": 0, "sound": true, "adventure": {}, "great_wilds": {}, "ai": 1, "gyro": false, "race": true}
 var theme: Theme
 var persist := true  # false during automated tests
@@ -110,16 +111,141 @@ func sfx(sound: String, at: Vector2 = Vector2.INF) -> void:
 	p.play()
 
 
+## What each graphics quality draws. High is everything; `reach` is how far (metres) loose scenery shows in the close views, 0 for all of it.
+const QUALITY := [
+	{"name": "Low", "msaa": false, "shadows": false, "paint": 0.6, "relief": false, "lod": 4.0, "reach": 34.0},
+	{"name": "Medium", "msaa": false, "shadows": true, "paint": 0.8, "relief": true, "lod": 2.0, "reach": 50.0},
+	{"name": "High", "msaa": true, "shadows": true, "paint": 1.0, "relief": true, "lod": 1.0, "reach": 0.0},
+]
+const PLANT_SHARE := [1.0, 0.6, 0.3]
+const FOV := [62.0, 72.0, 84.0]
+
+var look_rev := 0  # goes up when a setting changes what is drawn
+
+
+## Where a setting stands, as the number of the choice in settings.gd.
+func choice(key: String) -> int:
+	var usual := 0
+	if key == "quality":
+		usual = 1 if OS.has_feature("mobile") or OS.has_feature("web") else 2
+	elif key == "fov":
+		usual = 1
+	var most := 3 if key in ["quality", "plants", "fov"] else 2
+	return clampi(int(data.get(key, usual)), 0, most - 1)
+
+
+func choose(key: String, value: int) -> void:
+	data[key] = value
+	look_rev += 1
+	save()
+
+
+func graphics() -> Dictionary:
+	return QUALITY[choice("quality")]
+
+
+func plant_share() -> float:
+	return PLANT_SHARE[choice("plants")]
+
+
+# ------------------------------------------------- the sounds of a place
+var mix := {"wind": 0.0, "cricket": 0.0, "rain": 0.0, "drip": 0.0}  # how loud each should be, 0..1
+var _beds := {}
+var _mix_age := 1.0
+
+
+## Called every frame by whoever has a place to be heard; it dies away when the calls stop.
+func ambience(levels: Dictionary) -> void:
+	_mix_age = 0.0
+	for k in mix:
+		mix[k] = float(levels.get(k, 0.0))
+
+
+func _process(delta: float) -> void:
+	_mix_age += delta
+	var on: bool = data.sound and choice("ambience") == 0 and persist
+	for k in mix:
+		var want: float = mix[k] if on and _mix_age < 0.3 else 0.0
+		if not _beds.has(k):
+			if want <= 0.0:
+				continue
+			var p := AudioStreamPlayer.new()
+			p.stream = _bed(k)
+			p.volume_db = -60.0
+			add_child(p)
+			p.play()
+			_beds[k] = [p, 0.0]
+		var bed: Array = _beds[k]
+		bed[1] = move_toward(bed[1], want, delta * 0.6)
+		var player: AudioStreamPlayer = bed[0]
+		player.volume_db = linear_to_db(maxf(bed[1], 0.001))
+		if bed[1] <= 0.0 and want <= 0.0:
+			player.queue_free()
+			_beds.erase(k)
+
+
+## Four seconds of a place, made here and looped.
+func _bed(kind: String) -> AudioStreamWAV:
+	var rate := 22050
+	var count := rate * 4
+	var bytes := PackedByteArray()
+	bytes.resize(count * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(kind)
+	var low := 0.0
+	var drop := 0.0
+	var pitch := 0.0
+	for i in count:
+		var t := float(i) / rate
+		var v := 0.0
+		match kind:
+			"wind":
+				low += (rng.randf_range(-1.0, 1.0) - low) * 0.03
+				v = low * (0.55 + 0.35 * sin(TAU * t / 4.0) + 0.1 * sin(TAU * t * 1.25)) * 0.55
+			"rain":
+				low += (rng.randf_range(-1.0, 1.0) - low) * 0.45
+				v = low * 0.16 + (rng.randf_range(-0.35, 0.35) if rng.randf() < 0.002 else 0.0)
+			"cricket":
+				var chirp := 1.0 if fposmod(t, 0.8) < 0.36 and fposmod(t, 0.06) < 0.035 else 0.0
+				var other := 1.0 if fposmod(t + 0.45, 1.3333333) < 0.22 and fposmod(t, 0.05) < 0.03 else 0.0
+				v = sin(TAU * 4200.0 * t) * chirp * 0.07 + sin(TAU * 3550.0 * t) * other * 0.04
+			"drip":
+				if i % (rate * 4 / 5) == rate / 3:
+					drop = 1.0
+					pitch = rng.randf_range(700.0, 1300.0)
+				drop *= 0.9985
+				v = sin(TAU * pitch * t) * drop * 0.14
+		# The ends are faded a little so that the loop does not click.
+		v *= minf(1.0, mini(i, count - 1 - i) / 600.0)
+		bytes.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32767.0))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = rate
+	wav.data = bytes
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_end = count
+	return wav
+
+
 func load_save() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
-		return
-	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if f == null:
-		return
-	var parsed = JSON.parse_string(f.get_as_text())
-	if parsed is Dictionary:
-		for k in parsed:
-			data[k] = parsed[k]
+	# The save itself, else the one before it, else one that was never put in place.
+	for path in [SAVE_PATH, SAVE_PATH + ".bak", SAVE_PATH + ".pending"]:
+		var parsed = read_save(path)
+		if parsed is Dictionary:
+			for k in parsed:
+				data[k] = parsed[k]
+			return
+		if path == SAVE_PATH and FileAccess.file_exists(path):
+			# Keep what could not be read: the next save would otherwise write over it.
+			DirAccess.copy_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(path + ".broken"))
+			push_warning("The save could not be read; using the one before it.")
+
+
+func read_save(path: String):
+	if not FileAccess.file_exists(path):
+		return null
+	var json := JSON.new()
+	return json.data if json.parse(FileAccess.get_file_as_string(path)) == OK else null
 
 
 func save() -> void:
@@ -141,6 +267,9 @@ func _store(path: String, state: Dictionary) -> bool:
 	f.flush()
 	var complete := f.get_error() == OK and f.get_length() == bytes.size()
 	f.close()
+	# The save that was good until now stays beside the new one.
+	if complete and read_save(path) != null:
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(path + ".bak"))
 	return complete and DirAccess.rename_absolute(ProjectSettings.globalize_path(pending), ProjectSettings.globalize_path(path)) == OK
 
 

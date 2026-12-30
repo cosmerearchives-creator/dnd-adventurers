@@ -251,7 +251,7 @@ func _flora(v, key: Vector2i, close: bool) -> void:
 	var root := Node3D.new()
 	v.scenery.add_child(root)
 	beds[key] = root
-	for i in 92:
+	for i in int(92 * Game.plant_share()):
 		var p := (Vector2(key) + Vector2(rng.randf(),rng.randf())) * World.Maps.CHUNK
 		var clear := false
 		for path in trails.get(key, []):

@@ -155,7 +155,7 @@ func _plan(key: Vector2i) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("stands %s %d %d" % [theme, key.x, key.y])
 	var tries := PER_CHUNK / 2 if OS.has_feature("mobile") or OS.has_feature("web") else PER_CHUNK
-	for i in tries:
+	for i in int(tries * Game.plant_share()):
 		var p: Vector2 = (Vector2(key) + Vector2(rng.randf(), rng.randf())) * World.Maps.CHUNK
 		var roll := rng.randi() % total
 		var turn := rng.randf() * TAU
