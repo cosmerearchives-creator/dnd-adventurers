@@ -111,6 +111,7 @@ var field_pow := 1.0
 var field_heal := 1.0
 var field_tick := 0.0
 var rush_t := 0.0
+var leap := Vector2.ZERO  # the arc of a leap in progress over hills: how long it lasts, how high it goes
 var rush_dir := Vector2.ZERO
 var trail_t := 0.0
 var trail := ""

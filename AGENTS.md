@@ -198,3 +198,8 @@ Godot 4.5.1 is at `D:\The Amnesia Dimension\Local Toolchain\Godot451\` (the same
 - Puddles (zone `puddle`) are placed in hollows (`weather._hollow`, using `Meadow.rise`) and drawn in 3D as a level water sheet (`view3d._sync_puddles`, `WATER_SHADER`): the terrain makes the shoreline and rain makes many small rings. The flat painting of them is only for the 2D view.
 - Meadow ground gets moss grain and warm/cool patches in `GROUND_SHADER` (`turf`), and short tufts in the close views (`meadow3d._flora`, thinned by `Game.plant_share()`).
 - Don't hold PC visuals back for phones: build for PC and scale phones down with the graphics settings.
+
+## Terrain that matters (stage 1 of 4)
+- Decided: hills give cover and change how abilities travel; aiming is unchanged (no up or down aim). `game/terrain.gd` holds the ground height and the paths; an ability's `travel` in `data.gd` is `flat` (hits rises, leans toward a foe in sight), `lob` (arcs over, bursts where it lands), `roll` (gravity along the slope), `wave` (follows the ground), `settle` (creeps into hollows) or `leap`.
+- Only maps with `map.hills` use it: the Practice Range's "Test hills" ground. Six abilities have a `travel` so far: stinger_dart, dung_pellet, dung_roller, tidal_surge, toxic_cloud, pounce. Every other mode plays as before.
+- Still to do: every other ability (2), computer players, multiplayer and the meadow's own hills (3), balance (4). Checks: `--terraintest`, `--terrainshots`.

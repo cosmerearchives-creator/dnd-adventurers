@@ -32,6 +32,7 @@ const Hud = preload("res://hud.gd")
 const UI = preload("res://ui.gd")
 const Layer = preload("res://layer.gd")
 const Practice = preload("res://practice.gd")
+const Terrain = preload("res://terrain.gd")
 const Maps = preload("res://maps.gd")
 const Run = preload("res://run.gd")
 const Twist = preload("res://twist.gd")
@@ -712,6 +713,8 @@ func _process(delta: float) -> void:
 		_practice_upkeep(delta)
 	else:
 		_check_end(delta)
+	if practice and map.hills and me.alive:
+		cam.position = cam.position.lerp(me.pos, 1.0 - exp(-9.0 * delta))
 	if adventure:
 		if me.alive:
 			cam.position = cam.position.lerp(_camera_spot(), 1.0 - exp(-9.0 * delta))
@@ -835,6 +838,8 @@ func _update_actor(a, delta: float) -> void:
 			a.rush_dir = a.rush_dir.rotated(a.rush_turn * delta)
 			a.facing = a.rush_dir
 		walk = a.rush_dir * DASH_SPEED
+		if a.leap.x > 0.0:
+			a.lift = a.leap.y * sin(PI * clampf(1.0 - a.rush_t / a.leap.x, 0.0, 1.0))
 		if a.trail == "fire":
 			a.trail_t -= delta
 			if a.trail_t <= 0.0:
@@ -1598,7 +1603,7 @@ func _cast(a, slot: int, aim: Vector2) -> void:
 			if not map.on_floor(cloud_at):
 				cloud_at = a.pos
 			zones.append({"kind": "toxic", "drift": ab.get("drift",false), "pos": cloud_at, "r": ab.r, "delay": ab.time * Growth.linger(a), "max": ab.time * Growth.linger(a), "team": a.team, "from": a,
-				"level": a.level, "tick": 0.0, "color": Data.element_color(ab.el)})
+				"level": a.level, "tick": 0.0, "color": Data.element_color(ab.el), "settle": map.hills and ab.get("travel", "") == "settle"})
 			_ring(cloud_at, ab.r, Data.element_color(ab.el))
 		"pool":
 			var spot: Vector2 = a.pos + dir * ab.range
@@ -1750,6 +1755,8 @@ func _shoot(a, id: String, ab: Dictionary, dir: Vector2) -> Dictionary:
 		"color": Data.element_color(ab.el), "burn": _burn_of(ab, a), "heal_self": ab.get("heal_self", 0.0) * cast_heal, "h": a.level,
 		"blast": ab.get("blast", 0.0), "seed": ab.get("seed", 0.0), "steer": bend_of(a, id) != 0.0, "turn": bend_of(a, id), "hit": {},
 		"pow": cast_pow, "heal": cast_heal, "venom": ab.get("venom", 0), "slow": ab.get("slow", 0.0), "root": ab.get("root", 0.0), "pierce": ab.get("pierce", false), "wave": ab.get("wave", false)}
+	if map.hills and ab.has("travel"):
+		Terrain.launch(self, p, a, ab, dir)
 	shots.append(p)
 	return p
 
@@ -1857,6 +1864,12 @@ func _dash(a, ab: Dictionary, dir: Vector2, id: String = "") -> void:
 	a.rush_dir = dir
 	a.rush_turn = bend_of(a, id) if not ab.has("side") else 0.0
 	a.rush_t = ab.dist / DASH_SPEED
+	a.leap = Vector2.ZERO
+	if map.hills and ab.get("travel", "") == "leap":
+		# Further downhill, shorter uphill.
+		var drop: float = Terrain.height(a.pos) - Terrain.height(a.pos + dir * ab.dist)
+		a.rush_t *= clampf(1.0 + drop * 0.25, 0.65, 1.4)
+		a.leap = Vector2(a.rush_t, 75.0)
 	a.steady = ab.get("steady", false)
 	a.ram = ab.get("ram", {})
 	a.rammed = []
@@ -2032,6 +2045,7 @@ func _update_shots(delta: float) -> void:
 			continue
 		p.pos += p.vel * delta
 		_catch_gale(p, delta)
+		var aground: bool = p.has("travel") and not Terrain.fly(p, delta)
 		var wild: bool = p.get("wild", false)
 		var gone := false
 		if map.id == "constellation":
@@ -2053,6 +2067,8 @@ func _update_shots(delta: float) -> void:
 			continue
 		if wall == null and map.colony and map.colony.hit(map, self, p.from, p.pos, p.r, p.vel.normalized(), PI) and not p.get("pierce", false):
 			wall = {"t": "colony"}
+		if wall == null and aground and not p.get("landed", false):
+			wall = {"t": "ground"}  # into the side of a rise
 		if wall == null and map.height(p.pos) > p.h + Maps.STEP:
 			wall = {"t": "wall"}  # the face of a cliff
 		if wall == null and map.webbed() and not map.on_floor(p.pos):
@@ -2080,7 +2096,7 @@ func _update_shots(delta: float) -> void:
 		if stopped:
 			continue
 		for o in actors:
-			if not o.alive or o.dodge_t > 0.0 or p.hit.has(o) or o.level > p.h + Maps.STEP or (not wild and o.team == p.team and not teammate(o, p.team, p.from)) or p.pos.distance_to(o.pos) > p.r + o.radius:
+			if not o.alive or o.dodge_t > 0.0 or p.hit.has(o) or o.level > p.h + Maps.STEP or (not wild and o.team == p.team and not teammate(o, p.team, p.from)) or p.pos.distance_to(o.pos) > p.r * (2.2 if p.get("landed", false) else 1.0) + o.radius or not Terrain.meets(p, o):
 				continue
 			p.hit[o] = true
 			gone = not p.get("pierce", false)
@@ -2106,6 +2122,9 @@ func _update_shots(delta: float) -> void:
 				break
 			if gone:
 				break
+		if p.get("landed", false) and not gone:
+			_ring(p.pos, p.r * 2.2, p.color)  # a lobbed shot bursts where it comes down
+			continue
 		if not gone and (p.life > 0.0 or Twist.spent(p)):
 			keep.append(p)
 		elif not gone and p.seed > 0.0:
@@ -2126,6 +2145,8 @@ func _update_zones(delta: float) -> void:
 	var keep: Array = []
 	for z in zones:
 		z.delay -= delta
+		if z.get("settle", false):
+			Terrain.settle(z, delta)
 		if z.get("drift",false) and z.from.alive:
 			z.pos = z.pos.move_toward(z.from.pos,180*delta)
 			z.level = map.height(z.pos)
@@ -2762,7 +2783,16 @@ func _draw() -> void:
 		Molt.cracks(self, me.pos - Vector2(0, me.lift), Art.BUG_SIZE, time, me.look.angle() + PI / 2.0)
 	for p in shots:
 		if view.has_point(p.pos):
-			Art.shot(self, p)
+			if map.hills and p.has("travel") and p.travel != "wave":
+				# Its shadow lies on the ground; from overhead the shot itself is drawn as high as it flies.
+				draw_circle(p.pos, p.r * 0.8, Color(0, 0, 0, 0.25))
+				if camera_mode() == 0:
+					var air: float = p.z - Terrain.height(p.pos)
+					var lifted: Dictionary = p.duplicate()
+					lifted.pos = p.pos - Vector2(0, air / Terrain.S * 0.6)
+					Art.shot(self, lifted)
+			else:
+				Art.shot(self, p)
 	if camera_mode() != 0:
 		return
 	_draw_effects(self, view)
@@ -3984,8 +4014,25 @@ func _adventure_menu(v: VBoxContainer) -> void:
 
 # ---------------------------------------------------------------- practice range
 
-func _spawn_dummies() -> void:
-	for spot in [Vector2(130, 0), Vector2(230, -120), Vector2(230, 120)]:
+## The test ground: a ridge, a hill and a hollow, with a dummy placed to show each, and a kit to try on them.
+func practice_hills(on: bool) -> void:
+	practice_reset()
+	radius = Terrain.RADIUS if on else START_RADIUS
+	_load_map("")
+	map.hills = on
+	var spots: Array = Terrain.DUMMIES if on else [Vector2(130, 0), Vector2(230, -120), Vector2(230, 120)]
+	actors = actors.filter(func(a): return a.kind != "dummy")
+	_spawn_dummies(spots)
+	me.pos = Terrain.START if on else Vector2(-150, 0)
+	me.facing = Vector2.UP if on else Vector2.RIGHT
+	if on:
+		for pick in [[Data.PRIMARY, "stinger_dart"], [1, "dung_roller"], [3, "pounce"], [4, "toxic_cloud"], [5, "tidal_surge"]]:
+			practice_equip(pick[0], pick[1])
+	cam.position = me.pos if on else Vector2.ZERO
+
+
+func _spawn_dummies(spots: Array = [Vector2(130, 0), Vector2(230, -120), Vector2(230, 120)]) -> void:
+	for spot in spots:
 		var f: Dictionary = Data.FOES.dummy
 		var a := Actor.new()
 		a.kind = "dummy"
@@ -4066,6 +4113,8 @@ func practice_reset() -> void:
 ## Steps through the maps, with the plain platform as one of them.
 func practice_map(step: int) -> void:
 	var list: Array = [""] + Maps.ids()
+	if map.hills:
+		practice_hills(false)
 	practice_reset()
 	_load_map(list[posmod(list.find(map_id) + step, list.size())])
 	me.pos = map.safe_spot(Vector2(-150, 0) if map.spawns.is_empty() else map.spawns[0])

@@ -67,6 +67,10 @@ static func fill(arena, v: VBoxContainer) -> void:
 	forward.custom_minimum_size.x = 130
 	maps.add_child(forward)
 
+	var hills := _small("Test hills: %s" % ("On" if arena.map.hills else "Off"), _hills.bind(arena), 40.0, Color(0.75, 1.0, 0.6))
+	hills.custom_minimum_size.x = 200
+	maps.add_child(hills)
+
 	back.focus_neighbor_right = back.get_path_to(forward)
 	forward.focus_neighbor_left = forward.get_path_to(back)
 
@@ -243,6 +247,11 @@ static func _open(arena, slot: int) -> void:
 static func _equip(arena, slot: int, id: String) -> void:
 	arena.practice_equip(slot, id)
 	arena.practice_focus = id
+	arena.open_menu()
+
+
+static func _hills(arena) -> void:
+	arena.practice_hills(not arena.map.hills)
 	arena.open_menu()
 
 

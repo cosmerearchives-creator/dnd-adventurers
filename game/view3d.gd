@@ -16,6 +16,7 @@ const Brain = preload("res://brain.gd")
 const ModelSkin = preload("res://modelskin.gd")
 const Charge = preload("res://charge.gd")
 const Cinders = preload("res://cinders.gd")
+const Terrain = preload("res://terrain.gd")
 const Meadow = preload("res://meadow3d.gd")
 var meadow: RefCounted
 const Under3D = preload("res://under3d.gd")
@@ -59,6 +60,7 @@ uniform int squares = 0;
 uniform vec4 square[16];
 uniform sampler2D hills : filter_linear, repeat_disable;
 uniform bool meadow = false;
+uniform float contour = 0.0;  // the test ground: grassed, with a line at every step of height
 uniform float shear = 0.0;
 uniform float districts = 0.0;  // the First Meadow colours its ground by district
 uniform sampler2D turf : filter_linear_mipmap_anisotropic, repeat_enable;  // moss and grit on meadow ground
@@ -154,6 +156,13 @@ void fragment() {
 		float patch_at = texture(turf, world.xz / 23.0).r - 0.5;
 		ALBEDO *= 1.0 + tuft * 0.9 + clump * 0.55;
 		ALBEDO *= mix(vec3(0.9, 1.0, 1.06), vec3(1.14, 1.03, 0.8), clamp(0.5 + patch_at * 2.6 + clump, 0.0, 1.0));
+	}
+	if (contour > 0.5) {
+		float high = hill(world.xz);
+		ALBEDO *= vec3(0.78, 1.08, 0.62);
+		float to_line = abs(fract(high / 0.25 + 0.5) - 0.5) * 0.25;
+		float line = (1.0 - smoothstep(0.0, max(fwidth(high) * 1.6, 0.0001), to_line)) * step(0.12, abs(high));
+		ALBEDO = mix(ALBEDO, high > 0.0 ? vec3(0.95, 0.9, 0.55) : vec3(0.45, 0.75, 0.95), line * 0.7);
 	}
 	if (districts > 0.5) {
 		float east = smoothstep(-9.0, 9.0, world.x);
@@ -409,8 +418,9 @@ func follow(eye: Camera2D, view: Vector2) -> void:
 	if not ground_eye.is_empty():
 		paint_rect = Rect2(-750, -480, 1500, 960)  # the whole stage, not just what the game's camera sees
 		zoom = 1.35
-	if meadow:
+	if meadow or map.hills:
 		ground_mat.set_shader_parameter("shear", 0.0 if close_view else Meadow.SHEAR)
+	if meadow:
 		meadow.follow(self, close_view)
 		if meadow.wild:
 			meadow.wild.air(centre, bloom_env)
@@ -520,6 +530,8 @@ func _sync_projectiles() -> void:
 			used += 1
 			node.visible = true
 			node.position = combat_point(shot.pos, 0.36)
+			if map.hills and shot.has("z"):
+				node.position.y = shot.z
 			node.rotation.y = -shot.vel.angle()
 			var r: float = shot.r * S
 			var width := 0.24 if shot.get("wave", false) else 1.0
@@ -666,9 +678,13 @@ func _build() -> void:
 	shapes = []
 	built_radius = map.radius
 	meadow = null
-	ground_mat.set_shader_parameter("meadow", area in ["bloom", "first_meadow", "woodland", "marsh"])
+	var rolling: bool = map.hills or area in ["bloom", "first_meadow", "woodland", "marsh"]
+	ground_mat.set_shader_parameter("meadow", rolling)
+	ground_mat.set_shader_parameter("contour", 1.0 if map.hills else 0.0)
+	if map.hills:
+		ground_mat.set_shader_parameter("hills", Terrain.field())
 	var plane: PlaneMesh = floor_plane.mesh
-	plane.subdivide_width = 119 if area in ["bloom", "first_meadow", "woodland", "marsh"] else 0
+	plane.subdivide_width = 119 if rolling else 0
 	plane.subdivide_depth = plane.subdivide_width
 	floor_plane.extra_cull_margin = 3.0
 	if area in ["bloom", "first_meadow", "woodland", "marsh"]:
@@ -1594,10 +1610,12 @@ func _sync_husk() -> void:
 
 ## How high the ground stands under a point.
 func _hill(p: Vector2) -> float:
+	if map != null and map.hills:
+		return Terrain.height(p)
 	return meadow.height_at(p) if meadow else 0.0
 
 func _shift(p: Vector2) -> float:
-	return _hill(p) * Meadow.SHEAR if meadow and not close_view else 0.0
+	return _hill(p) * Meadow.SHEAR if (meadow or (map != null and map.hills)) and not close_view else 0.0
 
 func _floor_at(p: Vector2) -> float:
 	return _hill(p) + maxf(0.0, float(map.height(p))) * LEVEL

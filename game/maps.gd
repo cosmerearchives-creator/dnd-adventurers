@@ -641,6 +641,7 @@ var shapes: Array = []   # polygons making up the floor; empty means a plain cir
 var spawns: Array = []
 var ways: Array = []
 var radius := 345.0      # the arena's current size: 345 is full, less while it shrinks
+var hills := false       # ground that gives cover and bends how abilities travel (terrain.gd)
 var features: Array = []
 var taken := [0, 0]         # silk: wizards the weaver has carried off, by team
 var everything: Array = []  # a large world's features; `features` is then only what is near the player

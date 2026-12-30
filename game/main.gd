@@ -172,6 +172,9 @@ func _ready() -> void:
 	if args.has("--depthstest") or args.has("--depthsshots"):
 		_depths_test.call_deferred(args.has("--depthsshots"))
 		return
+	if args.has("--terraintest") or args.has("--terrainshots"):
+		_terrain_test.call_deferred(args.has("--terrainshots"))
+		return
 	if args.has("--weathertest") or args.has("--weathershots"):
 		_weather_test.call_deferred(args.has("--weathershots"))
 		return
@@ -3422,6 +3425,103 @@ func _depths_test(capture:bool) -> void:
 
 ## Every map and area in all three views, one picture each, to look them over. `--camtour`, or
 ## `--camtour maps` / `areas` / `dens` / `modes` for part of it.
+## Abilities over hills: `--terraintest`, or `--terrainshots` for pictures of the Practice Range's test ground.
+func _terrain_test(render: bool) -> void:
+	shots = true
+	Game.persist = false
+	await _wait(0.5)
+	var Terrain = Arena.Terrain
+	var failed := []
+	var check := func(ok: bool, what: String):
+		print("TERRAIN ", what, ": ", "ok" if ok else "FAIL")
+		if not ok:
+			failed.append(what)
+	start_practice()
+	await _wait(0.4)
+	arena.practice_hills(true)
+	arena.set_process(false)
+	var me = arena.me
+	var dummy := func(at: Vector2):
+		return arena.actors.filter(func(a): return a.kind == "dummy" and a.home.distance_to(at) < 1.0)[0]
+	var run := func(seconds: float):
+		for i in int(seconds * 60):
+			arena._update_shots(1.0 / 60.0)
+			arena._update_zones(1.0 / 60.0)
+	var fire := func(slot: int, id: String, from: Vector2, at: Vector2):
+		arena.practice_reset()
+		arena.practice_equip(slot, id)
+		me.pos = from
+		me.level = 0.0
+		me.facing = from.direction_to(at)
+		arena._cast(me, slot, at)
+
+	var behind = dummy.call(Terrain.DUMMIES[0])
+	fire.call(0, "stinger_dart", Terrain.START, behind.pos)
+	run.call(1.5)
+	check.call(behind.hp == behind.max_hp, "a straight shot stops at the ridge")
+	fire.call(0, "dung_pellet", Terrain.START, behind.pos)
+	run.call(2.0)
+	check.call(behind.hp < behind.max_hp, "a lobbed shot clears it")
+	var open = dummy.call(Terrain.DUMMIES[3])
+	fire.call(0, "stinger_dart", Vector2(-40, 300), open.pos)
+	run.call(1.5)
+	check.call(open.hp < open.max_hp, "a straight shot still hits across level ground")
+	var high = dummy.call(Terrain.DUMMIES[1])
+	fire.call(0, "stinger_dart", Vector2(440, 380), high.pos)
+	run.call(1.5)
+	check.call(high.hp < high.max_hp, "and tilts up to a foe it can see on a hill")
+
+	# The ball: the same throw down the hill and up it.
+	var travelled := func(from: Vector2, toward: Vector2) -> Array:
+		fire.call(1, "dung_roller", from, toward)
+		arena.actors = arena.actors.filter(func(a): return a.team == 0)
+		var ball: Dictionary = arena.shots[0]
+		var start: Vector2 = ball.pos
+		for i in 60:
+			arena._update_shots(1.0 / 60.0)
+		var out := [ball.pos.distance_to(start), ball.pace]
+		arena.shots.clear()
+		return out
+	var down: Array = travelled.call(Terrain.HILL + Vector2(-20, 0), Terrain.HILL + Vector2(-400, 0))
+	var up: Array = travelled.call(Terrain.HILL + Vector2(-260, 0), Terrain.HILL)
+	check.call(down[0] > up[0] + 100.0, "a ball rolls further down a hill (%.0f) than up it (%.0f)" % [down[0], up[0]])
+	check.call(up[1] < 100.0, "and loses its pace on the climb (%.0f)" % up[1])
+	arena._spawn_dummies(Terrain.DUMMIES)
+
+	fire.call(4, "toxic_cloud", Terrain.HOLLOW + Vector2(200, 0), Terrain.HOLLOW)
+	var cloud: Dictionary = arena.zones[0]
+	var placed: float = cloud.pos.distance_to(Terrain.HOLLOW)
+	run.call(1.5)
+	check.call(cloud.pos.distance_to(Terrain.HOLLOW) < placed - 30.0, "a cloud creeps into the hollow (%.0f to %.0f)" % [placed, cloud.pos.distance_to(Terrain.HOLLOW)])
+
+	fire.call(3, "pounce", Terrain.START, Terrain.START + Vector2.UP * 100.0)
+	var highest := 0.0
+	for i in 30:
+		arena._update_actor(me, 1.0 / 60.0)
+		highest = maxf(highest, me.lift)
+	check.call(highest > 50.0, "a pounce leaps in an arc (%.0f up)" % highest)
+
+	arena.practice_hills(false)
+	fire.call(0, "stinger_dart", Vector2(-150, 0), Vector2(130, 0))
+	check.call(not arena.map.hills and not arena.shots[0].has("travel") and arena.radius == 345.0, "on any other ground nothing has changed")
+
+	if render:
+		arena.practice_hills(true)
+		for mode in 3:
+			arena.bloom_camera = mode
+			for one in [["ridge", "dung_pellet", Terrain.START, Terrain.DUMMIES[0], 0.45], ["hill", "dung_roller", Terrain.HILL + Vector2(-300, 120), Terrain.HILL, 0.6]]:
+				arena.set_process(false)
+				fire.call(0 if one[1] == "dung_pellet" else 1, one[1], one[2], one[3])
+				arena.cam.position = one[2]
+				arena.set_process(true)
+				await _wait(one[4])
+				arena.set_process(false)
+				await _wait(0.2)
+				await _shot("terrain_%s_%d" % [one[0], mode])
+	print("TERRAIN done, %d failed" % failed.size())
+	get_tree().quit(0 if failed.is_empty() else 1)
+
+
 ## The Great Wilds' clock and weather: `--weathertest`, or `--weathershots` for pictures of it.
 func _weather_test(render: bool) -> void:
 	shots = true
