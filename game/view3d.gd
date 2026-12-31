@@ -18,6 +18,7 @@ const Charge = preload("res://charge.gd")
 const Cinders = preload("res://cinders.gd")
 const Terrain = preload("res://terrain.gd")
 const Rig = preload("res://rig.gd")
+const Rocks = preload("res://rocks.gd")
 const Meadow = preload("res://meadow3d.gd")
 var meadow: RefCounted
 const Under3D = preload("res://under3d.gd")
@@ -1156,9 +1157,14 @@ func _make_thing(f: Dictionary) -> Node3D:
 				return plot
 			var seed_by: int = absi(int(f.p.x * 7.0 + f.p.y * 13.0))
 			var name: String = ["rock_round", "rock_jagged", "rock_slab"][seed_by % 3]
-			var node := _standing(name, f.r * S * 2.3, scenery, 0.8)
+			var node := _standing(name, f.r * S * 2.3, scenery)
 			node.position = Vector3(f.p.x * S, -0.05, f.p.y * S)
 			node.rotation.y = seed_by * 0.7
+			if meadow:
+				Rocks.clothe(node, "meadow", meadow.tone_at(f.p))
+				meadow.bed_rock(self, node, f, seed_by)
+			else:
+				Rocks.clothe(node, map.theme)
 			return node
 		"wall":
 			if f.has("cave"):  # the Rootways' rock is built all at once (under3d.gd)

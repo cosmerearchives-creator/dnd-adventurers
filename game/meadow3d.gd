@@ -305,6 +305,43 @@ func _flora(v, key: Vector2i, close: bool) -> void:
 			made.visible = layer == int(close)
 
 
+## The district's cast, for moss that belongs to the grass around it.
+func tone_at(p: Vector2) -> Color:
+	return Color.WHITE.lerp(GRASS[World.First.district(p) + region][0], 0.55) if wild else Color.WHITE
+
+
+## Earth gathered round the foot of a rock: its shadow, short grass pushing up and a few fallen stones.
+func bed_rock(v, rock: Node3D, f: Dictionary, seed_by: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_by
+	var wide: float = f.r * S
+	var h0 := height_at(f.p)
+	var back := Basis(Vector3.UP, -rock.rotation.y)  # laid out in the world, then carried by the rock
+	var under := func(off: Vector2) -> Vector3:
+		return back * Vector3(off.x * S, height_at(f.p + off) - h0 + 0.05, off.y * S)
+	var tufts := []
+	var stones := []
+	for i in 26:
+		var off: Vector2 = Vector2.from_angle(i * 2.399 + rng.randf()) * f.r * rng.randf_range(0.92, 1.45)
+		var turn := Basis(Vector3.UP, rng.randf() * TAU)
+		if i % 4 == 0:
+			var size: float = wide * rng.randf_range(0.07, 0.17)
+			stones.append([Transform3D(turn * Basis.from_scale(Vector3(size, size * 0.65, size)), under.call(off)), Color(0.42, 0.41, 0.37)])
+		else:
+			var size: float = rng.randf_range(0.16, 0.34)
+			tufts.append([Transform3D(turn * Basis.from_scale(Vector3.ONE * size), under.call(off) - Vector3(0, 0.02, 0)), tone_at(f.p)])
+	v._many(grass.tufts[Grass.TALL], grass.material, tufts, rock)
+	v._many(v._pebble(), v._mat(Color.WHITE, 1.0), stones, rock)
+	var east := Vector3(0.4, height_at(f.p + Vector2(10, 0)) - height_at(f.p - Vector2(10, 0)), 0).normalized()
+	var south := Vector3(0, height_at(f.p + Vector2(0, 10)) - height_at(f.p - Vector2(0, 10)), 0.4).normalized()
+	var shadow := MeshInstance3D.new()
+	shadow.mesh = grass.disc
+	shadow.material_override = grass.shade
+	shadow.transform = Transform3D(back * Basis(east * wide * 3.4, south.cross(east).normalized(), south * wide * 3.4), Vector3(0, 0.07, 0))
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rock.add_child(shadow)
+
+
 func _spire(v, p: Vector2, index: int) -> void:
 	var root := Node3D.new()
 	v.scenery.add_child(root)
