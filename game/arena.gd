@@ -52,6 +52,8 @@ const INTRO := 1.8
 const DASH_SPEED := 760.0
 const MELEE_HALF := 0.95     # half the swing arc, in radians
 const STICK_DEAD := 0.25
+const STRAIGHT := 0.14    # radians: a stick this near up, down or across counts as exactly that
+const STEER_DEAD := 0.22  # third and first person: sideways lean ignored, so that forward stays forward
 const TURN_RATE := 5.0  # radians a second: about two thirds of a second to turn right round
 const FINE_TURN := 0.45  # fine aim turns at this fraction of that
 const LOOK_RATE := 14.0
@@ -2306,16 +2308,24 @@ func _read_local() -> void:
 		else:
 			me.move = v.normalized()
 	elif pad_move.length() > STICK_DEAD:
-		me.move = pad_move.limit_length(1.0)
+		me.move = _steady(pad_move)
 		pad_mode = true
 	else:
-		me.move = stick_vec
+		me.move = _steady(stick_vec)
 	if camera_mode() != 0:
 		# Both inputs travel through the normal controller and network paths.
 		var drive: Vector2 = me.move if me.turn_only == Vector2.ZERO else me.turn_only
-		var throttle: float = -drive.y if me.turn_only == Vector2.ZERO else 0.0
+		var throttle: float = -drive.y if me.turn_only == Vector2.ZERO and absf(drive.y) > 0.2 else 0.0
+		# A key turns at full speed; a stick turns as fast as it is leaned, after a dead band.
+		var side: float = signf(drive.x)
+		if v == Vector2.ZERO:
+			side *= pow(clampf((absf(drive.x) - STEER_DEAD) / (1.0 - STEER_DEAD), 0.0, 1.0), 1.5)
 		me.move = me.facing * throttle
-		me.turn_only = me.facing.rotated(drive.x) if drive != Vector2.ZERO else Vector2.ZERO
+		# Which way to turn is the direction of turn_only; how fast is its length.
+		if side != 0.0:
+			me.turn_only = me.facing.rotated(signf(side) * PI / 2.0) * absf(side)
+		else:
+			me.turn_only = me.facing if drive != Vector2.ZERO else Vector2.ZERO
 	# Holding a trigger (or Z / C) as you attack bends that attack: left (counterclockwise) or right
 	# (clockwise), one strength, kept for its whole flight. On a phone the two bend buttons stay on
 	# until you tap them off, and tilting the phone (if switched on) bends too.
@@ -2388,7 +2398,16 @@ func _turn(a, delta: float) -> void:
 		a.facing = a.facing.rotated(clampf(turn, -rate * delta, rate * delta))
 	elif a.alive and a.turn_only != Vector2.ZERO:
 		var fine: float = a.facing.angle_to(a.turn_only)
-		a.facing = a.facing.rotated(clampf(fine, -rate * FINE_TURN * delta, rate * FINE_TURN * delta))
+		var step: float = rate * FINE_TURN * delta * minf(1.0, a.turn_only.length())
+		a.facing = a.facing.rotated(clampf(fine, -step, step))
+
+
+## A stick is never held quite true: close to straight is taken as straight.
+static func _steady(stick: Vector2) -> Vector2:
+	var near: float = snappedf(stick.angle(), PI / 2.0)
+	if absf(angle_difference(stick.angle(), near)) < STRAIGHT:
+		return Vector2.from_angle(near) * minf(stick.length(), 1.0)
+	return stick.limit_length(1.0)
 
 
 ## The slot a swipe picks: right secondary, down melee, left utility, up ultimate.
