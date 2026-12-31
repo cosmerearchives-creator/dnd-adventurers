@@ -222,6 +222,9 @@ func _ready() -> void:
 	if args.has("--advpadtest"):
 		_adv_pad_test.call_deferred()
 		return
+	if args.has("--shrineshots"):
+		_shrine_shots.call_deferred()
+		return
 	if args.has("--firstmeadowtest"):
 		_first_meadow_test.call_deferred()
 		return
@@ -2212,7 +2215,7 @@ func _adventure_test() -> void:
 	var offers: Array = page.offers.duplicate()
 	page._choose(0)
 	var early: bool = page.chosen < 0
-	await _wait(1.3)
+	await _wait(page.WRAP + 0.3)
 	arena.me.hp = 20.0
 	page._choose(0)
 	await _wait(1.3)
@@ -5455,12 +5458,12 @@ func _cocoon_shots() -> void:
 	await _shot("cocoon_den")
 	arena.adv.jelly = 2
 	me.pos = Vector2(0, -110)
-	await get_tree().create_timer(1.8).timeout
+	await get_tree().create_timer(2.4).timeout
 	await _shot("cocoon_choose")
 	arena.pause_layer.get_child(0)._reroll()
-	await _wait(1.4)
+	await _wait(2.3)
 	arena.pause_layer.get_child(0)._choose(0)
-	await _wait(1.4)
+	await _wait(3.6)
 	await _shot("cocoon_second")
 	arena.pause_layer.get_child(0)._choose(1)
 	await get_tree().create_timer(0.45).timeout
@@ -6863,6 +6866,59 @@ func _perf_test() -> void:
 
 
 ## Cross the region in each camera, then exercise both shared underground entrances.
+## scripts/run_hidden.ps1 -Test shrineshots   the Dew Pond's spring, the Shrine of Metamorphosis and the wrapping.
+func _shrine_shots() -> void:
+	shots = true
+	Game.persist = false
+	Game.data.three = true
+	Game.data.great_wilds = Run.fresh("earth", 7, true)
+	start_adventure("great_wilds")
+	await _wait(1.0)
+	var spot := {}
+	for s in Arena.World.AREAS[arena.area].spots:
+		if s.kind == "shrine":
+			spot = s
+	arena.intro_t = 0
+	arena.fade = 0
+	var me = arena.me
+	me.reborn_t = 600.0
+	for mode in 3:
+		arena.bloom_camera = mode
+		for view in [["shrine", spot.at + Vector2(0, 190)], ["spring", spot.at + Vector2(0, 168 + 230)]]:
+			me.pos = view[1]
+			me.facing = Vector2.UP
+			me.look = Vector2.UP
+			arena.cam.position = me.pos
+			await _wait(0.8)
+			arena.banner_t = 0
+			await _shot("%s_%d" % [view[0], mode])
+	arena.bloom_camera = 1
+	me.pos = spot.at
+	await _wait(0.6)
+	me.pos = spot.at + Vector2(0, 80)
+	for i in 600:  # the choice comes once nothing is hunting you
+		if arena.overlay == "twist":
+			break
+		for a in arena.actors:
+			if a.team != me.team:
+				a.alive = false
+		await get_tree().process_frame
+	print("SHRINE choice open: ", arena.overlay == "twist")
+	if arena.overlay == "twist":
+		var page = arena.pause_layer.get_child(0)
+		for at in [["start", 0.5], ["half", 0.8], ["wrapped", 2.0]]:
+			await _wait(at[1])
+			await _shot("wrap_" + at[0])
+		page._choose(0)
+		await _wait(0.45)
+		await _shot("wrap_split")
+		await _wait(0.45)
+		await _shot("wrap_out")
+		await _wait(1.0)
+	print("SHRINE done: ", arena.overlay == "" and not arena.paused)
+	get_tree().quit()
+
+
 func _first_meadow_test() -> void:
 	Game.persist = false
 	Game.data.three = true

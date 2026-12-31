@@ -2134,6 +2134,9 @@ func draw_floor(c: CanvasItem, view: Rect2 = Rect2()) -> void:
 			"arc":
 				_draw_arc_trap(c, f)
 			"spring":
+				if solid3d:  # the 3D view lays level water here: only the damp earth is painted
+					c.draw_circle(f.p, f.r * 1.12, Color(0.13, 0.17, 0.1, 0.5))
+					continue
 				c.draw_circle(f.p, f.r, Color(0.3, 0.7, 0.75, 0.55))
 				for i in 3:
 					var k := fposmod(time * 0.5 + i / 3.0, 1.0)

@@ -19,6 +19,7 @@ const Cinders = preload("res://cinders.gd")
 const Terrain = preload("res://terrain.gd")
 const Rig = preload("res://rig.gd")
 const Rocks = preload("res://rocks.gd")
+const Landmarks = preload("res://landmarks3d.gd")
 const Meadow = preload("res://meadow3d.gd")
 var meadow: RefCounted
 const Under3D = preload("res://under3d.gd")
@@ -181,6 +182,7 @@ render_mode blend_mix, cull_back, depth_draw_never, specular_schlick_ggx;
 uniform float held = 1.0;   // 0 dry, 1 full
 uniform float rain = 0.0;
 uniform float seed = 0.0;
+uniform vec3 tint : source_color = vec3(0.0);
 varying vec3 world;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -236,6 +238,7 @@ void fragment() {
 	water = mix(water, vec3(0.55, 0.68, 0.76), clamp(glance * 0.75 + cloud * 0.28, 0.0, 0.85));
 	float lip = 1.0 - smoothstep(0.0, 0.07, edge);
 	ALBEDO = water + vec3(0.35, 0.42, 0.45) * (wet.z * rain * 0.9 + lip * 0.35);
+	EMISSION = tint * (0.8 + 0.2 * sin(TIME * 1.6));
 	ROUGHNESS = 0.08;
 	METALLIC = 0.0;
 	ALPHA = clamp(mix(0.55, 0.86, deep) + glance * 0.2 + wet.z * rain * 0.4, 0.0, 0.95) * held * smoothstep(0.0, 0.025, edge);
@@ -243,6 +246,8 @@ void fragment() {
 """
 
 var puddles := {}  # zone key: its water
+var springs := {}  # place: a healing spring's water and what stands round it
+var shrines := {}  # spot id: the Shrine of Metamorphosis
 var water: Shader
 var rng := RandomNumberGenerator.new()
 var lumps := FastNoiseLite.new()
@@ -436,6 +441,7 @@ func follow(eye: Camera2D, view: Vector2) -> void:
 		bloom_env.fog_light_color = air
 	_weather()
 	_sync_puddles()
+	_sync_landmarks()
 	if close_view:
 		paint_rect = Rect2(centre - Vector2(1200, 1200), Vector2(2400, 2400))
 		zoom = 0.75 * float(Game.graphics().paint)
@@ -676,6 +682,11 @@ func _build() -> void:
 	drops.clear()
 	stamped.clear()
 	husk = null
+	shrines.clear()
+	for spring in springs.values():
+		spring.node.queue_free()
+		spring.water.queue_free()
+	springs.clear()
 	stage = null
 	skirt = null
 	shapes = []
@@ -1064,6 +1075,71 @@ func _sync_things() -> void:
 			things[key].queue_free()
 			things.erase(key)
 	_sync_stones()
+
+
+## The healing springs and the Shrine of Metamorphosis.
+func _sync_landmarks() -> void:
+	var live := {}
+	for f in map.features:
+		if f.t != "spring" or (meadow and not paint_rect.grow(f.r + 60.0).has_point(f.p)):
+			continue
+		var key := "%d %d" % [f.p.x, f.p.y]
+		live[key] = true
+		if not springs.has(key):
+			springs[key] = _make_spring(f)
+		var spring: Dictionary = springs[key]
+		var level := _hill(f.p)
+		var at := Vector3(f.p.x * S, level, f.p.y * S + _shift(f.p))
+		spring.node.position = at
+		spring.water.position = at + Vector3(0, 0.055, 0)
+		spring.water.material_override.set_shader_parameter("rain", maxf(0.16, clampf(arena.sky.of("rain"), 0.0, 1.0) if arena.sky != null else 0.0))
+		Landmarks.live_spring(spring, arena.time)
+	for key in springs.keys():
+		if not live.has(key):
+			springs[key].node.queue_free()
+			springs[key].water.queue_free()
+			springs.erase(key)
+	if not arena.adventure or not World.AREAS.has(arena.area):
+		return
+	for spot in World.AREAS[arena.area].get("spots", []):
+		if spot.kind != "shrine":
+			continue
+		if not shrines.has(spot.id):
+			var made: Dictionary
+			if ResourceLoader.exists("res://models/shrine.glb"):
+				made = {"node": _standing("shrine", 2.7, scenery), "motes": {}, "heart": null, "lamp": null, "title": null}
+			else:
+				made = Landmarks.shrine(map.theme)
+				scenery.add_child(made.node)
+			shrines[spot.id] = made
+		var parts: Dictionary = shrines[spot.id]
+		parts.node.position = Vector3(spot.at.x * S, _hill(spot.at), spot.at.y * S + _shift(spot.at))
+		Landmarks.live_shrine(parts, arena.time, arena.world_state().used.has(spot.id))
+
+
+func _make_spring(f: Dictionary) -> Dictionary:
+	var r: float = f.r * S
+	var seed_by := int(absf(f.p.x * 3.0 + f.p.y))
+	var made: Dictionary
+	if ResourceLoader.exists("res://models/spring.glb"):
+		var node := Node3D.new()
+		add_child(node)
+		_standing("spring", r * 2.4, node)
+		made = {"node": node, "r": r, "motes": {}}
+	else:
+		made = Landmarks.spring(map.theme, r, seed_by)
+		add_child(made.node)
+	if water == null:
+		water = Shader.new()
+		water.code = WATER_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = water
+	mat.set_shader_parameter("seed", fposmod(seed_by * 0.017, 17.0))
+	mat.set_shader_parameter("tint", Color(0.02, 0.2, 0.17))
+	var sheet := _plane(mat, 0.0)
+	sheet.scale = Vector3(r * 2.5, 1.0, r * 2.5)
+	made.water = sheet
+	return made
 
 
 ## Puddles: a level sheet of water at each, a little above the middle of the hollow it lies in.

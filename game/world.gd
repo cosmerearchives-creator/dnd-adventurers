@@ -524,7 +524,7 @@ static func _large(title: String, theme: String, places: Array, paths: Array, ha
 	for site in world.sites:
 		if site.id.begins_with("pond "):
 			world.spots.append({"kind":"shrine","id":"twist_shrine","at":site.at+Vector2(0,-168)})
-			site.name = "Dew Pond & Twist Shrine"
+			site.name = "Shrine of Metamorphosis"
 	var leaders := []
 	for i in world.camps.size():
 		var camp: Array = world.camps[i]
@@ -1078,6 +1078,9 @@ static func _draw_spot(c: CanvasItem, spot: Dictionary, used: bool, t: float) ->
 	var glow := 0.45 + 0.25 * sin(t * 3.0)
 	match spot.kind:
 		"shrine":
+			if Maps.solid3d:  # the 3D view builds the shrine: only its shadow is painted
+				c.draw_circle(p, 74.0, Color(0.08, 0.05, 0.12, 0.35))
+				return
 			var ink := Color("382647")
 			var gold := ink.lightened(0.25) if used else Color("ffce64")
 			c.draw_circle(p,56,ink)
@@ -1085,7 +1088,7 @@ static func _draw_spot(c: CanvasItem, spot: Dictionary, used: bool, t: float) ->
 				c.draw_arc(p,48-i*12,0,TAU,6,gold,3,true)
 			if not used:
 				c.draw_circle(p,12+6*glow,Color.WHITE)
-				c.draw_string(ThemeDB.fallback_font,p+Vector2(-100,-68),"Twist Shrine",1,200,22,gold)
+				c.draw_string(ThemeDB.fallback_font,p+Vector2(-200,-68),"Shrine of Metamorphosis",1,400,22,gold)
 		"well":
 			# A great flower cupping a pool of nectar.
 			var props = load("res://props.gd")

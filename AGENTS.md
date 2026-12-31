@@ -212,3 +212,7 @@ Godot 4.5.1 is at `D:\The Amnesia Dimension\Local Toolchain\Godot451\` (the same
 
 ## Stick handling
 - `arena._steady` snaps a controller or touch stick within `STRAIGHT` of up, down or across. In third and first person the stick's sideways lean turns in proportion past `STEER_DEAD`; `turn_only`'s length is the turn speed (keys give 1).
+
+## Shrine of Metamorphosis, healing springs and the cocoon
+- `landmarks3d.gd` builds temporary 3D models for the shrine (spot kind `shrine`) and every `spring` feature; `models/shrine.glb` and `models/spring.glb` replace them when added (the spring keeps the level water from `view3d`). Meadow ground is flattened under springs and the shrine, and nothing grows there.
+- `cocoon3d.gd` is the 3D scene behind `cocoon.gd` (boss cocoons and single twists): silk winds round the bug, beats, then splits on the choice. `models/cocoon_creature.glb` replaces the bug inside when added. Check with `run_hidden.ps1 -Test shrineshots`.

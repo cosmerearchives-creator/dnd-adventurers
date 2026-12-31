@@ -3430,7 +3430,7 @@ func _visit_one() -> void:
 		return
 	match at.kind:
 		"shrine":
-			_award_party("Twist Shrine")
+			_award_party("Shrine of Metamorphosis")
 			use_spot(at)
 			banner = "Twist earned. Choose when safe."
 			banner_t = 2.5

@@ -5,6 +5,7 @@ const Regions = preload("res://regions.gd")
 const Wilds = preload("res://wilds3d.gd")
 const Town = preload("res://town.gd")
 var towns: Array = []  # villages: level, trodden ground
+var pools: Array = []  # springs and shrines: nothing grows there
 const Grass = preload("res://grass.gd")
 ## Grass by district: colour and how tall it grows.
 const GRASS := [[Color(1.0, 1.0, 0.9), 1.0], [Color(1.3, 1.05, 0.6), 1.15], [Color(0.65, 0.85, 0.75), 1.45], [Color(1.05, 0.85, 1.15), 0.9],
@@ -58,6 +59,14 @@ func build(v, land: Dictionary) -> void:
 			_level(Rect2(f.a, Vector2.ZERO).expand(f.b).grow(22))
 		elif f.t in ["leaves", "tree"]:
 			_level(Rect2(f.p, Vector2.ZERO).grow(f.r))
+		elif f.t == "spring":
+			# Water lies level: the ground round a spring is flat.
+			_level(Rect2(f.p, Vector2.ZERO).grow(f.r * 1.1))
+			pools.append(f)
+	for spot in land.get("spots", []):
+		if spot.kind == "shrine":
+			_level(Rect2(spot.at, Vector2.ZERO).grow(75))
+			pools.append({"p": spot.at, "r": 68.0})
 	for mid in logs:
 		_level(Rect2(mid - Vector2(180, 135), Vector2(360,270)))
 	towns = land.get("towns", [])
@@ -258,6 +267,8 @@ func _flora(v, key: Vector2i, close: bool) -> void:
 		if trails.get(key, []).any(func(t): return Geometry2D.get_closest_point_to_segment(p,t[0],t[1]).distance_to(p) < 74):
 			continue
 		if ceiling(p) < INF or v.map.solid_at(p,12) != null or v.map.height(p) != 0 or towns.any(func(t): return t.at.distance_to(p) < Town.RADIUS):
+			continue
+		if pools.any(func(q): return q.p.distance_to(p) < q.r * 1.15):
 			continue
 		var tone := Color.WHITE
 		var stretch := 1.0
