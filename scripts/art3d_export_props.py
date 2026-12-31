@@ -13,7 +13,8 @@ ONLY = sys.argv[sys.argv.index('--') + 2:]  # names, to redo just those
 # name in the game: (model folder, hand-fixed file or None, lay the picture down flat, triangles)
 PROPS = {
     'rock_round': ('Rock - Round', None, False, 1400), 'rock_jagged': ('Rock - Jagged', None, False, 1600),
-    'rock_slab': ('Rock - Flat Slab', None, False, 1000), 'boulder': ('Rolling Boulder', 'Rolling Boulder fixed', False, 1600),
+    'rock_slab': ('Rock - Flat Slab', None, False, 1000),
+    'rock_mossy': ('Mossy Boulder', 'F:/Local3D/Output/boulder/fixed/Mossy Boulder fixed', False, 2400), 'boulder': ('Rolling Boulder', 'Rolling Boulder fixed', False, 1600),
     'stone': ('Falling Stone', 'Falling Stone fixed', False, 600), 'pylon': ('Pylon', 'Pylon tower', False, 2600),
     'clam_shell': ('Clam - Shell', None, True, 1400), 'clam_pearl': ('Clam - Pearl', 'Clam - Pearl fixed', False, 500),
     'husk': ('Old Husk', None, True, 2600),
@@ -83,8 +84,9 @@ for name, (folder, fixed, flat, budget) in PROPS.items():
     for o in [o for o in bpy.data.objects if o.type != 'MESH']:
         bpy.data.objects.remove(o)
     for img in bpy.data.images:
-        if max(img.size) > 256:
-            img.scale(256, 256)
+        side = 512 if name == 'rock_mossy' else 256  # the big boulder is seen close
+        if max(img.size) > side:
+            img.scale(side, side)
     bpy.ops.export_scene.gltf(filepath=OUT + ('sprites/' if stamped else '') + name + '.glb', export_apply=True,
                               export_image_format='JPEG', export_image_quality=82)
     print('BUILT', name, total)

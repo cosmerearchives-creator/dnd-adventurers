@@ -35,7 +35,7 @@ $si = New-Object HiddenDesk+STARTUPINFO
 $si.cb = [Runtime.InteropServices.Marshal]::SizeOf($si)
 $si.lpDesktop = "cc_test"
 $pi = New-Object HiddenDesk+PROCESS_INFORMATION
-$cmd = "`"$godot`" --path `"$project`" --log-file `"$log`" --resolution $Size --disable-vsync -- --$Test"
+$cmd = "`"$godot`" --path `"$project`" --log-file `"$log`" --resolution $Size --disable-vsync --audio-driver Dummy -- --$Test"
 if ([HiddenDesk]::CreateProcess([NullString]::Value, $cmd, [IntPtr]::Zero, [IntPtr]::Zero, $false, 0, [IntPtr]::Zero, [NullString]::Value, [ref]$si, [ref]$pi)) {
   if ([HiddenDesk]::WaitForSingleObject($pi.hProcess, $TimeoutSec * 1000) -ne 0) {
     [void][HiddenDesk]::TerminateProcess($pi.hProcess, 1)

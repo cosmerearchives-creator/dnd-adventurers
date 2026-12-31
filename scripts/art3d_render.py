@@ -57,7 +57,7 @@ def load(folder):
     v = [(c.co.x, c.co.z, -c.co.y) for c in mesh.vertices]
     if folder == 'Slag Stag - Jaw':  # generated side-on: turn it to face up
         v = [(-c.co.y, c.co.z, -c.co.x) for c in mesh.vertices]
-    if folder in ('Chest - Box', 'Nectar Well - Bowl', 'Pitcher - Lid', 'Sundew - Pad'):  # generated lying flat: look down on it
+    if folder in ('Chest - Box', 'Nectar Well - Bowl', 'Pitcher - Lid', 'Sundew - Pad', 'Spore Mite - Cap'):  # generated lying flat: look down on it
         v = [(c.co.x, c.co.y, c.co.z) for c in mesh.vertices]
     if folder == 'Island That Walks - Island':  # look down on it at a slant, so the chest shows under the palms
         ct, st = math.cos(math.radians(40)), math.sin(math.radians(40))
@@ -530,11 +530,13 @@ def own(boss, name, parts, legs_at):
     for i, (root, knee, tip) in enumerate(legs_at):
         layer('boss_%s/leg%d' % (boss, i), limb(name + ' - Leg', root, knee, tip))
 
-n = 'Antlion'
+n = 'Antlion'  # its second set of parts
 own('antlion', n, {
-    'abdomen': piece(n+' - Abdomen', (-32, -13, 32, 53)), 'thorax': piece(n+' - Thorax', (-17, -28, 17, -4)),
-    'head': piece(n+' - Head', (-19, -47, 19, -18)), 'jaw': piece(n+' - Jaw', (3, -88, 32, -38)),
-}, [((14, -6+k*11), (38, -14+k*16), (50, -26+k*28)) for k in range(3)])
+    'abdomen': piece(n+' - Abdomen (2)', (-32, -13, 32, 53)), 'thorax': piece(n+' - Thorax (2)', (-17, -28, 17, -4)),
+    'head': piece(n+' - Head (2)', (-19, -47, 19, -18)), 'jaw': piece(n+' - Jaw (2)', (3, -88, 32, -38)),
+}, [])
+for k in range(3):
+    layer('boss_antlion/leg%d' % k, limb(n+' - Leg (2)', (14, -6+k*11), (38, -14+k*16), (50, -26+k*28)))
 
 court = [((12, k*14-12), (31, k*14-17), (42, k*14-2)) for k in range(3)]
 n = 'Ironhorn'
@@ -597,4 +599,40 @@ for key, folder, d in [('antqueen/leg', 'Ant Queen - Leg', (1, -0.3)), ('weaver/
                        ('kingcrab/arm', 'King Crab - Arm', (1, 1)), ('titan/leg', 'Titan Beetle - Leg', (1, -0.3)),
                        ('titan/horn', 'Titan Beetle - Horn', (0, 1))]:
     layer('boss_' + key, flat(folder, d))
+# ---------- the Ancient Woodland's creatures (wildlife.gd) and its boss (thousandfoot.gd) ----------
+def stack(*pieces):
+    return lambda: [fit_box(folder, b, height) for folder, b, height in pieces]
+
+def creature(kind, name, top):
+    layer(kind+'/leg', limb(name+' - Leg', (10, 0), (28, -7), (37, 6)))
+    layer(kind+'/top', top)
+
+creature('bark_skitter', 'Bark Skitter', stack(('Bark Skitter - Body', (-23, -21, 23, 22), 18), ('Bark Skitter - Head', (-32, -44, 32, -17), 34)))
+creature('sap_weevil', 'Sap Weevil', stack(('Sap Weevil - Body', (-21, -22, 21, 26), 18), ('Sap Weevil - Head', (-22, -62, 22, -17), 34)))
+creature('spore_mite', 'Spore Mite', stack(('Spore Mite - Body', (-25, -31, 25, 24), 16), ('Spore Mite - Head', (-23, -56, 23, -23), 22),
+                                          ('Spore Mite - Cap', (-27, -22, 27, 30), 26)))
+def borer():
+    fit_box('Timber Borer - Body', (-21, -12, 21, 37), 18)
+    for mir in (False, True):
+        fit_box('Timber Borer - Jaw', (2, -51, 15, -31), 19, 1.0, mir)
+    fit_box('Timber Borer - Head', (-13, -35, 13, -18), 23)
+    fit_box('Timber Borer - Thorax', (-22, -23, 22, -6), 22)
+creature('timber_borer', 'Timber Borer', borer)
+# Its feelers sweep back along the sides, laid joint by joint.
+def feeler():
+    at = [(7, -31), (22, -40), (34, -30), (39, -14), (40, 3)]
+    f = 'Timber Borer - Antenna'
+    for a, b in zip(at, at[1:]):
+        j, t = along(f, (1, 0))
+        fit_joint(f, j, t, a, b, ((a[0]+b[0])/2, (a[1]+b[1])/2 - 1), 26, False, 0.8)
+layer('timber_borer/feeler', feeler)
+
+t = 'Old Thousandfoot'
+layer('boss_thousandfoot/leg', limb(t+' - Leg', (14, 0), (34, -7), (45, 7)))
+layer('boss_thousandfoot/segment', piece(t+' - Segment', (-31, -15, 31, 15)))
+layer('boss_thousandfoot/mossy', piece(t+' - Mossy Segment', (-31, -15, 31, 15)))
+layer('boss_thousandfoot/tail', piece(t+' - Tail', (-22, -20, 22, 32)))
+layer('boss_thousandfoot/head', piece(t+' - Head', (-25, -22, 25, 22), 30))
+layer('boss_thousandfoot/fang', piece(t+' - Fang', (5, -43, 24, -12), 24))
+layer('boss_thousandfoot/antenna', piece(t+' - Antenna', (11, -42, 46, -17), 26))
 print('MISSING', sorted(missing))

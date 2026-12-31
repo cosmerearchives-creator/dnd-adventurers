@@ -1156,14 +1156,18 @@ func _make_thing(f: Dictionary) -> Node3D:
 				scenery.add_child(plot)
 				return plot
 			var seed_by: int = absi(int(f.p.x * 7.0 + f.p.y * 13.0))
+			var green: bool = meadow != null or map.theme == "grove"
 			var name: String = ["rock_round", "rock_jagged", "rock_slab"][seed_by % 3]
+			if green and name == "rock_round":
+				name = "rock_mossy"  # it has a painted surface of its own
 			var node := _standing(name, f.r * S * 2.3, scenery)
 			node.position = Vector3(f.p.x * S, -0.05, f.p.y * S)
 			node.rotation.y = seed_by * 0.7
 			if meadow:
-				Rocks.clothe(node, "meadow", meadow.tone_at(f.p))
+				if name != "rock_mossy":
+					Rocks.clothe(node, "meadow", meadow.tone_at(f.p))
 				meadow.bed_rock(self, node, f, seed_by)
-			else:
+			elif name != "rock_mossy":
 				Rocks.clothe(node, map.theme)
 			return node
 		"wall":

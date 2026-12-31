@@ -4,10 +4,6 @@ extends RefCounted
 ## time. Dead wood shakes loose as it weakens. Its body is only where it has been (`mind.trail`).
 
 const Kit = preload("res://bosskit.gd")
-const SHELL := Color("6b4668")
-const UNDER := Color("c97b4a")
-const MOSS := Color("93b84a")
-const FANG := Color("f2dfb2")
 const SEGMENTS := 9
 const GAP := 30.0
 
@@ -173,12 +169,14 @@ static func draw(c: CanvasItem, a) -> void:
 		var xf := Transform2D(at.angle_to_point(ahead) + PI / 2.0, Vector2(size, size), 0.0, at)
 		var step := sin(a.anim * 11.0 + i * 1.4) * 5.0
 		for y in [-7, 9]:
-			piece.call("kit/leg", xf.translated_local(Vector2(5, y + step)), UNDER, true)
-		piece.call("kit/helper", xf, SHELL if i % 3 != 2 else SHELL.lerp(MOSS, 0.55), false)
-		piece.call("trim/band", xf, UNDER, false)
+			piece.call("boss_thousandfoot/leg", xf.translated_local(Vector2(0, y + step)), Color.WHITE, true)
+		if i == spine.size() - 1:
+			piece.call("boss_thousandfoot/tail", xf, Color.WHITE, false)
+		else:
+			piece.call("boss_thousandfoot/" + ("mossy" if i % 3 == 2 else "segment"), xf, Color.WHITE, false)
 	var head := Transform2D(a.facing.angle() + PI / 2.0, Vector2(1.6, 1.6), 0.0, a.pos)
-	piece.call("kit/heavy", head, SHELL.lightened(0.1), false)
-	piece.call("trim/horn", head, FANG, false)
-	piece.call("trim/feeler", head, UNDER, true)
+	piece.call("boss_thousandfoot/antenna", head, Color.WHITE, true)
+	piece.call("boss_thousandfoot/head", head, Color.WHITE, false)
+	piece.call("boss_thousandfoot/fang", head, Color.WHITE, true)
 	if a.mind.state == "rest":
 		Kit.stars(c, a)

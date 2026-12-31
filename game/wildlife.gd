@@ -426,8 +426,7 @@ static func draw(c: CanvasItem, a) -> void:
 static func _models(c: CanvasItem, a, info: Dictionary, col: Color) -> void:
 	var bugs = load("res://bugs.gd")
 	var role: int = info.role
-	if info.theme == "woodland":
-		col = WOOD_COATS[role]
+	var own: bool = info.theme == "woodland"  # models of their own, in their own colours
 	var light := 1.8 if a.hurt_t > 0.0 else 1.0
 	var lit := Color(light, light, light)
 	var xf := Transform2D(a.look.angle() + PI / 2.0, Vector2.ONE * a.radius / 36.0, 0.0, a.pos)
@@ -441,6 +440,18 @@ static func _models(c: CanvasItem, a, info: Dictionary, col: Color) -> void:
 		xf.origin.y -= 4 + 2 * sin(a.anim * 6)
 		c.draw_set_transform_matrix(Transform2D.IDENTITY)
 		c.draw_circle(a.pos + Vector2(0, 6), a.radius * 0.85, Color(INK, 0.33))
+	if own:
+		for i in 3:
+			var y := i * 13 - 13 + step * (-1 if i % 2 == 1 else 1)
+			piece.call(a.kind + "/leg", Vector2(5 if role == HEAVY else 0, y), Color.WHITE, true)
+		piece.call(a.kind + "/top", Vector2.ZERO, Color.WHITE, false)
+		if role == HEAVY:
+			piece.call(a.kind + "/feeler", Vector2.ZERO, Color.WHITE, true)
+		if a.mind.has("aim") and role == SHOOTER:
+			c.draw_set_transform_matrix(xf)
+			c.draw_circle(Vector2(0, -60), 7, Color.WHITE)
+		c.draw_set_transform_matrix(Transform2D.IDENTITY)
+		return
 	var legs := 4 if info.theme == "depths" else 3
 	for i in legs:
 		var y := i * (10 if legs == 4 else 13) - 13
@@ -449,18 +460,6 @@ static func _models(c: CanvasItem, a, info: Dictionary, col: Color) -> void:
 		piece.call("kit/wing", Vector2(0, 1.5 * sin(a.anim * 34)), col.lerp(Color.WHITE, 0.55), true)
 	piece.call("kit/" + ["hunter", "shooter", "helper", "heavy"][role], Vector2.ZERO, col, false)
 	match info.theme:
-		"woodland":
-			match role:
-				HUNTER: piece.call("trim/leaf_side", Vector2.ZERO, Color("86a840"), true)
-				SHOOTER:
-					piece.call("trim/gaster", Vector2.ZERO, Color("f0a530"), false)
-					piece.call("trim/feeler", Vector2.ZERO, col, true)
-				HELPER:
-					piece.call("trim/glow", Vector2.ZERO, Color("ff90d0"), false)
-					piece.call("trim/gaster", Vector2.ZERO, Color("b6508a"), false)
-				HEAVY:
-					piece.call("trim/horn", Vector2.ZERO, Color("d9b27c"), false)
-					piece.call("trim/feeler", Vector2.ZERO, Color("d9b27c"), true)
 		"meadow":
 			piece.call("trim/leaf_tail", Vector2.ZERO, Color.WHITE, true)
 			piece.call("trim/leaf_side", Vector2.ZERO, Color.WHITE, true)
