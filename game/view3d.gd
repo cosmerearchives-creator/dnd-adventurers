@@ -17,6 +17,7 @@ const ModelSkin = preload("res://modelskin.gd")
 const Charge = preload("res://charge.gd")
 const Cinders = preload("res://cinders.gd")
 const Terrain = preload("res://terrain.gd")
+const Rig = preload("res://rig.gd")
 const Meadow = preload("res://meadow3d.gd")
 var meadow: RefCounted
 const Under3D = preload("res://under3d.gd")
@@ -369,10 +370,11 @@ func _quality(mode: int) -> void:
 		looks = Game.look_rev
 		get_viewport().msaa_3d = Viewport.MSAA_2X if g.msaa else Viewport.MSAA_DISABLED
 		get_viewport().mesh_lod_threshold = g.lod
-		if plants != Game.plant_share():
+		var sowing: float = Game.plant_share() + 10.0 * Game.choice("quality")  # grass follows both
+		if plants != sowing:
 			if plants >= 0.0:
 				_build()  # sown again
-			plants = Game.plant_share()
+			plants = sowing
 		reach_t = 0
 		flash_mat.albedo_color.a = 0.55 if Game.choice("flashes") == 0 else 0.15
 		_sync_depth()
@@ -1663,8 +1665,9 @@ func _build_bug(kind: String, key: String, parts: Dictionary, chassis := "") -> 
 		names = [Bugs._chassis(parts, chassis) + "_body"]
 		for slot in parts:
 			names.append(parts[slot] + "_" + slot)
-	var b := {"node": node, "key": key, "legs": [], "wings": [], "claws": [], "meshes": [], "flash": false}
+	var b := {"node": node, "key": key, "legs": [], "wings": [], "claws": [], "meshes": [], "flash": false, "limbs": [], "stride": 0.0}
 	for name in names:
+		var slot: String = name.get_slice("_", name.get_slice_count("_") - 1) if "_" in name else ""
 		var piece := _model(name)
 		if piece == null:
 			continue
@@ -1672,6 +1675,8 @@ func _build_bug(kind: String, key: String, parts: Dictionary, chassis := "") -> 
 		for mesh in piece.find_children("*", "MeshInstance3D", true, false):
 			b.meshes.append(mesh)
 			var label := String(mesh.name)
+			if not label.contains("Wing"):
+				Rig.limb(b, mesh, slot)
 			if label.contains("Wing"):
 				b.wings.append(mesh)
 			elif label.contains("Leg"):
@@ -1696,13 +1701,11 @@ func _pose(a, b: Dictionary, watcher) -> void:
 	node.visible = not (a == arena.watched() and arena.camera_mode() == 2) and not concealed and not a.under and not a.buried
 	var walking: bool = a.move != Vector2.ZERO
 	var t: float = a.anim
-	for i in b.legs.size():
-		b.legs[i].rotation.y = sin(t * 16.0 + i * PI) * 0.16 if walking else 0.0
+	var ride: Vector3 = Rig.pose(a, b, get_process_delta_time())
+	node.position.y += ride.x * size / BUG
+	node.basis = Basis(Vector3.UP, node.rotation.y) * Basis(Vector3.RIGHT, ride.z) * Basis(Vector3.BACK, ride.y) * Basis.from_scale(Vector3.ONE * size)
 	for i in b.wings.size():
 		b.wings[i].rotation.z = sin(t * (30.0 if walking else 4.0) + i) * (0.12 if walking else 0.03) * (-1.0 if i % 2 else 1.0)
-	var lunge: float = 9.0 if a.act_t > 0.0 else 0.0
-	for claw in b.claws:
-		claw.position.z = -lunge
 	var hurt: bool = a.hurt_t > 0.0
 	if hurt != b.flash:
 		b.flash = hurt

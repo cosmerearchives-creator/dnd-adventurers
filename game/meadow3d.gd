@@ -5,21 +5,7 @@ const Regions = preload("res://regions.gd")
 const Wilds = preload("res://wilds3d.gd")
 const Town = preload("res://town.gd")
 var towns: Array = []  # villages: level, trodden ground
-## The First Meadow's grass leans and springs back in the breeze.
-const SWAY := """
-shader_type spatial;
-render_mode cull_disabled;
-void vertex() {
-	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float gust = sin(TIME * 1.7 + at.x * 0.9 + at.z * 0.6) + 0.5 * sin(TIME * 3.3 + at.x * 2.1);
-	VERTEX.x += gust * 0.09 * VERTEX.y * VERTEX.y;
-}
-void fragment() {
-	ALBEDO = COLOR.rgb;
-	BACKLIGHT = vec3(0.25, 0.35, 0.1);
-	ROUGHNESS = 0.9;
-}
-"""
+const Grass = preload("res://grass.gd")
 ## Grass by district: colour and how tall it grows.
 const GRASS := [[Color(1.0, 1.0, 0.9), 1.0], [Color(1.3, 1.05, 0.6), 1.15], [Color(0.65, 0.85, 0.75), 1.45], [Color(1.05, 0.85, 1.15), 0.9],
 	[Color(0.55, 0.8, 0.45), 1.1], [Color(0.85, 0.65, 0.4), 0.8], [Color(0.75, 0.55, 0.85), 0.7], [Color(0.45, 0.8, 0.65), 1.3],
@@ -53,8 +39,7 @@ var beds := {}
 var towers := []
 var boom := 2.6
 var trails := {}
-var blade: Mesh
-var grass: Material
+var grass: RefCounted
 var perspective := -1
 
 
@@ -87,8 +72,7 @@ func build(v, land: Dictionary) -> void:
 	v.scenery.add_child(roofs)
 	for mid in logs:
 		_tunnel(v, mid)
-	blade = v._blade(0.094,0.54,Color("244f20"),Color("bada50"))
-	grass = v._mat(Color.WHITE,0.9,true)
+	grass = Grass.new()
 	for path in land.paths:
 		for key in World.Maps.chunks_in(Rect2(path[0],Vector2.ZERO).expand(path[1]).grow(74)):
 			if not trails.has(key):
@@ -105,11 +89,6 @@ func build(v, land: Dictionary) -> void:
 		occupied[cell] = true
 		_spire(v, f.p, cell.x + 2 * cell.y)
 	if half_size == World.First.HALF:
-		var shader := Shader.new()
-		shader.code = SWAY
-		var breeze := ShaderMaterial.new()
-		breeze.shader = shader
-		grass = breeze
 		wild = Wilds.new()
 		wild.build(v, land)
 
@@ -196,6 +175,7 @@ func follow(v, close: bool) -> void:
 			_flora(v, key, close)
 	if wild:
 		wild.follow(v.arena.ground_tiles.keys(), v.arena.watched().pos if close else v.arena.cam.position, close)
+	grass.follow(v.ground_mat, 0.0 if close else SHEAR)
 	if perspective == int(close):
 		return
 	perspective = int(close)
@@ -254,61 +234,75 @@ func _tunnel(v, mid: Vector2) -> void:
 func _flora(v, key: Vector2i, close: bool) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("bloom grass %d %d" % [key.x,key.y])
-	var batches := [[],[]]
 	var root := Node3D.new()
 	v.scenery.add_child(root)
 	beds[key] = root
-	for i in int(92 * Game.plant_share()):
+	# Where grass does well: the same field for every bed, so that stands run across their edges.
+	var rich := FastNoiseLite.new()
+	rich.seed = 1207
+	rich.frequency = 0.0042
+	var near := []  # by kind: [transform, colour] for the close views
+	var far := []   # and, slid along the line of sight, for the overhead one
+	for k in 5:
+		near.append([])
+		far.append([])
+	var shadows := [[],[]]
+	var share: float = Game.plant_share() * [0.35, 0.65, 1.0][Game.choice("quality")]  # lusher the better the setting
+	for i in int(4200 * share):
 		var p := (Vector2(key) + Vector2(rng.randf(),rng.randf())) * World.Maps.CHUNK
-		var clear := false
-		for path in trails.get(key, []):
-			if Geometry2D.get_closest_point_to_segment(p,path[0],path[1]).distance_to(p) < 74:
-				clear = true
-				break
-		if clear or ceiling(p) < INF or v.map.solid_at(p,12) != null or v.map.height(p) != 0 or towns.any(func(t): return t.at.distance_to(p) < Town.RADIUS):
+		var tall := i % 6 == 0
+		var thick := rich.get_noise_2dv(p)
+		# Tall tufts keep to the stands; short turf spreads further and thins out into bare soil.
+		if rng.randf() > (smoothstep(0.0, 0.35, thick) if tall else smoothstep(-0.32, 0.12, thick)):
 			continue
-		var h := rng.randf_range(0.16,0.61)
-		var color := Color("ffb3d2") if i%13 == 0 else Color.WHITE
-		if wild:
-			var kind: Array = GRASS[World.First.district(p) + region]
-			h *= kind[1]
-			color = Wilds.PETALS_HERE[World.First.district(p) + region] if i%9 == 0 else kind[0]
-		var h0 := height_at(p)
-		for j in 7:
-			var size := Vector3(h*1.2,h,h) * rng.randf_range(0.6,1.12)
-			var xf: Transform3D = v._at(p*S,-0.02,j*2.4,rng.randf_range(0,0.65),size)
-			xf.origin.y += h0
-			batches[1].append([xf,color])
-			xf.origin.z += h0*SHEAR
-			batches[0].append([xf,color])
-	# A carpet of short turf underfoot, for the close views only. It is low enough to hide nothing.
-	var turf := []
-	for i in int(520 * Game.plant_share()):
-		var p := (Vector2(key) + Vector2(rng.randf(),rng.randf())) * World.Maps.CHUNK
 		if trails.get(key, []).any(func(t): return Geometry2D.get_closest_point_to_segment(p,t[0],t[1]).distance_to(p) < 74):
 			continue
 		if ceiling(p) < INF or v.map.solid_at(p,12) != null or v.map.height(p) != 0 or towns.any(func(t): return t.at.distance_to(p) < Town.RADIUS):
 			continue
-		var h := rng.randf_range(0.07,0.15)
-		var tone := Color(0.78,0.9,0.7).lerp(Color(1.08,1.02,0.72), rng.randf())
+		var tone := Color.WHITE
+		var stretch := 1.0
+		var petals := Color("ffd0e4")
 		if wild:
-			tone = GRASS[World.First.district(p) + region][0].darkened(rng.randf_range(0.0,0.2))
+			var here: Array = GRASS[World.First.district(p) + region]
+			tone = Color.WHITE.lerp(here[0], 0.55)
+			stretch = here[1]
+			petals = Wilds.PETALS_HERE[World.First.district(p) + region]
+		var kind := Grass.SHORT
+		var h := rng.randf_range(0.1,0.18)
+		if tall:
+			var roll := rng.randf()
+			kind = Grass.SEEDED if roll < 0.13 else Grass.FLOWERS if roll < 0.19 else Grass.DRY if roll < 0.25 else Grass.TALL
+			# Highest in the middle of a stand, shorter toward its edge.
+			h = rng.randf_range(0.2,0.34) * (0.7 + smoothstep(0.1, 0.55, thick)) * stretch
 		var h0 := height_at(p)
-		for j in 3:
-			var xf: Transform3D = v._at(p*S + Vector2.from_angle(j*2.1)*0.05,-0.01,j*2.4+i,rng.randf_range(0.1,0.8),Vector3(h*1.5,h,h))
-			xf.origin.y += h0
-			turf.append([xf,tone])
-	if not turf.is_empty():
-		v._many(blade,grass,turf,root)
-		root.get_child(root.get_child_count()-1).name = "Hills"
-		root.get_child(root.get_child_count()-1).visible = close
-	if batches[0].is_empty():
-		return
+		var turn := rng.randf() * TAU
+		var xf := Transform3D(Basis(Vector3.UP,turn) * Basis.from_scale(Vector3(h,h,h) * (1.0 if tall else 1.25)), Vector3(p.x*S, h0-0.015, p.y*S))
+		near[kind].append([xf,tone])
+		if tall:
+			var over := xf
+			over.origin.z += h0*SHEAR
+			far[kind].append([over,tone])
+		# Its shadow lies along the slope it grows on.
+		var east := Vector3(0.4, height_at(p+Vector2(10,0)) - height_at(p-Vector2(10,0)), 0)
+		var south := Vector3(0, height_at(p+Vector2(0,10)) - height_at(p-Vector2(0,10)), 0.4)
+		var wide := h * (1.15 if tall else 1.6)
+		var lie := Basis(east.normalized()*wide, south.cross(east).normalized(), south.normalized()*wide)
+		var shadow := Transform3D(lie, Vector3(p.x*S, h0+0.012, p.y*S))
+		shadows[1].append([shadow,Color.WHITE])
+		if tall:
+			shadow.origin.z += h0*SHEAR
+			shadows[0].append([shadow,Color.WHITE])
 	for layer in 2:
-		v._many(blade,grass,batches[layer],root)
-		var made: Node = root.get_child(root.get_child_count()-1)
-		made.name = "Hills" if layer else "Overhead"
-		made.visible = layer == int(close)
+		var sown := [[grass.disc, grass.shade, shadows[layer]]]
+		for k in 5:
+			sown.append([grass.tufts[k], grass.material, (near if layer else far)[k]])
+		for one in sown:
+			if one[2].is_empty():
+				continue
+			v._many(one[0],one[1],one[2],root)
+			var made: Node = root.get_child(root.get_child_count()-1)
+			made.name = "Hills" if layer else "Overhead"
+			made.visible = layer == int(close)
 
 
 func _spire(v, p: Vector2, index: int) -> void:
